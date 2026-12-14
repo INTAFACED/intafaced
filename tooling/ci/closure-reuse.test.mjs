@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit, targetedInfra } from './closure-reuse.mjs';
-import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests } from './workspace-graph.mjs';
+import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit, targetedInfra, targetedShards } from './closure-reuse.mjs';
+import { sliceShard } from './run-targeted-tests.mjs';
+import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests, scopeFilesForGraph } from './workspace-graph.mjs';
 import { parse } from 'yaml';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -547,6 +548,7 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
     ['build_mode', ['reuse', 'none', 'targeted', 'fallback']],
     ['tests_mode', ['targeted', 'reuse', 'none']],
     ['targeted_bare', ['true', 'false']],
+    ['targeted_split', ['true', 'false']],
     ['tooling_mode', ['targeted', 'full', 'skip']],
   ]);
   const inlineStep = ciJobs.changes.steps.find((s) => s.id === 'inline');
@@ -579,15 +581,21 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
         `${what}: targeted tooling tests run exactly once`,
       );
     else assert(!toolingInline && !runs.includes('tooling-targeted'), `${what}: no targeted tooling tests`);
+    if (out.reused === '' && out.build_mode === 'targeted')
+      assert(runs.includes('build-targeted') && !runs.includes('build'), `${what}: targeted build runs build-targeted alone`);
+    if (out.reused === '' && out.build_mode === 'fallback')
+      assert(runs.includes('build') && !runs.includes('build-targeted'), `${what}: fallback build runs build alone`);
   }
-  for (const gitExit of ['0', '4']) {
-    const dir = stubDir();
-    writeFileSync(join(dir, 'git'), '#!/bin/bash\necho "git $*"; exit "${GIT_EXIT:-0}"\n');
-    chmodSync(join(dir, 'git'), 0o755);
-    runStep('Fill in the working tree', { GIT_EXIT: gitExit }, dir, 'gates');
-    const filled = runStep('The working tree is filled in', {}, dir, 'gates');
-    assert.equal(filled.status, Number(gitExit), 'gates: the install waits for the tree and fails with it');
-    assert.match(filled.stdout, /git sparse-checkout disable/, 'gates: the whole working tree is filled in');
+  for (const jobName of ['gates', 'changes']) {
+    for (const gitExit of ['0', '4']) {
+      const dir = stubDir();
+      writeFileSync(join(dir, 'git'), '#!/bin/bash\necho "git $*"; exit "${GIT_EXIT:-0}"\n');
+      chmodSync(join(dir, 'git'), 0o755);
+      runStep('Fill in the working tree', { GIT_EXIT: gitExit }, dir, jobName);
+      const filled = runStep('The working tree is filled in', {}, dir, jobName);
+      assert.equal(filled.status, Number(gitExit), `${jobName}: the install waits for the tree and fails with it`);
+      assert.match(filled.stdout, /git sparse-checkout disable/, `${jobName}: the whole working tree is filled in`);
+    }
   }
   const gateSteps = ciJobs.gates.steps.map((s) => s.name ?? s.run ?? s.uses);
   assert(
@@ -710,4 +718,118 @@ test('narrowed tooling and docs resolve to exact Vitest readers instead of full 
   assert.equal(agentTooling.mode, 'targeted');
   assert.ok(agentTooling.files.includes('tooling/scripts/truth-check.test.mjs'), 'AGENTS.md still runs truth-check.test.mjs');
   assert.ok(agentTooling.files.includes('tooling/scripts/agent-models.test.mjs'), '.claude/agents/* still runs agent-models.test.mjs');
+
+  const directZeroTests = evaluateClosure({
+    baseSha: 'b0',
+    commits: [
+      { sha: 'h4', parent: 'p0', files: ['apps/customer/src/other.ts'], prInfo: { ok: false }, movedFiles: null, prBlobsVerified: false },
+    ],
+    diffFromBase: ['apps/customer/src/other.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph: buildRepoImportGraph({ files: ['apps/customer/package.json', 'apps/customer/src/other.ts'], read: (f) => content[f] ?? '' }),
+    ws,
+    crossReads: [],
+    nonVitestIgnored: new Set(),
+    readerFiles: {},
+  });
+  assert.equal(directZeroTests.testsMode, 'none');
+  assert.equal(directZeroTests.buildMode, 'targeted');
+  assert.deepEqual(directZeroTests.targetedBuildDirs, ['apps/customer']);
+
+  assert.deepEqual(targetedShards(Array.from({ length: 24 }, (_, i) => `t${i}.test.ts`)), ['1/1']);
+  assert.deepEqual(targetedShards(Array.from({ length: 25 }, (_, i) => `t${i}.test.ts`)), ['1/2', '2/2']);
+  assert.deepEqual(targetedShards(Array.from({ length: 73 }, (_, i) => `t${i}.test.ts`)), ['1/3', '2/3', '3/3']);
+  for (const n of [1, 25, 48, 75]) {
+    const items = Array.from({ length: n }, (_, i) => `apps/customer/src/f${String(i).padStart(3, '0')}.test.ts`);
+    const shards = targetedShards(items);
+    const covered = shards.flatMap((s) => sliceShard(items, s)).sort();
+    assert.deepEqual(covered, [...items].sort(), `all ${n} files covered exactly once across ${shards.length} shard(s)`);
+  }
+  assert.throws(() => sliceShard(['a.test.ts'], '3/2'), /out-of-range/);
+
+  const scopedList = scopeFilesForGraph(
+    ['apps/customer/package.json', 'apps/customer/src/a.ts', 'services/svc-tax/package.json', 'services/svc-tax/src/x.ts'],
+    ['apps/customer'],
+  );
+  assert.deepEqual(scopedList, ['apps/customer/package.json', 'apps/customer/src/a.ts', 'services/svc-tax/package.json']);
+
+  const trulyDisjointTooling = evaluateClosure({
+    baseSha: 'b0',
+    commits: [
+      {
+        sha: 'h5a',
+        parent: 'p1',
+        files: ['tooling/ci/a.mjs'],
+        prInfo: { ok: true, runId: 499, pr: { number: 15869 }, testsBase: 'p0', gatesOk: true, gatesBase: 'p0', toolingOk: true },
+        movedFiles: ['tooling/ci/b.mjs'],
+        toolingMovedFiles: ['tooling/ci/b.mjs'],
+        exactTreeMatch: false,
+        exactGatesTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/a.mjs'],
+    classification: { full: false, affected: false, rust: false },
+    graph: null,
+    ws: null,
+    crossReads: [],
+    toolingTarget: { mode: 'full', files: [] },
+    toolingTargetsOf: (fs) => ({
+      mode: 'targeted',
+      files: fs.includes('tooling/ci/a.mjs') ? ['tooling/ci/a.test.mjs'] : ['tooling/ci/b.test.mjs'],
+    }),
+  });
+  assert.equal(trulyDisjointTooling.toolingMode, 'skip', 'disjoint tooling changes skip tooling tests');
+  const toolingTargetsOf = (fs) => affectedToolingTests(fs, ROOT, { maxTargeted: Number.POSITIVE_INFINITY });
+  const narrowTooling = evaluateClosure({
+    baseSha: 'b0',
+    commits: [
+      {
+        sha: 'h5',
+        parent: 'p1',
+        files: ['tooling/ci/proven-steps.json'],
+        prInfo: { ok: true, runId: 500, pr: { number: 15869 }, testsBase: 'p0', gatesOk: true, gatesBase: 'p0', toolingOk: true },
+        movedFiles: ['tooling/ci/look-gate/look-gate.mjs'],
+        toolingMovedFiles: ['tooling/ci/look-gate/look-gate.mjs'],
+        exactTreeMatch: false,
+        exactGatesTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/proven-steps.json'],
+    classification: { full: false, affected: false, rust: false },
+    graph: null,
+    ws: null,
+    crossReads: [],
+    toolingTarget: { mode: 'full', files: [] },
+    toolingTargetsOf,
+  });
+  assert.equal(narrowTooling.toolingMode, 'targeted', 'proven-steps.json moved past look-gate.mjs narrows instead of full 4-shard tooling');
+  assert.ok(narrowTooling.toolingFiles.length <= 5, `expected <= 5 intersecting tooling tests, got ${narrowTooling.toolingFiles.length}`);
+  assert.ok(!narrowTooling.toolingFiles.includes('tooling/ci/look-gate/look-gate.test.mjs'));
+  const collidingTooling = evaluateClosure({
+    baseSha: 'b0',
+    commits: [
+      {
+        sha: 'h6',
+        parent: 'p1',
+        files: ['tooling/ci/look-gate/look-gate.mjs'],
+        prInfo: { ok: true, runId: 501, pr: { number: 15870 }, testsBase: 'p0', gatesOk: true, gatesBase: 'p0', toolingOk: true },
+        movedFiles: ['tooling/ci/look-gate/look-gate.test.mjs'],
+        toolingMovedFiles: ['tooling/ci/look-gate/look-gate.test.mjs'],
+        exactTreeMatch: false,
+        exactGatesTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/look-gate/look-gate.mjs'],
+    classification: { full: false, affected: false, rust: false },
+    graph: null,
+    ws: null,
+    crossReads: [],
+    toolingTarget: { mode: 'full', files: [] },
+    toolingTargetsOf,
+  });
+  assert.equal(collidingTooling.toolingMode, 'targeted', 'colliding look-gate edits still run their overlapping tooling test');
+  assert.ok(collidingTooling.toolingFiles.includes('tooling/ci/look-gate/look-gate.test.mjs'));
 });

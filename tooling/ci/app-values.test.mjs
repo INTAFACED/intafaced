@@ -175,3 +175,15 @@ test('the backlog may fall: one fewer than main passes; with no main to read it 
   assert.equal(none.status, 1, none.out);
   assert.match(none.out, /no main to hold the backlog to/);
 });
+
+// Catches: --app-e3-depth (which carries the V2 Bioluminescent emerald specular top hairline) either being rejected on
+// elevated floating surfaces (.app-sheet/.app-tabbar) or sneaking onto ordinary panels (.app-panel) without failing.
+test('allows --app-e3-depth emerald specular hairline on floating surfaces and refuses it on ordinary panels', () => {
+  const tokens =
+    "[data-system='app'] {\n  --app-key: var(--lit-primary-bg);\n  --app-rim-e3: color-mix(in srgb, var(--app-key) 22%, transparent);\n  --app-e3-depth: inset 0 1px 0 var(--app-rim-e3);\n}\n";
+  const good = check(tree({ [TOKENS]: tokens, [PARTS]: '.app-sheet {\n  box-shadow: var(--app-e3-depth);\n}\n' }));
+  assert.equal(good.status, 0, good.out);
+  const bad = check(tree({ [TOKENS]: tokens, [PARTS]: '.app-panel {\n  box-shadow: var(--app-e3-depth);\n}\n' }));
+  assert.equal(bad.status, 1, bad.out);
+  assert.match(bad.out, /lime \(--app-e3-depth\) on "\.app-panel"/);
+});

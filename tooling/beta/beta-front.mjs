@@ -471,13 +471,11 @@ const HOLD_SCRIPT =
   "for(const el of document.querySelectorAll('time[data-local]')){try{el.textContent=new Date(el.dateTime).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'})}catch{}}})();";
 const HOLD_SCRIPT_HASH = `sha256-${createHash('sha256').update(HOLD_SCRIPT).digest('base64')}`;
 
-const HOLD_STYLE = `:root{color-scheme:dark;--page:#07080c;--panel:#0f1117;--raised:#1a1d26;--line:#232734;--text-1:#edf0f7;--text-2:#aab1c2;--text-3:#8d95a8;--warn:#f2c14e;--key:#a6d94e;
+const HOLD_STYLE = `:root{color-scheme:dark;--page:#050708;--panel:#0b0f10;--raised:#111819;--line:#16211e;--text-1:#eff5f2;--text-2:#95aba2;--text-3:#859d93;--warn:#f2c14e;--key:#3ce0a0;
 --rim:color-mix(in srgb,var(--text-1) 6%,transparent);--rim-hi:color-mix(in srgb,var(--text-1) 10%,transparent);--edge:color-mix(in srgb,var(--text-1) 3.5%,transparent);--shade:color-mix(in srgb,black 55%,transparent);--shade-2:color-mix(in srgb,black 80%,transparent);
---line-2:#323848;--ease:cubic-bezier(0.2,0.8,0.2,1);--font:'Manrope Variable',Manrope,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+--line-2:#22322d;--ease:cubic-bezier(0.2,0.8,0.2,1);--font:'Manrope Variable',Manrope,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
 *{box-sizing:border-box}html{background:var(--page)}body{margin:0;min-block-size:100vh;color:var(--text-1);font:400 15px/20px var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
 background:radial-gradient(120% 280px at 50% 0,color-mix(in srgb,var(--key) 9%,var(--page)),transparent) no-repeat var(--page)}
-.testbar{display:flex;justify-content:center;align-items:center;gap:8px;block-size:28px;padding-inline:16px;font-size:13px;line-height:18px;font-weight:400;color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--page));border-block-end:1px solid color-mix(in srgb,var(--warn) 22%,transparent);white-space:nowrap;overflow:hidden}
-.testbar i{inline-size:6px;block-size:6px;border-radius:999px;background:var(--warn)}.testbar b{font-weight:500}.testbar span{color:color-mix(in srgb,var(--warn) 70%,var(--text-2))}
 .brand{display:flex;justify-content:center;padding:24px 16px 8px;color:var(--text-1)}.lockup{block-size:16px;inline-size:auto}
 main{display:grid;padding:0 16px 48px}
 .panel{inline-size:100%;max-inline-size:684px;margin-inline:auto;background:var(--panel);border-radius:12px;overflow:hidden;
@@ -526,7 +524,7 @@ export function holdPage(kind, status = null) {
     `<li><a href="${href}"><span class="lead">${icon(lead, 'ic s')}</span><span class="name">${name}</span><span class="chev">${icon('chev', 'ic s')}</span></a></li>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="refresh" content="${HOLD_RECHECK_S}"><meta name="color-scheme" content="dark"><title>${copy.title} · INTAFACED</title><style>${manropeOnceInstalled()}${HOLD_STYLE}</style></head>
-<body data-system="app"><div class="testbar" role="note"><i aria-hidden="true"></i><b>TEST network</b><span>Test prices, test USDC, not real money</span></div>
+<body data-system="app"><div id="local-test-stack-banner" hidden aria-hidden="true" data-money-mode="test"></div>
 <div class="brand">${LOCKUP || '<b>INTAFACED</b>'}</div>
 <main><section class="panel" data-hold="${updating ? 'updating' : 'closed'}" aria-labelledby="hold-title">
 <div class="card"><span class="mark">${icon(copy.icon)}</span><h1 id="hold-title">${copy.title}</h1><p class="line">${copy.line}</p>${steps}

@@ -136,4 +136,36 @@ describe('the 3:1 control edge (issue 15637)', () => {
     const shadow = /box-shadow:\s*([^;]+);/.exec(body)?.[1] ?? '';
     expect([...appReadsDeep(shadow)]).toContain('control-edge');
   });
+
+  // Catches: regression of V2 Bioluminescent Solid Geist faces, solid surfaces, solid cents, 0px testbar, 17px hero currency, and emerald e3 specular hairline.
+  it('enforces V2 Bioluminescent Solid type weights, solid cents, 17px hero currency and emerald e3 specular top hairline (project-state decision PR #4930)', () => {
+    expect(all.get('font-ui')?.startsWith("'Geist Variable'")).toBe(true);
+    expect(all.get('font-mono')?.startsWith("'Geist Mono Variable'")).toBe(true);
+    expect(all.get('testbar-h')).toBe('0px');
+    expect(all.get('w-hero')).toBe('400');
+    expect(all.get('w-title')).toBe('400');
+    expect(all.get('w-figure')).toBe('400');
+    expect(all.get('w-body')).toBe('500');
+    expect(all.get('cents-tone')).toBe('currentColor');
+    expect(all.get('rim-e3')).toBe('color-mix(in srgb, var(--app-key) 22%, transparent)');
+    expect(all.get('e3-depth')).toContain('inset 0 1px 0 var(--app-rim-e3)');
+    const scopeStart = partsCss.indexOf("[data-system='app']:not(.app-bare) {");
+    expect(scopeStart).toBeGreaterThan(-1);
+    const scopeRule = partsCss.slice(scopeStart, partsCss.indexOf('}', scopeStart));
+    expect(scopeRule).toContain('--lit-font-ui: var(--app-font-ui);');
+    expect(scopeRule).toContain('--lit-glass-bg: var(--app-panel);');
+    expect(scopeRule).toContain('--lit-glass-blur: none;');
+    expect(scopeRule).toContain('--lit-cents-size: 1em;');
+    expect(scopeRule).toContain('--lit-cents-tone: currentColor;');
+    const veilRule = partsCss.slice(partsCss.indexOf('\n.app-veil {'), partsCss.indexOf('}', partsCss.indexOf('\n.app-veil {')));
+    expect(veilRule).toContain('backdrop-filter: none;');
+    const curRule = partsCss.slice(partsCss.indexOf('\n.app-hero__cur {'), partsCss.indexOf('}', partsCss.indexOf('\n.app-hero__cur {')));
+    expect(curRule).toContain('font-size: var(--app-t-head);');
+    expect(curRule).not.toContain('var(--app-cents)');
+    const centsRule = partsCss.slice(
+      partsCss.indexOf('\n.app-hero__cents {'),
+      partsCss.indexOf('}', partsCss.indexOf('\n.app-hero__cents {')),
+    );
+    expect(centsRule).toContain('color: var(--app-cents-tone);');
+  });
 });
