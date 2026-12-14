@@ -172,7 +172,7 @@ const messages = {
   'OTC check status': 'Check status',
   Questions: 'Questions',
   'Q price': 'How is the price set?',
-  'A price': 'Live market price plus a small spread, already included in the rate.',
+  'A price': 'Live market price plus a small spread. The price you review is the price you get.',
   'Q expire': 'Why does the price expire?',
   'A expire': 'Quotes hold briefly and refresh automatically if the market moves.',
   'Q where': 'Where do I see my conversion?',

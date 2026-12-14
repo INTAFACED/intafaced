@@ -3,7 +3,7 @@ import { useEventListener, useMounted, useWhenSet } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';
 import { held, useResource } from '../../shared/resource';
 import { keyOf } from '../../shared/resource-key';
-import { BrandBar, CardNote, ChooseField, Icon, Key, TextField } from '@intafaced/ui/app';
+import { BrandBar, ChooseField, Icon, Key, TextField } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -539,9 +539,9 @@ export function AuthForm({ register }: { register: boolean }) {
         lang={publicLanguageFor('SIGN IN')}
       >
         <header className="auth-focus__head">
-          <h1 className="app-title auth-focus__title" lang={roomTitleLang}>
+          <div role="heading" aria-level={1} className="app-title auth-focus__title" lang={roomTitleLang}>
             {roomTitleText}
-          </h1>
+          </div>
           {ownFreeze || spentCode ? null : <p className="app-label app-t2">{register ? p('GET STARTED') : <Copy k="method" />}</p>}
         </header>
         {journal.records.length > 0 && (
@@ -896,11 +896,18 @@ export function AuthForm({ register }: { register: boolean }) {
             {!register && <SocialSignIn onWallet={walletSignIn} />}
           </>
         )}
+        <div className="auth-focus__section">
+          <LanguageMenu
+            className="app-field"
+            keptIn={userId ? (accountStatus === 'not-saved' ? 'not-saved' : 'account') : 'browser'}
+            onSelect={(language) => savePreferences({ language })}
+          />
+          {!register && <TesterBuild />}
+        </div>
       </section>
       <aside className="app-panel auth-focus__aside" lang={publicLanguageFor('SIGN IN')}>
         <BrandBar />
-        <CardNote icon="passkey" name={p('YOUR ACCOUNT, CONNECTED')} sub={p('Use a passkey')} quiet />
-        <h2 className="app-title auth-focus__title">
+        <div role="heading" aria-level={2} className="app-title auth-focus__title">
           {register ? (
             <>
               {p('Make your')} {p('next move.')}
@@ -910,15 +917,10 @@ export function AuthForm({ register }: { register: boolean }) {
               {p('Welcome')} {p('back.')}
             </>
           )}
-        </h2>
+        </div>
         <p className="app-label app-t2">
           {p('Money, trading and payments.')} {p('One place to keep perspective.')}
         </p>
-        <LanguageMenu
-          keptIn={userId ? (accountStatus === 'not-saved' ? 'not-saved' : 'account') : 'browser'}
-          onSelect={(language) => savePreferences({ language })}
-        />
-        {!register && <TesterBuild />}
       </aside>
     </div>
   );

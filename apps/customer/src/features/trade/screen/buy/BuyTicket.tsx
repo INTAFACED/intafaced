@@ -175,6 +175,11 @@ export function BuyTicket(props: BuyFormProps) {
             m.available.state === 'ready' && !m.signedOut
               ? { id: 'max', label: t('Max'), disabled: busy === 'max', onPress: () => void m.onMax() }
               : null,
+          ]}
+        />
+        <QuickKeys
+          label={t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : 'USD' })}
+          keys={[
             {
               id: 'unit',
               label: t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : 'USD' }),

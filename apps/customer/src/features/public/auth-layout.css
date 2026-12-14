@@ -26,6 +26,11 @@
   font-weight: var(--app-w-head);
 }
 
+[data-system='app'].auth-focus li {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+
 .auth-focus__sheet {
   display: grid;
   gap: var(--app-sp-4);

@@ -213,9 +213,9 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
   }
   return (
     <section className="auth-focus__section" aria-labelledby={`${problemId}-title`}>
-      <h2 id={`${problemId}-title`} className="app-head auth-focus__subhead">
+      <div role="heading" aria-level={2} id={`${problemId}-title`} className="app-head auth-focus__subhead">
         {pending ? t('checkEmail') : t('title')}
-      </h2>
+      </div>
       {pending ? (
         <form method="post" className="app-wi__form" onSubmit={confirm}>
           <WayInLede role="status">{t('checkEmailBody', { name: pending.name })}</WayInLede>
