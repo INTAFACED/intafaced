@@ -41,7 +41,7 @@ export default function NotificationsPage() {
   const unreadWords = unread ? copy.t('{count} unread', { count: unread }) : undefined;
   return (
     <>
-      <PageHead title={copy.t('Notifications')} words={copy.t('Page words')} aside={unreadWords} />
+      <PageHead title={copy.t('Notifications')} aside={unreadWords} />
       <Col span={12} on="phone">
         <Seg
           inPage

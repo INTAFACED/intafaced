@@ -126,11 +126,7 @@ export function View() {
     <div lang={current.renderedLocale} dir={uiDirection(current.renderedLocale)}>
       <div data-room="settings" data-system="app" className="app-shell app-scope">
         <Grid>
-          <PageHead
-            title={copyText('view.view')}
-            words={copyText('view.choose.how.the.product.feels.on.this')}
-            aside={accountStatus === 'synced' ? copyText('view.saved.to.account') : undefined}
-          />
+          <PageHead title={copyText('view.view')} aside={accountStatus === 'synced' ? copyText('view.saved.to.account') : undefined} />
           {accountStatus === 'not-saved' && (
             <div className="app-c12" data-view-sync="not-saved">
               <Banner
@@ -146,7 +142,6 @@ export function View() {
                 <PickRow
                   icon="money"
                   name={copyText('view.display.currency')}
-                  sub={copyText('view.display.currency.sub')}
                   value={preferences.displayCurrency}
                   chosen={preferences.displayCurrency}
                   options={UI_DISPLAY_CURRENCIES.map((code) => ({ value: code, label: code }))}
@@ -186,9 +181,7 @@ export function View() {
                       <Text k="view.language.fallback" params={{ language: descriptor.englishName }} />
                     ) : hasFallback ? (
                       <Text k="view.language.partial" params={{ language: descriptor.englishName }} />
-                    ) : (
-                      <Text k="view.published.translations.are.used.where.available.new" />
-                    )
+                    ) : undefined
                   }
                   value={<span lang={preferences.language}>{descriptor.nativeName}</span>}
                   chosen={preferences.language}
@@ -210,7 +203,6 @@ export function View() {
                 <SwitchRow
                   icon="eyeoff"
                   name={copyText('view.hide.balance.values')}
-                  sub={copyText('view.hide.balance.sub')}
                   checked={preferences.hideBalances}
                   onChange={(value) => save({ hideBalances: value })}
                 />

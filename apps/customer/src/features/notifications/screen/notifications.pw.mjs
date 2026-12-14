@@ -413,8 +413,7 @@ test('settings: the preferences view opens every channel with its real state; a 
   await expect(card('email').getByTestId('nf-body')).toHaveText('On. Updates are sent here.');
   await expect(card('email')).toContainText('test-friend@local.test');
   await expect(card('email')).toContainText('Confirmed');
-  for (const channel of ['push', 'sms'])
-    await expect(card(channel).getByTestId('nf-body')).toHaveText('Not switched on for this platform, so nothing can be sent here.');
+  for (const channel of ['push', 'sms']) await expect(card(channel).getByTestId('nf-body')).toHaveText('Not offered here.');
   const toggle = page.getByRole('switch', { name: 'Send me updates by Email' });
   await expect(toggle).toBeChecked();
   await shootBoth(page, 'settings-loaded');
@@ -437,7 +436,7 @@ test('settings: with nothing set up, each outside channel says so and its switch
     ['sms', 'Text message'],
   ]) {
     const card = page.locator(`[data-testid="nf-channelcard"][data-channel="${channel}"]`);
-    await expect(card.getByTestId('nf-body')).toHaveText('Not switched on for this platform, so nothing can be sent here.');
+    await expect(card.getByTestId('nf-body')).toHaveText('Not offered here.');
     await expect(card.getByRole('switch', { name: `Send me updates by ${name}` })).toBeDisabled();
     await expect(card.getByText('Switched off: this way of reaching you is not set up on the platform.')).toBeVisible();
   }

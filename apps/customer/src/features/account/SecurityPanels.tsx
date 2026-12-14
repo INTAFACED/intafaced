@@ -234,7 +234,7 @@ export function SecurityPanels({
               <Row
                 lead={lead('freeze')}
                 name={t('freeze')}
-                sub={frozenSince ? t('frozenBy', { time: at(frozenSince) }) : t(freeze.failure ? 'unread' : 'freezeWhy')}
+                sub={frozenSince ? t('frozenBy', { time: at(frozenSince) }) : freeze.failure ? t('unread') : undefined}
                 trailing={frozenSince ? <StatusWord tone="waiting">{t('frozen')}</StatusWord> : undefined}
                 chevron
                 onPress={() => openSheet({ name: 'freeze' })}
@@ -244,16 +244,10 @@ export function SecurityPanels({
               <LockRow {...{ t, lock, at, openSheet }} />
             </li>
             <li>
-              <Row lead={lead('shield')} name={t('compromised')} sub={t('compromisedWhy')} chevron href="/uc/safe/compromised" />
+              <Row lead={lead('shield')} name={t('compromised')} chevron href="/uc/safe/compromised" />
             </li>
             <li>
-              <Row
-                lead={lead('globe')}
-                name={t('channels')}
-                sub={t('channelsWhy')}
-                chevron
-                onPress={() => openSheet({ name: 'channels' })}
-              />
+              <Row lead={lead('globe')} name={t('channels')} chevron onPress={() => openSheet({ name: 'channels' })} />
             </li>
             <li>
               <Row
@@ -926,7 +920,9 @@ function LockRow({
           ? t('lockEnds', { time: at(lock.data.unlocksAt) })
           : stage === 'locked'
             ? t('lockOn')
-            : t(lock.failure ? 'unread' : 'lockWhy')
+            : lock.failure
+              ? t('unread')
+              : undefined
       }
       trailing={
         stage === null ? undefined : stage === 'open' ? (

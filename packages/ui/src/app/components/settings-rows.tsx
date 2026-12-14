@@ -20,7 +20,7 @@ export function PickRow({
 }: {
   icon: IconName;
   name: string;
-  sub: ReactNode;
+  sub?: ReactNode;
   value?: ReactNode;
   chosen: string;
   options: readonly { value: string; label: string; lang?: string }[];
@@ -35,9 +35,11 @@ export function PickRow({
           <span className="app-row__name" id={`${id}-name`}>
             {name}
           </span>
-          <span className="app-row__sub" id={`${id}-sub`}>
-            {sub}
-          </span>
+          {sub != null && (
+            <span className="app-row__sub" id={`${id}-sub`}>
+              {sub}
+            </span>
+          )}
         </span>
         {value !== undefined && (
           <span className="app-row__end">
@@ -50,7 +52,7 @@ export function PickRow({
         <select
           className="app-pickrow__in"
           aria-labelledby={`${id}-name`}
-          aria-describedby={`${id}-sub`}
+          aria-describedby={sub != null ? `${id}-sub` : undefined}
           value={chosen}
           onChange={(event) => onChoose(event.target.value)}
         >

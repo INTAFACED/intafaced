@@ -2,7 +2,6 @@ import { defineCopy } from '../../../shared/i18n';
 
 export const notifyCopy = defineCopy('notifications', {
   Notifications: 'Notifications',
-  'Page words': 'What happened to your account and your orders.',
   Inbox: 'Inbox',
   'Notifications, {count} unread': 'Notifications, {count} unread',
   'Mark all as read': 'Mark all as read',
