@@ -211,10 +211,8 @@ export function App() {
   const blocked = room && !isMerchantArea(path) ? blockedFeatureFor(path) : undefined;
   const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} />;
-  const framedFallback = web3Frame ? (
-    fallback
-  ) : (
-    <Shell door={room?.door} path={path}>
+  const framedFallback = (
+    <Shell door={room?.door ?? (web3Frame ? 'Money' : undefined)} path={path}>
       {fallback}
     </Shell>
   );

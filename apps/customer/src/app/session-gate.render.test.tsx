@@ -94,6 +94,16 @@ describe('no room renders while the stored session is still restoring (#8658)', 
     });
   }
 
+  // Catches: a Web3-frame room showing a bare "Opening room…" as the whole page, no menu, while it opens; the Web3 frame's opening state skipped the shell, and the cases above check only what is absent.
+  it('/wallet/activity and /wallet/accounts open inside a frame with its menu, not a bare loading line', async () => {
+    for (const path of ['/wallet/activity', '/wallet/accounts']) {
+      await open(path);
+      expect(host.querySelector('.room-loading[role="status"]')?.textContent).toContain('Opening room');
+      expect(host.querySelector('[data-system="app"] .app-topbar-l a[href]')).not.toBeNull();
+      expect((host.textContent ?? '').trim().length).toBeGreaterThanOrEqual(20);
+    }
+  });
+
   it('renders the room once the boot refresh has answered', async () => {
     await open('/help');
     state.restoring = false;
