@@ -197,6 +197,7 @@ const schema = serviceEnvSchema
       /** The venue wallet connection (J-wallet-09, src/venue-wallet/connection.ts). Owner settings, NO DEFAULT:
        * NO DEFAULT protocol.venue_connection_ttl_unset protocol.wallet_sanctions_unset */
       PROTOCOL_VENUE_CONNECTION_TTL_SECONDS: blankIsUnset(z.string().max(64).optional()),
+      PROTOCOL_VENUE_CHAIN_ID: blankIsUnset(z.coerce.number().int().positive().optional()),
       PROTOCOL_WALLET_SANCTIONS: blankIsUnset(z.string().max(100_000).optional()),
       /** The embedded self-custody wallet's provider (J-wallet-22, src/embedded-wallet/provider.ts; OWNER 237). The owner's setting, NO DEFAULT: blank refuses `wallet.embedded_provider_unset` and no wallet is made. `turnkey` is the owner's provider, reached through svc-identity at IDENTITY_URL below; `privy` is known but unwired in this build (`wallet.embedded_provider_unwired`). `TEST:test` is the labelled TEST provider, refused at boot outside APP_ENV dev or test; it needs the TEST provider's loopback URL below. */
       PROTOCOL_EMBEDDED_WALLET_PROVIDER: blankIsUnset(z.string().max(64).optional()),
