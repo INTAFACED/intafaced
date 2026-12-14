@@ -43,8 +43,10 @@ import {
   nativeCurrency,
   paidNetworkFee,
   shortAddress,
+  codeOf,
   toTokenUnits,
   transferCalldata,
+  useConnectWallet,
   useVenueDepositRoute,
   useWallet,
   WITHDRAWAL_FOLLOW_EVERY_MS,
@@ -114,6 +116,14 @@ type Step =
   | { kind: 'pick'; side: 'from' | 'to' }
   | { kind: 'account' }
   | { kind: 'stepUp'; tab: 'withdraw' | 'pay'; ask: WithdrawAsk }
+  | {
+      kind: 'connect';
+      after: 'deposit' | 'withdraw' | 'pay';
+      expired: boolean;
+      kept: { amount: string; asset: string };
+      busy: boolean;
+      problem: string | null;
+    }
   | { kind: 'signing' }
   | { kind: 'following'; reference: string }
   | { kind: 'unknown'; reference: string }
@@ -122,7 +132,6 @@ type Step =
       body: string;
       code?: string;
       retry?: { tab: 'withdraw' | 'pay'; ask: WithdrawAsk };
-      door?: { label: string; href: string };
     }
   | { kind: 'receipt'; done: Done };
 
@@ -184,6 +193,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const venueReads = useVenueApi();
   const connections = useMemo(() => createVenueWalletApi(api), [api]);
+  const connectOwn = useConnectWallet(wallet.sign);
   const route = useVenueDepositRoute();
   const partner = usePartnerRead();
   const mounted = useMounted();
@@ -319,7 +329,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     setStep({ kind: 'signing' });
     const allowed = await connections.authorize(owner, 'deposit');
     if (!mounted.current) return;
-    if (!allowed.ok) return setStep(connectFirst(allowed.message, allowed.code));
+    if (!allowed.ok) return setStep(connectFirst(allowed, 'deposit', { amount: num.exactPrice(amount), asset: coin }));
     const sent = await wallet.sign({ kind: 'transaction', to: routeOk.token, data: transferCalldata(routeOk.address, units) });
     if (!mounted.current) return;
     if (sent.status !== 'sent')
@@ -352,13 +362,28 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     if (mounted.current) setRevision((n) => n + 1);
   }
 
-  function connectFirst(detail: string, code?: string): Step {
-    return {
-      kind: 'refused',
-      body: `${t('Need connection')} ${detail}`.trim(),
-      code,
-      ...(isHiddenPath('/wallet/venue') ? {} : { door: { label: t('Connect account door'), href: '/wallet/venue' } }),
-    };
+  function connectFirst(
+    failure: { message?: string; code?: string; reason?: string },
+    after: 'deposit' | 'withdraw' | 'pay',
+    kept: { amount: string; asset: string },
+  ): Step {
+    const code = codeOf(failure as Parameters<typeof codeOf>[0]);
+    if (code === 'protocol.venue_connection_none' || code === 'protocol.venue_connection_expired')
+      return { kind: 'connect', after, expired: code === 'protocol.venue_connection_expired', kept, busy: false, problem: null };
+    const words = (failure.message ?? '').replace(/^[a-z_]+\.[a-z_.]+:\s*/, '').trim();
+    return { kind: 'refused', body: t('Refused generic', { detail: words || t('Line not known') }), ...(code ? { code } : {}) };
+  }
+
+  async function connectThen(after: 'deposit' | 'withdraw' | 'pay') {
+    if (!owner) return;
+    setStep((now) => (now.kind === 'connect' ? { ...now, busy: true, problem: null } : now));
+    const connected = await connectOwn(owner);
+    if (!mounted.current) return;
+    if (!connected.ok)
+      return setStep((now) => (now.kind === 'connect' ? { ...now, busy: false, problem: connected.detail ?? t('Connect declined') } : now));
+    setStep({ kind: 'form' });
+    if (after === 'deposit') await deposit();
+    else await askPayout(after);
   }
 
   async function askPayout(kind: 'withdraw' | 'pay') {
@@ -374,7 +399,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     setStep({ kind: 'signing' });
     const allowed = await connections.authorize(owner, 'withdraw');
     if (!mounted.current) return;
-    if (!allowed.ok) return setStep(connectFirst(allowed.message, allowed.code));
+    if (!allowed.ok) return setStep(connectFirst(allowed, kind, { amount: num.exactPrice(amount), asset: venueCoin }));
     const key = kind === 'pay' ? manualMoveKey(owner, Date.now()) : withdrawKey(owner, Date.now());
     const destination = kind === 'pay' && payIn ? payIn.address.toLowerCase() : owner;
     setStep({ kind: 'stepUp', tab: kind, ask: { owner, asset: venue.asset, amount, destination, key } });
@@ -461,6 +486,38 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         t={t}
       />
     );
+  if (step.kind === 'connect') {
+    const hidden = isHiddenPath('/wallet/venue');
+    return (
+      <Sheet
+        title={t('Connect title')}
+        onClose={onClose}
+        foot={
+          <Key variant="grey" onClick={() => setStep({ kind: 'form' })}>
+            {t('Step up back')}
+          </Key>
+        }
+      >
+        <div data-testid="move-connect" data-expired={step.expired}>
+          <Note
+            center
+            tight
+            disc="lock"
+            name={t(step.expired ? 'Connect expired' : 'Need connection')}
+            sub={hidden ? t('Connect hidden') : t('Connect body', step.kept)}
+            keys={
+              hidden ? undefined : (
+                <Key variant="lime" disabled={step.busy} onClick={() => void connectThen(step.after)}>
+                  {step.busy ? t('Connect busy') : t('Connect account door')}
+                </Key>
+              )
+            }
+          />
+        </div>
+        {step.problem ? <ErrLine>{step.problem}</ErrLine> : null}
+      </Sheet>
+    );
+  }
   if (step.kind === 'signing')
     return (
       <Sheet title={t('Signing title')} onClose={onClose}>
@@ -510,9 +567,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
             }
           />
         </div>
-        {step.door ? (
-          <Door href={step.door.href}>{step.door.label}</Door>
-        ) : step.retry ? (
+        {step.retry ? (
           <Key variant="grey" onClick={() => setStep({ kind: 'stepUp', tab: step.retry!.tab, ask: step.retry!.ask })}>
             {t('Try again')}
           </Key>
