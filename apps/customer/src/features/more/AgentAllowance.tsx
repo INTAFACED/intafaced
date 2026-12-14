@@ -205,7 +205,6 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
           {shown.map((a) => (
             <tr key={a.allowanceId}>
               <td>
-                {a.test ? 'TEST ' : ''}
                 {a.amount} {a.asset}
               </td>
               <td data-testid="allowance-left">{t('left', { amount: a.left, asset: a.asset })}</td>
@@ -314,7 +313,7 @@ function AskAgent({ agent, base, onOrdered }: { agent: OwnAgent; base: string; o
       {p ? (
         <section role="region" aria-label={t('previewTitle')}>
           <Text as="h4" variant="label">
-            {t('previewTitle')} {p.test ? 'TEST' : ''}
+            {t('previewTitle')}
           </Text>
           <dl className="lt-kv">
             <div>

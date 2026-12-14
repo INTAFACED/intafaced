@@ -4,7 +4,7 @@ import { DataTable, EmptyState, Failure, Panel } from '../volt/parts';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { useApi, useSession } from '../../session';
-import { useAsOfText, useVenueMode, venueApi, venueCopy, VenueReconnecting } from '../../trade';
+import { useAsOfText, useVenueMode, venueApi, VenueReconnecting } from '../../trade';
 import { createProtocolApi } from '../api';
 import { safetyCopy } from './safety-copy';
 import { walletCopy } from './copy';
@@ -115,25 +115,17 @@ function VenueSubAccounts({ owner }: { owner: string | null }) {
   );
 }
 
-function VenueSubAccountList({ owner, venueName, test }: { owner: string; venueName: string; test: boolean }) {
+function VenueSubAccountList({ owner, venueName, test: _test }: { owner: string; venueName: string; test: boolean }) {
   const { language } = usePreferences();
   const { t } = safetyCopy.forLocale(language);
   const { api } = useSession();
   const venue = useMemo(() => venueApi(api), [api]);
   const { resource, reload } = useResource((signal) => venue.subAccounts(owner, signal), `wallet:venue-subs:${owner.toLowerCase()}`);
   const headers = [t('hdr_name'), t('hdr_address')];
-  const venueWords = venueCopy.useCopy().t;
   const asOfText = useAsOfText();
   return (
     <>
-      <p data-testid="venue-subs-venue">
-        {t('venueSubsOn', { venue: venueName })}{' '}
-        {test ? (
-          <span className="lt-test" data-testid="venue-test" title={venueWords('Venue TEST note')}>
-            {venueWords('TEST')}
-          </span>
-        ) : null}
-      </p>
+      <p data-testid="venue-subs-venue">{t('venueSubsOn', { venue: venueName })}</p>
       {resource.status === 'loading' ? (
         <p role="status">{t('accountReading')}</p>
       ) : resource.status === 'failed' ? (

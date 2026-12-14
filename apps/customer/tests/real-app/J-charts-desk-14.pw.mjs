@@ -498,7 +498,7 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   await expect(page.getByTestId('venue-chart').getByRole('button', { name: 'Close DOM' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dom(page)).toHaveAttribute('data-symbol', SYMBOL);
   await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}` })).toBeVisible();
-  await expect(dom(page).getByTestId('venue-test')).toBeVisible();
+  await expect(dom(page).getByTestId('venue-test')).toHaveCount(0);
   await setLadder(page, 'Single', '1 tick');
   await ladderIsVenueBook(page, SYMBOL);
   // A ladder setting, to see that it follows the DOM to the next symbol.

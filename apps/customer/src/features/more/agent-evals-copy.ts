@@ -3,7 +3,7 @@ import { defineCopy, type CopyMessage } from '../../shared/i18n';
 const en = {
   title: 'Evaluations',
   intro:
-    'An evaluation runs each case of the test set on the test engine as many times as you choose. The test engine calls no model, is never billed and touches no balance; every result is labelled TEST. A result passes when its reply contains the expected answer, exactly as typed. The evaluation passes when the share of results that passed is at least your pass threshold.',
+    'An evaluation runs each case of the test set on the rule engine as many times as you choose. The rule engine calls no model, is never billed and touches no balance. A result passes when its reply contains the expected answer, exactly as typed. The evaluation passes when the share of results that passed is at least your pass threshold.',
   noTestSet: 'This agent has no test set yet.',
   testSetTitle: 'Test set',
   testSetCount: {
@@ -64,7 +64,7 @@ const en = {
 const es = {
   title: 'Evaluaciones',
   intro:
-    'Una evaluación ejecuta cada caso del conjunto de prueba en el motor de prueba tantas veces como elijas. El motor de prueba no llama a ningún modelo, nunca se cobra y no toca ningún saldo; cada resultado lleva la etiqueta TEST. Un resultado aprueba cuando su respuesta contiene la respuesta esperada, tal como la escribiste. La evaluación aprueba cuando la proporción de resultados aprobados llega al menos a tu umbral de aprobación.',
+    'Una evaluación ejecuta cada caso del conjunto de prueba en el motor de reglas tantas veces como elijas. El motor de reglas no llama a ningún modelo, nunca se cobra y no toca ningún saldo. Un resultado aprueba cuando su respuesta contiene la respuesta esperada, tal como la escribiste. La evaluación aprueba cuando la proporción de resultados aprobados llega al menos a tu umbral de aprobación.',
   noTestSet: 'Este agente aún no tiene un conjunto de prueba.',
   testSetTitle: 'Conjunto de prueba',
   testSetCount: {
@@ -126,7 +126,7 @@ const es = {
 const fr = {
   title: 'Évaluations',
   intro:
-    'Une évaluation exécute chaque cas du jeu de test sur le moteur de test autant de fois que vous le choisissez. Le moteur de test n’appelle aucun modèle, n’est jamais facturé et ne touche aucun solde ; chaque résultat porte l’étiquette TEST. Un résultat réussit quand sa réponse contient la réponse attendue, telle que vous l’avez écrite. L’évaluation réussit quand la part des résultats réussis atteint au moins votre seuil de réussite.',
+    'Une évaluation exécute chaque cas du jeu de test sur le moteur de règles autant de fois que vous le choisissez. Le moteur de règles n’appelle aucun modèle, n’est jamais facturé et ne touche aucun solde. Un résultat réussit quand sa réponse contient la réponse attendue, telle que vous l’avez écrite. L’évaluation réussit quand la part des résultats réussis atteint au moins votre seuil de réussite.',
   noTestSet: 'Cet agent n’a pas encore de jeu de test.',
   testSetTitle: 'Jeu de test',
   testSetCount: {

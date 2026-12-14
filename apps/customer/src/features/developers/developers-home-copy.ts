@@ -20,7 +20,7 @@ export const homeCopy = defineCopy('developers-home', {
 
   startTitle: 'Trade from your own code',
   startSub: 'Three steps to your first order',
-  startSubTest: 'Three steps to your first order on TEST',
+  startSubTest: 'Three steps to your first order in the sandbox',
   stepKey: '1 · Create an API key',
   stepKeySub: 'Pick its permissions; it never withdraws',
   stepSign: '2 · Sign your first request',

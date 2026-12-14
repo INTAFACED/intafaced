@@ -135,7 +135,7 @@ export const activityPageCopy = defineCopy('money.activity-page', {
   Statement: 'Statement',
   'Group by tax effect': 'Group by tax effect',
   'Tax unread': 'The tax groups couldn’t be read.',
-  'Tax TEST': 'TEST groups, not tax advice.',
+  'Tax TEST': 'Sample groups, not tax advice.',
   Income: 'Income',
   Disposal: 'Disposal',
   Neutral: 'Neutral',

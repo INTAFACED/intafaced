@@ -148,7 +148,7 @@ test(`${J} #2 with the TEST list back, opens Pay from and orders USDC, then BTC,
   await page.goto('/bank/cards');
   const panel = payFrom(page);
   await expect(panel).toHaveAttribute('data-mode', 'partner_holds');
-  await expect(panel).toContainText('TEST card partner');
+  await expect(panel).toContainText('Stand-in card partner');
   await expect(page.getByTestId('card-pay-from-mode')).toContainText('The partner holds the crypto it spends');
   for (const asset of ['USDC', 'BTC', 'USD']) {
     await expect(assetRow(page, asset)).toHaveAttribute('data-state', 'offered');

@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Col, EmptyPreview, Grid, Note, OnlyOn, PageHead, Panel, Seg, Skel, Tag } from '@intafaced/ui/app';
+import { Col, EmptyPreview, Grid, Note, OnlyOn, PageHead, Panel, Seg, Skel } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { useResource } from '../../../shared/resource';
-import { isTestBuild } from '../../../shared/test-build';
 import { payCopy } from '../copy';
 import type { PersonalPayApi } from '../pay-api';
 import { BOARD_PAGE } from '../P2POffers';
@@ -46,13 +45,7 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
   return (
     <AppScope>
       <Grid>
-        <PageHead
-          title={payCopy.t('personToPerson')}
-          phoneTitle={t('phoneTitle')}
-          words={t('words')}
-          lede={t('words')}
-          tag={isTestBuild() ? <Tag test>TEST</Tag> : undefined}
-        />
+        <PageHead title={payCopy.t('personToPerson')} phoneTitle={t('phoneTitle')} words={t('words')} lede={t('words')} />
         {empty ? (
           <>
             <Col span={8} stack="col">

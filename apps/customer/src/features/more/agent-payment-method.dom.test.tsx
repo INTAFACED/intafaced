@@ -61,7 +61,7 @@ describe('the Refusal of a run paid from a wallet (J-agents-02 #4)', () => {
   it('names the wallet, its figure in the chain’s own token name, the TEST chain and block, and the as-of time', async () => {
     const host = await mount(<Refusal code="agents.funds_insufficient" params={figure} />);
     const alert = host.querySelector('[role="alert"]')!;
-    expect(alert.textContent).toContain('Wallet 0x0000…11ce holds 0 TESTUSD, as TEST chain 84532, block 1234 reported it at');
+    expect(alert.textContent).toContain('Wallet 0x0000…11ce holds 0 TESTUSD, as chain 84532, block 1234 reported it at');
     expect(alert.textContent).toContain('worst case of 0.010245 USDT');
     expect(alert.textContent).toContain(stamp(figure.asOf));
     expect(alert.textContent).toContain('worst case of 0.010245 USDT');

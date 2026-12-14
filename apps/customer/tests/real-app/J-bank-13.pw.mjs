@@ -976,7 +976,7 @@ test(`${J} #8 adds the card to the phone's wallet: the card shows as added, as t
   await wallets.getByRole('button', { name: 'Add to Google Wallet' }).click();
   const google = wallets.locator('li[data-wallet="google"]');
   await expect(google).toHaveText('Google Wallet: Added');
-  await expect(wallets).toContainText('TEST wallet tokens from a stand-in card partner');
+  await expect(wallets).toContainText('Sample wallet tokens from a stand-in card partner');
   // As the partner reports it: svc-bank's read of the card partner's tokens, labelled TEST, one token in state added.
   const tokens = await (await bank()).query('cards.walletTokens', { cardId });
   expect(tokens).toMatchObject({ ok: true, data: { test: true } });
