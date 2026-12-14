@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Button } from '@intafaced/ui/lit';
+import { Icon, Key } from '@intafaced/ui/app';
 import { sessionSchema } from '../session';
 import { recoveryCodeCopy } from './recovery-code-copy';
 
@@ -22,27 +22,38 @@ export function RecoveryCodeUsed({
   return (
     <section
       data-testid={Heading ? 'recovery-code-used' : undefined}
-      className="lt-stack"
+      className="app-wi__form"
       role={Heading ? 'status' : undefined}
       aria-labelledby={Heading ? 'recovery-used-title' : undefined}
     >
-      {Heading && (
-        <Heading id="recovery-used-title" lang={languageFor('title')}>
-          {t('title')}
-        </Heading>
-      )}
-      <p lang={languageFor('spent')}>{t('spent')}</p>
-      <p lang={languageFor('left')}>
+      <div className="app-receipt">
+        <span className="app-receipt__mark" data-obsidian-check="true" aria-hidden="true">
+          <Icon name="check" />
+        </span>
+        {Heading && (
+          <Heading id="recovery-used-title" className="app-title" lang={languageFor('title')}>
+            {t('title')}
+          </Heading>
+        )}
+      </div>
+      <p className="app-label app-t2" lang={languageFor('spent')}>
+        {t('spent')}
+      </p>
+      <p className="app-body" lang={languageFor('left')}>
         <strong>{t('left', { count: left })}</strong>
       </p>
-      {left === 0 && <p lang={languageFor('none')}>{t('none')}</p>}
-      <div className="lt-actions">
-        <Button tone={left === 0 ? 'secondary' : 'primary'} onClick={onContinue}>
+      {left === 0 && (
+        <p className="app-label app-t2" lang={languageFor('none')}>
+          {t('none')}
+        </p>
+      )}
+      <div className="app-keys">
+        <Key variant={left === 0 ? 'grey' : 'lime'} onClick={onContinue}>
           {t('continue')}
-        </Button>
-        <Button tone={left === 0 ? 'primary' : 'secondary'} onClick={onSecurity}>
+        </Key>
+        <Key variant={left === 0 ? 'lime' : 'grey'} onClick={onSecurity}>
           {t('security')}
-        </Button>
+        </Key>
       </div>
     </section>
   );
