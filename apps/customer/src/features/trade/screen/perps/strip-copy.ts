@@ -2,6 +2,7 @@ import { defineCopy } from '../../../../shared/i18n';
 
 export const perpStripCopy = defineCopy('trade.perps.strip', {
   Strip: '{symbol} market',
+  'Change market': 'Change market, now {symbol}',
   Mark: 'Mark',
   Change: '24h change',
   Funding: 'Funding',
