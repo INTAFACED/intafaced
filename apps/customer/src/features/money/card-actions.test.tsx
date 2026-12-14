@@ -1,11 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  return { ...real, useSession: () => ({ api: { canWrite: () => true }, userId: 'user-1' }) as never };
-});
+import { TestSessionProvider } from '../session';
 import { CardActions, CardReference } from './Cards';
+
+const session = { api: { canWrite: () => true }, userId: 'user-1' };
 
 vi.stubGlobal('location', { href: 'https://example.test/money/cards' });
 
@@ -31,7 +30,11 @@ const card = {
   shippingAddress: null,
 };
 const render = (props: Partial<Parameters<typeof CardActions>[0]>) =>
-  renderToStaticMarkup(<CardActions card={card} programme={{ id: 'card-sim', simulated: true }} open={() => undefined} {...props} />);
+  renderToStaticMarkup(
+    <TestSessionProvider value={session}>
+      <CardActions card={card} programme={{ id: 'card-sim', simulated: true }} open={() => undefined} {...props} />
+    </TestSessionProvider>,
+  );
 
 describe('freeze and close on a card', () => {
   it('are offered on the labelled simulation record, so the page can keep its promise', () => {
