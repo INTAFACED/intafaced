@@ -489,7 +489,7 @@ describe('J-derivatives-01 #6: the leverage in force is one number, in the ticke
   });
 });
 
-describe('issue 15813: leverage set in the ticket, its margin before it is signed, a stop past liquidation flagged', () => {
+describe('issue 15813: leverage set at the head of the ticket, its margin before it is signed, a stop past liquidation flagged', () => {
   const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
   const field = (selector: string) => ticket().querySelector<HTMLInputElement>(selector)!;
   const typeIn = (input: HTMLInputElement, value: string) =>
@@ -503,13 +503,17 @@ describe('issue 15813: leverage set in the ticket, its margin before it is signe
   };
   const summary = () => ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
 
-  // Catches: the leverage setting moving back below the wallet and session blocks, out of the ticket; the other leverage tests find it anywhere on the desk.
-  it('the leverage box and margin mode sit inside the order ticket', () => {
+  // Catches: the leverage setting moving back below the wallet and session blocks; the other leverage tests find it anywhere on the desk.
+  it('the leverage box and margin mode head the order ticket, before the wallet', () => {
     world.owner = '0x1111111111111111111111111111111111111111';
     world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
     render();
-    const margin = ticket().querySelector('[data-testid="venue-margin"]');
+    const margin = host.querySelector<HTMLElement>('[data-testid="venue-margin"]');
     expect(margin).not.toBeNull();
+    expect(margin!.nextElementSibling).toBe(ticket());
+    expect(
+      margin!.compareDocumentPosition(host.querySelector('[data-testid="venue-wallet"]')!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(margin!.querySelector('input[aria-label="Leverage (times)"]')).not.toBeNull();
     expect(margin!.querySelectorAll('input[type="radio"]').length).toBe(2);
   });
@@ -521,12 +525,21 @@ describe('issue 15813: leverage set in the ticket, its margin before it is signe
     render();
     order();
     expect(summary()).toContain('Margin at 20x');
-    typeIn(field('[data-testid="venue-margin"] input[aria-label="Leverage (times)"]'), '5');
+    typeIn(host.querySelector<HTMLInputElement>('[data-testid="venue-margin"] input[aria-label="Leverage (times)"]')!, '5');
     expect(summary()).toContain('Margin at 5x, once you sign it');
     expect(summary()).not.toContain('Margin at 20x');
     expect(summary()).toContain('125.2');
     expect(ticket().querySelector('[data-line="no-difference"]')).toBeNull();
     expect(world.run).not.toHaveBeenCalled();
+  });
+
+  // Catches: a first order with no leverage set and none typed priced at the box's suggested 10x, holding Review on a margin shortfall the venue never states (J-wallet-22 #4).
+  it('with no leverage set and none typed, the ticket prices no margin', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageSet = null;
+    render();
+    order();
+    expect(summary()).not.toContain('Margin at');
   });
 
   // Catches: a stop that can never trigger, past the estimated liquidation price, going unflagged until the venue liquidates; the exit checks only compare the stop with the entry and the mark.

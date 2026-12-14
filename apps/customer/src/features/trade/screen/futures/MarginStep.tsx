@@ -31,8 +31,9 @@ export function leverageDraftOf(market: VenueMarket, set: SetLeverage | null, re
   const cap = market.maxLeverageBps;
   const withinCap = typedBps !== null && (cap === null || typedBps <= cap);
   const unsigned = set !== null && typedBps !== null && (typedBps !== set.leverageBps || mode !== set.marginMode);
+  const touched = draft.times !== null || draft.mode !== null;
   const unsignedSetting: UnsignedLeverage | null =
-    withinCap && typedBps !== null && read && (set === null || unsigned) ? { leverageBps: typedBps, marginMode: mode } : null;
+    touched && withinCap && typedBps !== null && read && (set === null || unsigned) ? { leverageBps: typedBps, marginMode: mode } : null;
   return { mode, times, typedBps, cap, withinCap, unsigned, unsignedSetting };
 }
 

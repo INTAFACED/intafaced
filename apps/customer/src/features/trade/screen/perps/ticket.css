@@ -41,7 +41,7 @@
    box has them. The order takes the height of its own rows, no more than the window's room less the card's top, title
    and key (9rem); past that only its fields scroll, never under 12rem, so its foot and Review stay in view (issue 12756). */
 .pd [data-testid='perps-floating-ticket']:not([data-more='open']) [data-testid='venue-ticket'] ~ *,
-.pd [data-testid='perps-floating-ticket']:not([data-more='open']) [data-testid='venue-ticket'] [data-testid='venue-margin'] {
+.pd [data-testid='perps-floating-ticket']:not([data-more='open']) [data-testid='venue-margin'] {
   display: none;
 }
 @container room (min-width: 1024px) {

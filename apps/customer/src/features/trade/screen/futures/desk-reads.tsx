@@ -21,6 +21,7 @@ import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral } from './VenueRisk';
 import { feeBasis, netAt } from './exit-figures';
 import { Ticket } from './VenueTicket';
+import { MarginStep, type LeverageDraft } from './MarginStep';
 const Blotter = lazyPart(() => import('./VenueBlotter').then((m) => ({ default: m.Blotter })));
 const RecentOrders = lazyPart(() => import('./VenueBlotter').then((m) => ({ default: m.RecentOrders })));
 export const preloadBlotter = () => Promise.all([Blotter.preload(), RecentOrders.preload()]);
@@ -82,6 +83,12 @@ export function UnlistedNotice({ owner, unlisted, shown }: { owner: string | nul
 
 export function TicketRead(props: Omit<React.ComponentProps<typeof Ticket>, 'account'>) {
   return <Ticket {...props} account={useVenueAccount(props.owner, { positions: true })} />;
+}
+
+export function TicketLeverage(props: Omit<React.ComponentProps<typeof MarginStep>, 'held' | 'disabled'> & { draft: LeverageDraft }) {
+  const { positions } = useVenueAccount(props.owner, { positions: true });
+  const held = positions.data?.value.some((p) => p.symbol === props.market.symbol) ?? false;
+  return <MarginStep {...props} held={held} disabled={false} />;
 }
 
 export function BlotterRead(props: Omit<React.ComponentProps<typeof Blotter>, 'account'>) {

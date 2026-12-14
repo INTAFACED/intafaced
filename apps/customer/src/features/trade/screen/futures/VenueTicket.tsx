@@ -1,6 +1,6 @@
 import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
-import { MarginStep, NO_LEVERAGE_DRAFT, leverageDraftOf, type LeverageDraft } from './MarginStep';
+import { NO_LEVERAGE_DRAFT, leverageDraftOf, type LeverageDraft } from './MarginStep';
 import { stopPastLiquidation } from './stop-past-liquidation';
 import { useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
@@ -133,6 +133,7 @@ export function Ticket({
   approval = null,
   feeWait = null,
   handle,
+  leverageDraft = NO_LEVERAGE_DRAFT,
 }: {
   status: VenueUp;
   market: VenueMarket;
@@ -147,6 +148,7 @@ export function Ticket({
   approval?: ((cancel: () => void) => ReactNode) | null;
   feeWait?: FeeWait | null;
   handle?: Ref<TicketHandle>;
+  leverageDraft?: LeverageDraft;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -311,7 +313,6 @@ export function Ticket({
   const shortId = useId();
   const heldPosition = account.positions.data?.value.find((x) => x.symbol === market.symbol);
   const inForce = heldPosition ?? leverageSet.data?.value ?? undefined;
-  const [leverageDraft, setLeverageDraft] = useState<LeverageDraft>(NO_LEVERAGE_DRAFT);
   const chosenLeverage = leverageDraftOf(market, leverageSet.data?.value ?? null, leverageSet.data !== null, leverageDraft).unsignedSetting;
   const summary = ticketSummary({
     market,
@@ -1010,16 +1011,6 @@ export function Ticket({
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
       <TicketFields>
         <LeverageInForce symbol={market.symbol} inForce={inForce ?? null} read={leverageSet.data !== null} />
-        <MarginStep
-          market={market}
-          owner={owner}
-          run={run}
-          test={status.test}
-          disabled={false}
-          held={heldPosition !== undefined}
-          draft={leverageDraft}
-          onDraft={setLeverageDraft}
-        />
         {!review && attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
         <DeskDailyLoss view={dailyLoss} />
         <Segmented
