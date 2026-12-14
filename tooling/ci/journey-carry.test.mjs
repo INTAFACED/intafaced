@@ -211,6 +211,7 @@ test('stripComments: a regular expression after `default` or `extends` is read a
   assert.ok(!same('class A extends /[//]/.constructor {}', 'class B extends /[//]/.constructor {}'));
 });
 
+// Catches: scoped incremental carry failing open on shared UI/shell/added/removed/renamed/unmapped/truncated deltas or stopping an in-progress scoped run, which types, lint and existing quiet-only carry tests do not cover.
 test('scopedDirtyFiles & carriedHeads (project-state#4915): mapped code delta carries every other journey, unsafe/unknown fails closed', async () => {
   const map = {
     journeys: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs', 'J-c-01.pw.mjs', 'J-d-01.pw.mjs', ...CANARY],

@@ -4920,6 +4920,7 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
   assert.match(truncated.lines.join('\n'), /300-file compare limit/);
 });
 
+// Catches: merge seal accepting an excluded journey or hiding an untouched-journey flake from a scoped ancestor run, which types, lint and full-carry seal tests miss.
 test('scoped carry in judgeTouchedRun & judgeSteps (project-state#4915): carries untouched clean journeys, requires excluded on head, keeps non-excluded flakes failing', async () => {
   const OLD = '1'.repeat(40);
   const rOld = run(10, { head_sha: OLD, status: 'completed', conclusion: 'success' });

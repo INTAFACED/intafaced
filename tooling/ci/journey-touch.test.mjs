@@ -2472,6 +2472,7 @@ test('JUDGE_ONLY: a change only the judges read runs the CANARY, never the brows
   );
 });
 
+// Catches: scoped reuse skipping an excluded journey or reusing a failed ancestor run instead of clean/in-progress runs, which types, lint and quiet-carry reuse tests miss.
 test('applyScopedReuse (project-state#4915): leaves out untouched journeys from clean or running scoped runs, never excluded or failed ones', () => {
   const REPO = 'INTAFACED/intafaced';
   const OLD = 'a'.repeat(40);
