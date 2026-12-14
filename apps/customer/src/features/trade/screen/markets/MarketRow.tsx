@@ -106,9 +106,9 @@ function Link({ href, children }: { href: string | null; children: ReactNode }) 
 }
 
 function ChangeCell({ ticker }: { ticker: TickerRow | undefined }) {
-  const change = fmtPct(ticker?.changePct24h);
   const dir = direction(ticker?.changePct24h) ?? 'flat';
   const arrow = ticker?.changePct24h == null || dir === 'flat' ? null : dir;
+  const change = fmtPct(ticker?.changePct24h, { signed: !arrow });
   return (
     <>
       <span data-slot="pct" data-direction={dir} data-dir={dir === 'flat' ? undefined : dir} dir="ltr" data-ltr="">

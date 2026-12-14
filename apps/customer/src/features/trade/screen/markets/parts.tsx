@@ -10,7 +10,7 @@ export function Pct({ value, places }: { value: Decimal | null | undefined; plac
           <span className={`lt-arrow lt-arrow-${arrow}`} aria-hidden="true" data-arrow={arrow} />{' '}
         </>
       ) : null}
-      {fmtPct(value, places === undefined ? undefined : { places })}
+      {fmtPct(value, { ...(places === undefined ? {} : { places }), signed: !arrow })}
     </span>
   );
 }
