@@ -41,6 +41,5 @@ describe('Where you stand: a test-stack part names its adapter, with no visible 
     expect(html).not.toContain('standing-test');
     expect(html).not.toContain('lt-test');
     expect(html).not.toMatch(/>TEST</);
-    expect(html).toMatch(/data-testid="standing-figure"[^>]*data-money-mode="test"/);
   });
 });

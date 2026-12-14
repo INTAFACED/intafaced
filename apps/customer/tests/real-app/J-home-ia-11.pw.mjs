@@ -423,9 +423,8 @@ test(`${J} #3 the founder's Home shows a wallet with venue funds and a partner b
   await expect(part('partner').getByTestId('standing-part-value')).toHaveText(cents(partnerUsd));
   const total = standing.getByTestId('standing-figure').locator('[data-slot="hero-number"] [role=img]');
   await expect(total).toHaveAttribute('aria-label', cents(venueUsd + partnerUsd));
-  // The total carries no TEST tag; that it is test-stack money stays in the page's data, never on screen.
+  // The total carries no TEST tag.
   await expect(standing.getByText('TEST', { exact: true })).toHaveCount(0);
-  await expect(standing.getByTestId('standing-figure')).toHaveAttribute('data-money-mode', 'test');
 
   // One seeded notice, the one the seed published (drafted by one founder and published by the other).
   const shown = page.getByTestId('home-notice').filter({ hasText: HOME_NOTICE_TITLE });

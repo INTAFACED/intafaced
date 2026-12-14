@@ -109,7 +109,6 @@ export function StandingTotal({
       data-testid="standing-figure"
       data-unit={btcTotal !== null ? 'BTC' : 'USD'}
       data-total-usd={totalUsd ?? ''}
-      data-money-mode={test ? 'test' : undefined}
     >
       {totalUsd === null ? (
         <span data-testid="standing-no-total">{t('No total')}</span>
