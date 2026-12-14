@@ -165,10 +165,7 @@ function TopicTile({ topic, answers }: { topic: Topic; answers: readonly Answer[
             </span>
           )}
         </span>
-        <span className="app-topic__n app-only-l">
-          {count}
-          {line && <span lang={lineLanguage}> · {line}</span>}
-        </span>
+        <span className="app-topic__n app-only-l">{line ? <span lang={lineLanguage}>{line}</span> : count}</span>
         <span className="app-topic__n app-only-p">{answers.length}</span>
         <span className="app-row__chev app-only-p">
           <Icon name="chev" small />
