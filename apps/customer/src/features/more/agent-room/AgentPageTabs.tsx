@@ -18,6 +18,7 @@ export function AgentPageTabs<Page extends string>({
         chosen={value}
         onChoose={onChange}
         label={label}
+        scroll
       />
     </div>
   );

@@ -25,7 +25,7 @@ export const whereCopy = defineCopy('money.where', {
   'P2P row': 'Buy or sell with a person',
   'PnL row': 'Profit and loss',
   'Not valued': 'Not valued',
-  Lede: 'Self-custodial balances by source.',
+  Lede: 'Where each of your assets sits, as its own source reports it. INTAFACED holds none of these funds and adds none of them into one balance.',
   'Wallet title': 'In your wallet',
   'Wallet source': 'Read from the chain at block {block}.',
   'Wallet network': '{network} (chain {chainId})',

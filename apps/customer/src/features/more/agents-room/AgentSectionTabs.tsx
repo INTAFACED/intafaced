@@ -37,6 +37,7 @@ export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: A
       chosen={tab}
       onChoose={onTab}
       label={copyText('agents.agent.sections')}
+      scroll
     />
   );
 }

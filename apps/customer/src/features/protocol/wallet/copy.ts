@@ -63,7 +63,7 @@ const en = {
   cardBackupDue: 'Backup not done',
   cardWrongNetwork: 'Wrong network',
   testNetwork: 'TEST network',
-  madeUnread: 'Wallet unavailable. Try again.',
+  madeUnread: 'Your wallet could not be read just now. Nothing was changed. Try again in a moment.',
   portfolioNetwork: 'Holdings, profit and positions on {network}.',
   actions: 'Move money',
   arriveLabel: 'On its way',

@@ -6,8 +6,8 @@ import { AgentPageTabs } from './AgentPageTabs';
 import { ProtectionCheck } from './own-agent';
 
 describe('agents V2 APP tabs and raw-key hygiene (project-state decision PR #4930, project-state decision PR #4936)', () => {
-  // Catches: re-enabling scroll clipping or lit lt-tabs on the 11-tab /agents/:agentId bar or /agents tabs, which types and lint miss.
-  it('renders /agents/:agentId page tabs and /agents section tabs on wrapping APP ChipGroup without horizontal clipping (project-state decision PR #4930, project-state decision PR #4936)', () => {
+  // Catches: losing app-chips--scroll (causing 2-line text overflow into the 28px chip border) or regressing to lit lt-tabs on /agents/:agentId or /agents.
+  it('renders /agents/:agentId page tabs and /agents section tabs on scrollable APP ChipGroup without clipping or lt-tabs (project-state decision PR #4930, project-state decision PR #4936)', () => {
     const pages = [
       'Build',
       'Limits',
@@ -30,14 +30,12 @@ describe('agents V2 APP tabs and raw-key hygiene (project-state decision PR #493
       />,
     );
     expect(html).toContain('data-testid="agent-page-tabs"');
-    expect(html).toContain('class="app-chips"');
-    expect(html).not.toContain('app-chips--scroll');
+    expect(html).toContain('class="app-chips app-chips--scroll"');
     expect(html).not.toContain('lt-tabs');
     for (const label of pages) expect(html).toContain(`>${label}<`);
 
     const sectionHtml = renderToStaticMarkup(<AgentSectionTabs tab="Sessions" onTab={() => undefined} />);
-    expect(sectionHtml).toContain('class="app-chips"');
-    expect(sectionHtml).not.toContain('app-chips--scroll');
+    expect(sectionHtml).toContain('class="app-chips app-chips--scroll"');
     expect(sectionHtml).not.toContain('lt-tabs');
   });
 

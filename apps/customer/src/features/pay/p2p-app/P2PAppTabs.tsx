@@ -15,7 +15,7 @@ function roomOf(path: string): string | undefined {
 export function P2PAppTabs({ current, order = false }: { current?: string; order?: boolean }) {
   const lit = current ?? (typeof location === 'undefined' ? undefined : roomOf(location.pathname));
   return (
-    <nav className="app-chips" aria-label={payCopy.t('p2pRooms')} data-testid="p2p-rooms" data-order={order || undefined}>
+    <nav className="app-chips app-chips--scroll" aria-label={payCopy.t('p2pRooms')} data-testid="p2p-rooms" data-order={order || undefined}>
       {P2P_ROOMS.map(({ href, key }) => (
         <a key={href} href={href} className="app-chip" aria-current={href === lit ? 'page' : undefined}>
           {payCopy.t(key)}

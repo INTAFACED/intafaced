@@ -145,7 +145,7 @@ export const activityPageCopy = defineCopy('money.activity-page', {
   'Neutral words': 'Moves and buys',
   'Not set words': 'No tax group set',
   'On its way': 'On its way · {what}',
-  'On its way words': 'From wallet; confirms in ~1 min.',
+  'On its way words': 'From your wallet. About a minute; the venue credits it once.',
   Signed: 'Signed',
   'On the network': 'On the network',
   'Credited by the venue': 'Credited by the venue',

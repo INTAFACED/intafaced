@@ -7,7 +7,7 @@ const en = {
   makeFromStarter: 'Make a service agent',
   startBlank: 'Start blank',
   assistantTitle: 'Draft with the assistant',
-  assistantBlocked: 'Assistant drafting awaits model configuration. Manual builder is ready.',
+  assistantBlocked: 'Drafting with the assistant waits on the owner’s choice of model. The rest of the builder works without it.',
   describeAgent: 'Describe the agent in plain words',
   draftIt: 'Draft it',
   draftHint: 'Enter a description above to draft an agent.',

@@ -43,7 +43,7 @@ describe('P2P V2 solid posture, single phone tab bar and non-clipping sort (proj
         <OrderRoom pay={stubPay} tradeId={null} userId="u-1" />
       </TestSessionProvider>,
     );
-    expect(orderHtml).toContain('class="app-chips"');
+    expect(orderHtml).toContain('class="app-chips app-chips--scroll"');
     expect(orderHtml).not.toContain('lt-tabs');
   });
 
