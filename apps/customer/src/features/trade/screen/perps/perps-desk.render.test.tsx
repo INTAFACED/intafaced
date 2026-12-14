@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { mockState, deskState, root, render, perps, blotter, tabTo } from './testing/desk-render.test-util';
+import { mockState, deskState, root, render, perps, blotter, tabTo, host } from './testing/desk-render.test-util';
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
-import type { VenueOrder } from '../../venue-api';
+import { describe, expect, it, vi } from 'vitest';
+import type { VenueOrder, VenueUp } from '../../venue-api';
 import { savePreferences } from '../../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { ticket, button, box, press, chooseType, type } from './testing/ticket.test-util';
@@ -588,5 +588,24 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent).toContain(
       'Liquidation, est.Not published: the venue gives no maintenance rate',
     );
+  });
+});
+
+describe('/trade/futures on a test venue', () => {
+  // Catches: a "TEST" badge, title or venue name back on the futures ticket (#15928), against project-state decision PR #4936; nothing in types or lint reads what the desk draws.
+  it('the ticket shows no visible "TEST" while the venue record keeps test: true (#15928)', () => {
+    const status: VenueUp = {
+      ...(mockState.mode as { status: VenueUp }).status,
+      venue: { id: 'test-venue', displayName: 'Venue simulator', proofLevel: 'simulator' },
+      test: true,
+    };
+    mockState.mode = { mode: 'on', status, reload: vi.fn() };
+    render(perps());
+    const seen = [ticket().textContent ?? '', ...[...ticket().querySelectorAll('[title]')].map((e) => e.getAttribute('title') ?? '')].join(
+      ' ',
+    );
+    expect(seen).not.toMatch(/\btest\b/i);
+    expect(host.querySelectorAll('[data-testid="venue-test"]')).toHaveLength(0);
+    expect(status.test).toBe(true);
   });
 });
