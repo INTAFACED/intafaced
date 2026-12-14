@@ -38,6 +38,7 @@ function stack({ fileRow = true, ledgerMove = false, venue = true, stepUpRequire
     funds: new Set(),
     transfers: new Set(),
     notices: [],
+    drafted: [],
     inbox: [],
     drafts: [],
     publishKeys: [],
@@ -169,6 +170,7 @@ function stack({ fileRow = true, ledgerMove = false, venue = true, stepUpRequire
     },
     async draftNotice(input, key) {
       state.drafts.push(key);
+      state.drafted.push(input);
       assert.equal(input.kind, 'announcement');
       assert.equal(input.title, HOME_NOTICE_TITLE);
       return { id: `notice-${state.drafts.length}`, version: 1, status: 'draft', ...input };
@@ -202,6 +204,16 @@ test('apply gives founder a a TEST wallet, TEST venue funds and a TEST partner b
   assert.equal(state.notices.length, 1);
   assert.equal(state.inbox.length, 1);
   assert.equal(state.totpCalls, 0);
+});
+
+test('the notice the seed drafts for Home says TEST nowhere and still says it is not real money (J-home-ia-11 #3, #15920)', async () => {
+  const { home, state } = stack();
+  await applyHome(home);
+  assert.equal(state.drafted.length, 1);
+  const [{ title, body }] = state.drafted;
+  assert.doesNotMatch(title, /\bTEST\b/i);
+  assert.doesNotMatch(body, /\bTEST\b/i);
+  assert.match(body, /not real money/);
 });
 
 test('when svc-bank requires money-out step-up, apply confirms with founder b’s bound TOTP approval and retries the send', async () => {
