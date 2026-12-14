@@ -203,9 +203,8 @@ jobs:
           set -o pipefail
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
-          piece=()
-          if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
-          bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --continue --concurrency=3 "${filters[@]}" "${piece[@]}" 2>&1 |
+          if [ -s "$RUNNER_TEMP/piece.txt" ]; then export INTAFACED_VITEST_SHARD="$(cat "$RUNNER_TEMP/piece.txt")"; fi
+          bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --continue --concurrency=3 "${filters[@]}" 2>&1 |
             tee -a "$RUNNER_TEMP/test-output.log"
 
       - name: Collect failing tests
