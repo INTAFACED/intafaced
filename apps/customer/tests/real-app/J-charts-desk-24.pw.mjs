@@ -553,6 +553,9 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     }),
   ).toBeVisible();
   await expect(ticket.getByRole('button', { name: 'Review order', exact: true })).toBeDisabled();
+  // The ticket is read for TEST text while it is open: a press outside it (the chain's view keys below) closes it, so it
+  // is not on the layout at the step's end.
+  await expect(ticket, 'no visible TEST label on the live ticket').not.toContainText(/\bTEST\b/);
   await ticket.getByRole('button', { name: 'Close the option ticket', exact: true }).click();
   // A paper contract picked opens its ticket, on paper and open to an order, and the chain's Simulated returns view draws its payoff.
   await contracts
@@ -563,6 +566,7 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
   await expect(ticket).toContainText('Paper');
   await expect(ticket).toContainText('DEMO');
   await expect(ticket.getByRole('button', { name: 'Review order', exact: true })).toBeEnabled();
+  await expect(ticket, 'no visible TEST label on the paper ticket').not.toContainText(/\bTEST\b/);
   // The payoff is drawn from what the ticket holds: buy 2 contracts at 1,830 TEST each, on a 65,000 strike call of
   // contract size 1 (`TEST_OPTION_LISTINGS`).
   // A ticket opens on Buy: the payoff below is a bought call.
@@ -613,9 +617,9 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
   await expect(contractChart).toBeVisible();
   await expect(contractChart.getByRole('heading', { level: 2 })).toHaveText(/^BTC .*\b65,000 Call$/);
   await expect(contractChart.getByTestId('perps-contract-quote')).toHaveText('Bid 1,830 DEMO · Ask 1,890 DEMO');
-  // No visible TEST text on the layout's chain, payoff, ticket or chart: illustrative figures read DEMO alone.
-  for (const panel of [chain, ticket, page.getByTestId('perps-chart')])
-    await expect(panel, 'no visible TEST label').not.toContainText(/\bTEST\b/);
+  // No visible TEST text on the layout's chain, payoff and chart: illustrative figures read DEMO alone. The ticket was
+  // read while open; pressing Simulated returns, outside it, closed it.
+  for (const panel of [chain, page.getByTestId('perps-chart')]) await expect(panel, 'no visible TEST label').not.toContainText(/\bTEST\b/);
   await stepPicture(page);
 });
 

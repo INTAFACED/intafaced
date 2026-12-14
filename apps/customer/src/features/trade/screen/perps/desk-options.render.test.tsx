@@ -389,6 +389,21 @@ describe("the perp desk's Options layout", () => {
     await trade('TEST-BTC-25DEC26-70000-C');
     expect(typed()).toEqual(['1', '']);
   });
+
+  // Catches: the returns view losing the size and price once the ticket closes (the entry moved into the ticket's own
+  // state), or the ticket no longer closing on a press outside it, which the journey's open-ticket reads rely on; the
+  // other cases here never close the ticket by a press outside it.
+  it("a press on the chain's Simulated returns, outside the open ticket, closes the ticket; the returns keep what it held", async () => {
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    const returns = choice('Simulated returns', host)!;
+    await act(async () => void returns.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true })));
+    await click(returns);
+    expect(host.querySelector(`[data-testid="${TICKET}"]`)).toBeNull();
+    expect(chosen('Simulated returns', host)).toBe(true);
+    expect(part('chain').textContent).toContain('You pay 50 DEMO');
+  });
 });
 
 describe("the Options chain's choices, kept in its panel's settings", () => {
