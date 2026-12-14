@@ -28,7 +28,7 @@ export const verificationPageCopy = defineCopy('account.verificationPage', {
   tradingUnread: 'Could not be read',
   restrictions: 'Restrictions on your account',
   restrictionsSub: 'What limits your account, and why',
-  aside: 'TEST network: reviews here are TEST reviews',
+  aside: 'Sandbox network: reviews here are simulated',
   stepSaved: 'Saved',
   stepSent: 'Sent for review',
   stepNext: 'Next',

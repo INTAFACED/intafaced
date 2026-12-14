@@ -43,12 +43,8 @@ export function StakingRoom() {
   );
 }
 
-function TestMark({ test, t }: { test: boolean; t: T }) {
-  return test ? (
-    <span className="lt-test" data-testid="venue-test">
-      {t('test')}
-    </span>
-  ) : null;
+function TestMark({ test: _test, t: _t }: { test: boolean; t: T }) {
+  return null;
 }
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {

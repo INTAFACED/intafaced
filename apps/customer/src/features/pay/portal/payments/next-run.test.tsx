@@ -36,12 +36,12 @@ describe('the one fee statement', () => {
     expect(percentOfBps(250)).toBe('2.50%');
     expect(percentOfBps(5)).toBe('0.05%');
     const starter = { bps: 250, source: 'local_test' as const };
-    expect(feeStory({ feeBps: 250, starterFee: starter })).toBe('Starter fee 2.50% (TEST value) — taken when a payment settles');
+    expect(feeStory({ feeBps: 250, starterFee: starter })).toBe('Starter fee 2.50% — taken when a payment settles');
     expect(feeStory({ feeBps: 250 })).toBe('Fee 2.50% — taken when a payment settles');
     expect(feeStory({ feeBps: 100, starterFee: starter })).toBe('Fee 1.00% — taken when a payment settles');
     expect(feeStory({ feeBps: null })).toBe('No rate is set on your account.');
     expect(feeStory(null)).toBe('No rate is set on your account.');
-    expect(starterFeeStory(starter)).toBe('Starter fee 2.50% (TEST value) — taken when a payment settles');
+    expect(starterFeeStory(starter)).toBe('Starter fee 2.50% — taken when a payment settles');
     expect(starterFeeStory(null)).toBeNull();
   });
 });

@@ -98,7 +98,7 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
   const list = page.getByTestId('venue-contract-list');
   await expect(contracts(page)).toHaveCount(markets.length);
   for (const m of markets) await expect(list.getByRole('button', { name: `${m.symbol} · ${displayName}` })).toBeVisible();
-  await expect(list.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(list.getByTestId('venue-test')).toHaveCount(0);
   for (const part of ['venue-contract-strip', 'venue-wallet', 'venue-balances', 'venue-margin', 'venue-ticket', 'venue-blotter'])
     await expect(page.getByTestId(part)).toBeVisible();
 
@@ -174,7 +174,7 @@ test(`${J} #2 opens the gated list: each contract marked open or blocked for thi
   const panelOf = (p) => p.getByTestId('venue-gated-list');
   const panel = panelOf(page);
   await expect(panel).toBeVisible();
-  await expect(panel.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(panel.getByTestId('venue-test')).toHaveCount(0);
 
   /** The screen matches the service, contract by contract: open or blocked, and each reason by its code, no other. */
   async function shownAsService(body, { on = page, symbols } = {}) {
@@ -330,7 +330,7 @@ test(`${J} #4 picks the contract and reads its strip: family, settle asset, cont
   await pick.click();
   await expect(pick).toHaveAttribute('aria-pressed', 'true');
   await expect(strip.getByRole('heading')).toContainText(SYMBOL);
-  await expect(strip.getByTestId('venue-test')).toHaveText('TEST');
+  await expect(strip.getByTestId('venue-test')).toHaveCount(0);
   const m = await venueMarket(SYMBOL);
   expect(m.kind).toBe('perpetual');
   await expect(strip.getByTestId('venue-family')).toHaveText('Perpetual');
@@ -456,7 +456,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const [shownTotal, settle] = (await text('total')).split(' ');
   expect(sameDecimal(shownTotal, fromUnits(total)) && settle === 'USDC').toBe(true);
   await expect(line(sheet, 'leverage')).toHaveText(`${LEVERAGE}x, Isolated`);
-  await expect(sheet.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(sheet.getByTestId('venue-test')).toHaveCount(0);
   await stepPicture();
 
   // Our builder fee is approved here, once, so the open in #8 asks for one signature.
@@ -543,7 +543,7 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   // The as-of line names the venue's own time: the asOf of a positions read the desk made in this step, written to the
   // second as the app writes an event's time ("As of Today, 12:20:33"; VenueKit useAsOfText).
   await expectPositionsAsOf(page, room, reads, from);
-  await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(room.getByTestId('venue-test')).toHaveCount(0);
   // The step's picture is of the positions room, every figure the step names whole in it.
   await openPositionsRoom(page, row, ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
 });

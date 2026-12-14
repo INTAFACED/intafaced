@@ -75,7 +75,7 @@ export {
   type PriceLineStore,
 } from './screen/price-lines';
 export { computeStudy } from './screen/studies/compute';
-export { dataStatus, type DataStatus, TEST_EVIDENCE_PREFIX, tradeRefusal, type TradeRefusal } from './screen/data-status';
+export { dataStatus, type DataStatus, tradeRefusal, type TradeRefusal } from './screen/data-status';
 export { describeFeatureset, FEATURESETS } from './screen/featureset';
 export { drawingsCopy, type drawingsMessages } from './screen/drawings/copy';
 export { drawingsKey, readDoc, roomDrawings, writeDoc } from './screen/drawings/store';
@@ -83,7 +83,7 @@ export { locateDate, olderBars, withHistory } from './screen/history';
 export { pricePane, type PricePaneHost } from './screen/trading/ChartTrading';
 export { protectionCheck, samePrice, snapToTick } from './screen/trading/chart-orders';
 export { refusalText, StatusBanner, StatusChip } from './screen/DataStatus';
-export { rememberLastTrade, useMarketLifecycle, useServerClock } from './screen/market-state';
+export { rememberLastTrade, useServerClock } from './screen/market-state';
 export { templatesCopy } from './screen/templates-copy';
 export { tickClearance } from './screen/tick-clearance';
 export { type AccountStudies, StudiesBar } from './screen/studies/StudiesBar';

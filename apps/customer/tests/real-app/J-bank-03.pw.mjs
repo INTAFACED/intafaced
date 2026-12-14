@@ -247,7 +247,7 @@ test(`${J} #1 opens cash out and enters the amount: the partner's quote with its
   await expect(quote).toContainText('1.5 EUR');
   await expect(quote).toContainText('16.5 EUR');
   await expect(quote.getByText('not set')).toHaveCount(0);
-  await expect(page.getByTestId('cash-out-stand-in')).toContainText('TEST price from a stand-in');
+  await expect(page.getByTestId('cash-out-stand-in')).toContainText('Sample price from a stand-in');
   await expect(page.getByTestId('cash-out-blocker')).toHaveCount(0);
   await expect(page.getByTestId('cash-out')).not.toContainText('WEST1234');
   // The bank says the same figures, and that the balance is the partner's.

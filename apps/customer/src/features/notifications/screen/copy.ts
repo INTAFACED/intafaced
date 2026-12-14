@@ -11,7 +11,6 @@ export const notifyCopy = defineCopy('notifications', {
   '{count} new': '{count} new',
   All: 'All',
   Unread: 'Unread',
-  TEST: 'TEST',
   'Notification filters': 'Notification filters',
   'Notification list': 'Your notifications',
   'Latest notifications': 'Latest notifications',

@@ -167,13 +167,13 @@ async function depositTwentyFive() {
       </TestWalletProvider>,
     ),
   );
-  await vi.waitFor(() => expect(button('Deposit TEST USDC')).toBeDefined());
+  await vi.waitFor(() => expect(button('Deposit USDC')).toBeDefined());
   const input = host.querySelector<HTMLInputElement>('input[name="venue-amount"]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '25');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  act(() => button('Deposit TEST USDC').click());
+  act(() => button('Deposit USDC').click());
   await vi.waitFor(() => expect(note()).not.toBeNull());
 }
 
@@ -181,7 +181,7 @@ describe('the room calls a deposit credited only from the venue’s record of it
   it('a free balance risen by more than the deposit while the venue still confirms it is not called credited', async () => {
     venue.afterSend = { free: '200', row: 'confirming' };
     await depositTwentyFive();
-    const waiting = 'Your wallet sent 25 TEST USDC to the venue. Waiting for the venue to credit it.';
+    const waiting = 'Your wallet sent 25 USDC to the venue. Waiting for the venue to credit it.';
     await round();
     expect(note()).toBe(waiting);
     await round();
@@ -189,7 +189,7 @@ describe('the room calls a deposit credited only from the venue’s record of it
 
     venue.row = 'credited';
     await round();
-    await vi.waitFor(() => expect(note()).toBe('The venue credited 25 TEST USDC.'));
+    await vi.waitFor(() => expect(note()).toBe('The venue credited 25 USDC.'));
   });
 
   it('a credit landing between the room’s two reads leaves the figure the venue holds after it, never the one before (J-wallet-09 #3, #14300)', async () => {
@@ -197,10 +197,10 @@ describe('the room calls a deposit credited only from the venue’s record of it
     await depositTwentyFive();
     await round();
     venue.creditBetweenReads = true;
-    const credited = 'The venue credited 25 TEST USDC.';
+    const credited = 'The venue credited 25 USDC.';
     for (let i = 0; i < 3 && note() !== credited; i += 1) await round();
     expect(note()).toBe(credited);
-    expect(host.querySelector('[data-testid="venue-balance"]')?.textContent).toBe('125 TEST USDC');
+    expect(host.querySelector('[data-testid="venue-balance"]')?.textContent).toBe('125 USDC');
     expect(waits.pending).toHaveLength(0);
   });
 
@@ -208,6 +208,6 @@ describe('the room calls a deposit credited only from the venue’s record of it
     venue.afterSend = { free: '50', row: 'credited' };
     await depositTwentyFive();
     await round();
-    await vi.waitFor(() => expect(note()).toBe('The venue credited 25 TEST USDC.'));
+    await vi.waitFor(() => expect(note()).toBe('The venue credited 25 USDC.'));
   });
 });

@@ -70,7 +70,7 @@ export function PqEvmSide(props: {
     const signed = trip && trip.userId === userId && trip.account === owner ? signedBack(window.location.hash, trip.visit) : null;
     return trip && signed ? { trip, signed } : null;
   });
-  const mark = (figure: string) => (ready?.test ? `TEST ${plainDecimal(figure)} USDC` : `${plainDecimal(figure)} USDC`);
+  const mark = (figure: string) => `${plainDecimal(figure)} USDC`;
 
   const refused = (title: string, failure: Failed) => {
     const left = list.resource.status === 'ready' ? mark(list.resource.data.leftToday) : null;

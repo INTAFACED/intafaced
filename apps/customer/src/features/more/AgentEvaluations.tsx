@@ -230,7 +230,7 @@ function Evaluations({
           </Text>
           <p>
             {t('score')}: <strong data-testid="eval-score">{latest.score}%</strong> · {t('verdict')}:{' '}
-            <strong data-testid="eval-verdict">{t(`verdict_${latest.verdict}`)}</strong> · TEST
+            <strong data-testid="eval-verdict">{t(`verdict_${latest.verdict}`)}</strong>
           </p>
           <p className="lt-muted">
             {t('scoreLine', { passed: String(latest.passed), total: String(latest.total), threshold: latest.threshold })}
