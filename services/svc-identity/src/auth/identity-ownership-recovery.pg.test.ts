@@ -75,7 +75,7 @@ function signedHeaders(userId: string, sessionId: string, scopes = ['identity:re
     scopes,
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
   };
   const raw = encodePrincipal(principal);
   return {

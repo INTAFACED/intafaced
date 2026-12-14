@@ -31,7 +31,6 @@ const migrations = readdirSync(drizzle)
   .map((f) => readFileSync(join(drizzle, f), 'utf8'));
 
 const SECRET = 'svc-pay-settlement-assets-test-secret-32';
-const DAY_MS = 86_400_000;
 
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -51,7 +50,7 @@ const principal = (userId: string): Principal => ({
   scopes: ['pay:read', 'pay:write'],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
 });
 const ctxOf = (p: Principal): Context => ({
   principal: p,
@@ -190,8 +189,8 @@ describe('merchantMetrics.settlementAssets', { timeout: 30_000 }, () => {
       merchantId: m.id,
       window: new Date().toISOString().slice(0, 10),
       assetId: 'USDT',
-      from: new Date(Date.now() - DAY_MS),
-      to: new Date(Date.now() + DAY_MS),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
     await new MetricsProjector(sql).drain();
 

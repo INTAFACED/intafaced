@@ -269,7 +269,7 @@ describe('authorized capture reconciler', () => {
             approverId: userId,
             policyVersion: '1',
             createdAt: new Date().toISOString(),
-            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            expiresAt: '2099-01-01T00:00:00.000Z',
             status: 'CONSUMED',
             operationId: approvalId,
             kind: 'same_person',

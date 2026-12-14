@@ -19,7 +19,7 @@ import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
 import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { readFit } from './layout-fit.mjs';
-import { antiSlopFindings, drawnFindings, readDrawn } from './drawn-rules.mjs';
+import { antiSlopFindings, applyCrossRouteDates, drawnFindings, readDrawn } from './drawn-rules.mjs';
 import { assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
 export { LOADING };
@@ -422,7 +422,7 @@ export function measure({ maxText }) {
   }
 
   const declared = [...new Set([...document.fonts].map((f) => f.family.replace(/^['"]|['"]$/g, '')))];
-  const lit = !!document.querySelector('[data-look="lit"]');
+  const lit = !!document.querySelector('[data-look="lit"], [data-system="app"]:not(.app-bare)');
   return { texts, money, small, declared, lit, overflowX: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
 }
 
@@ -699,7 +699,9 @@ async function check(context, origin, target, vpName, opts) {
     await landed(page, target);
     if (target.admin && target.path !== '/login' && new URL(page.url()).pathname === '/login')
       add('signin', ['landed on /login: the console refused the TEST founder session (admin.mjs seals it as founder-session.ts)']);
-    row.lit = await page.evaluate(() => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction]'));
+    row.lit = await page.evaluate(
+      () => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction], [data-system="app"]:not(.app-bare)'),
+    );
     const freeze = await page.addStyleTag({ content: FREEZE_CSS });
     if (!(await roomLoaded(page, row))) {
       const shotPath = join(opts.out, 'shots', target.room, `${vpName}.png`);
@@ -1046,7 +1048,7 @@ function changedFiles(base) {
 function importsLit(folder) {
   try {
     return (
-      execFileSync('git', ['grep', '-l', '-E', "from '@intafaced/ui/lit|from '@intafaced/ui/src/lit", '--', folder], {
+      execFileSync('git', ['grep', '-l', '-E', 'from [\'"]@intafaced/ui/(src/)?(lit|app)', '--', folder], {
         cwd: ROOT,
         encoding: 'utf8',
         maxBuffer: 256 * 1024 * 1024,
@@ -1226,6 +1228,7 @@ async function main(opts) {
     };
     rows.push(r);
   }
+  applyCrossRouteDates(rows);
   const v = report(rows, opts);
   if (v.mode === 'block') process.exit(1);
 }
@@ -1488,6 +1491,8 @@ async function prMain(opts) {
       if (on('after')) v.drawn = { ...on('after'), before: on('before')?.headings ?? [] };
     }
 
+  applyCrossRouteDates(rows.before);
+  applyCrossRouteDates(rows.after);
   const litTargets = new Set(rows.after.filter((r) => r.lit).map((r) => r.target));
   let fresh = policy.newFindings(rows.before, rows.after);
   let restored = [];
@@ -1496,6 +1501,7 @@ async function prMain(opts) {
   if (revert?.culprit) {
     const rooms = reached.filter((t) => fresh.some((f) => f.target === t.name && litTargets.has(f.target)));
     rows.parent = rooms.length ? (await checkSides(['parent'], rooms)).parent : [];
+    applyCrossRouteDates(rows.parent);
     ({ kept: fresh, restored } = policy.restoredFindings(fresh, rows.parent));
   }
   await browser.close();
