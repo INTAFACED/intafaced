@@ -162,6 +162,40 @@ async function ghGet(path, { json = true } = {}) {
   return json ? JSON.parse(text) : text;
 }
 
+export function parseMergedWithMain(log) {
+  const text = String(log ?? '');
+  const m = /main moved from ([0-9a-f]{40}) to ([0-9a-f]{40}) since this change was tested/.exec(text);
+  if (!m) return null;
+  const zeroOverlap = /both reach 0 test files, 0 browser specs and the types of nothing/.test(text);
+  const passedTogether = /the change and main as it is now pass together/.test(text);
+  const excused = /Main fails this alone/.test(text);
+  if (excused || (!zeroOverlap && !passedTogether)) return null;
+  return { from: m[1], base: m[2] };
+}
+
+export function isPrRunGreenForReuse(run, jobs) {
+  if (run.status === 'completed' && run.conclusion === 'success') return true;
+  if (run.status !== 'in_progress') return false;
+  if (!Array.isArray(jobs) || jobs.length === 0) return false;
+  const ciJobs = jobs.find((j) => j.name === 'CI jobs');
+  if (ciJobs?.status !== 'completed' || ciJobs.conclusion !== 'success') return false;
+  return jobs.every(
+    (j) => j.name === 'Start the seal' || (j.status === 'completed' && (j.conclusion === 'success' || j.conclusion === 'skipped')),
+  );
+}
+
+export function mergedCoveredPackages(root = ROOT) {
+  try {
+    const pkg = JSON.parse(readFileSync(`${root}/apps/customer/package.json`, 'utf8'));
+    const deps = Object.keys(pkg.dependencies ?? {})
+      .filter((d) => d.startsWith('@intafaced/'))
+      .map((d) => `packages/${d.split('/')[1]}`);
+    return new Set(['apps/customer', ...deps]);
+  } catch {
+    return new Set();
+  }
+}
+
 export async function inspectCommitPr(repo, commitSha, read = ghGet) {
   const pulls = await read(`/repos/${repo}/commits/${commitSha}/pulls`);
   const pr = mergedPull(pulls, commitSha, repo);
@@ -175,8 +209,7 @@ export async function inspectCommitPr(repo, commitSha, read = ghGet) {
         r.head_sha === head &&
         r.path === '.github/workflows/ci.yml' &&
         r.head_repository?.full_name === repo &&
-        r.status === 'completed' &&
-        r.conclusion === 'success',
+        ((r.status === 'completed' && r.conclusion === 'success') || r.status === 'in_progress'),
     )
     .sort((a, b) => b.id - a.id)
     .slice(0, 2);
@@ -184,8 +217,15 @@ export async function inspectCommitPr(repo, commitSha, read = ghGet) {
 
   for (const run of candidates) {
     const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest`, read)) ?? [];
+    if (!isPrRunGreenForReuse(run, jobs)) continue;
     const affJob = jobs.find((j) => j.name === JOB.tests && j.conclusion === 'success');
     const gatesJob = jobs.find((j) => j.name === JOB.gates && j.conclusion === 'success');
+    const mergedJob = jobs.find(
+      (j) =>
+        j.name === 'Merged with main' &&
+        j.conclusion === 'success' &&
+        j.steps?.some((s) => s.name === 'What the change and newer main both reach' && s.conclusion === 'success'),
+    );
     const excused = jobs.find(
       (j) => j.name.startsWith('Tests (') && j.steps?.some((s) => s.name === EXCUSE_STEP && s.conclusion !== 'skipped'),
     );
@@ -195,12 +235,14 @@ export async function inspectCommitPr(repo, commitSha, read = ghGet) {
       toolingJobs.length > 0 &&
       ['1/4', '2/4', '3/4', '4/4'].every((sh) => toolingJobs.some((j) => j.name === `Tooling tests (${sh})` && j.conclusion === 'success'));
 
-    const [affLog, gatesLog] = await Promise.all([
+    const [affLog, gatesLog, mergedLog] = await Promise.all([
       affJob ? read(`/repos/${repo}/actions/jobs/${affJob.id}/logs`, { json: false }).catch(() => null) : null,
       gatesJob ? read(`/repos/${repo}/actions/jobs/${gatesJob.id}/logs`, { json: false }).catch(() => null) : null,
+      mergedJob ? read(`/repos/${repo}/actions/jobs/${mergedJob.id}/logs`, { json: false }).catch(() => null) : null,
     ]);
     const testsSeen = affLog ? testedIn('tests', affLog) : null;
     const gatesSeen = gatesLog ? testedIn('gates', gatesLog) : null;
+    const mergedSeen = mergedLog ? parseMergedWithMain(mergedLog) : null;
     if (testsSeen?.head === head) {
       return {
         ok: true,
@@ -209,6 +251,7 @@ export async function inspectCommitPr(repo, commitSha, read = ghGet) {
         head,
         testsBase: testsSeen.base,
         testsMerge: testsSeen.merge,
+        mergedBase: mergedSeen && mergedSeen.from === testsSeen.base ? mergedSeen.base : null,
         gatesBase: gatesSeen?.head === head ? gatesSeen.base : null,
         gatesOk: Boolean(gatesJob && gatesSeen?.head === head),
         toolingOk: Boolean(gatesJob && toolingOk),
@@ -232,6 +275,7 @@ export function evaluateClosure({
   readerFiles = null,
   toolingTarget = { mode: 'full', files: [] },
   toolingTargetsOf = null,
+  mergedCoveredPkgs = null,
   maxTargetedTests = 120,
 }) {
   if (!baseSha) {
@@ -389,18 +433,53 @@ export function evaluateClosure({
         .filter(Boolean),
     ),
   ];
+  const coveredPkgs = mergedCoveredPkgs instanceof Set ? mergedCoveredPkgs : new Set(mergedCoveredPkgs ?? []);
+  const externalCrossRead = (file) => {
+    const f = posixPath(file);
+    return (crossReads ?? []).some((e) => {
+      const testPkg = packageDirOf(e.testFile);
+      if (!testPkg || coveredPkgs.has(testPkg)) return false;
+      return e.targets.some((t) => matchesPrefix(f, t));
+    });
+  };
+  const effectiveMovedFor = (c) => {
+    if (
+      !c.mergedBlobsVerified ||
+      !Array.isArray(c.mergedCoveredDelta) ||
+      !Array.isArray(c.postMergedMovedFiles) ||
+      coveredPkgs.size === 0
+    ) {
+      return c.movedFiles;
+    }
+    const delta = c.mergedCoveredDelta;
+    if (delta.some((mf) => isMovedGlobalForCommit(mf, c.files) || PACKAGE_CFG_RE.test(mf) || isRustFile(mf))) {
+      return c.movedFiles;
+    }
+    const coveredInput = (f) => {
+      const p = posixPath(f);
+      if (ignoreFiles.has(p) || isNonVitestFile(p) || p.endsWith('.md') || p.endsWith('.pw.mjs')) return true;
+      if ((mappedReaders[p] ?? []).some((rf) => !coveredPkgs.has(packageDirOf(rf)))) return false;
+      const pkg = packageDirOf(p);
+      return Boolean(pkg && coveredPkgs.has(pkg) && !externalCrossRead(p));
+    };
+    if (c.files.every(coveredInput) && delta.every(coveredInput)) {
+      return c.postMergedMovedFiles;
+    }
+    return c.movedFiles;
+  };
   const allPrsVerified =
     commits.length > 0 &&
     commits.length <= 15 &&
     commits.every((c) => c.prInfo?.ok && Array.isArray(c.movedFiles) && c.prBlobsVerified !== false);
   if (allPrsVerified) {
-    const anyMovedGlobal = commits.some((c) => c.movedFiles.some((mf) => isMovedGlobalForCommit(mf, c.files)));
+    const effectiveByCommit = commits.map((c) => ({ c, moved: effectiveMovedFor(c) }));
+    const anyMovedGlobal = effectiveByCommit.some(({ c, moved }) => moved.some((mf) => isMovedGlobalForCommit(mf, c.files)));
     if (!anyMovedGlobal) {
       const interactionTests = new Set();
       const overlapBuildPkgs = new Set();
       let fellBack = false;
 
-      for (const c of commits) {
+      for (const { c, moved } of effectiveByCommit) {
         const rSelf = reachTests(graph, c.files, { crossReads, ignoreFiles, readerFiles: mappedReaders });
         if (rSelf.fallback) {
           fellBack = true;
@@ -408,7 +487,7 @@ export function evaluateClosure({
         }
         const movedNonCfg = [];
         const movedCfgPkgs = new Set();
-        for (const mf of c.movedFiles) {
+        for (const mf of moved) {
           if (isRustFile(mf) && !/^(?:apps|services|packages)\//.test(posixPath(mf))) continue;
           if (PACKAGE_CFG_RE.test(mf)) {
             const p = packageDirOf(mf);
@@ -434,9 +513,9 @@ export function evaluateClosure({
           if (movedSet.has(t) || (tPkg && movedCfgPkgs.has(tPkg))) interactionTests.add(t);
         }
         const tsSelf = c.files.filter((f) => /\.(?:[cm]?tsx?|json|css)$/.test(f) && !/\.(?:test|spec|compare)\./.test(f));
-        const tsMoved = c.movedFiles.filter((f) => /\.(?:[cm]?tsx?|json|css)$/.test(f) && !/\.(?:test|spec|compare)\./.test(f));
+        const tsMoved = moved.filter((f) => /\.(?:[cm]?tsx?|json|css)$/.test(f) && !/\.(?:test|spec|compare)\./.test(f));
         const extraSelf = readerDirsFor(c.files);
-        const extraMoved = readerDirsFor(c.movedFiles);
+        const extraMoved = readerDirsFor(moved);
         if ((tsSelf.length || extraSelf.length) && (tsMoved.length || extraMoved.length)) {
           const pSelf = new Set(affectedPackagesForTask(tsSelf, { ws, task: 'typecheck', crossReads, extraDirs: extraSelf }).dirs);
           const pMoved = affectedPackagesForTask(tsMoved, { ws, task: 'typecheck', crossReads, extraDirs: extraMoved }).dirs;
@@ -754,6 +833,9 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet, 
       const prInfo = await inspectCommitPr(repo, cSha, read).catch((e) => ({ ok: false, why: e.message.split('\n')[0] }));
       let movedFiles = null;
       let toolingMovedFiles = null;
+      let mergedCoveredDelta = null;
+      let postMergedMovedFiles = null;
+      let mergedBlobsVerified = false;
       let exactTreeMatch = false;
       let exactGatesTreeMatch = false;
       let prBlobsVerified = false;
@@ -798,6 +880,30 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet, 
             prBlobsVerified = true;
           }
         }
+        if (prInfo.mergedBase && prInfo.mergedBase !== prInfo.testsBase && afterMoved !== null) {
+          if (gitOk(root, 'cat-file', '-e', `${prInfo.mergedBase}^{commit}`) === null) {
+            gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=50', '--filter=blob:none', 'origin', prInfo.mergedBase);
+          }
+          if (gitOk(root, 'merge-base', '--is-ancestor', prInfo.mergedBase, parent) !== null) {
+            const mDelta = blobDiff(root, prInfo.testsBase, prInfo.mergedBase);
+            const postBefore = blobDiff(root, prInfo.mergedBase, parent);
+            if (mDelta !== null && postBefore !== null) {
+              mergedCoveredDelta = mDelta;
+              postMergedMovedFiles = [...new Set([...postBefore, ...afterMoved])];
+              if (gitOk(root, 'cat-file', '-e', `${prInfo.head}^{commit}`) === null) {
+                gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=2', '--filter=blob:none', 'origin', prInfo.head);
+              }
+              const mTree = gitOk(root, 'merge-tree', '--write-tree', prInfo.mergedBase, prInfo.head)?.split('\n')[0];
+              const postSet = new Set(postMergedMovedFiles);
+              const unconflicted = files.filter((f) => !postSet.has(f));
+              if (mTree && unconflicted.length > 0) {
+                mergedBlobsVerified = gitOk(root, 'diff', '--name-only', mTree, cSha, '--', ...unconflicted) === '';
+              } else if (mTree && unconflicted.length === 0) {
+                mergedBlobsVerified = true;
+              }
+            }
+          }
+        }
         if (prInfo.gatesBase === parent) {
           if (gitOk(root, 'cat-file', '-e', `${prInfo.head}^{commit}`) === null) {
             gitOk(root, 'fetch', '--no-tags', '--quiet', '--depth=2', '--filter=blob:none', 'origin', prInfo.head);
@@ -806,7 +912,20 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet, 
           exactGatesTreeMatch = gitOk(root, 'merge-tree', '--write-tree', prInfo.gatesBase, prInfo.head)?.split('\n')[0] === tree;
         }
       }
-      return { sha: cSha, parent, files, prInfo, movedFiles, toolingMovedFiles, exactTreeMatch, exactGatesTreeMatch, prBlobsVerified };
+      return {
+        sha: cSha,
+        parent,
+        files,
+        prInfo,
+        movedFiles,
+        toolingMovedFiles,
+        mergedCoveredDelta,
+        postMergedMovedFiles,
+        mergedBlobsVerified,
+        exactTreeMatch,
+        exactGatesTreeMatch,
+        prBlobsVerified,
+      };
     }),
   );
 
@@ -871,6 +990,7 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet, 
     crossReads,
     toolingTarget,
     toolingTargetsOf,
+    mergedCoveredPkgs: mergedCoveredPackages(root),
   });
   return { baseSha, baseWhy: basePick.why, diffFromBase, commits, ...verdict };
 }

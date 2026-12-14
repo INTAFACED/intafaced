@@ -11,11 +11,10 @@ import { TestVenueProvider } from '../../venue/venue.testkit';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let ratioShown: { known: false } | { known: true; value: string } = { known: false };
-
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) }),
-}));
+const unreachableApi = new Proxy(
+  {},
+  { get: (_t, prop) => (prop === 'then' ? undefined : async () => ({ ok: false, reason: 'unreachable' })) },
+);
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -45,6 +44,7 @@ function openAccount(hideBalances: boolean) {
   act(() =>
     root.render(
       <TestVenueProvider
+        api={unreachableApi}
         read={(_fn: unknown, key: string) => {
           const read = (value: unknown) => ({ data: { asOf: '2026-12-02T00:00:00Z', value }, failure: null, reload: vi.fn() });
           if (key.startsWith('acct-bal:')) return read([{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }]);

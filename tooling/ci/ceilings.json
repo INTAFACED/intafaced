@@ -18,7 +18,7 @@
       "room": 300
     },
     "wire bytes": {
-      "max": 283774,
+      "max": 283464,
       "room": 10000
     },
     "CI time": {
@@ -34,7 +34,7 @@
       "room": 465
     },
     "markdown lines": {
-      "max": 3757,
+      "max": 3714,
       "room": 100
     },
     "F2 survivors": {

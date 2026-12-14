@@ -1,8 +1,10 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToStaticMarkup as rawRender } from 'react-dom/server';
+import type { ReactNode } from 'react';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { z } from 'zod';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { currentPreferences, savePreferences } from '../../shared/preferences';
+import { TestSessionProvider } from '../session';
 
 savePreferences({ hideBalances: true });
 beforeEach(() => {
@@ -12,10 +14,9 @@ afterAll(() => {
   savePreferences({ hideBalances: false });
 });
 
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  return { ...real, useSession: () => ({ api: { canWrite: () => true, query: async () => ({ ok: false }) }, userId: 'user-1' }) as never };
-});
+const sessionApi = { canWrite: () => true, query: async () => ({ ok: false }) };
+const renderToStaticMarkup = (node: ReactNode) =>
+  rawRender(<TestSessionProvider value={{ api: sessionApi, userId: 'user-1' }}>{node}</TestSessionProvider>);
 import { businessCopy } from './business-copy';
 import { ApprovalRow } from './business-bank/BusinessAccounts';
 import { PayrollRun, payrollSpec } from './BusinessPayroll';

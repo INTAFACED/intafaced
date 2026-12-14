@@ -77,6 +77,8 @@ const ACTIVITY = [
 
 const api = {
   rest: async (path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
+    if (path === '/venue/status')
+      return doorOff ? { ok: true, data: { enabled: false } } : { ok: true, data: { enabled: true, available: true, chainId: 84532 } };
     calls.push({ kind: opts.method ?? 'GET', target: path, body: opts.body });
     if (doorOff) return { ok: false, reason: 'not_mounted', message: 'off', code: 'trade.user_venue_off' };
     if (path === '/venue/agent-accounts/terms') return { ok: true, data: { ceiling, asset: 'USDC', agentPermission: permission } };
@@ -202,11 +204,6 @@ vi.mock('../protocol/wallet/WalletProvider', () => ({
         }
       : { status: 'disconnected', address: null, wallets: [], problem: null, sign: async () => ({ status: 'rejected' }) },
 }));
-vi.mock('../trade/use-venue-mode', () => ({
-  useVenueMode: () =>
-    doorOff ? { mode: 'off' } : { mode: 'on', status: { enabled: true, available: true, chainId: 84532 }, reload: () => undefined },
-}));
-
 import { TestSessionProvider } from '../session';
 const { AgentConnect } = await import('./AgentConnect');
 

@@ -16,10 +16,13 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const SECRET = 'rt-secret-that-must-never-reach-the-page';
 type Call = { url: string; init: RequestInit };
 
+const FIXED_NOW_MS = Date.parse('2026-12-01T00:00:00Z');
+const nowMs = () => vi.getMockedSystemTime()?.getTime() ?? FIXED_NOW_MS;
+
 const session = (token: string, expiresInMs = 900_000) => ({
   userId: USER,
   accessToken: token,
-  expiresAt: new Date(Date.now() + expiresInMs).toISOString(),
+  expiresAt: new Date(nowMs() + expiresInMs).toISOString(),
 });
 const ok = (data: unknown) => new Response(JSON.stringify({ result: { data } }), { status: 200 });
 const refusal = (status: number, code: string) =>
@@ -133,15 +136,31 @@ describe('single flight', () => {
     const { manager, names } = fakeLocks();
     let active = 0,
       peak = 0;
+    let firstArrived!: () => void;
+    const arrived = new Promise<void>((resolve) => {
+      firstArrived = resolve;
+    });
+    let releaseFirst!: () => void;
+    const holdFirst = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
     const { calls, fetcher } = fakeFetch(async (_call, n) => {
       peak = Math.max(peak, ++active);
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      if (n === 1) {
+        firstArrived();
+        await holdFirst;
+      }
       active -= 1;
       return ok(session('tab' + n));
     });
     const tabA = createSessionRefresher({ fetch: fetcher, locks: manager, retryDelayMs: 0 });
     const tabB = createSessionRefresher({ fetch: fetcher, locks: manager, retryDelayMs: 0 });
-    const outcomes = await Promise.all([tabA.refresh(), tabB.refresh()]);
+    const pending = Promise.all([tabA.refresh(), tabB.refresh()]);
+    await arrived;
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+    releaseFirst();
+    const outcomes = await pending;
     expect(outcomes.map((o) => o.kind)).toEqual(['session', 'session']);
     expect(calls).toHaveLength(2);
     expect(peak).toBe(1);
@@ -296,7 +315,7 @@ describe('session controller', () => {
   it('a tab that slept past its token refreshes on the 401 instead of signing out; a refused refresh still signs out', async () => {
     const slept = build((_call, n) => ok(session('t' + n, 60_000)));
     await slept.controller.start();
-    vi.setSystemTime(Date.now() + 30 * 60_000);
+    vi.setSystemTime(nowMs() + 30 * 60_000);
     slept.controller.unauthorized('t1');
     expect(slept.controller.getState().session?.accessToken).toBe('t1');
     await vi.advanceTimersByTimeAsync(0);
@@ -313,7 +332,7 @@ describe('session controller', () => {
     await offline.controller.start();
     await vi.advanceTimersByTimeAsync(31_050);
     expect(offline.calls).toHaveLength(3);
-    vi.setSystemTime(Date.now() + 60_000);
+    vi.setSystemTime(nowMs() + 60_000);
     offline.controller.unauthorized('t1');
     expect(offline.controller.getState().session?.accessToken).toBe('t1');
     await vi.advanceTimersByTimeAsync(0);
@@ -323,7 +342,7 @@ describe('session controller', () => {
 
     const ended = build((_call, n) => (n === 1 ? ok(session('t1', 60_000)) : refusal(401, 'auth.session_invalid')));
     await ended.controller.start();
-    vi.setSystemTime(Date.now() + 30 * 60_000);
+    vi.setSystemTime(nowMs() + 30 * 60_000);
     ended.controller.unauthorized('t1');
     await vi.advanceTimersByTimeAsync(0);
     expect(ended.controller.getState().session).toBeNull();
@@ -427,10 +446,10 @@ describe('lost reply recovery (server reuse grace is 10 s)', () => {
   it('gives up on a silent request after 5 s, not 15 s, and retries once 1.5 s later', async () => {
     expect([REFRESH_TIMEOUT_MS, REFRESH_RETRY_MS]).toEqual([5_000, 1_500]);
     const sent: number[] = [];
-    const t0 = Date.now();
+    const t0 = nowMs();
     const aborted: boolean[] = [];
     const fetcher = (async (_url: string, init: RequestInit) => {
-      sent.push(Date.now() - t0);
+      sent.push(nowMs() - t0);
       if (sent.length > 1) return ok(session('recovered'));
       return new Promise<Response>((_resolve, reject) =>
         init.signal?.addEventListener('abort', () => {
@@ -1293,10 +1312,10 @@ describe('a tab whose token another tab replaced (#13272)', () => {
           server.gen += 1;
           server.previous = server.refresh;
           server.refresh = 'r' + server.gen;
-          server.rotatedAt = Date.now();
+          server.rotatedAt = nowMs();
           server.live = 't' + server.gen;
           reply = ok(session(server.live));
-        } else if (jar.cookie === server.previous && Date.now() - server.rotatedAt <= 10_000) reply = ok(session(server.live));
+        } else if (jar.cookie === server.previous && nowMs() - server.rotatedAt <= 10_000) reply = ok(session(server.live));
         else reply = refusal(401, 'auth.session_reused');
         const cookie = reply.ok ? server.refresh : jar.cookie;
         await sleep(trip / 2);
@@ -1397,7 +1416,7 @@ describe('a tab whose token another tab replaced (#13272)', () => {
 
   // Catches: an access token's expiry is whole seconds, so another tab's word tying it was dropped and the desk signed out.
   it('a token another tab got in the same second as the one the cookie just gave, its expiry equal to the second, is taken, not signed out', async () => {
-    const tied = new Date(Math.ceil((Date.now() + 900_000) / 1_000) * 1_000).toISOString();
+    const tied = new Date(Math.ceil((nowMs() + 900_000) / 1_000) * 1_000).toISOString();
     const net = fakeFetch((_call, n) => ok(n === 1 ? session('t1') : { userId: USER, accessToken: 't2', expiresAt: tied }));
     const channel: ChannelLike = { onmessage: null, postMessage() {}, close() {} };
     const desk = createSessionController({
