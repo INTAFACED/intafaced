@@ -7,9 +7,10 @@ import { ROOT, api, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { openSpendable, signIn, signUp, verify } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { ageRecord } from './test-age.mjs';
-import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, TOKEN_USDC, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import {
+  chainBalance,
   continueInWallet,
   openVenueDesk,
   sameDecimal,
@@ -257,6 +258,9 @@ async function openHome(page) {
   await toHome(page);
   return wallet;
 }
+/** The wallet's TEST USDC on the chain, as a decimal: the wallet's only coin Spendable now counts. */
+const walletDollars = async (owner) => fromUnits((await chainBalance(TOKEN_USDC.address, owner)) * 10n ** 12n);
+
 const part = (page, id) => page.getByTestId('spendable-now').locator(`li[data-spendable="${id}"]`);
 const amountOf = async (locator) =>
   (await locator.innerText())
@@ -303,6 +307,8 @@ test(`${J} #1 opens Home: Spendable now is the partner balance, the venue's with
 
   // The venue: TEST USDC, our builder fee approved, 10x isolated, a gold long left open and a BTC long #2 closes.
   fundOnTestChain(owner, 'venue');
+  // The wallet: the chain's TESTUSD (no published price, never counted) and TEST USDC, the dollar coin Spendable now counts.
+  fundOnTestChain(owner, 'usdc');
   const { chainId, id: venueId } = await venueInfo();
   await testDeposit(owner, 'USDC', VENUE_USDC, `${chainId}:0x${randomBytes(32).toString('hex')}:0`);
   const deposit = (await testVenue('/venue')).body.deposit;
@@ -328,13 +334,17 @@ test(`${J} #1 opens Home: Spendable now is the partner balance, the venue's with
   const venue = await venueBalance(owner, 'USDC');
   const withdrawable = await venueWithdrawable(owner);
   expect(toUnits(withdrawable) < toUnits(venue.free), 'the venue keeps its fee out of what it lets leave').toBe(true);
-  // Why the wallet's part is 0: Home's own wallet part holds the chain's TESTUSD and values it at nothing (no published
-  // price), so Spendable now counts none of it; a wallet part read as 0 for any other reason fails here.
+  const walletUsdc = await walletDollars(owner);
+  expect(toUnits(walletUsdc) > 0n, 'the wallet holds TEST USDC on the chain').toBe(true);
+  // Spendable now's wallet part is the wallet's TEST USDC, read from the chain, which Money values at one dollar; the
+  // chain's TESTUSD it also holds has no published price, so Home's own wallet part names it and values only the USDC.
   const standingWallet = page.getByTestId('home-standing').locator('[data-testid="standing-part"][data-part="wallet"]');
   await expect(standingWallet).toHaveAttribute('data-state', 'read', { timeout: 30_000 });
   await expect(standingWallet.getByTestId('standing-part-amounts')).toContainText(/\bTESTUSD\b/);
-  await expect(standingWallet).toHaveAttribute('data-value-usd', '');
-  const expected = { partner: PARTNER_USDC, venue: withdrawable, wallet: '0' };
+  await expect
+    .poll(async () => sameDecimal((await standingWallet.getAttribute('data-value-usd')) ?? '', walletUsdc), { timeout: 30_000 })
+    .toBe(true);
+  const expected = { partner: PARTNER_USDC, venue: withdrawable, wallet: walletUsdc };
   const names = {
     partner: `At ${PARTNER_BANK}`,
     venue: `Withdrawable on ${(await venueInfo()).displayName}`,
@@ -350,7 +360,7 @@ test(`${J} #1 opens Home: Spendable now is the partner balance, the venue's with
     await expect(row.locator('[data-part-source]')).toContainText(`${sources[id]}, as of`);
     await expect(row.locator('[data-part-source] time')).toHaveAttribute('dateTime', /^\d{4}-\d\d-\d\dT/);
   }
-  const total = fromUnits(toUnits(PARTNER_USDC) + toUnits(withdrawable));
+  const total = fromUnits(toUnits(PARTNER_USDC) + toUnits(withdrawable) + toUnits(walletUsdc));
   await expect
     .poll(async () => sameDecimal((await page.getByTestId('spendable-total').innerText()).replace(/,/g, '').replace(' USD', ''), total))
     .toBe(true);
@@ -560,8 +570,8 @@ test(`${J} #6 the partner's answer is held (TEST switch): "On its way", with whe
   const movesBefore = payIns(await partnerMoves(userId));
   const creditedBefore = movesBefore.length;
   const partnerBefore = fromUnits(toUnits(PARTNER_USDC) + movesBefore.reduce((sum, m) => sum + toUnits(m.amount), 0n));
-  // The wallet's 100 TESTUSD has no published price, so Spendable now counts none of it.
-  const walletBefore = fromUnits(0n);
+  // The wallet's TEST USDC counts; its TESTUSD has no published price, so Spendable now counts none of it.
+  const walletBefore = await walletDollars(owner);
   expect(fromUnits(toUnits(await amountOf(part(page, 'partner').locator('[data-part-amount]'))))).toBe(partnerBefore);
   expect(fromUnits(toUnits(await amountOf(part(page, 'wallet').locator('[data-part-amount]'))))).toBe(walletBefore);
   const expectedBefore = fromUnits(toUnits(partnerBefore) + toUnits(venueBefore) + toUnits(walletBefore));

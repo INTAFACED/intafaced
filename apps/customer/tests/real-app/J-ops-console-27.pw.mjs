@@ -10,7 +10,7 @@ import { addAuthenticator } from './identity-factors.mjs';
 import { ADMIN } from './admin.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
 import { bankOn, nextRunCode, numberShown, personApi, walletPerson } from './own-wallet-person.mjs';
-import { CHAIN_ID, TOKEN_USD, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, TOKEN_USD, TOKEN_USDC, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import {
   chainBalance,
@@ -726,6 +726,8 @@ test(`${J} #6 moves profit to spending: a signed venue withdrawal to the wallet,
 }) => {
   test.setTimeout(480_000);
   const { owner, userId } = state();
+  // TEST USDC in the wallet, the dollar coin Spendable now counts beside the unpriced TESTUSD.
+  fundOnTestChain(owner, 'usdc');
   // The partner holds the spending money itself (custody off), as at launch.
   await bank.mutate('testPartner.set', { custody: 'off' });
   // A second factor, from Security: a venue withdrawal is a stepped-up action.
@@ -848,19 +850,20 @@ test(`${J} #6 moves profit to spending: a signed venue withdrawal to the wallet,
     .poll(async () => sameDecimal(await amountOf(venueRow.locator('[data-part-amount]')), venueNow), { timeout: 30_000 })
     .toBe(true);
   keepShown(6, 'trading on the venue on Home, from the venue', await amountOf(venueRow.locator('[data-part-amount]')), venueNow);
-  // The wallet's own part, read from the chain: it holds the TEST chain's TESTUSD, which has no published price, so
-  // Money names it unpriced and Spendable now counts none of it.
+  // The wallet's own part, as the chain holds it now: its TEST USDC.
   const walletRow = part(page, 'wallet');
   await expect(walletRow.locator('[data-part-source]')).toContainText('read from the chain, as of');
-  const walletHeld = usd(await chainBalance(TOKEN_USD.address, owner));
-  expect(toUnits(walletHeld) > 0n, 'the wallet holds TESTUSD on the chain').toBe(true);
-  // Why the wallet's part is 0: Home's own wallet part holds the chain's TESTUSD and values it at nothing (no published
-  // price), so Spendable now counts none of it; a wallet part read as 0 for any other reason fails here.
+  const walletNow = usd(await chainBalance(TOKEN_USDC.address, owner));
+  expect(toUnits(walletNow) > 0n, 'the wallet holds TEST USDC on the chain').toBe(true);
+  expect(await chainBalance(TOKEN_USD.address, owner), 'and TESTUSD, which is not counted').toBeGreaterThan(0n);
+  // Spendable now's wallet part is the wallet's TEST USDC, read from the chain, which Money values at one dollar; the
+  // chain's TESTUSD it also holds has no published price, so Home's own wallet part names it and values only the USDC.
   const standingWallet = page.getByTestId('home-standing').locator('[data-testid="standing-part"][data-part="wallet"]');
   await expect(standingWallet).toHaveAttribute('data-state', 'read', { timeout: 30_000 });
   await expect(standingWallet.getByTestId('standing-part-amounts')).toContainText(/\bTESTUSD\b/);
-  await expect(standingWallet).toHaveAttribute('data-value-usd', '');
-  const walletNow = '0';
+  await expect
+    .poll(async () => sameDecimal((await standingWallet.getAttribute('data-value-usd')) ?? '', walletNow), { timeout: 30_000 })
+    .toBe(true);
   await expect
     .poll(async () => sameDecimal(await amountOf(walletRow.locator('[data-part-amount]')), walletNow), { timeout: 30_000 })
     .toBe(true);
