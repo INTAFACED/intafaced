@@ -84,7 +84,7 @@ export function DeadLink({
     ...(facts?.newGoesTo ? [{ label: t('newGoesTo'), value: facts.newGoesTo }] : []),
   ];
   return (
-    <section className="app-panel app-gbi__dead" aria-labelledby={title}>
+    <section className="app-panel app-gbi__dead" data-focus-sheet="v2-solid" aria-labelledby={title}>
       <div role="alert">
         <StateCard
           icon="unlink"
