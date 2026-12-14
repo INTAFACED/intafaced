@@ -167,6 +167,15 @@
   position: relative;
   padding: 0;
 }
+/* History in a panel: the closed positions scroll in their own region, leaving the panel 17rem under it for the fills'
+   heading and the newest fills (at least the region's headings and one row stay), so the fills that make up the newest
+   result show under it however long the list of closed positions grows. */
+@container room (min-width: 600px) {
+  .pd-panel-body .pd-blotter [data-testid='venue-history'] > .lt-table-view > .lt-table-scroll {
+    max-block-size: max(5rem, 100cqb - 17rem);
+    overflow-y: auto;
+  }
+}
 
 /* The redesign's rows (issue 12900): figures in columns of their own width, 40px high, the keys after the figures. A panel
    wide enough for all of them draws each position on one line; a narrower one wraps them (below). A phone stacks each row
