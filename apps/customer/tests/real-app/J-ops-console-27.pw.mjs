@@ -854,6 +854,12 @@ test(`${J} #6 moves profit to spending: a signed venue withdrawal to the wallet,
   await expect(walletRow.locator('[data-part-source]')).toContainText('read from the chain, as of');
   const walletHeld = usd(await chainBalance(TOKEN_USD.address, owner));
   expect(toUnits(walletHeld) > 0n, 'the wallet holds TESTUSD on the chain').toBe(true);
+  // Why the wallet's part is 0: Home's own wallet part holds the chain's TESTUSD and values it at nothing (no published
+  // price), so Spendable now counts none of it; a wallet part read as 0 for any other reason fails here.
+  const standingWallet = page.getByTestId('home-standing').locator('[data-testid="standing-part"][data-part="wallet"]');
+  await expect(standingWallet).toHaveAttribute('data-state', 'read', { timeout: 30_000 });
+  await expect(standingWallet.getByTestId('standing-part-amounts')).toContainText(/\bTESTUSD\b/);
+  await expect(standingWallet).toHaveAttribute('data-value-usd', '');
   const walletNow = '0';
   await expect
     .poll(async () => sameDecimal(await amountOf(walletRow.locator('[data-part-amount]')), walletNow), { timeout: 30_000 })

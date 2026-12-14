@@ -328,8 +328,12 @@ test(`${J} #1 opens Home: Spendable now is the partner balance, the venue's with
   const venue = await venueBalance(owner, 'USDC');
   const withdrawable = await venueWithdrawable(owner);
   expect(toUnits(withdrawable) < toUnits(venue.free), 'the venue keeps its fee out of what it lets leave').toBe(true);
-  // The wallet holds the TEST chain's 100 TESTUSD, which has no published price: Money names it unpriced, so Spendable
-  // now counts none of it.
+  // Why the wallet's part is 0: Home's own wallet part holds the chain's TESTUSD and values it at nothing (no published
+  // price), so Spendable now counts none of it; a wallet part read as 0 for any other reason fails here.
+  const standingWallet = page.getByTestId('home-standing').locator('[data-testid="standing-part"][data-part="wallet"]');
+  await expect(standingWallet).toHaveAttribute('data-state', 'read', { timeout: 30_000 });
+  await expect(standingWallet.getByTestId('standing-part-amounts')).toContainText(/\bTESTUSD\b/);
+  await expect(standingWallet).toHaveAttribute('data-value-usd', '');
   const expected = { partner: PARTNER_USDC, venue: withdrawable, wallet: '0' };
   const names = {
     partner: `At ${PARTNER_BANK}`,
