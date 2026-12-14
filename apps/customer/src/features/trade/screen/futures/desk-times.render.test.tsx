@@ -22,18 +22,6 @@ const reads = vi.hoisted(() => ({ venue: (_key: string): unknown => null, polled
 vi.mock('../../../protocol/wallet/use-polled', () => ({
   usePolled: (_load: unknown, key: string) => ({ data: reads.polled(key), failure: null, reload: () => {} }),
 }));
-vi.mock('../../use-venue-mode', async (original) => ({
-  ...(await original<typeof import('../../use-venue-mode')>()),
-  useVenueMode: () => ({ mode: 'on', status, reload: () => undefined }),
-}));
-vi.mock('../../venue/VenueSession', () => ({
-  VenueSessionPanel: () => null,
-  useDeskSession: () => ({ signing: null }),
-}));
-vi.mock('./VenueProtect', async (original) => ({
-  ...(await original<typeof import('./VenueProtect')>()),
-  useExitSigner: () => null,
-}));
 
 const payment = {
   paymentId: 'p1',
@@ -104,7 +92,17 @@ const show = (node: ReactNode) =>
           return { data: value === null ? null : { asOf: '2026-12-04T16:00:00.000Z', value }, failure: null, reload: () => {} };
         }}
       >
-        <TestSessionProvider value={{ userId: 'u-test', api: { rest: () => new Promise(() => undefined) } }}>{node}</TestSessionProvider>
+        <TestSessionProvider
+          value={{
+            userId: 'u-test',
+            api: {
+              rest: (path: string) =>
+                path === '/venue/status' ? Promise.resolve({ ok: true, data: status }) : new Promise(() => undefined),
+            },
+          }}
+        >
+          {node}
+        </TestSessionProvider>
       </TestVenueProvider>,
     ),
   );
