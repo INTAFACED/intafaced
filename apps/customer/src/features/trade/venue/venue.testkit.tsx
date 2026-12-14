@@ -43,8 +43,9 @@ function withPendingFallback(api: unknown): VenueApi {
   if (!api || typeof api !== 'object') return api as VenueApi;
   return new Proxy(api as VenueApi, {
     get(target, prop, receiver) {
-      if (prop in target) return Reflect.get(target, prop, receiver);
-      if (typeof prop === 'string') return PENDING_METHOD;
+      const value = Reflect.get(target, prop, receiver);
+      if (value !== undefined) return value;
+      if (typeof prop === 'string' && prop !== 'then') return PENDING_METHOD;
       return undefined;
     },
   });
