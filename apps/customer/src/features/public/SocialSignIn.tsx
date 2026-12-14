@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Key } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { socialSignInCopy } from './social-sign-in-copy';
+import { WayInRefusal } from './way-in/WayInFrame';
 import { IDENTITY_AUTH_OAUTH_START } from '@intafaced/contracts/identity-auth-procedures';
 import { leaveTo } from '../../app/location';
 
@@ -41,22 +42,22 @@ export function SocialSignIn({ onWallet }: { onWallet?: () => Promise<boolean> }
 
   const code = (WORDED as readonly string[]).includes(refusal?.code ?? '') ? (refusal!.code as (typeof WORDED)[number]) : undefined;
   return (
-    <div className="lt-stack">
-      <p className="lt-auth-or">{t('or')}</p>
-      <div className="lt-tile-row" data-min="narrow">
+    <div className="auth-focus__stack">
+      <p className="auth-focus__or">{t('or')}</p>
+      <div className="auth-focus__row">
         {(['social', 'wallet'] as const).map((kind) => (
-          <Button key={kind} tone="secondary" block disabled={busy !== null} onClick={() => void start(kind)}>
+          <Key key={kind} variant="line" disabled={busy !== null} onClick={() => void start(kind)}>
             {busy === kind ? t('starting') : t(kind)}
-          </Button>
+          </Key>
         ))}
       </div>
       {code ? (
-        <div className="lt-refusal" role="alert">
-          <p className="lt-refusal-body">{t(code)}</p>
-          <small className="lt-ref" lang="zxx">
+        <WayInRefusal>
+          <p>{t(code)}</p>
+          <small className="app-label" lang="zxx">
             {code}
           </small>
-        </div>
+        </WayInRefusal>
       ) : (
         refusal && <FailureNote result={refusal} />
       )}
