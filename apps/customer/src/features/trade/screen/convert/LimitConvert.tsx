@@ -9,7 +9,7 @@ import { useResource } from '../../../../shared/resource';
 import { keyOf } from '../../../../shared/resource-key';
 import { dec } from '../buy/trade-math';
 import { typedDecimal } from '../kit-parts';
-import { AmountEntry, PickRow, SheetLine, SheetNotice } from '../sheet-parts';
+import { AmountEntry, PickRow, QuickKeys, SheetLine, SheetNotice } from '../sheet-parts';
 import { convertCopy } from './copy';
 
 type Tools = ReturnType<typeof createToolApi>;
@@ -123,15 +123,27 @@ export function LimitConvert({
             </li>
           </ul>
         </div>
-        <AmountEntry
-          label={t('Amount to convert')}
-          unit={from}
-          value={amount}
-          onChange={(raw) => {
-            const next = typedDecimal(raw, side === 'buy' ? 6 : 8);
-            if (next !== null) setAmount(next);
-          }}
-        />
+        <div data-entry-role="entry-hero">
+          <AmountEntry
+            label={t('Amount to convert')}
+            unit={from}
+            value={amount}
+            onChange={(raw) => {
+              const next = typedDecimal(raw, side === 'buy' ? 6 : 8);
+              if (next !== null) setAmount(next);
+            }}
+          />
+        </div>
+        {side === 'buy' ? (
+          <QuickKeys
+            label={t('Quick amounts')}
+            keys={['100', '250', '500'].map((preset) => ({
+              id: `preset-${preset}`,
+              label: preset,
+              onPress: () => setAmount(preset),
+            }))}
+          />
+        ) : null}
       </div>
       <div data-testid="limit-target-field">
         <TextField

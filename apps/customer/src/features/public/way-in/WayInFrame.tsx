@@ -37,6 +37,7 @@ export function WayInFrame({
       ref={ref}
       data-system="app"
       data-room="way-in"
+      data-focus-sheet="v2-solid"
       data-testid="way-in"
       className="app-shell app-sheet app-wi"
       aria-labelledby={named === undefined ? titleId : undefined}

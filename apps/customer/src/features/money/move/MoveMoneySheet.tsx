@@ -138,7 +138,51 @@ type Step =
 export function MoveMoneySheet({ start, at, onClose }: { start: MoveStart; at?: MovePart; onClose: () => void }) {
   return (
     <AppFrame>
-      <Move start={start} at={at} onClose={onClose} />
+      <div data-focus-sheet="v2-solid">
+        <Move start={start} at={at} onClose={onClose} />
+      </div>
+    </AppFrame>
+  );
+}
+
+export function MoveReceiptView({
+  done,
+  chainId,
+  readReceipt,
+  tradingNow,
+  walletNow,
+  terms,
+  test,
+  back,
+  onClose,
+}: {
+  done: Done;
+  chainId: number | null;
+  readReceipt: ReturnType<typeof useWallet>['receipt'];
+  tradingNow: string | null;
+  walletNow: string | null;
+  terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null;
+  test: boolean;
+  back: string;
+  onClose: () => void;
+}) {
+  const { t } = moveCopy.useCopy();
+  const { timeZone } = usePreferences();
+  return (
+    <AppFrame>
+      <MoveReceipt
+        done={done}
+        chainId={chainId}
+        readReceipt={readReceipt}
+        tradingNow={tradingNow}
+        walletNow={walletNow}
+        terms={terms}
+        test={test}
+        back={back}
+        onClose={onClose}
+        t={t}
+        zone={timeZone}
+      />
     </AppFrame>
   );
 }
@@ -1169,7 +1213,13 @@ function MoveReceipt({
   }
   const reference = done.tab === 'deposit' ? done.hash : (done.record?.txHash ?? done.nonce);
   return (
-    <div data-testid="move-receipt" data-move={done.tab} data-status={tone}>
+    <div
+      data-testid="move-receipt"
+      data-move={done.tab}
+      data-status={tone}
+      data-focus-sheet="v2-solid"
+      data-obsidian-check={tone === 'done' ? 'true' : undefined}
+    >
       <Receipt
         title={title}
         hero={
