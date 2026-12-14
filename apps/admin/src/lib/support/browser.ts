@@ -10,6 +10,7 @@ import type {
   SupportLifecycleView,
   SupportMacrosView,
   SupportCustomerView,
+  SupportAccountFreezesView,
   SupportChartsLookupView,
   SupportPropertiesView,
   SupportRatingSummaryView,
@@ -158,6 +159,7 @@ function consoleRefusedCard(status: number, code: string | null, now: Date = new
     asOf: now.toISOString(),
     account: { ...refused, message: `The console could not read the account (HTTP ${String(status)}).` },
     orders: { ...refused, message: `The console could not read the related orders (HTTP ${String(status)}).` },
+    links: { ...refused, message: `The console could not read the linked records (HTTP ${String(status)}).` },
   };
 }
 
@@ -170,10 +172,16 @@ export async function fetchCustomerCard(id: string, signal?: AbortSignal): Promi
     });
     const body: unknown = await res.json().catch(() => null);
     if (!res.ok) return consoleRefusedCard(res.status, isRecord(body) && typeof body.code === 'string' ? body.code : null);
-    return isView<SupportCustomerView>(body, ['account', 'orders']) ? body : null;
+    return isView<SupportCustomerView>(body, ['account', 'orders', 'links']) ? body : null;
   } catch {
     return null;
   }
+}
+
+export async function fetchAccountFreezes(id: string, signal?: AbortSignal): Promise<SupportAccountFreezesView | null> {
+  return (await readView(`/api/support?view=freezes&id=${encodeURIComponent(id)}`, signal, [
+    'freezes',
+  ])) as SupportAccountFreezesView | null;
 }
 
 export async function fetchTicketProperties(id: string, signal?: AbortSignal): Promise<SupportPropertiesView | null> {
@@ -322,6 +330,8 @@ const ACTIONS: readonly string[] = [
   'unclaim',
   'assign',
   'signature_set',
+  'link_record',
+  'account_freeze',
 ];
 
 function readActionReply(raw: unknown): ActionReply {
