@@ -402,7 +402,7 @@ test(`${J} #3 the founder's Home shows a wallet with venue funds and a partner b
   for (const [id, label, adapter] of named) {
     await expect(part(id)).toHaveAttribute('data-state', 'read');
     await expect(part(id).getByTestId('standing-part-label')).toHaveText(label);
-    await expect(part(id).getByTestId('standing-part-test')).toHaveCount(0);
+    await expect(part(id).getByText('TEST', { exact: true })).toHaveCount(0);
     await expect(part(id).getByTestId('standing-part-adapter')).toHaveText(`from ${adapter}`);
   }
   // The wallet holds the TEST chain's TEST ETH and TEST USD; neither has a published price, so it is named, never $0.
@@ -424,7 +424,7 @@ test(`${J} #3 the founder's Home shows a wallet with venue funds and a partner b
   const total = standing.getByTestId('standing-figure').locator('[data-slot="hero-number"] [role=img]');
   await expect(total).toHaveAttribute('aria-label', cents(venueUsd + partnerUsd));
   // The total carries no TEST tag; that it is test-stack money stays in the page's data, never on screen.
-  await expect(standing.getByTestId('standing-test')).toHaveCount(0);
+  await expect(standing.getByText('TEST', { exact: true })).toHaveCount(0);
   await expect(standing.getByTestId('standing-figure')).toHaveAttribute('data-money-mode', 'test');
 
   // One seeded notice, the one the seed published (drafted by one founder and published by the other).
@@ -437,7 +437,7 @@ test(`${J} #3 the founder's Home shows a wallet with venue funds and a partner b
   const inbox = await openBell(page);
   const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
   await expect(row).toHaveCount(1);
-  await expect(row.getByTestId('nf-test')).toHaveCount(0);
+  await expect(row.getByText('TEST', { exact: true })).toHaveCount(0);
   await expectNoTestTag(page);
   // The bell shows the newest rows, so the inbox's own count is read from the services: exactly one row for that payment.
   const status = seedStatus();
