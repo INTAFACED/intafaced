@@ -3,40 +3,33 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROTOCOL_EMBEDDED_WALLET_STATUS, PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
-import { createApiClient } from '../../shared/api';
-
-const reads = vi.hoisted(() => ({ paths: [] as string[] }));
-const api = vi.hoisted(() => ({ client: null as unknown }));
-
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({ userId: 'u-13182', api: api.client }),
-}));
-vi.mock('./wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('./wallet/WalletProvider')>()),
-  useWallet: () => ({
-    status: 'idle',
-    address: null,
-    chainId: null,
-    guard: null,
-    connected: null,
-    wallets: [],
-    problem: null,
-    connect: async () => {},
-    disconnect: () => {},
-    switchNetwork: async () => {},
-  }),
-}));
-
+import { createApiClient, type ApiClient } from '../../shared/api';
+import { TestSessionProvider } from '../session';
+import { TestWalletProvider } from './wallet/WalletProvider';
 import { VenueWalletRoom } from './venue-wallet/VenueWalletRoom';
 import { EmbeddedWalletRoom } from './embedded-wallet/EmbeddedWalletRoom';
+
+const reads = { paths: [] as string[] };
+let apiClient: ApiClient;
+const wallet = {
+  status: 'idle' as const,
+  address: null,
+  chainId: null,
+  guard: null,
+  connected: null,
+  wallets: [],
+  problem: null,
+  connect: async () => undefined,
+  disconnect: () => undefined,
+  switchNetwork: async () => undefined,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
   reads.paths = [];
-  api.client = createApiClient({
+  apiClient = createApiClient({
     fetch: async (input) => {
       reads.paths.push(new URL(String(input instanceof Request ? input.url : input), 'http://test.local').pathname);
       return new Response('Bad Gateway', { status: 502, headers: { 'content-type': 'text/plain' } });
@@ -55,7 +48,13 @@ afterEach(() => {
 async function mount(node: React.ReactNode, failed: string) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(node));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u-13182', api: apiClient }}>
+        <TestWalletProvider value={wallet}>{node}</TestWalletProvider>
+      </TestSessionProvider>,
+    ),
+  );
   await vi.waitFor(() => expect(host.textContent).toContain(failed));
 }
 const statusReads = (path: string) => reads.paths.filter((p) => p.endsWith(path)).length;

@@ -12,45 +12,19 @@ import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, mockState, breakeven } = vi.hoisted(() => ({
-  ASOF: '2026-12-01T00:00:00Z',
-  mockState: { markets: [], positions: [], live: null } as {
-    markets: unknown[];
-    positions: unknown[];
-    live: HeldKey | null;
-  },
-  breakeven: vi.fn(),
-}));
+const ASOF = '2026-12-01T00:00:00Z';
+const mockState: {
+  markets: unknown[];
+  positions: unknown[];
+  live: HeldKey | null;
+} = { markets: [], positions: [], live: null };
+const breakeven = vi.fn();
+const EMPTY_LIST = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
+
 vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
 }));
-
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => ({ status: 'empty' }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  const empty = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => '0x1111111111111111111111111111111111111111',
-    useVenueAccount: () => ({
-      balances: empty,
-      positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
-      openOrders: empty,
-      fills: empty,
-      reload: vi.fn(),
-    }),
-    useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    useVenueApi: () => ({ breakeven }),
-  };
-});
 vi.mock('../../venue/VenueSession', async (original) => {
   const real = await original<typeof import('../../venue/VenueSession')>();
   return {
@@ -66,19 +40,6 @@ vi.mock('../../../../data/venue-market-states', async (original) => ({
   ...(await original<typeof import('../../../../data/venue-market-states')>()),
   useVenueTickers: () => ({ status: 'empty' }),
 }));
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('../../../../data/venue-market-states', async (original) => ({
-  ...(await original<typeof import('../../../../data/venue-market-states')>()),
-  useVenueTickers: () => ({ status: 'empty' }),
-}));
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -126,6 +87,18 @@ describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
     act(() =>
       root!.render(
         <TestVenueProvider
+          owner="0x1111111111111111111111111111111111111111"
+          wallet={{}}
+          risk
+          resource
+          actions={{ run: vi.fn(), resend: vi.fn() }}
+          api={{ breakeven }}
+          account={{
+            balances: EMPTY_LIST,
+            positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
+            openOrders: EMPTY_LIST,
+            fills: EMPTY_LIST,
+          }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -171,6 +144,18 @@ describe('Breakeven signs with the trading session when one is on (J-derivatives
     act(() =>
       root!.render(
         <TestVenueProvider
+          owner="0x1111111111111111111111111111111111111111"
+          wallet={{}}
+          risk
+          resource
+          actions={{ run: vi.fn(), resend: vi.fn() }}
+          api={{ breakeven }}
+          account={{
+            balances: EMPTY_LIST,
+            positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
+            openOrders: EMPTY_LIST,
+            fills: EMPTY_LIST,
+          }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')

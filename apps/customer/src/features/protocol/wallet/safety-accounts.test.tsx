@@ -3,13 +3,14 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authoredRefusal } from '../../../shared/api';
+import { TestSessionProvider } from '../../session';
+import { TestWalletProvider } from './WalletProvider';
 import { AccountsPanel } from './AccountsPanel';
 
 const ME = '0x1111111111111111111111111111111111111111';
 const SMART = '0x2222222222222222222222222222222222222222';
-const wallet = { status: 'connected', address: ME as string | null, guard: { ok: true } as { ok: boolean } | null };
+const wallet = { status: 'connected' as const, address: ME as string | null, guard: { ok: true } as { ok: boolean } | null, wallets: [] };
 const predictAccount = vi.fn();
-vi.mock('./WalletProvider', async (actual) => ({ ...(await actual<typeof import('./WalletProvider')>()), useWallet: () => wallet }));
 vi.mock('../api', () => ({ createProtocolApi: () => ({ predictAccount }) }));
 const venueStatus = vi.fn();
 const venueSubs = vi.fn();
@@ -20,13 +21,16 @@ const rest = (path: string, _schema: unknown, options: RestOptions = {}) => {
   throw new Error(`unexpected ${path}`);
 };
 const session = { userId: 'u1' as string | null, api: { rest } };
-vi.mock('../../session/session', () => ({ useApi: () => ({}), useSession: () => session }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root;
 const mount = async (node: React.ReactNode) => {
   await act(async () => {
-    root.render(node);
+    root.render(
+      <TestSessionProvider value={session}>
+        <TestWalletProvider value={wallet as never}>{node}</TestWalletProvider>
+      </TestSessionProvider>,
+    );
   });
 };
 beforeEach(() => {
