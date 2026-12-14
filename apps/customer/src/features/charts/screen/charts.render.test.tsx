@@ -7,10 +7,13 @@ import type { SocketLike } from '../../../shared/live-socket';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
+  snapCache.clear();
+  setDefaultPoller(testPoller);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(TEST_NOW_MS);
 });
 afterEach(() => {
+  setDefaultPoller(null);
   vi.useRealTimers();
 });
 
@@ -69,39 +72,56 @@ vi.mock('./WorkbenchChart', () => ({
     <div data-testid="price-chart" data-mode={style} data-scheme={scheme} data-last={candles[candles.length - 1]?.c ?? ''} />
   ),
 }));
-vi.mock('./market-state', async (original) => ({
-  ...(await original<typeof import('./market-state')>()),
-  useMarketLifecycle: () => {
-    const life = world.lifecycle as { status: string };
-    return life.status === 'ready' ? { ...life, asOf: TEST_NOW_MS } : life;
-  },
-  useBookHalt: () => {
-    const book = world.bookHalt as { status: string };
-    return book.status === 'ready' ? { ...book, asOf: TEST_NOW_MS } : book;
-  },
-  useServerClock: () => ({ status: 'ready', data: 0, asOf: TEST_NOW_MS }),
-  useLastTrade: () => ({ status: 'ready', data: TEST_NOW_MS - 5_000, asOf: 0 }),
-}));
 vi.mock('./history', async (original) => ({
   ...(await original<typeof import('./history')>()),
   useChartHistory: () => ({ state: world.history, load: async () => world.history, oldestReachable: 0 }),
 }));
-vi.mock('./venue-charts', async (original) => ({
-  ...(await original<typeof import('./venue-charts')>()),
-  useVenueChartMarkets: () => ({ status: 'off' }),
-}));
-vi.mock('./owner-values', async (original) => ({
-  ...(await original<typeof import('./owner-values')>()),
-  useChartOwnerValues: () =>
-    world.ownerStatus === 'ready'
-      ? { status: 'ready', data: world.owner, asOf: 0 }
-      : world.ownerStatus === 'loading'
-        ? { status: 'loading' }
-        : { status: 'error', retry: () => undefined },
-}));
+import { setDefaultPoller, type Poller } from '../../../data/poll';
 import ChartsScreen from './index';
 import { WATCHLIST_DRAG_TYPE } from '../../watchlists';
 import { TestSessionProvider } from '../../session';
+
+const VENUE_OFF = { status: 'ready' as const, data: { kind: 'off' as const }, asOf: 0 };
+const CLOCK_READY = { status: 'ready' as const, data: 0, asOf: TEST_NOW_MS };
+const LAST_TRADE_READY = { status: 'ready' as const, data: TEST_NOW_MS - 5_000, asOf: 0 };
+const OWNER_LOADING = { status: 'loading' as const };
+const OWNER_ERROR = { status: 'error' as const, retry: () => undefined };
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function stableSnap(slot: string, value: unknown) {
+  const sig = JSON.stringify(value);
+  const prev = snapCache.get(slot);
+  if (prev && prev.sig === sig) return prev.value;
+  snapCache.set(slot, { sig, value });
+  return value;
+}
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key === 'venue-chart-markets') return VENUE_OFF;
+      if (key === 'chart-server-clock') return CLOCK_READY;
+      if (key.startsWith('chart-last-trade:')) return LAST_TRADE_READY;
+      if (key.startsWith('chart-lifecycle:')) {
+        const life = world.lifecycle as { status: string };
+        return stableSnap('life', life.status === 'ready' ? { ...life, asOf: TEST_NOW_MS } : life);
+      }
+      if (key.startsWith('chart-book-halt:')) {
+        const book = world.bookHalt as { status: string };
+        return stableSnap('book', book.status === 'ready' ? { ...book, asOf: TEST_NOW_MS } : book);
+      }
+      if (key.startsWith('chart-owner-values')) {
+        if (world.ownerStatus === 'loading') return OWNER_LOADING;
+        if (world.ownerStatus === 'error') return OWNER_ERROR;
+        return stableSnap('owner', { status: 'ready', data: world.owner, asOf: 0 });
+      }
+      return OWNER_LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
