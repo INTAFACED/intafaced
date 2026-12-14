@@ -63,6 +63,23 @@ export function Skel({ rows = 3, label = 'Loading' }: { rows?: number; label?: s
   );
 }
 
+export function GhostRows({ rows = 3 }: { rows?: number }) {
+  return (
+    <ul className="app-ghostrows">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i}>
+          <span className="app-skel__lead" />
+          <span className="app-skel__main">
+            <span className="app-skel__bar" />
+            <span className="app-skel__bar" />
+          </span>
+          <span className="app-skel__end" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Banner({ icon, title, words, actions }: { icon: IconName; title: ReactNode; words?: ReactNode; actions?: ReactNode }) {
   return (
     <section className="app-banner" role="status">

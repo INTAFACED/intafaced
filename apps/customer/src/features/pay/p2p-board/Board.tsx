@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Col, EmptyPreview, Grid, Note, OnlyOn, PageHead, Panel, Seg, Skel, Tag } from '@intafaced/ui/app';
+import { Col, EmptyPreview, GhostRows, Grid, Note, OnlyOn, PageHead, Panel, Seg, Tag } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { useResource } from '../../../shared/resource';
 import { isTestBuild } from '../../../shared/test-build';
@@ -60,7 +60,7 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
                 <Note center disc="swap" name={t('noneTitle')} sub={t('noneBody')} />
               </Panel>
               <Panel title={payCopy.t('offers')}>
-                <EmptyPreview preview={<Skel rows={3} label={payCopy.t('offers')} />} words={t('nonePreview')} />
+                <EmptyPreview preview={<GhostRows />} words={t('nonePreview')} />
               </Panel>
               {how}
             </Col>

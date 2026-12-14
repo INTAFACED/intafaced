@@ -1,4 +1,19 @@
-import { Coin, Door, EmptyPreview, Fail, Icon, Note, OnlyOn, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
+import {
+  Coin,
+  Door,
+  EmptyPreview,
+  Fail,
+  GhostRows,
+  Icon,
+  Note,
+  OnlyOn,
+  Row,
+  Rows,
+  Skel,
+  Table,
+  TableMark,
+  type TableColumn,
+} from '@intafaced/ui/app';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { useSession } from '../../session';
 import { venueApi } from '../../trade';
@@ -188,7 +203,7 @@ export function PositionsPreview() {
   const { t } = commandCopy.useCopy();
   return (
     <HomePanel id="home-open-title" testId="home-open" title={t('Positions')}>
-      <EmptyPreview preview={<Skel rows={3} label={t('Positions')} />} words={t('Positions preview')} />
+      <EmptyPreview preview={<GhostRows />} words={t('Positions preview')} />
     </HomePanel>
   );
 }

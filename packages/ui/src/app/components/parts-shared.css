@@ -759,12 +759,12 @@ select.app-field__in {
 }
 
 /* ── waiting: the panel's rows held as quiet bars that pulse (never a spinner forever) ── */
-.app-skel {
+:is(.app-skel, .app-ghostrows) {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.app-skel li {
+:is(.app-skel, .app-ghostrows) li {
   display: flex;
   align-items: center;
   gap: var(--app-sp-3);
@@ -772,7 +772,7 @@ select.app-field__in {
   padding: 0 var(--app-pad);
   position: relative;
 }
-.app-skel li + li::before {
+:is(.app-skel, .app-ghostrows) li + li::before {
   content: '';
   position: absolute;
   inset-block-start: 0;
@@ -812,10 +812,10 @@ select.app-field__in {
   block-size: var(--app-skel-bar);
   border-radius: var(--app-r-chip);
 }
-.app-skel li:nth-child(2) .app-skel__bar {
+:is(.app-skel, .app-ghostrows) li:nth-child(2) .app-skel__bar {
   inline-size: 58%;
 }
-.app-skel li:nth-child(3) .app-skel__bar {
+:is(.app-skel, .app-ghostrows) li:nth-child(3) .app-skel__bar {
   inline-size: 38%;
 }
 .app-skel li:nth-child(2) :is(.app-skel__lead, .app-skel__bar, .app-skel__end) {
@@ -823,6 +823,10 @@ select.app-field__in {
 }
 .app-skel li:nth-child(3) :is(.app-skel__lead, .app-skel__bar, .app-skel__end) {
   animation-delay: calc(var(--app-m-stagger) * 2);
+}
+/* the empty panel's picture holds still: only waiting pulses */
+.app-ghostrows :is(.app-skel__lead, .app-skel__bar, .app-skel__end) {
+  animation: none;
 }
 
 /* ── failed: one line where the panel's rows were, its reason and one key ── */
