@@ -129,23 +129,34 @@ export async function parkPointer(page) {
 }
 
 function serve(dir, reports, port) {
+  return serveSides({ default: dir }, reports, port, { defaultSide: 'default' });
+}
+
+export function serveSides(sideDirs, reports, port, { defaultSide = null } = {}) {
   const headers = securityHeaders({ reportUri: REPORT_PATH });
-  const cache = new Map();
-  const readCached = (pathname) => {
-    let entry = cache.get(pathname);
-    if (entry !== undefined) return entry;
-    let target;
-    try {
-      target = resolve(dir, `.${decodeURIComponent(pathname)}`);
-    } catch {
-      return { status: 400 };
-    }
-    if (!target.startsWith(dir + sep) && target !== dir) return { status: 403 };
-    if (!existsSync(target) || statSync(target).isDirectory()) target = join(dir, 'index.html');
-    entry = { status: 200, type: MIME[extname(target)] ?? 'application/octet-stream', body: readFileSync(target) };
-    cache.set(pathname, entry);
-    return entry;
-  };
+  const readers = new Map(
+    Object.entries(sideDirs).map(([side, dir]) => {
+      const cache = new Map();
+      return [
+        side,
+        (pathname) => {
+          let entry = cache.get(pathname);
+          if (entry !== undefined) return entry;
+          let target;
+          try {
+            target = resolve(dir, `.${decodeURIComponent(pathname)}`);
+          } catch {
+            return { status: 400 };
+          }
+          if (!target.startsWith(dir + sep) && target !== dir) return { status: 403 };
+          if (!existsSync(target) || statSync(target).isDirectory()) target = join(dir, 'index.html');
+          entry = { status: 200, type: MIME[extname(target)] ?? 'application/octet-stream', body: readFileSync(target) };
+          cache.set(pathname, entry);
+          return entry;
+        },
+      ];
+    }),
+  );
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (url.pathname === REPORT_PATH && req.method === 'POST') {
@@ -167,6 +178,9 @@ function serve(dir, reports, port) {
       res.writeHead(503, { ...headers, 'content-type': 'application/json' }).end(JSON.stringify(REFUSAL));
       return;
     }
+    const side = String(req.headers['x-look-side'] ?? defaultSide ?? '');
+    const readCached = readers.get(side);
+    if (!readCached) return void res.writeHead(400, headers).end();
     const entry = readCached(url.pathname);
     if (entry.status !== 200) return void res.writeHead(entry.status, headers).end();
     res.writeHead(200, { ...headers, 'content-type': entry.type, 'cache-control': 'no-store' });
@@ -174,8 +188,16 @@ function serve(dir, reports, port) {
   });
   return new Promise((ok, fail) => {
     server.once('error', (error) => fail(new Error(`the look gate needs port ${port}: ${error.message}`)));
-    server.listen(port, '127.0.0.1', () => ok({ server, origin: `http://127.0.0.1:${port}` }));
+    server.listen(port, '127.0.0.1', () => ok({ server, origin: `http://127.0.0.1:${server.address().port}` }));
   });
+}
+
+export async function bindSide(context, origin, side) {
+  if (!side) return;
+  await context.route(
+    (url) => url.origin === origin,
+    (route) => route.continue({ headers: { ...route.request().headers(), 'x-look-side': side } }),
+  );
 }
 
 const INIT = `(() => {
@@ -944,7 +966,7 @@ const VARIANT_SETUPS = [
   ['copy-130', { pseudo: true }],
 ];
 
-async function checkVariant(browser, origin, target, name, setup, opts) {
+async function checkVariant(browser, origin, target, name, setup, opts, side = null) {
   const context = await browser.newContext({
     viewport: VIEWPORTS.phone,
     reducedMotion: 'reduce',
@@ -952,9 +974,10 @@ async function checkVariant(browser, origin, target, name, setup, opts) {
     timezoneId: 'UTC',
     locale: 'en-GB',
   });
-  const page = await context.newPage();
   const row = { target: target.name, viewport: `phone ${name}`, findings: {}, notes: [] };
   try {
+    await bindSide(context, origin, side);
+    const page = await context.newPage();
     await prepare(page, target);
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
@@ -1206,7 +1229,7 @@ async function main(opts) {
   if (v.mode === 'block') process.exit(1);
 }
 
-async function picture(browser, origin, target, vpName) {
+async function picture(browser, origin, target, vpName, side = null) {
   const context = await browser.newContext({
     viewport: VIEWPORTS[vpName],
     deviceScaleFactor: 1,
@@ -1214,8 +1237,9 @@ async function picture(browser, origin, target, vpName) {
     timezoneId: 'UTC',
     locale: 'en-GB',
   });
-  const page = await context.newPage();
   try {
+    await bindSide(context, origin, side);
+    const page = await context.newPage();
     await prepare(page, target);
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
@@ -1288,17 +1312,16 @@ async function prMain(opts) {
   const browser = await launchBrowser(chromium, process.env);
   const started = Date.now();
   const withSides = async (sideNames, fn) => {
-    const opened = {};
+    const served = await serveSides(Object.fromEntries(sideNames.map((s) => [s, sides[s]])), [], PORT_BASE);
     try {
-      for (let i = 0; i < sideNames.length; i++) opened[sideNames[i]] = await serve(sides[sideNames[i]], [], PORT_BASE + i);
-      return await fn(Object.fromEntries(Object.entries(opened).map(([s, v]) => [s, v.origin])));
+      return await fn(served.origin);
     } finally {
-      for (const v of Object.values(opened)) v.server.close();
+      served.server.close();
     }
   };
-  const checkTasks = (sideOrigins, rooms) => {
+  const checkTasks = (sideNames, origin, rooms) => {
     const tasks = [];
-    for (const [side, origin] of Object.entries(sideOrigins)) {
+    for (const side of sideNames) {
       const sideOpts = { ...opts, out: join(opts.out, side) };
       for (const t of rooms) {
         for (const [vpName, viewport] of Object.entries(VIEWPORTS))
@@ -1313,6 +1336,7 @@ async function prMain(opts) {
                 locale: 'en-GB',
               });
               try {
+                await bindSide(context, origin, side);
                 return await check(context, origin, t, vpName, sideOpts);
               } finally {
                 await context.close();
@@ -1320,7 +1344,7 @@ async function prMain(opts) {
             },
           });
         for (const [name, setup] of VARIANT_SETUPS)
-          tasks.push({ side, run: () => checkVariant(browser, origin, t, name, setup, sideOpts) });
+          tasks.push({ side, run: () => checkVariant(browser, origin, t, name, setup, sideOpts, side) });
       }
     }
     return tasks;
@@ -1328,8 +1352,8 @@ async function prMain(opts) {
   const checkSides = async (sideNames, rooms) => {
     const out = Object.fromEntries(sideNames.map((s) => [s, []]));
     if (!rooms.length) return out;
-    await withSides(sideNames, async (origins) => {
-      const tasks = checkTasks(origins, rooms);
+    await withSides(sideNames, async (origin) => {
+      const tasks = checkTasks(sideNames, origin, rooms);
       const results = await pool(tasks, (task) => task.run());
       tasks.forEach((task, i) => out[task.side].push(results[i]));
     });
@@ -1337,10 +1361,10 @@ async function prMain(opts) {
   };
 
   let shots, again, pictured;
-  await withSides(['before', 'after'], async (origins) => {
+  await withSides(['before', 'after'], async (origin) => {
     const shotTasks = ['before', 'after'].flatMap((side) => targets.map((t, i) => ({ side, i, t })));
     const shotOut = await pool(shotTasks, async ({ side, t }) =>
-      Object.fromEntries(await Promise.all(Object.keys(VIEWPORTS).map(async (vp) => [vp, await picture(browser, origins[side], t, vp)]))),
+      Object.fromEntries(await Promise.all(Object.keys(VIEWPORTS).map(async (vp) => [vp, await picture(browser, origin, t, vp, side)]))),
     );
     shots = { before: Array.from({ length: targets.length }), after: Array.from({ length: targets.length }) };
     shotTasks.forEach((task, idx) => (shots[task.side][task.i] = shotOut[idx]));
@@ -1352,7 +1376,7 @@ async function prMain(opts) {
     if (candidates.length) {
       const againTasks = ['before', 'after'].flatMap((side) => candidates.map((c, idx) => ({ side, idx, ...c })));
       const againOut = await pool(againTasks, async ({ side, t, vps }) =>
-        Object.fromEntries(await Promise.all(vps.map(async (vp) => [vp, await picture(browser, origins[side], t, vp)]))),
+        Object.fromEntries(await Promise.all(vps.map(async (vp) => [vp, await picture(browser, origin, t, vp, side)]))),
       );
       againTasks.forEach((task, kIdx) => (again[task.side][task.idx] = againOut[kIdx]));
     }
