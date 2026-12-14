@@ -127,7 +127,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
   it('refuses settlement, payout, chargebackOpen, and live balance movement', async () => {
     const merchant = await pay.createMerchant({ userId: OWNER, pricing: { feeBps: 0 } });
     merchantId = merchant.id;
-    const bounds = { from: new Date(Date.now() - 24 * 3600_000), to: new Date(Date.now() + 24 * 3600_000) };
+    const bounds = { from: new Date(0), to: new Date('2099-01-01T00:00:00Z') };
 
     await ledger.post(
       recipes.deposit({
@@ -232,7 +232,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
       scopes: ['pay:read', 'pay:write', 'pay:refund', 'pay:payout'],
       tier: 'full',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     } as Principal);
     const headers = {
       'x-intafaced-principal': raw,
@@ -305,7 +305,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
       scopes: ['pay:write', 'pay:read'],
       tier: 'full',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     };
     const api = createPayRouter(
       pay,
