@@ -104,7 +104,7 @@
     "postgres": "^3.4.10",
     "prettier": "^3.10.2",
     "rimraf": "^6.1.4",
-    "tsrs": "7.1.0-beta.tsrs9",
+    "tsrs": "7.1.0-rc.3",
     "tsx": "^4.23.15",
     "turbo": "^2.11.14",
     "typescript": "^7.0.2",

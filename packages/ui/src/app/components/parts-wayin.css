@@ -16,14 +16,6 @@
   min-inline-size: 0;
 }
 
-.app-inline {
-  display: flex;
-  align-items: end;
-  gap: var(--app-sp-2);
-}
-.app-inline > .app-field {
-  flex: 1;
-}
 .app-keys {
   display: flex;
   flex-wrap: wrap;

@@ -604,7 +604,7 @@
 }
 
 /* ── Fees: a sub-head inside a panel; a table that scrolls sideways on a phone, its rows read by their first cell; a short list of lines ── */
-.app-subhead {
+.app-tools .app-subhead {
   margin: 0;
   padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
   font-size: var(--app-t-body);

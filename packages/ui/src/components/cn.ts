@@ -18,7 +18,7 @@ export function cn(...inputs: ClassValue[]): string {
 export const focusRing =
   'outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
-export const popupSurface = 'bg-panel text-fg font-ui text-base border border-line-popup shadow-menu antialiased';
+export const popupSurface = 'bg-panel text-fg font-[inherit] text-base border border-line-popup shadow-menu antialiased';
 
 export const popupMotion =
   'origin-(--transform-origin) transition-[opacity,scale] duration-(--if-t-menu) ease-if data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0';
