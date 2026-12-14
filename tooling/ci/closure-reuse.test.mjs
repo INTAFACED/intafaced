@@ -457,7 +457,7 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
     });
     return readFileSync(join(dir, 'pnpm.log'), 'utf8').trim().split('\n').filter(Boolean);
   };
-  const warm = 'turbo run build --filter=./packages/* --filter=./services/* --filter=./tooling/* --filter=@intafaced/customer';
+  const warm = 'turbo run build typecheck --filter=./packages/* --filter=./services/* --filter=./tooling/* --filter=@intafaced/customer';
   assert.deepEqual(turboRuns({ BUILD_MODE: 'fallback' }), ['turbo run typecheck', warm]);
   assert.deepEqual(turboRuns({}), [warm]);
   assert.deepEqual(turboRuns({ FULL: 'true', BUILD_MODE: 'fallback' }), ['turbo run build typecheck', warm]);
@@ -473,7 +473,7 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
     )
       .packages.filter((p) => p !== '//')
       .sort();
-  assert.deepEqual(dry(warm.split(' ').slice(3)), [...dry(['--filter=!./apps/*']), '@intafaced/customer'].sort());
+  assert.deepEqual(dry(warm.split(' ').slice(4)), [...dry(['--filter=!./apps/*']), '@intafaced/customer'].sort());
   assert.deepEqual(dry(['--filter=!./apps/*', '--filter=@intafaced/customer']), []);
 
   const ciJobs = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs;
