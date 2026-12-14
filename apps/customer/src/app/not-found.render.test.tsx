@@ -68,7 +68,7 @@ describe('Not found (#15411, app-states.html#notfound)', () => {
     expect(named('Trade on the desk')?.getAttribute('href')).toBe('/trade/futures');
 
     const field = () => host.querySelector<HTMLButtonElement>('button.tb-search');
-    const search = () => host.querySelector<HTMLInputElement>('input[role="combobox"]');
+    const search = () => document.body.querySelector<HTMLInputElement>('input[role="combobox"]');
     await settle(() => expect(field()).not.toBeNull());
     expect(field()?.getAttribute('aria-expanded')).toBe('false');
     expect(search()).toBeNull();
