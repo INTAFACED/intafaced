@@ -178,7 +178,7 @@ const leaveLine = (keys) =>
 export const flakyWay = (key, sha, repo, runId) =>
   `a step that fails then passes on one commit is flaky and never counts as passing (project-state AGENTS.md "How work flows" 4), so a re-run that passes does not clear it; open its flaky item (node tooling/ci/open-flaky.mjs --step "${String(key).replace('#', ' #')}" --sha ${sha} --run https://github.com/${repo}/actions/runs/${runId} --title "<what fails>" --body-file <file>) and push a head on which every run passes it (its deterministic fix, made here or merged in from main)`;
 
-export async function judgeSteps({ sha, repo, title, body, runs, reportOf, derived = [], carried = [] }) {
+export async function judgeSteps({ sha, repo, title, body, runs, reportOf, derived = [], carried = [], scoped = [] }) {
   const named = [...new Set([...titleSteps(title), ...derived])];
   const unreadable = titleProblems(title);
   if (unreadable.length)
@@ -197,7 +197,8 @@ export async function judgeSteps({ sha, repo, title, body, runs, reportOf, deriv
     else needed.push(k);
   }
   if (needed.length === 0) return { ok: true, state: 'pass', lines };
-  const mine = onHead(runs, sha, repo, carried);
+  const mine = onHead(runs, sha, repo, carried, scoped);
+  const exclBySha = scopedExclusions(scoped);
   const running = mine.filter((r) => r.status !== 'completed');
   if (running.length) {
     const ids = running.map((r) => `${r.id} (attempt ${r.run_attempt ?? 1}, ${r.status})`).join(', ');
@@ -230,10 +231,12 @@ export async function judgeSteps({ sha, repo, title, body, runs, reportOf, deriv
   const notGreen = [];
   const kinds = new Set();
   for (const k of needed) {
+    const kj = journeyOf(k);
     let decided = null;
     let unreadable = null;
     const failedIn = [];
     for (const r of finished) {
+      if (exclBySha.get(r.head_sha)?.journeys.has(kj)) continue;
       const rep = await report(r);
       const where = `run ${r.id} (attempt ${r.run_attempt ?? 1})`;
       if (rep.error) {
@@ -296,11 +299,23 @@ export const isSharedSetup = (file) =>
 
 export const pullFilePaths = (files) => (files ?? []).flatMap((f) => [f?.filename, f?.previous_filename].filter(Boolean));
 
-const onHead = (runs, sha, repo, carried = []) => {
+const scopedExclusions = (scoped) => {
+  const by = new Map();
+  for (const entry of scoped ?? []) {
+    if (!entry?.sha) continue;
+    const files = new Set(entry.excluded ?? []);
+    const journeys = new Set([...files].map((f) => JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1] ?? f));
+    by.set(entry.sha, { files, journeys });
+  }
+  return by;
+};
+
+const onHead = (runs, sha, repo, carried = [], scoped = []) => {
   const heads = new Set([sha, ...carried]);
+  const scopedHeads = new Set((scoped ?? []).map((e) => e?.sha).filter(Boolean));
   return (runs ?? []).filter(
     (r) =>
-      heads.has(r?.head_sha) &&
+      (heads.has(r?.head_sha) || (scopedHeads.has(r?.head_sha) && (r.status !== 'completed' || r.conclusion === 'success'))) &&
       r?.path === JOURNEYS_WORKFLOW &&
       r?.head_repository?.full_name === repo &&
       r?.repository?.full_name === repo,
@@ -344,6 +359,7 @@ export async function judgeTouchedRun({
   named = null,
   branch = null,
   carried = [],
+  scoped = [],
   mainRunTests = null,
 }) {
   const why = `it touches ${files.length} journey file(s) (${files.slice(0, 5).join(', ')}${files.length > 5 ? `, ${files.length - 5} more` : ''})${reach?.length ? `, by the touched-journeys map (${reach.slice(0, 3).join('; ')}${reach.length > 3 ? `; ${reach.length - 3} more` : ''})` : ''}${named ? `, because ${named}` : ''}`;
@@ -351,7 +367,8 @@ export async function judgeTouchedRun({
     const cmds = dispatchCommands(branch ?? '<branch>', left);
     return `${cmds.length > 1 ? `run them in these ${cmds.length} runs by hand (each within GitHub's ${DISPATCH_GROUP_MAX}-character concurrency group limit): ` : 'run them by hand: '}${cmds.join(' ; ')}; the seal re-runs when they finish`;
   };
-  const mine = onHead(runs, sha, repo, carried);
+  const mine = onHead(runs, sha, repo, carried, scoped);
+  const exclBySha = scopedExclusions(scoped);
   const running = mine.filter((r) => r.status !== 'completed');
   if (running.length) {
     const ids = running.map((r) => `${r.id} (attempt ${r.run_attempt ?? 1}, ${r.status})`).join(', ');
@@ -387,13 +404,19 @@ export async function judgeTouchedRun({
     reps.push({ r, rep, where });
   }
   const passedIn = new Map();
-  for (const { rep, where } of reps)
-    for (const [k, st] of Object.entries(rep.states ?? {})) if (st === 'passed' && !passedIn.has(k)) passedIn.set(k, where);
+  for (const { r, rep, where } of reps) {
+    const excl = exclBySha.get(r.head_sha);
+    for (const [k, st] of Object.entries(rep.states ?? {})) {
+      if (excl?.journeys.has(journeyOf(k))) continue;
+      if (st === 'passed' && !passedIn.has(k)) passedIn.set(k, where);
+    }
+  }
   const flaky = (x, where, r) =>
     passedIn.has(x.step) && passedIn.get(x.step) !== where
       ? `${x.step}: ${x.why}; it passed in ${passedIn.get(x.step)}: ${flakyWay(x.step, sha, repo, r.id)}`
       : `${x.step}: ${x.why}`;
   for (const { r, rep, where } of reps) {
+    const excl = exclBySha.get(r.head_sha);
     for (const e of rep.earlier ?? []) {
       const at = `run ${r.id} (attempt ${e.attempt})`;
       let v;
@@ -410,7 +433,9 @@ export async function judgeTouchedRun({
           ],
         };
       }
-      const failed = (v.red ?? []).filter((x) => e.states?.[x.step] === 'failed' && passedIn.has(x.step));
+      const failed = (v.red ?? []).filter(
+        (x) => !excl?.journeys.has(journeyOf(x.step)) && e.states?.[x.step] === 'failed' && passedIn.has(x.step),
+      );
       const split = await splitOrAll(inherited, failed, r);
       read.push(...inheritedLines(split));
       if (split.blocking.length)
@@ -453,7 +478,8 @@ export async function judgeTouchedRun({
           .map((x) => x.step)
           .join(', ')}${v.offBeta.length > 10 ? `, ${v.offBeta.length - 10} more` : ''}`,
       );
-    const split = await splitOrAll(inherited, v.red, r);
+    const vRed = excl ? (v.red ?? []).filter((x) => !excl.journeys.has(journeyOf(x.step))) : v.red;
+    const split = await splitOrAll(inherited, vRed, r);
     read.push(...inheritedLines(split));
     const red = split.blocking;
     if (red.length)
@@ -470,12 +496,12 @@ export async function judgeTouchedRun({
           ...passedOver,
         ],
       };
-    const covered = (rep.ran ?? []).filter((f) => left.has(f));
+    const covered = (rep.ran ?? []).filter((f) => left.has(f) && !excl?.files.has(f));
     for (const f of covered) left.delete(f);
     if (covered.length) read.push(`${where} ran ${covered.join(', ')} clean`);
   }
   const own = [];
-  const stepLess = [...left].filter((f) => reps.some(({ rep }) => rep.runTests?.[f]));
+  const stepLess = [...left].filter((f) => reps.some(({ r, rep }) => !exclBySha.get(r.head_sha)?.files.has(f) && rep.runTests?.[f]));
   if (stepLess.length) {
     let ref;
     try {
@@ -488,7 +514,8 @@ export async function judgeTouchedRun({
       const journeyFile = JOURNEY_TEST.test(`apps/customer/tests/real-app/${f}`);
       const mine = [];
       const inherited = new Set();
-      for (const { rep, where } of reps)
+      for (const { r, rep, where } of reps) {
+        if (exclBySha.get(r.head_sha)?.files.has(f)) continue;
         for (const [title, x] of Object.entries(rep.runTests?.[f] ?? {}))
           if (x === 'passed') continue;
           else if (onMain && !journeyFile && sameFailure(onMain[title], x)) inherited.add(title);
@@ -496,6 +523,7 @@ export async function judgeTouchedRun({
             mine.push(
               `${title} (${where}: ${printable(x.first).slice(0, 160)}; ${journeyFile ? "a journey file's test, never passed over as main's" : !onMain ? 'not compared with main' : onMain[title] === undefined ? 'not on main' : onMain[title] === 'passed' ? 'passes on main' : 'fails another way on main'})`,
             );
+      }
       if (mine.length) {
         if (!onMain) read.push(`${f}'s red tests count: ${ref.none ?? `main's run ${ref.at} didn't run ${f}`}`);
         own.push(`${f}: ${mine.slice(0, 5).join('; ')}${mine.length > 5 ? `; ${mine.length - 5} more` : ''}`);
@@ -1697,18 +1725,26 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
   const shared = reverting ? [] : paths.filter((p) => isSharedSetup(p) && !narrowed.has(p));
   const derived = touched.derived ?? [];
   const needRuns = titleSteps(pull.title).length || derived.length || shared.length || reach.mode !== 'none';
-  let carry = { heads: [], lines: [] };
+  let carry = { heads: [], scoped: [], lines: [] };
   if (needRuns && io.prCommits && io.compare && io.blobText)
     try {
-      carry = await carriedHeads({ head, commits: await io.prCommits(number), compare: io.compare, text: io.blobText });
+      carry = await carriedHeads({
+        head,
+        commits: await io.prCommits(number),
+        compare: io.compare,
+        text: io.blobText,
+        map: inputs?.map ?? null,
+      });
     } catch (e) {
       carry = {
         heads: [],
+        scoped: [],
         lines: [`earlier commits: could not be read (${printable(String(e?.message ?? e)).slice(0, 160)}), so only this head's runs count`],
       };
     }
-  const carriedLines = carry.heads.length ? carry.lines.map((l) => `carried: ${l}`) : [];
-  const runs = needRuns ? [...(await io.runs(head)), ...(await Promise.all(carry.heads.map((c) => io.runs(c)))).flat()] : [];
+  const carriedLines = carry.heads.length || carry.scoped?.length ? carry.lines.map((l) => `carried: ${l}`) : [];
+  const carryShas = [...carry.heads, ...(carry.scoped ?? []).map((e) => e.sha)];
+  const runs = needRuns ? [...(await io.runs(head)), ...(await Promise.all(carryShas.map((c) => io.runs(c)))).flat()] : [];
   const reports = new Map();
   const reportOf = (r) => {
     if (!reports.has(r.id)) reports.set(r.id, io.reportOf(r));
@@ -1734,6 +1770,7 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     reportOf: headReportOf,
     derived,
     carried: carry.heads,
+    scoped: carry.scoped ?? [],
   });
   const verdictOf = (rep, r) => io.verdictOf(rep, r);
   const changesMoney = paths.filter(moneyInput);
@@ -1837,6 +1874,7 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
           named: reach.named,
           branch: pull.head?.ref ?? null,
           carried: carry.heads,
+          scoped: carry.scoped ?? [],
           mainRunTests,
         })
       : { ok: true, state: 'none', lines: [] };

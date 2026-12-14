@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client';
@@ -11,6 +11,15 @@ import { createPayNamespaces } from '../../namespaces/index.js';
 import { WithdrawalApprovalError } from './errors.js';
 import { createWithdrawalApprovalRouter } from './router.js';
 import type { WithdrawalApprovalService } from './service.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-pay-approvals-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -25,7 +34,7 @@ function signed(scopes: string[], userId = USER) {
     scopes,
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
   const raw = encodePrincipal(p);
   return edgeContext({
@@ -124,7 +133,7 @@ describe('founderAdmin.withdrawalApprovals', () => {
         scopes: [...SESSION_SCOPES],
         mfa: true,
         tier: 'full',
-        expiresAt: new Date(Date.now() + 3_600_000),
+        expiresAt: new Date(TEST_NOW_MS + 3_600_000),
       } as Principal,
       service: null,
       region: 'DE',
@@ -217,7 +226,7 @@ describe('the direct door', () => {
       attempts: 0,
       failureCode: null,
       status: 'sent',
-      createdAt: new Date(),
+      createdAt: new Date(TEST_NOW_MS),
     };
     const withdraw = vi.fn(async () => record);
     const gate = { assertDirectAllowed: vi.fn(async () => undefined) };

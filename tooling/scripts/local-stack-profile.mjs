@@ -22,6 +22,7 @@ export const PROFILES = Object.freeze({
     'customer',
     'invitation',
   ]),
+  'phone-desk': Object.freeze(['ledger', 'identity', 'trade', 'ws', 'edge', 'customer']),
 });
 
 export function stackProfile(env = process.env) {

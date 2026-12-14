@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import http from 'node:http';
 import Fastify from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { z } from 'zod';
 import {
   createServiceSigner,
@@ -14,6 +14,15 @@ import {
   type ServiceName,
 } from '@intafaced/contracts';
 import { createHotDoorsHttpInterceptor } from './hot-doors-http.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const SESSION = '22222222-2222-4222-8222-222222222222';
@@ -58,7 +67,7 @@ describe('createHotDoorsHttpInterceptor', () => {
     const logged: Array<{ method: string; url: string }> = [];
     const { signers, verifier } = fleet();
     const fakeSql = (async () => [
-      { id: USER, restricted: false, self_frozen: false, email_verified_at: new Date(), rank_xp: '1500' },
+      { id: USER, restricted: false, self_frozen: false, email_verified_at: new Date(TEST_NOW_MS), rank_xp: '1500' },
     ]) as never;
     const intercept = createHotDoorsHttpInterceptor({
       sql: fakeSql,

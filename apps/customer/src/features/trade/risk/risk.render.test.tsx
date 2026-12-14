@@ -3,6 +3,15 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const world = vi.hoisted(() => ({
   userId: 'u1' as string | null,
   rest: undefined as unknown as (path: string, options: { method?: string; query?: Record<string, unknown> }) => Promise<unknown>,
@@ -150,7 +159,7 @@ describe('risk control room', () => {
     world.rest = async () => ({ ok: true, data: [] });
     world.positions = {
       status: 'ready',
-      asOf: Date.now(),
+      asOf: TEST_NOW_MS,
       data: [position('p1', 'TEST-PERP-A', 'long', '2'), position('p2', 'TEST-PERP-B', 'short', '5')],
     };
     await show();

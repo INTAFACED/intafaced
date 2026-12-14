@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { actionApprovalSchema, PROTECTIVE_OPERATOR_APPROVALS, SAME_PERSON_ACTION_TYPES, type Context } from '@intafaced/contracts';
 import { createActionApprovalRouter } from './action-approval-router.js';
@@ -11,6 +11,15 @@ import {
   type ActionAudience,
   type FounderDirectory,
 } from './auth/action-approval-audience.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const authConfig = {
   secret: 'an-identity-founder-audience-test-secret-long-enough',
@@ -461,7 +470,7 @@ async function seedApproved(
   over: Partial<StoredApproval> = {},
 ): Promise<StoredApproval> {
   const ids = newApprovalIds();
-  const now = new Date();
+  const now = new Date(TEST_NOW_MS);
   return store.insert({
     approvalId: ids.approvalId,
     actionType: 'pay.deposit_credit',
@@ -644,7 +653,7 @@ describe('founder-level kill, freeze and unfreeze', () => {
   it('re-checks a pending edge.kill that was stored before this audience, at approve time', async () => {
     const { r, store } = build();
     const ids = newApprovalIds();
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     await store.insert({
       approvalId: ids.approvalId,
       actionType: 'edge.kill',

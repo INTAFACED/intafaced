@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { edgeEnvSchema, edgeTrustFromEnv, loadEnv } from '@intafaced/config';
 import {
   createEdgeContext,
@@ -11,6 +11,15 @@ import {
   signPrincipalHeaderEd25519,
 } from '@intafaced/contracts';
 import { BOOT_EDGE_SECRET, bootIndexer } from './testing/boot.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 type Principal = Parameters<typeof encodeForwardedPrincipal>[0];
 
@@ -27,7 +36,7 @@ const principal = (): Principal =>
     scopes: ['trade:read'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date(TEST_NOW_MS + 600_000),
   }) as Principal;
 
 function contextWith(overrides: Record<string, string | undefined>) {

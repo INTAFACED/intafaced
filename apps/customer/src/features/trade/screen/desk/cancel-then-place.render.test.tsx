@@ -8,6 +8,15 @@ import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { VenueEditOrder } from './VenueOrderChanges';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // External: On the Hyperliquid TEST network a one-action replacement carries no builder fee, so Edit cancels the resting
@@ -74,7 +83,7 @@ const definite = (outcome: Record<string, unknown>): ActionResult =>
     reused: false,
     clientOrderId: null,
     nonce: '1',
-    outcome: { definite: true, venueRef: null, asOf: new Date(), ...outcome },
+    outcome: { definite: true, venueRef: null, asOf: new Date(TEST_NOW_MS), ...outcome },
   }) as never;
 const cancelled = definite({ accepted: true, order: null, legs: [{ definite: true, accepted: true }] });
 

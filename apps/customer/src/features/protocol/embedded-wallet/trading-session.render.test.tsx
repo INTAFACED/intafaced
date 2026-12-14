@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashTypedData, keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { createApiClient } from '../../../shared/api';
@@ -9,6 +9,15 @@ import { embeddedWalletCopy } from './embedded-wallet-copy';
 import type { EmbeddedWalletClient } from './provider-client';
 import { dropKey, freshKey, heldKey, keepKey } from './trading-session';
 import { TradingSession } from './TradingSession';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -66,7 +75,7 @@ describe('TradingSession', () => {
         typedData: withdrawal,
         digest: `0x${'1'.repeat(64)}`,
         nonce: '1',
-        preparedAt: new Date().toISOString(),
+        preparedAt: new Date(TEST_NOW_MS).toISOString(),
         venueClientOrderId: null,
         builderFee: null,
       },
@@ -75,7 +84,7 @@ describe('TradingSession', () => {
       '/venue/status': DOOR,
       '/venue/markets': { value: [] },
       '/venue/builder-fee-approval': null,
-      '/venue/session': { venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date().toISOString() },
+      '/venue/session': { venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date(TEST_NOW_MS).toISOString() },
     };
     const api = createApiClient({
       fetch: async (url) => {
@@ -139,7 +148,7 @@ describe('TradingSession', () => {
         typedData,
         digest: `0x${'1'.repeat(64)}`,
         nonce: '1',
-        preparedAt: new Date().toISOString(),
+        preparedAt: new Date(TEST_NOW_MS).toISOString(),
         venueClientOrderId: null,
         builderFee: null,
       },
@@ -173,7 +182,7 @@ describe('TradingSession', () => {
         if (path === '/venue/markets') return reply({ value: [] });
         if (path === '/venue/builder-fee-approval') return reply(null);
         if (path === '/venue/session')
-          return reply({ venueId: 'test-venue', owner: OWNER, current: currentSession, asOf: new Date().toISOString() });
+          return reply({ venueId: 'test-venue', owner: OWNER, current: currentSession, asOf: new Date(TEST_NOW_MS).toISOString() });
         if (path === '/venue/session/start') return reply(startReply);
         if (path === '/venue/prepare') return reply(prepareReply);
         if (path === '/venue/session/end') return reply(endReply);
@@ -291,7 +300,8 @@ describe('TradingSession', () => {
         if (path === '/venue/status') return reply(DOOR);
         if (path === '/venue/markets') return reply({ value: [] });
         if (path === '/venue/builder-fee-approval') return reply({ value: '1' });
-        if (path === '/venue/session') return reply({ venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date().toISOString() });
+        if (path === '/venue/session')
+          return reply({ venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date(TEST_NOW_MS).toISOString() });
         if (path === '/venue/session/start') {
           const { agentAddress } = JSON.parse(String(init?.body ?? '{}')) as { agentAddress: string };
           return reply(
@@ -393,7 +403,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
               replacedBy: null,
               refusal: null,
             },
-            asOf: new Date().toISOString(),
+            asOf: new Date(TEST_NOW_MS).toISOString(),
           });
         }
         if (path === '/venue/prepare') {
@@ -454,7 +464,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
           venueClientOrderId: '0x00000000000000000000000000000001',
           state: 'accepted',
           order: { status: 'open' },
-          asOf: new Date().toISOString(),
+          asOf: new Date(TEST_NOW_MS).toISOString(),
         }),
     });
 
@@ -499,7 +509,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
               venueClientOrderId: '0x00000000000000000000000000000001',
               state: 'accepted',
               order: { status: 'filled' },
-              asOf: new Date().toISOString(),
+              asOf: new Date(TEST_NOW_MS).toISOString(),
             })
           : json({
               actionKey,
@@ -507,7 +517,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
               state: 'unknown',
               reason: 'not_on_venue_yet',
               order: null,
-              asOf: new Date().toISOString(),
+              asOf: new Date(TEST_NOW_MS).toISOString(),
             }),
     });
 
@@ -564,7 +574,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
           state: 'refused',
           refusal: { code: 'insufficient_balance', detail: 'Not enough USDC' },
           order: null,
-          asOf: new Date().toISOString(),
+          asOf: new Date(TEST_NOW_MS).toISOString(),
         }),
     });
 
@@ -600,7 +610,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
           venueClientOrderId: '0x00000000000000000000000000000001',
           state: 'accepted',
           order: { status: 'open' },
-          asOf: new Date().toISOString(),
+          asOf: new Date(TEST_NOW_MS).toISOString(),
         }),
     });
 
