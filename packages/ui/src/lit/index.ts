@@ -3,6 +3,7 @@ export { flat, lit, litLight, limeA, solid, pro, litType, renderLitCss } from '.
 export * from './components/index.js';
 export { moveFocusByArrow } from './components/arrow-focus.js';
 export * from './components/b2-controls.js';
+export { TooltipProvider } from './components/tooltip-provider.js';
 export * from './components/b2-values.js';
 export { AssetIcon, hasAssetArt, type AssetIconProps } from './components/asset-icon.js';
 export { InfoTip, type InfoTipProps } from './components/info-tip.js';
