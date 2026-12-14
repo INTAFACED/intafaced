@@ -7,6 +7,15 @@ import type { VenueMode } from '../../use-venue-mode';
 import { TestSessionProvider } from '../../../session';
 import { TestWalletProvider } from '../../../protocol';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const OWNER = '0x1111111111111111111111111111111111111111';
 const world = vi.hoisted(() => ({ balances: [] as Array<{ asset: string; free: string }> }));
 const PAIRS = {
@@ -100,7 +109,7 @@ const status = { available: true, test: true, deposit: null } as Partial<VenueUp
 const mode: Extract<VenueMode, { mode: 'on' }> = { mode: 'on', status, reload: () => undefined };
 
 const quoteFor = (spend: string, quoteKey: string) => {
-  const now = Date.now();
+  const now = TEST_NOW_MS;
   return {
     quoteId: quoteKey,
     venueId: 'test-hl',

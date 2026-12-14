@@ -1,8 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { createFounderAuthority } from './founder-authority.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const userId = randomUUID();
 const principal: Principal = {
@@ -12,7 +21,7 @@ const principal: Principal = {
   scopes: [...SESSION_SCOPES],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60000),
+  expiresAt: new Date(TEST_NOW_MS + 60000),
 };
 const forwardedPrincipal = { raw: JSON.stringify({ userId }), signature: `ed25519:${'A'.repeat(86)}`, region: 'ID' };
 const ctx: Context = { principal, service: null, region: 'ID', requestId: randomUUID(), forwardedPrincipal };

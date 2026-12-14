@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { parseAmount, ZERO } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -7,6 +7,15 @@ import type { VenueExecution } from '@intafaced/venue-adapter';
 import { InMemoryEmsOrderStore } from './oms-ems-store.js';
 import { repairFailedHedgeChild } from './oms-repair-hedge.js';
 import { createExecutionRouter } from './router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-execution-oms-repair-hedge-test-edge-secret';
 const OP = '33333333-3333-4333-8333-333333333333';
@@ -20,7 +29,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['admin:read', 'admin:write'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }

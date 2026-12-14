@@ -1,12 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { Context, IdentityOperationDecision, IdentityOperationIntent, IdentityOperationDecisionPort } from '@intafaced/contracts';
 import { principalFor } from '../spot/testing.js';
 import { toCcxtError } from '../ccxt-errors.js';
 import { TradingControlError, TradingControls, type LiveTradingOperatorPort } from './trading-controls.js';
 import { riskPass } from '../futures/overload.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const user = 'a1111111-1111-4111-8111-111111111111';
 const founder = 'b1111111-1111-4111-8111-111111111111';
@@ -41,8 +50,8 @@ class Identity implements IdentityOperationDecisionPort {
     if (old) return old;
     const decision: IdentityOperationDecision =
       mode === 'grant'
-        ? { intent, status: 'granted', grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() }
-        : { intent, status: 'cancelled', code: 'admission.cancelled', decidedAt: new Date().toISOString() };
+        ? { intent, status: 'granted', grantId: randomUUID(), identityVersion: '0', decidedAt: new Date(TEST_NOW_MS).toISOString() }
+        : { intent, status: 'cancelled', code: 'admission.cancelled', decidedAt: new Date(TEST_NOW_MS).toISOString() };
     this.rows.set(key, decision);
     if (mode === 'grant') await this.onGrant?.();
     return decision;
@@ -99,7 +108,7 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
         status: 'cancelled',
         intent,
         code: 'identity.account_frozen_self',
-        decidedAt: new Date().toISOString(),
+        decidedAt: new Date(TEST_NOW_MS).toISOString(),
       }),
     };
     const first = new TradingControls(db.sql, operators, selfFrozen);

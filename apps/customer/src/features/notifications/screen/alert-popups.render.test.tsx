@@ -1,9 +1,18 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi, beforeEach } from 'vitest';
 import { ToastProvider } from '@intafaced/ui/lit';
 import { createPoller } from '../../../data/poll';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const sounds = vi.hoisted(() => [] as string[]);
 const fired = vi.hoisted(() => ({ items: [] as unknown[] }));
@@ -52,7 +61,7 @@ it('a fired alert pops up with its text and the alert tone, once across two open
       href: '/markets/BTC-PERP',
       severity: 'action',
       readAt: null,
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(TEST_NOW_MS).toISOString(),
     },
   ];
   const tabs = [tab(), tab()];

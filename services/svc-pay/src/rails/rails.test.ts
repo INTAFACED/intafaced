@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import { runRailAdapterConformance, type RailHarness } from './conformance.js';
 import { CardSandboxAdapter } from './card-sandbox.js';
@@ -7,13 +7,22 @@ import { MemoryChain } from './chain-port.js';
 import { signPayload } from './webhook-signature.js';
 import { type PaymentIntent, type RailWebhookRequest } from './rail-adapter.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const SECRET = 'conformance-secret-at-least-32-chars-long';
 
 const cardAdapter = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
 
 runRailAdapterConformance('card-sandbox', async (): Promise<RailHarness> => {
   const signRaw = (body: string): RailWebhookRequest => {
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(TEST_NOW_MS / 1000).toString();
     return {
       headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
       body,
@@ -45,7 +54,7 @@ const cryptoAdapter = new CryptoNativeAdapter({ chain, secret: SECRET, minConfir
 
 runRailAdapterConformance('crypto-native', async (): Promise<RailHarness> => {
   const signRaw = (body: string): RailWebhookRequest => {
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(TEST_NOW_MS / 1000).toString();
     return {
       headers: { 'x-chain-signature': signPayload(SECRET, timestamp, body), 'x-chain-timestamp': timestamp },
       body,

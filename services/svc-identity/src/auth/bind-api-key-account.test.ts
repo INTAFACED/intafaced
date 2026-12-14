@@ -1,7 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { AuthError, type AuthService } from './auth-service.js';
 import { apiKeyAccountAllowed } from './api-key-account.js';
 import { assertApiKeyAccount, bindApiKeyAccount, installApiKeyAccountExchange, requestAccountAls } from './bind-api-key-account.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function fakeSql(queue: unknown[][]) {
   let i = 0;
@@ -76,7 +85,7 @@ describe('installApiKeyAccountExchange', () => {
     const auth = {
       async exchangeApiKey(key: string) {
         exchanged.push(key);
-        return { accessToken: 't', expiresAt: new Date(), userId: USER, keyId: KEY, scopes: [], mode: 'live' as const };
+        return { accessToken: 't', expiresAt: new Date(TEST_NOW_MS), userId: USER, keyId: KEY, scopes: [], mode: 'live' as const };
       },
     };
     const liveBoundRow = {
@@ -118,7 +127,7 @@ describe('installApiKeyAccountExchange', () => {
 
     const open = {
       async exchangeApiKey(key: string) {
-        return { accessToken: key, expiresAt: new Date(), userId: USER, keyId: KEY, scopes: [], mode: 'live' as const };
+        return { accessToken: key, expiresAt: new Date(TEST_NOW_MS), userId: USER, keyId: KEY, scopes: [], mode: 'live' as const };
       },
     };
     installApiKeyAccountExchange(open as unknown as AuthService, fakeSql([[{ account_id: null }]]));
