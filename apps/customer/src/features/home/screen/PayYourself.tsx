@@ -436,8 +436,7 @@ function FromWallet({
             <div className="lt-scroll-x">
               <code className="lt-mono lt-nowrap" dir="ltr">
                 {payIn.address}
-              </code>{' '}
-              <span data-pay-in="label">{t('TEST')}</span>
+              </code>
             </div>
           </dd>
         </div>

@@ -35,7 +35,7 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
     expect(mockState.resources).toContain(`contract-candles:${CONTRACT}:1h`);
     expect(chart()!.querySelectorAll('[data-testid="perps-contract-candle"]')).toHaveLength(2);
     expect(chart()!.querySelectorAll('[data-rising="false"]')).toHaveLength(1);
-    expect(quoteLine()).toBe('O 1,850 TEST H 1,880 TEST L 1,700 TEST C 1,720 TEST Bid — · Ask —');
+    expect(quoteLine()).toBe('O 1,850 H 1,880 L 1,700 C 1,720 Bid — · Ask —');
   });
 
   it('with no trade it draws nothing and says so, naming the quote when there is one', () => {
@@ -43,7 +43,7 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
     open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
     expect(chart()?.querySelector('svg:not(.icon)')).toBeNull();
     expect(chart()?.textContent).toContain('No trade on this contract, so there is no price history to draw.');
-    expect(quoteLine()).toBe('Bid 1,830 TEST · Ask 1,890 TEST');
+    expect(quoteLine()).toBe('Bid 1,830 · Ask 1,890');
   });
 
   it("Buy to open and Sell to open bring the ticket up on that side at its price; Underlying in the foot's picker returns the market's chart", () => {

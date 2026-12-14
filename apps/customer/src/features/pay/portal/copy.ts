@@ -221,7 +221,6 @@ const en = {
 
   readAt: 'As of',
   notConfigured: 'Not configured',
-  testValue: 'TEST VALUE',
   testValueTip: 'Your account is not live yet, so treat this number as a test value.',
   spanNow: 'just now',
   spanMinutes: '{n} min',

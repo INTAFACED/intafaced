@@ -175,8 +175,7 @@ const messages = {
     'Moving coins between your venue account and your own venue sub-account is not a sale. The coins keep the date and cost they had, and their lots move with them.',
   'In your venue account': '(in your venue account)',
   'Venue as of': 'Your venue account’s trades and coins, as the venue reported them at {time}.',
-  'Venue as of TEST':
-    'TEST venue: your venue account’s trades and coins, as the venue reported them at {time}. Every venue figure here is TEST.',
+  'Venue as of TEST': 'Your venue account’s trades and coins, as the venue reported them at {time}.',
   'Venue not read': 'Your venue account could not be read just now, so its trades are not shown and the realised total is not known.',
   'Lots rule':
     'Each time coins reached you is a lot: bought on the exchange, deposited, paid as a reward or moved in. A sale uses lots by the method you pick.',
@@ -687,7 +686,7 @@ const messages = {
   'Tax effect disposal': 'Disposal',
   'Tax effect neutral': 'Neutral',
   'Tax effect not set': 'Not set',
-  'Tax effect test map': 'TEST: made up for this test stack, not a tax treatment anyone decided.',
+  'Tax effect test map': 'Sample grouping for this build, not a tax treatment anyone decided.',
   'Tax year note': 'Only calendar years (UTC) can be chosen. A tax year needs a start date that is not published.',
   'Withdrawal address': 'Withdrawal address',
   'Address hint': 'Part of an address, {min}+ characters',

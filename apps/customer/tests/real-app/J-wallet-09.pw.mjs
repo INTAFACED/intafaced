@@ -325,7 +325,7 @@ test(`${J} #3 deposits TEST USDC from the wallet into the venue account: the use
   // The venue's figure for this new account, before anything is sent: it holds none.
   const figure = page.getByTestId('venue-balance');
   await expect(figure).toHaveText('0 TEST USDC');
-  await expect(page.getByText('TEST venue: every figure here is TEST.')).toBeVisible();
+  await expect(page.getByText('Sandbox venue: simulated figures.')).toBeVisible();
   const asOfBefore = await page.getByTestId('venue-balance-as-of').getAttribute('datetime');
 
   await page.getByRole('region', { name: 'Venue actions' }).getByLabel('Amount').fill(DEPOSIT);

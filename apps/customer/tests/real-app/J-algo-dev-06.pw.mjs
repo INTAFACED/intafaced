@@ -372,7 +372,7 @@ test(`${J} #3 with the account's second-approver rule on, asks a teammate to app
   const approval = wizard.getByTestId('quant-live-approval');
   await expect(approval).toHaveAttribute('data-allowed', 'false');
   await expect(approval).toContainText('Version 1 needs a different member’s approval before it goes live.');
-  await wizard.getByLabel('Amount your wallet moves (TEST USDC)', { exact: true }).fill('25');
+  await wizard.getByLabel('Amount your wallet moves (USDC)', { exact: true }).fill('25');
   await wizard.getByRole('button', { name: 'Deploy version 1', exact: true }).click();
   await expect(wizard.getByTestId('quant-deploy-refusal')).toHaveAttribute('data-code', 'quant.approval_required');
   await expect(wizard.getByTestId('quant-deploy-refusal')).toContainText('nothing was deployed and nothing was stored');
@@ -403,7 +403,7 @@ test(`${J} #3 with the account's second-approver rule on, asks a teammate to app
   );
   wizard = await openWizard(page, STRATEGY);
   await expect(wizard.getByTestId('quant-live-approval')).toHaveAttribute('data-allowed', 'false');
-  await wizard.getByLabel('Amount your wallet moves (TEST USDC)', { exact: true }).fill('25');
+  await wizard.getByLabel('Amount your wallet moves (USDC)', { exact: true }).fill('25');
   await wizard.getByRole('button', { name: 'Deploy version 1', exact: true }).click();
   await expect(wizard.getByTestId('quant-deploy-refusal')).toHaveAttribute('data-code', 'quant.approval_required');
   // Asked again: a second request for version 1, bound to it as it is now.
@@ -452,7 +452,7 @@ test(`${J} #3 with the account's second-approver rule on, asks a teammate to app
   await expect(wizard.getByTestId('quant-live-approval')).toContainText(
     'Version 2 needs a different member’s approval before it goes live.',
   );
-  await wizard.getByLabel('Amount your wallet moves (TEST USDC)', { exact: true }).fill('25');
+  await wizard.getByLabel('Amount your wallet moves (USDC)', { exact: true }).fill('25');
   await wizard.getByRole('button', { name: 'Deploy version 2', exact: true }).click();
   await expect(wizard.getByTestId('quant-deploy-refusal')).toHaveAttribute('data-code', 'quant.approval_required');
   expect((await session.get('/api/v1/quant/live-runs')).body.runs).toEqual([]);
@@ -469,7 +469,7 @@ test(`${J} #3 with the account's second-approver rule on, asks a teammate to app
   wizard = await openWizard(page, STRATEGY);
   await expect(wizard.getByTestId('quant-live-approval')).toHaveAttribute('data-required', 'false');
   await expect(wizard.getByTestId('quant-live-approval')).toHaveText('Your account asks no approval before a strategy goes live.');
-  await wizard.getByLabel('Amount your wallet moves (TEST USDC)', { exact: true }).fill('25');
+  await wizard.getByLabel('Amount your wallet moves (USDC)', { exact: true }).fill('25');
   await wizard.getByRole('button', { name: 'Deploy version 1', exact: true }).click();
   await expect(wizard.getByTestId('quant-deploy-refusal')).toHaveAttribute('data-code', 'quant.live_disabled');
   expect((await session.get('/api/v1/quant/live-runs')).body.runs).toEqual([]);
@@ -517,7 +517,7 @@ test(`${J} #6 opens the deploy wizard from the Bots room and runs the compile ch
   // The TEST statement of the one move the person's own wallet would sign.
   const funding = own.getByTestId('quant-live-funding');
   await expect(funding).toHaveText('Enter the amount your wallet will move to the strategy’s sub-account.');
-  await own.getByLabel('Amount your wallet moves (TEST USDC)').fill('25');
+  await own.getByLabel('Amount your wallet moves (USDC)').fill('25');
   await expect(funding).toHaveText(
     'TEST: your own wallet will sign one move of 25 TEST USDC from your venue account to this strategy’s own venue sub-account. INTAFACED moves nothing and the ledger posts nothing; the venue holds the funds.',
   );
@@ -535,7 +535,7 @@ test(`${J} #7 presses Deploy while live is off: a refusal that live is disabled 
   await expect(wizard.getByTestId('quant-live-switch')).toHaveText(
     'Live trading for strategies is switched off on INTAFACED. You can run the check, and Deploy refuses until it is switched on.',
   );
-  await wizard.getByLabel('Amount your wallet moves (TEST USDC)').fill('25');
+  await wizard.getByLabel('Amount your wallet moves (USDC)').fill('25');
 
   const deploys = [];
   page.on('response', (res) => {

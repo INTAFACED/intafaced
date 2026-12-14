@@ -96,7 +96,7 @@ function Region({ name, children }: { name: string; children: ReactNode }) {
 }
 
 const SAMPLE_SOURCE = [
-  '// TEST sample strategy: two moving averages',
+  '// Sample strategy: two moving averages',
   'export function onBar(bar) {',
   '  const fast = sma(bar.closes, 10);',
   '  const slow = sma(bar.closes, 30);',
@@ -149,13 +149,13 @@ export function EditorRoom({ paper }: { paper: boolean }) {
         <Region name={t('files')}>
           <ul role="tree" aria-label={t('files')}>
             <li role="treeitem" aria-selected="true">
-              TEST strategies/two-averages.js
+              strategies/two-averages.js
             </li>
             <li role="treeitem" aria-selected="false">
-              TEST strategies/breakout.js
+              strategies/breakout.js
             </li>
             <li role="treeitem" aria-selected="false">
-              TEST lib/indicators.js
+              lib/indicators.js
             </li>
           </ul>
         </Region>
@@ -202,8 +202,8 @@ export function EditorRoom({ paper }: { paper: boolean }) {
           <EnginePanel name={t('compile')}>
             <p className="lt-muted">{t('compileSample')}</p>
             <ul>
-              <li>TEST 0 errors, 0 warnings (sample)</li>
-              <li>TEST built in 0.4 s (sample)</li>
+              <li>0 errors, 0 warnings (sample)</li>
+              <li>built in 0.4 s (sample)</li>
             </ul>
           </EnginePanel>
           <a className="lt-link" href={preservePaperHref('/quant', paper)}>
@@ -217,8 +217,8 @@ export function EditorRoom({ paper }: { paper: boolean }) {
           <EnginePanel name={t('debugger')}>
             <p className="lt-muted">{t('debuggerSample')}</p>
             <ul lang="zxx">
-              <li>TEST fast = 101.2</li>
-              <li>TEST slow = 99.8</li>
+              <li>fast = 101.2</li>
+              <li>slow = 99.8</li>
             </ul>
           </EnginePanel>
         </Region>
@@ -226,8 +226,8 @@ export function EditorRoom({ paper }: { paper: boolean }) {
           <EnginePanel name={t('profiler')}>
             <p className="lt-muted">{t('profilerSample')}</p>
             <ul lang="zxx">
-              <li>TEST onBar 0.12 ms</li>
-              <li>TEST sma 0.04 ms</li>
+              <li>onBar 0.12 ms</li>
+              <li>sma 0.04 ms</li>
             </ul>
           </EnginePanel>
         </Region>
@@ -260,7 +260,7 @@ export function TesterRoom({ paper }: { paper: boolean }) {
       <Region name={t('replay')}>
         <div data-testid="tester-replay" data-frame={frame} data-speed={speed} className="preview-replay">
           <EnginePanel name={t('replay')}>
-            <p lang="zxx">TEST BTC/USDT {t('tick', { tick, ticks: TICKS })}</p>
+            <p lang="zxx">DEMO BTC/USDT {t('tick', { tick, ticks: TICKS })}</p>
             <progress max={TICKS} value={tick} aria-label={t('tick', { tick, ticks: TICKS })} />
           </EnginePanel>
         </div>
@@ -357,7 +357,7 @@ export function OptimiseRoom({ paper }: { paper: boolean }) {
           ]}
         />
         <EnginePanel name={t('bestParameters')}>
-          <p lang="zxx">TEST {t('bestRow', { fast: 10, slow: 30 })}</p>
+          <p lang="zxx">DEMO {t('bestRow', { fast: 10, slow: 30 })}</p>
         </EnginePanel>
         <p role="note">{t('sortNote')}</p>
         <div data-testid="optimise-passes">
@@ -382,7 +382,7 @@ export function OptimiseRoom({ paper }: { paper: boolean }) {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.pass} data-pass={row.pass}>
-                  <td lang="zxx">TEST {row.pass}</td>
+                  <td lang="zxx">DEMO {row.pass}</td>
                   <td lang="zxx">{row.profit}</td>
                   <td lang="zxx">{row.factor}</td>
                   <td lang="zxx">{row.drawdown}</td>
@@ -411,7 +411,7 @@ export function OptimiseRoom({ paper }: { paper: boolean }) {
             <ol>
               {windows.map((w) => (
                 <li key={w.n} data-testid="wf-window" data-in={w.inSample} data-out={w.outSample}>
-                  TEST {t('windowRow', { n: w.n, inSample: w.inSample, outSample: w.outSample })}
+                  DEMO {t('windowRow', { n: w.n, inSample: w.inSample, outSample: w.outSample })}
                 </li>
               ))}
             </ol>

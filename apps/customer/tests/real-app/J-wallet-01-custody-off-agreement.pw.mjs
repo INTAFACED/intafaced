@@ -293,7 +293,7 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   const actions = page.getByRole('region', { name: 'Venue actions', exact: true });
   await expect(actions.getByLabel('Amount', { exact: true })).toBeVisible();
   await expect(actions.getByTestId('withdraw-destination')).toBeVisible();
-  await expect(actions.getByRole('button', { name: 'Withdraw TEST USDC', exact: true })).toBeEnabled();
+  await expect(actions.getByRole('button', { name: 'Withdraw USDC', exact: true })).toBeEnabled();
 
   // Fees & My tier: no own-book schedule anywhere.
   await expectLaunchFeesOnly(page);

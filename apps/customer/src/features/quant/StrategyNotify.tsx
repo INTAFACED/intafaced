@@ -20,9 +20,9 @@ const unavailableOf = (message: string) => /^quant\.notify_channel_unavailable �
 const invalidOf = (message: string) => /^alert\.template_invalid — template — (.*)$/.exec(message.trim())?.[1] ?? null;
 
 const PREVIEW: Record<(typeof QUANT_ALERT_FIELDS)[number], string> = {
-  strategy: 'TEST strategy',
+  strategy: 'Sample strategy',
   version: '1',
-  symbol: 'TEST/USD',
+  symbol: 'SAMPLE/USD',
   side: 'buy',
   qty: '0.01',
   price: '100',

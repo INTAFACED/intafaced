@@ -149,7 +149,7 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
       {reportedBy ? (
         <InfoNote>
           <span data-testid="copied-positions-source">
-            {t(reportedBy.test ? 'TEST · As {venue} reports them, at {time}.' : 'As {venue} reports them, at {time}.', {
+            {t('As {venue} reports them, at {time}.', {
               venue: reportedBy.venue,
               time: clockTime(reportedBy.asOf, timeZone, { seconds: true }),
             })}

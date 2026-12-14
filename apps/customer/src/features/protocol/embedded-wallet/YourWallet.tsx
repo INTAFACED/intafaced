@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CardNote, ChoiceRow, Fail, Icon, Key, Lines, Row, Rows, ShortAddress, StatusWord, Tag, type Line } from '@intafaced/ui/app';
+import { CardNote, ChoiceRow, Fail, Icon, Key, Lines, Row, Rows, ShortAddress, StatusWord, type Line } from '@intafaced/ui/app';
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
@@ -97,11 +97,7 @@ export function YourWallet({
               <Row
                 size="card"
                 lead={<Icon name="wallet" small />}
-                name={
-                  <>
-                    {t('walletTitle')} {made.wallet.test ? <Tag test>TEST</Tag> : null}
-                  </>
-                }
+                name={t('walletTitle')}
                 sub={<ShortAddress address={made.wallet.address} data-embedded-address />}
                 trailing={<StatusWord tone="done">{t('cardMade')}</StatusWord>}
               />
@@ -136,12 +132,7 @@ export function YourWallet({
   if (!choosing && made.provider)
     facts.push({
       label: t('cardKeptAt'),
-      value: (
-        <>
-          <span data-embedded-provider>{providerName(made.provider, t)}</span>
-          {made.provider.test ? <Tag test>TEST</Tag> : null}
-        </>
-      ),
+      value: <span data-embedded-provider>{providerName(made.provider, t)}</span>,
     });
   if (!choosing) facts.push({ label: t('cardWhoSigns'), value: t('cardOnlyYou') });
   if (network) facts.push({ label: t('cardNetwork'), value: network });

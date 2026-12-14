@@ -219,7 +219,7 @@ describe('the watchlist', () => {
     expect($('tr[data-symbol="ETH-PERP"]')!.textContent).toContain('-0.002%');
     expect(cell('ETH-PERP', 'Open interest')).toBe('3.1M');
     expect(cell('BTC-PERP', 'Open interest')).toBe('970.0K');
-    expect($$('[data-testid="venue-contract-list"] [data-testid="venue-test"]')).toHaveLength(1);
+    expect($$('[data-testid="venue-contract-list"] [data-testid="venue-test"]')).toHaveLength(0);
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Perpetuals');
   });
 
@@ -826,7 +826,7 @@ describe('the account panel', () => {
     expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC (+4.08%) Today');
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('up');
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One day');
-    expect(panel.querySelector('[data-testid="venue-test"]')).not.toBeNull();
+    expect(panel.querySelector('[data-testid="venue-test"]')).toBeNull();
     click(button('One week'));
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One week');
     expect(panel.querySelector('figure')?.getAttribute('data-empty')).toBeNull();
@@ -892,7 +892,7 @@ describe('the account panel', () => {
       value: { ...history('day', ['0', '0'], ['0', '0']).value, asset: 'USDC-PERP' },
     };
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect(host.querySelector('h2')?.textContent).toBe('Perp account TEST');
+    expect(host.querySelector('h2')?.textContent?.trim()).toBe('Perp account');
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('0.00 USDC');
     expect(host.textContent).not.toContain('USDC-PERP');
   });

@@ -192,13 +192,13 @@ test(`${J} #1 opens a stock perpetual: the venue that lists it (HIP-3 or Ostium)
     .click();
   const strip = page.getByTestId('venue-contract-strip');
   await expect(strip.getByRole('heading')).toContainText(SYMBOL);
-  await expect(strip.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(strip.getByTestId('venue-test')).toHaveCount(0);
   // The leverage cap, from the venue's own market record.
   await expect(strip.getByTestId('venue-max-leverage')).toHaveText(`${m.maxLeverageBps / 10_000}x`);
 
   const panel = rules(page);
   await expect(panel).toBeVisible();
-  await expect(panel.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(panel.getByTestId('venue-test')).toHaveCount(0);
   // Who lists it: the kind of lister the venue names (HIP-3 or Ostium) and the lister's own name.
   const kindWord = { hip3: 'HIP-3', ostium: 'Ostium' }[m.listedBy.value.kind];
   await expect(panel.getByTestId('venue-listing')).toHaveAttribute('data-listing', m.listedBy.value.kind);
@@ -535,7 +535,7 @@ test(`${J} #7 opens the market's margin before trading on a HIP-3 market: that m
   const rule = m.marginAccount.value;
   const panel = page.getByTestId('venue-market-margin');
   await expect(panel).toBeVisible();
-  await expect(panel.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(panel.getByTestId('venue-test')).toHaveCount(0);
   await expect(panel.getByTestId('venue-market-margin-name')).toHaveText(rule.name);
   await expect(panel.getByTestId('venue-market-margin-collateral')).toHaveText(rule.collateralAsset);
   await expect(panel.getByTestId('venue-market-margin-mode')).toHaveAttribute('data-mode', rule.marginMode);

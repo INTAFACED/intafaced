@@ -1,9 +1,9 @@
 import { defineCopy } from '../../shared/i18n';
 
 const en = {
-  testDetails: 'TEST card details from a stand-in card partner. They pay nowhere.',
-  testPin: 'TEST PIN kept by a stand-in card partner.',
-  testWallet: 'TEST wallet tokens from a stand-in card partner. No phone wallet holds this card.',
+  testDetails: 'Sample card details from a stand-in card partner. They pay nowhere.',
+  testPin: 'Sample PIN kept by a stand-in card partner.',
+  testWallet: 'Sample wallet tokens from a stand-in card partner. No phone wallet holds this card.',
   pan: 'Card number',
   expiry: 'Expires',
   cvv: 'Security code',
@@ -33,9 +33,9 @@ const en = {
 } as const;
 
 const es = {
-  testDetails: 'Datos de tarjeta TEST de un socio de tarjetas sustituto. No sirven para pagar en ningún sitio.',
-  testPin: 'PIN TEST guardado por un socio de tarjetas sustituto.',
-  testWallet: 'Tokens de billetera TEST de un socio de tarjetas sustituto. Ninguna billetera del móvil tiene esta tarjeta.',
+  testDetails: 'Datos de tarjeta de ejemplo de un socio de tarjetas sustituto. No sirven para pagar en ningún sitio.',
+  testPin: 'PIN de ejemplo guardado por un socio de tarjetas sustituto.',
+  testWallet: 'Tokens de billetera de ejemplo de un socio de tarjetas sustituto. Ninguna billetera del móvil tiene esta tarjeta.',
   pan: 'Número de tarjeta',
   expiry: 'Caduca',
   cvv: 'Código de seguridad',
@@ -66,9 +66,9 @@ const es = {
 } satisfies Record<keyof typeof en, string>;
 
 const fr = {
-  testDetails: 'Données de carte de TEST d’un partenaire carte de substitution. Elles ne paient nulle part.',
-  testPin: 'Code PIN de TEST gardé par un partenaire carte de substitution.',
-  testWallet: 'Jetons de portefeuille de TEST d’un partenaire carte de substitution. Aucun portefeuille mobile ne contient cette carte.',
+  testDetails: 'Données de carte d’exemple d’un partenaire carte de substitution. Elles ne paient nulle part.',
+  testPin: 'Code PIN d’exemple gardé par un partenaire carte de substitution.',
+  testWallet: 'Jetons de portefeuille d’exemple d’un partenaire carte de substitution. Aucun portefeuille mobile ne contient cette carte.',
   pan: 'Numéro de carte',
   expiry: 'Expire',
   cvv: 'Code de sécurité',

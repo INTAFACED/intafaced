@@ -385,7 +385,7 @@ test(`${J} #4 opens sub-accounts and a multi-signature account: the sub-account 
   }
   const named = page.getByTestId('venue-subs-venue');
   await expect(named).toContainText(displayName);
-  await expect(named.getByTestId('venue-test')).toHaveText('TEST');
+  await expect(named.getByTestId('venue-test')).toHaveCount(0);
   await expect(page.getByTestId('venue-as-of')).toContainText('As of');
   const multisig = page.getByRole('button', { name: 'Create a multi-signature account' });
   await expect(multisig).toBeDisabled();

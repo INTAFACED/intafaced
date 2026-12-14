@@ -357,7 +357,7 @@ async function depositFromWallet(page, wallet, amount) {
   const before = wallet.sends.length;
   await connectedNow(page);
   await actions(page).getByLabel('Amount').fill(amount);
-  await actions(page).getByRole('button', { name: 'Deposit TEST USDC' }).click();
+  await actions(page).getByRole('button', { name: 'Deposit USDC' }).click();
   await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
   await expect.poll(() => wallet.sends[before]?.hash ?? null).not.toBeNull();
   return { send: wallet.sends[before], hash: wallet.sends[before].hash };
@@ -559,7 +559,7 @@ test(`${J} #3 withdraws from the venue to the wallet: destination is the connect
     const where = page.getByTestId('withdraw-destination');
     const destination = where.getByRole('textbox', { name: 'Withdraw to' });
     const network = where.getByRole('combobox', { name: 'Network' });
-    const withdraw = actions(page).getByRole('button', { name: 'Withdraw TEST USDC' });
+    const withdraw = actions(page).getByRole('button', { name: 'Withdraw USDC' });
 
     // The destination is the connected wallet and the network is filled; both are read-only until Edit.
     await expect(destination).toHaveValue(new RegExp(`^${address}$`, 'i'));

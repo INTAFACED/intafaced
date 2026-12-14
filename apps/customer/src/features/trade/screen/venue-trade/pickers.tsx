@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Coin, DayLabel, Icon, Row, Rows, Tag, TextField } from '@intafaced/ui/app';
+import { Coin, DayLabel, Icon, Row, Rows, TextField } from '@intafaced/ui/app';
 import { marketName, num } from '../../../../data';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { readWalletFunds, useOwnerReader, usePolled } from '../../../protocol';
@@ -212,14 +212,7 @@ function MoneyIn({ owner, status, onDeposit }: { owner: string; status: VenueUp;
         </li>
         {door(
           '/bank/ramps/new',
-          <Row
-            lead={<Icon name="bank" />}
-            name={t('Card or bank')}
-            sub={t('Through the partner')}
-            trailing={status.test ? <Tag>{t('TEST partner')}</Tag> : undefined}
-            href="/bank/ramps/new"
-            chevron
-          />,
+          <Row lead={<Icon name="bank" />} name={t('Card or bank')} sub={t('Through the partner')} href="/bank/ramps/new" chevron />,
         )}
         {door(
           '/wallet/receive',

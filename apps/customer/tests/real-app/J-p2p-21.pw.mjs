@@ -118,7 +118,7 @@ async function takeWithContract(page) {
   await take.locator('select').selectOption(METHOD);
   await expect(take.getByLabel('Quantity in USDT', { exact: true })).toHaveValue('10');
   const escrow = await escrowChoice(take);
-  await escrow.getByRole('radio', { name: /Contract escrow \(TEST\)/ }).check({ timeout: 30_000 });
+  await escrow.getByRole('radio', { name: /Contract escrow/ }).check({ timeout: 30_000 });
   await connectIn(escrow, escrow.getByTestId('take-escrow-wallet'));
   const wallet = privateKeyToAccount(buyerRun.key()).address;
   await expect(escrow.getByTestId('take-escrow-wallet')).toContainText(wallet, { ignoreCase: true });
@@ -218,7 +218,7 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
   await expect(escrow.getByTestId('take-escrow-ledger-blocker')).toHaveText(
     'Not offered: INTAFACED holds no one’s coins in this build, so a contract holds the seller’s.',
   );
-  const contract = escrow.getByRole('radio', { name: /Contract escrow \(TEST\)/ });
+  const contract = escrow.getByRole('radio', { name: /Contract escrow/ });
   await expect(contract).toBeEnabled({ timeout: 30_000 });
   await expect(contract).toBeChecked();
   await expect(escrow).toContainText('A contract on Base Sepolia testnet, not INTACHAIN holds the seller’s coins');
@@ -246,7 +246,7 @@ test('J-p2p-21 #2 the buyer places the order; the contract deal opens with an id
   expect(placed.contract.buyerWallet.toLowerCase()).toBe(privateKeyToAccount(buyerRun.key()).address.toLowerCase());
   const order = buyerSide.page.getByTestId('order-contract-escrow');
   await expect(order.getByTestId('order-escrow-kind')).toContainText('Contract escrow on Base Sepolia testnet, not INTACHAIN');
-  await expect(order.getByTestId('order-escrow-kind')).toContainText('TEST network');
+  await expect(order.getByTestId('order-escrow-kind')).toContainText('Contract not audited');
   await expect(order.getByTestId('order-deal-id')).toContainText('Waiting for the seller to open and fund the deal');
 
   // The seller opens and funds the deal from their own wallet; the contract now holds the coins.

@@ -155,23 +155,23 @@ describe("the perp desk's Options layout", () => {
   it('a paper contract: every figure says TEST, its payoff follows the ticket, and its order is reviewed and placed', async () => {
     expect(part('payoff').textContent).toBe('Pick a contract in the chain to see its payoff at expiry.');
     await trade('TEST-BTC-25DEC26-60000-C');
-    expect(row('TEST-BTC-25DEC26-60000-C')!.textContent).toContain('60,000 TEST');
+    expect(row('TEST-BTC-25DEC26-60000-C')!.textContent).toContain('60,000');
     expect(part('payoff').textContent).toContain('Enter a size and a limit price');
-    expect(part(TICKET).textContent).toContain('0.1 BTC TEST a contract');
+    expect(part(TICKET).textContent).toContain('0.1 BTC a contract');
     await type('Size in contracts', '1');
     await type('Limit price', '500');
     const payoff = Object.fromEntries(
       [...part('payoff').querySelectorAll('dl > div')].map((r) => [r.querySelector('dt')!.textContent, r.querySelector('dd')!.textContent]),
     );
     expect(payoff).toEqual({
-      'Net price': 'You pay 50 TEST',
+      'Net price': 'You pay 50',
       'Best result': 'Unlimited',
-      'Worst result': '−50 TEST',
-      'Break-even': '60,500 TEST',
+      'Worst result': '−50',
+      'Break-even': '60,500',
     });
     await click(button('Review order'));
     expect(api.preview).toHaveBeenCalledTimes(1);
-    expect(part(TICKET).textContent).toContain('50 USDT TEST');
+    expect(part(TICKET).textContent).toContain('50 USDT');
     await click(button('Place order'));
     await act(
       async () =>
@@ -182,18 +182,18 @@ describe("the perp desk's Options layout", () => {
   });
 
   it("lists the market's contracts by strike around its price, for the type and expiry picked", async () => {
-    expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['80,000', '70,000', '65,000', '61,000', '60,000', 'TEST-BTC-NOTERMS-C']);
     await click(host.querySelector('[aria-label="Sort by strike"]'));
-    expect(strikes()).toEqual(['60,000 TEST', '61,000', '65,000', '70,000 TEST', '80,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['60,000', '61,000', '65,000', '70,000', '80,000', 'TEST-BTC-NOTERMS-C']);
     await click(choice('Put'));
-    expect(strikes()).toEqual(['60,000 TEST', '61,000', '70,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['60,000', '61,000', '70,000', 'TEST-BTC-NOTERMS-C']);
     const expiry = part('chain').querySelector('select')!;
     expect([...expiry.options].map((one) => one.value)).toEqual(['2026-12-25', '2027-03-26']);
     await act(async () => {
       expiry.value = '2027-03-26';
       expiry.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['61,000', '65,000', 'TEST-BTC-NOTERMS-C']);
   });
 
   it('J-12921 names each expiry as the redesign\'s list does (S02, "Exp Dec 4 (5D)"): its date, the year only when it isn\'t this one, its days left, and Today on the day itself', () => {
@@ -222,12 +222,12 @@ describe("the perp desk's Options layout", () => {
       test: true,
     });
     act(() => root.render(<Desk />));
-    expect(cells()).toEqual(['312 TEST', '845 TEST', '21.8% TEST', '−0.4330 TEST', '1,890 TEST']);
-    expect(part('chain').textContent).toContain('Figures marked TEST are illustrative');
+    expect(cells()).toEqual(['312', '845', '21.8%', '−0.4330', '1,890']);
+    expect(part('chain').textContent).toContain('Figures shown here are illustrative');
     await click(choice('Sell'));
-    expect(cells()).toEqual(['312 TEST', '845 TEST', '78.1% TEST', '−0.4330 TEST', '1,830 TEST']);
+    expect(cells()).toEqual(['312', '845', '78.1%', '−0.4330', '1,830']);
     await click(row(contract)!.querySelector('button'));
-    expect(part('chain').textContent).toContain('Implied volatility 54% TEST');
+    expect(part('chain').textContent).toContain('Implied volatility 54%');
   });
 
   it("a contract an outside market quotes shows that market's figures unlabelled, and the chain names the market and the read (#13946)", () => {
@@ -303,7 +303,7 @@ describe("the perp desk's Options layout", () => {
     await click(row(contract)!.querySelector('.chain-strike'));
     const typed = () => [...part(TICKET).querySelectorAll<HTMLInputElement>('.lo-input')].map((input) => input.value);
     expect(typed()).toEqual(['1', '1890']);
-    expect(part('perps-option-quote').textContent).toBe('Mark 1,860 TEST · Ask 1,890 TEST');
+    expect(part('perps-option-quote').textContent).toBe('Mark 1,860 · Ask 1,890');
     await click(host.querySelector('[aria-label="Close the option ticket"]'));
     for (const key of ['Enter', ' ']) {
       await act(async () => void row('TEST-BTC-25DEC26-70000-C')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
@@ -320,7 +320,7 @@ describe("the perp desk's Options layout", () => {
     await click(choice('Sell'));
     await act(async () => void row(contract)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(typed()).toEqual(['1', '1830']);
-    expect(part('perps-option-quote').textContent).toBe('Mark 1,860 TEST · Bid 1,830 TEST');
+    expect(part('perps-option-quote').textContent).toBe('Mark 1,860 · Bid 1,830');
   });
 
   it("the ticket's Buy/Sell moves an untouched price to the new side's quote, as the chain's does; a typed price stays (#13060)", async () => {
@@ -332,7 +332,7 @@ describe("the perp desk's Options layout", () => {
     expect(typed()).toEqual(['1', '2.10']);
     await click(button('Sell'));
     expect(typed()).toEqual(['1', '1.95']);
-    expect(part('perps-option-quote').textContent).toBe('Mark 2.025 TEST · Bid 1.95 TEST');
+    expect(part('perps-option-quote').textContent).toBe('Mark 2.025 · Bid 1.95');
     await click(button('Buy'));
     expect(typed()).toEqual(['1', '2.10']);
     await click(choice('Sell'));
@@ -405,16 +405,16 @@ describe("the Options chain's choices, kept in its panel's settings", () => {
     await click(choice('Put'));
     await pickExpiry('2027-03-26');
     await click(host.querySelector('[aria-label="Sort by strike"]'));
-    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['61,000', '65,000', 'TEST-BTC-NOTERMS-C']);
     remount();
-    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['61,000', '65,000', 'TEST-BTC-NOTERMS-C']);
     expect(chosen('Put')).toBe(true);
     expect(part('chain').querySelector('select')!.value).toBe('2027-03-26');
     await click(choice('Orders', host));
     remount();
     expect(view()).toBe('Orders');
     await click(choice('Chain', host));
-    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['61,000', '65,000', 'TEST-BTC-NOTERMS-C']);
   });
 
   it('a second panel keeps its own; an expiry no longer listed, or settings that do not read, start as before', async () => {
@@ -430,6 +430,6 @@ describe("the Options chain's choices, kept in its panel's settings", () => {
     expect(part('chain').querySelector('select')!.value).toBe('2026-12-25');
     expect(chosen('Put')).toBe(true);
     remount('option-chain-2');
-    expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['80,000', '70,000', '65,000', '61,000', '60,000', 'TEST-BTC-NOTERMS-C']);
   });
 });

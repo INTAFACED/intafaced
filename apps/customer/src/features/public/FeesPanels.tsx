@@ -29,7 +29,7 @@ import type { Loadable } from '../../data/types';
 import { navigate } from '../../app/location';
 import { Stamp } from '../../shared/Stamp';
 import { shortAddress } from '../protocol';
-import { WalletBar, bpsToPercent, venueCopy, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
+import { WalletBar, bpsToPercent, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
 import {
   EXAMPLE,
   PAID_DAYS,
@@ -80,15 +80,6 @@ function RateText({ rate }: { rate: Rate }) {
   return <span data-rate="fee">{t('pct', { pct: drawnPercent(rate.value) })}</span>;
 }
 
-function TestTag() {
-  const { t } = venueCopy.useCopy();
-  return (
-    <span data-testid="venue-test" title={t('Venue TEST note')}>
-      <Tag test>{t('TEST')}</Tag>
-    </span>
-  );
-}
-
 export function TierHero({
   read,
   fees,
@@ -115,7 +106,6 @@ export function TierHero({
           <h2 id="fees-tier" className="app-label app-t2" ref={headingRef} tabIndex={-1}>
             {schedule ? t('tierFrom', { days: String(schedule.volumeDays) }) : t('tierBare')}
           </h2>
-          {read.state === 'ready' && read.tier.test ? <TestTag /> : null}
         </div>
         {read.state === 'ready' ? <Counted tier={read.tier} owner={read.owner} made={read.made} t={t} /> : <Waiting read={read} t={t} />}
       </div>

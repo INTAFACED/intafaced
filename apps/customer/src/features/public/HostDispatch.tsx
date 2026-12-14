@@ -18,14 +18,6 @@ export function HostDispatch() {
       <div className="app-panel__head">
         <h2 className="app-head" id="host-dispatch-title">
           {t('title')}
-          {view?.test && (
-            <>
-              {' '}
-              <span className="app-tag app-tag--test" data-testid="host-dispatch-test" data-status="test">
-                {t('TEST')}
-              </span>
-            </>
-          )}
         </h2>
       </div>
       <div className="app-panel__body">

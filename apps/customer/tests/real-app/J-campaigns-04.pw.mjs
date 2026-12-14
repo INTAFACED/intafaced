@@ -141,7 +141,7 @@ async function depositFromWallet(page, wallet, amount) {
   expect(wallet.sends[sent].method).toBe('eth_sendTransaction');
   // The TEST venue credits after 3 confirmations, and the stack's anvil mines a block per transaction only.
   await mineBlocks(2);
-  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${amount} TEST USDC.`, { timeout: 60_000 });
+  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${amount} USDC.`, { timeout: 60_000 });
   return String(wallet.sends[sent].hash).toLowerCase();
 }
 
@@ -385,7 +385,7 @@ test(`${J} #2 verifies and deposits TEST USDC from the wallet into the venue acc
   await expect(page.getByTestId('venue-deposit')).toBeVisible();
   // The TEST venue credits after 3 confirmations, and the stack's anvil mines a block per transaction only.
   await mineBlocks(2);
-  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} TEST USDC.`, { timeout: 60_000 });
+  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} USDC.`, { timeout: 60_000 });
 
   // The TEST venue's own record of the deposit, read from the venue itself, never through our door: one credited deposit
   // of exactly the amount, from the transfer this wallet signed, and that much USDC in the wallet's venue account.

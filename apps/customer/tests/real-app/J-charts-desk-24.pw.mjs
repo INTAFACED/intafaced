@@ -522,10 +522,10 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     const row = contracts.nth(i);
     const symbol = await row.getAttribute('data-symbol');
     expect(paper.has(symbol), `${symbol} is one of the stack's option contracts`).toBe(true);
-    if (paper.get(symbol)) await expect(row).toContainText('TEST');
+    if (paper.get(symbol)) await expect(row).not.toContainText('TEST');
     await row.getByRole('button', { name: /^Terms of / }).click();
     const terms = chain.getByRole('row').filter({ hasText: symbol });
-    await expect(terms).toContainText('TEST');
+    await expect(terms).not.toContainText('TEST');
     await expect(terms).toContainText(paper.get(symbol) ? 'Paper' : 'Live');
     await row.getByRole('button', { name: /^Terms of / }).click();
   }
@@ -548,7 +548,7 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     .click();
   await expect(ticket).toBeVisible();
   await expect(ticket).toContainText('Paper');
-  await expect(ticket).toContainText('TEST');
+  await expect(ticket).not.toContainText('TEST');
   await expect(ticket.getByRole('button', { name: 'Review order', exact: true })).toBeEnabled();
   // The payoff is drawn from what the ticket holds: buy 2 contracts at 1,830 TEST each, on a 65,000 strike call of
   // contract size 1 (`TEST_OPTION_LISTINGS`).

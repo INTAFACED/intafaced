@@ -71,7 +71,7 @@ describe('You’re in: the 25 TEST USDC track reads each stage', () => {
     const waiting = await shown();
     expect(asked).toEqual([ADDRESS]);
     expect(records).toEqual(['protocol.testGift.status']);
-    expect(waiting.text).toContain('25 TEST USDC is on its way to your trading account');
+    expect(waiting.text).toContain('25 USDC is on its way to your trading account');
     expect(waiting.stages).toEqual([
       { label: 'Sent', state: 'app-track--now', current: 'step' },
       { label: 'Confirming', state: 'next', current: null },
@@ -83,7 +83,7 @@ describe('You’re in: the 25 TEST USDC track reads each stage', () => {
       { arrivalId: 'transfer:0x1', kind: 'transfer_in', asset: 'USDC-PERP', amount: '25', arrivedAt: '2026-12-12T06:37:00.000Z' },
     ];
     const landed = await shown();
-    expect(landed.text).toContain('25 TEST USDC is in your trading account');
+    expect(landed.text).toContain('25 USDC is in your trading account');
     expect(landed.stages.map((stage) => stage.state)).toEqual(['app-track--done', 'app-track--done', 'app-track--done']);
     expect(landed.stages.some((stage) => stage.current)).toBe(false);
   });

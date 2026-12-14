@@ -1370,7 +1370,7 @@ test(`${J} #7 groups activity by tax effect on the launch model: types grouped b
   // conversion that spends money sold nothing, so it reads Neutral.
   await page.getByRole('switch', { name: 'Group by tax effect', exact: true }).click();
   await expect(screen.getByTestId('money-tax-group')).not.toHaveCount(0);
-  await expect(page.getByTestId('money-tax-effects')).toContainText('TEST groups, not tax advice.');
+  await expect(page.getByTestId('money-tax-effects')).toContainText('Sample groups, not tax advice.');
   const placed = await taxPlaces(page);
   expect(placed.length).toBe(await activityRows(page).count());
   for (const { kind, out, effect } of placed) {

@@ -118,7 +118,7 @@ export const docsCopy = defineCopy(
     authPolicyRead: 'The window and the test vector are read live from GET /api/identity/trpc/requestSigningPolicy.',
     authVectorTitle: 'Test vector',
     authVectorBody:
-      'One request signed by the server’s own signer with a published TEST secret. Your signer is right when it makes the same text and signature from these parts.',
+      'One request signed by the server’s own signer with a published sample secret. Your signer is right when it makes the same text and signature from these parts.',
     authVectorTable: 'Test vector fields',
     colField: 'Field',
     colValue: 'Value',
@@ -326,7 +326,7 @@ export const docsCopy = defineCopy(
       authPolicyRead: 'La ventana y el vector de prueba se leen en vivo de GET /api/identity/trpc/requestSigningPolicy.',
       authVectorTitle: 'Vector de prueba',
       authVectorBody:
-        'Una solicitud firmada por el propio firmante del servidor con un secreto TEST publicado. Tu firmante es correcto cuando produce el mismo texto y la misma firma a partir de estas partes.',
+        'Una solicitud firmada por el propio firmante del servidor con un secreto de ejemplo publicado. Tu firmante es correcto cuando produce el mismo texto y la misma firma a partir de estas partes.',
       authVectorTable: 'Campos del vector de prueba',
       colField: 'Campo',
       colValue: 'Valor',
@@ -535,7 +535,7 @@ export const docsCopy = defineCopy(
       authPolicyRead: 'La fenêtre et le vecteur de test sont lus en direct depuis GET /api/identity/trpc/requestSigningPolicy.',
       authVectorTitle: 'Vecteur de test',
       authVectorBody:
-        'Une requête signée par le propre signataire du serveur avec un secret TEST publié. Votre signataire est juste quand il produit le même texte et la même signature à partir de ces éléments.',
+        'Une requête signée par le propre signataire du serveur avec un secret d’exemple publié. Votre signataire est juste quand il produit le même texte et la même signature à partir de ces éléments.',
       authVectorTable: 'Champs du vecteur de test',
       colField: 'Champ',
       colValue: 'Valeur',

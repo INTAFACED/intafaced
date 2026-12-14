@@ -126,7 +126,7 @@ for (const { width, height } of [
     if (width < 1024) await showPart(page, 'Options');
     const chain = page.getByTestId('perps-option-chain');
     const contract = chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]');
-    await expect(contract.getByRole('button', { name: /at 1,890 TEST$/ })).toBeVisible();
+    await expect(contract.getByRole('button', { name: /at 1,890$/ })).toBeVisible();
     await contract.scrollIntoViewIfNeeded();
     await shot('redesign-chain');
     const panel = await chain.boundingBox();

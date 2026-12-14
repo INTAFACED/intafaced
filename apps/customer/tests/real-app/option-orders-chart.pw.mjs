@@ -66,7 +66,7 @@ test('a resting paper BTC call shows on the BTC chart at its strike; the switch 
   const lines = page.getByTestId('chart-option-line');
   await expect(lines).toHaveCount(1, { timeout: 30_000 });
   await expect.poll(async () => sameDecimal(await lines.getAttribute('data-price'), market.strike)).toBe(true);
-  await expect(lines).toHaveText(/^BTC .+ 55,000 Call TEST at 55,000(\.0+)?$/);
+  await expect(lines).toHaveText(/^BTC .+ 55,000 Call at 55,000(\.0+)?$/);
 
   const optionOrders = async () => {
     await page.getByTestId('perps-settings-key').click();

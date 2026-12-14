@@ -177,7 +177,7 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
     card(page)
       .locator('dl > div')
       .filter({ has: page.getByText(label, { exact: true }) });
-  await expect(fact('Kept at')).toHaveText(`Kept at${PROVIDER}TEST`);
+  await expect(fact('Kept at')).toHaveText(`Kept at${PROVIDER}`);
   await expect(fact('Kept at').locator('[data-embedded-provider]')).toHaveText(PROVIDER);
   await expect(fact('Who can sign')).toHaveText('Who can signOnly you, after your passkey');
   await expect(fact('Who can sign')).toBeVisible();
@@ -206,7 +206,7 @@ test(`${J} #2 creates it with a passkey: an address on the venue's network, labe
   await page.getByRole('button', { name: 'Create with a passkey', exact: true }).click();
   const address = panel(page).locator('[data-embedded-address]');
   await expect(address).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 20_000 });
-  await expect(panel(page).locator('[data-test-label]')).toHaveText('TEST');
+  await expect(panel(page).locator('[data-test-label]')).toHaveCount(0);
   await expect(page.getByText('There is no seed phrase. Your passkey on your device is what lets you sign.')).toBeVisible();
   // Nothing asks for or shows recovery words.
   await expect(panel(page).getByRole('textbox')).toHaveCount(0);
@@ -342,8 +342,8 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         // The send itself is the beta host's (tooling/beta/beta-testnet.mjs TESTNET_GRANT, to the wallet's address once the
         // trading checks pass, proven by beta-testnet.test.mjs); a test stack has no testnet funder, so the card's words are read.
         // The venue credits it to that address's account there, never to the wallet on chain.
-        await expect(done.getByText('25 TEST USDC is on its way to your trading account', { exact: true })).toBeVisible();
-        await expect(done).toContainText('This is test money on the venue’s test network.');
+        await expect(done.getByText('25 USDC is on its way to your trading account', { exact: true })).toBeVisible();
+        await expect(done).toContainText('Starter funds on the venue’s beta network.');
         await stepPicture(page);
         await done.getByRole('button', { name: 'Open the desk', exact: true }).click();
         await expect(page).toHaveURL(/\/trade\/futures/);
@@ -730,7 +730,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
   await openRoom(page, who);
   const panel = sessionPanel(page);
   await expect(panel.getByText(`Venue: ${VENUE_NAME}`)).toBeVisible({ timeout: 20_000 });
-  await expect(panel.locator('[data-venue-test-label]')).toHaveText('TEST');
+  await expect(panel.locator('[data-venue-test-label]')).toHaveCount(0);
   // Our builder fee is approved once per account by the wallet (its own approval, before any order).
   const approveFee = panel.getByRole('button', { name: 'Approve the builder fee' });
   await expect(panel.locator('[data-builder-approved]').or(approveFee)).toBeVisible({ timeout: 20_000 });

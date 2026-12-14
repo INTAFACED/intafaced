@@ -3,7 +3,7 @@ import { defineCopy } from '../../../shared/i18n';
 const en = {
   title: 'My wallet',
   announceName: 'INTAFACED wallet',
-  announceNameTest: 'INTAFACED wallet (TEST)',
+  announceNameTest: 'INTAFACED wallet',
   description: 'Passkey-owned self-custody wallet.',
   backToWallet: 'Wallet',
   stepCreate: 'Create',
@@ -33,7 +33,7 @@ const en = {
   walletAddress: 'Address',
   walletProvider: 'Kept by',
   walletId: 'Wallet id at {provider}',
-  testWallet: 'A TEST wallet on a test stack. It holds nothing real.',
+  testWallet: 'A sandbox wallet on this network. It holds nothing real.',
   recordNote: 'INTAFACED records this address and {provider}’s id for the wallet. It holds no key and cannot sign for you.',
   venueTitle: 'Venue account',
   venueConnect: 'Connect to the venue',
