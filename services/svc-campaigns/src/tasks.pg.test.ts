@@ -1021,8 +1021,7 @@ if (!db) {
       };
       expect(await tasks.onEarningEvent(deposit)).toBe(1);
       expect(await tasks.onEarningEvent(deposit)).toBe(0);
-      await new Promise((r) => setTimeout(r, 1100));
-      await saga.reconcile();
+      await reconcileLater();
       expect(await free(ME)).toBe(parseAmount('3'));
       await reconciles(parseAmount('100'));
     });

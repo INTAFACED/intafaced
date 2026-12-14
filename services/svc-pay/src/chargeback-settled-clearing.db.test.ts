@@ -157,8 +157,8 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     merchantId,
     window,
     assetId: 'USDT',
-    from: new Date(Date.now() - 24 * 3600_000),
-    to: new Date(Date.now() + 24 * 3600_000),
+    from: new Date(0),
+    to: new Date('2099-01-01T00:00:00Z'),
   });
 
   it('a chargeback on settled P1 (100) leaves captured P2 (50) in clearing so P2 settles cleanly', async () => {

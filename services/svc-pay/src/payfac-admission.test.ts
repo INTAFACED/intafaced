@@ -61,7 +61,7 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
         scopes: [...SESSION_SCOPES, 'pay:read', 'pay:write', 'pay:refund', 'pay:payout'],
         mfa: !apiKeyId,
         tier: 'full',
-        expiresAt: new Date(Date.now() + 60000),
+        expiresAt: new Date('2099-01-01T00:00:00Z'),
       },
       service: null,
       region: 'DE',
@@ -117,7 +117,7 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
             intent,
             grantId: randomUUID(),
             identityVersion: '0',
-            decidedAt: new Date().toISOString(),
+            decidedAt: '2026-01-01T00:00:00.000Z',
           };
         },
       },
@@ -140,7 +140,7 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       window: 'payfac-four-doors',
       assetId: 'USDT',
       from: new Date(0),
-      to: new Date(Date.now() + 60000),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
     await pay.destinationBook().seedVerified({
       merchantId: child.id,
@@ -186,7 +186,7 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
             subject: { userId: d.middle.userId, credential: { kind: 'api_key', apiKeyId: keyId } },
             proof: { kind: 'explicit_grant', grantEventId: d.grant.id, grantSequence: d.grant.seq },
           });
-          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
         },
       },
       keyId,
@@ -203,7 +203,7 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       scopes: ['pay:read', 'pay:write'],
       tier: 'full',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     });
     const headers = {
       'x-intafaced-principal': raw,
@@ -263,10 +263,10 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
               return { status: 'unavailable', code: 'authority.unavailable' };
             }
             return outcome === 'cancelled'
-              ? { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() }
-              : { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+              ? { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: '2026-01-01T00:00:00.000Z' }
+              : { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
           }
-          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
         },
       };
       const api = caller(d.middle.userId, identity);
@@ -286,7 +286,7 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
         window: 'pending-payfac-payout',
         assetId: 'USDT',
         from: new Date(0),
-        to: new Date(Date.now() + 60000),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       const request = {
         settlementId: settlement.id,
@@ -370,7 +370,7 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
               intent,
               grantId: randomUUID(),
               identityVersion: '0',
-              decidedAt: new Date().toISOString(),
+              decidedAt: '2026-01-01T00:00:00.000Z',
             };
           },
         },
@@ -440,7 +440,7 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
         decide: async ({ intent }) => {
           kinds.push(intent.operation.kind);
           if (intent.authority.kind === 'payfac_credential') areas.push(intent.authority.area);
-          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
         },
       },
       keyId,
@@ -470,7 +470,7 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
         scopes: ['pay:read', 'pay:write', 'pay:refund'],
         tier: 'full',
         mfa: false,
-        expiresAt: new Date(Date.now() + 60000),
+        expiresAt: new Date('2099-01-01T00:00:00Z'),
       });
       return {
         'x-intafaced-principal': raw,
@@ -539,10 +539,10 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
               return { status: 'unavailable', code: 'authority.unavailable' };
             }
             return outcome === 'cancelled'
-              ? { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() }
-              : { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+              ? { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: '2026-01-01T00:00:00.000Z' }
+              : { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
           }
-          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
         },
       };
       const api = caller(d.middle.userId, identity);
