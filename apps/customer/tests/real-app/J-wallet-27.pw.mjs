@@ -598,7 +598,7 @@ test(`${J} #7 tries to withdraw to an address not on the list, then more than th
   // More than the day's limit to the waited address: refused, naming what is left.
   await amount.fill('31');
   await toListed();
-  await refusedFor('protocol.pq_withdraw_over_limit', 'That is more than is left of today’s limit (TEST 30 USDC left). Nothing moved.');
+  await refusedFor('protocol.pq_withdraw_over_limit', 'That is more than is left of today’s limit (30 USDC left). Nothing moved.');
   expect(prompts, 'nothing was put to a passkey yet').toBe(0);
 
   // Within the limit, signed by their own passkey; the TEST switch changes the signature on its way back to the app.

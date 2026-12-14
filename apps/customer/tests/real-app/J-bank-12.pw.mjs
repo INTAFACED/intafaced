@@ -49,7 +49,7 @@ async function previewRoom(page, path, title, room) {
   for (const panel of await engines.all()) {
     await expect(panel).toHaveAttribute('data-sample', 'true');
     await expect(panel).toHaveAttribute('aria-label', /sample data, not an offer/);
-    await expect(panel).toContainText('sample');
+    await expect(panel).toContainText('Sample');
   }
 }
 

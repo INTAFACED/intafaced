@@ -124,7 +124,7 @@ async function takeWithContract(page) {
   await expect(escrow.getByTestId('take-escrow-wallet')).toContainText(wallet, { ignoreCase: true });
   await take.getByTestId('take-review').click();
   const dialog = page.getByTestId('take-review-dialog');
-  await expect(dialog.getByTestId('take-review-escrow')).toContainText('Contract escrow (TEST)');
+  await expect(dialog.getByTestId('take-review-escrow')).toContainText('Escrow type: Contract escrow');
   const passkey = dialog.getByRole('button', { name: 'Use a passkey', exact: true });
   const confirm = dialog.getByTestId('take-confirm');
   await expect(passkey.or(confirm).first()).toBeVisible();

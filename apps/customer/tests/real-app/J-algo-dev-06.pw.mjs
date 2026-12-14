@@ -519,7 +519,7 @@ test(`${J} #6 opens the deploy wizard from the Bots room and runs the compile ch
   await expect(funding).toHaveText('Enter the amount your wallet will move to the strategy’s sub-account.');
   await own.getByLabel('Amount your wallet moves (USDC)').fill('25');
   await expect(funding).toHaveText(
-    'TEST: your own wallet will sign one move of 25 TEST USDC from your venue account to this strategy’s own venue sub-account. INTAFACED moves nothing and the ledger posts nothing; the venue holds the funds.',
+    'Your own wallet will sign one move of 25 USDC from your venue account to this strategy’s own venue sub-account. INTAFACED moves nothing and the ledger posts nothing; the venue holds the funds.',
   );
 });
 

@@ -207,7 +207,7 @@ test(`${J} #3 presses Compile: a typed Preview refusal in words and no sample bu
   await expect(page.getByTestId('preview-refusal')).toContainText(/^\s*Compile needs the /);
   // No sample build is shown as a real result: the panel's list stays labelled sample TEST rows, and no result appears.
   await expect(compile).toContainText('Sample');
-  await expect(compile).toContainText('(sample)');
+  await expect(compile).toContainText('DEMO');
   await expect(page.getByTestId('compile-result')).toHaveCount(0);
   await stepPicture();
   await page.getByRole('link', { name: 'Open the working sandbox' }).click();

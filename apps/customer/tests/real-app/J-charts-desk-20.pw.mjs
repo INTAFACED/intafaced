@@ -262,7 +262,8 @@ test(`${J} #1 presses "Replay this trade" on the closed trade in Journal: the ch
   await expect(chart(page)).toHaveAttribute('data-first', String(v.candles[0]));
   await expect(chart(page)).toHaveAttribute('data-last', String(v.candles[v.start]));
   expect(v.candles[v.start]).toBe(v.entryBar - BARS_BEFORE * MINUTE);
-  await expect(page.getByTestId('replay-source')).not.toContainText('TEST');
+  // The venue's bars, named by the venue the stack serves.
+  await expect(page.getByTestId('replay-source')).toContainText(/^\s*Bars from \S.*, 1m · /);
   await expect(page.getByTestId('replay-source')).toContainText('1m');
   // The chart is drawn at a height its bars can be read at, not a strip.
   await expect.poll(async () => (await chart(page).boundingBox())?.height ?? 0).toBeGreaterThan(200);

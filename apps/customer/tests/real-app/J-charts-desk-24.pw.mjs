@@ -525,7 +525,7 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     if (paper.get(symbol)) await expect(row).toContainText('DEMO');
     await row.getByRole('button', { name: /^Terms of / }).click();
     const terms = chain.getByRole('row').filter({ hasText: symbol });
-    await expect(terms).not.toContainText('TEST');
+    await expect(terms).not.toContainText(/\bTEST\b/);
     await expect(terms).toContainText(paper.get(symbol) ? 'Paper' : 'Live');
     await row.getByRole('button', { name: /^Terms of / }).click();
   }
