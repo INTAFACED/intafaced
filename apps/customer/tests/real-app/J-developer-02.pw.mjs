@@ -298,7 +298,10 @@ test(`${J} #5 funds the sandbox once the decision is set: the sandbox balance ri
   const before = await sandboxBalance();
   await page.getByRole('button', { name: 'Fund sandbox' }).click();
   await expect.poll(sandboxBalance).toBeGreaterThan(before);
-  await expect(page.getByTestId('sandbox-balance')).not.toContainText('TEST');
+  const balance = page.getByTestId('sandbox-balance');
+  await expect(balance).toContainText('(sandbox)');
+  await expect(balance).toHaveAttribute('data-money-mode', 'test');
+  await expect(balance).not.toContainText(/\bTEST\b/i);
   expect(await (await account(who)).balances()).toEqual(live);
 });
 

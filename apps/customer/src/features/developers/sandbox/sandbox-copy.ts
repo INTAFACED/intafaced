@@ -70,6 +70,7 @@ const en = {
   fundsHeading: 'Sandbox funds',
   fundsLead: 'Sandbox funds for trying calls in this sandbox. It is never real money and never reaches your balances.',
   balanceLabel: 'Sandbox balance',
+  balanceValue: '{amount} {asset} (sandbox)',
   balanceUnset: 'not set',
   balanceLoading: 'Reading the sandbox balance',
   fundAmountLabel: 'Each Fund adds',

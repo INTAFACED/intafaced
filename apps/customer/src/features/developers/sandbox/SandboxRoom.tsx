@@ -129,8 +129,8 @@ function Funds({ sandboxId, t }: { sandboxId: string; t: T }) {
             {
               label: t('balanceLabel'),
               value: (
-                <span data-testid="sandbox-balance" data-balance={read.amount}>
-                  {read.amount} {read.asset}
+                <span data-testid="sandbox-balance" data-balance={read.amount} data-money-mode={read.label.toLowerCase()}>
+                  {t('balanceValue', { amount: read.amount, asset: read.asset })}
                 </span>
               ),
             },
