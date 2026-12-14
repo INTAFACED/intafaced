@@ -278,7 +278,7 @@ if (!available) {
       [{ scopes: ['pay:read'] }, 'auth.scope_not_held'],
       [{ ips: ['10.0.0.0/8'] }, 'auth.ip_invalid'],
       [{ name: '   ' }, 'identity.key_name_invalid'],
-      [{ expiresAt: new Date(Date.now() - 1000).toISOString() }, 'identity.key_expiry_invalid'],
+      [{ expiresAt: '2020-01-01T00:00:00.000Z' }, 'identity.key_expiry_invalid'],
     ])('refuses %j with %s and spends no factor', async (change, code) => {
       const s = await register();
       const c = await caller(s);

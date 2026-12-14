@@ -19,7 +19,7 @@ function priceAxis(candles: readonly Candle[]): string[] {
   if (closes.length < 2) return [];
   const hi = closes.reduce((a, b) => (b > a ? b : a));
   const lo = closes.reduce((a, b) => (b < a ? b : a));
-  return [hi, (hi + lo) / 2n, lo].map((v) => num.price(str(v)));
+  return [hi, (hi + lo) / 2n, lo].map((v) => num.tick(str(v)));
 }
 
 export function CoinChart({ candles, range, timeZone, label, onScrub }: CoinChartProps) {

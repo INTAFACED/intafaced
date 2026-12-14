@@ -1,6 +1,6 @@
 const BLOCKING_FROM = '2026-11-09';
 
-const KIT_PATHS = [/^packages\/ui\/src\/lit\//, /^packages\/ui\/gallery\//];
+const KIT_PATHS = [/^packages\/ui\/src\/lit\//, /^packages\/ui\/src\/app\//, /^packages\/ui\/gallery\//];
 
 const BLOCKING_PATHS = [...KIT_PATHS];
 

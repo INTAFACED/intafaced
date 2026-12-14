@@ -1025,7 +1025,7 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
       scopes: ['pay:read', 'pay:write'],
       mfa: true,
       tier: 'full',
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     };
     const ctx: Context = {
       principal,

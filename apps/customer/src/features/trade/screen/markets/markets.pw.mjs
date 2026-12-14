@@ -110,8 +110,8 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
   await expect(btc.getByTestId('mkt-name__ticker')).toHaveText('BTC/USDT');
   await expect(btc.getByTestId('mkt-name__full')).toHaveText('Bitcoin');
   await expect(btc.locator('[data-slot="price"]')).toHaveText('$67,812.40');
-  await expect(btc.locator('[data-slot="pct"]')).toHaveText('▲+2.75%');
-  await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="pct"]')).toHaveText('▼−2.14%');
+  await expect(btc.locator('[data-slot="pct"]')).toHaveText('▲2.75%');
+  await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="pct"]')).toHaveText('▼2.14%');
   await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="price"]')).toHaveText('$0.4120');
   await expect(btc.locator('[data-slot="volume"]')).toHaveText('$91.2M');
   await expect(btc.getByTestId('mkt-range__ends')).toHaveText('$65,800.00$68,200.00');

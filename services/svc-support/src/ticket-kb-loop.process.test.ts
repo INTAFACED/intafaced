@@ -42,7 +42,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['support:read', 'support:write'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
     ...overrides,
   } as Principal;
 }

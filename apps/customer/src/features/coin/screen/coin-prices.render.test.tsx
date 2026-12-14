@@ -1,13 +1,7 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Loadable, TickerRow } from './deps';
-
-const env = vi.hoisted(() => ({ poller: { refresh: () => undefined }, api: null, userId: 'user-a' }));
-vi.mock('./deps', async (original) => ({
-  ...(await original<typeof import('./deps')>()),
-  useDataEnv: () => env,
-}));
-
+import { TestSessionProvider } from '../../session';
 import { CoinPrices, useVenueTickerStates } from './coin-prices';
 
 type Prices = Loadable<Readonly<Record<string, TickerRow>>>;
@@ -20,9 +14,11 @@ function Probe() {
 const statusWith = (prices: Prices) =>
   /<output>([a-z]+)<\/output>/.exec(
     renderToString(
-      <CoinPrices venue={prices}>
-        <Probe />
-      </CoinPrices>,
+      <TestSessionProvider value={{ userId: 'user-a' }}>
+        <CoinPrices venue={prices}>
+          <Probe />
+        </CoinPrices>
+      </TestSessionProvider>,
     ),
   )?.[1];
 

@@ -31,7 +31,12 @@ export type OpenStep = (step: 'coin' | 'pay' | 'from' | 'to' | 'desk') => void;
 
 function Change({ ratio }: { ratio: string | null | undefined }) {
   if (ratio == null) return <span className="app-row__note app-num">—</span>;
-  return <span className={`app-row__note app-num${ratio.startsWith('-') ? ' app-down' : ' app-gain'}`}>{num.percent(ratio)}</span>;
+  const trend = num.trend(ratio);
+  return (
+    <span className={`app-row__note app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
+      {num.percent(ratio)}
+    </span>
+  );
 }
 
 function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string; unit: string; note: ReactNode; t: TradeCopy }) {
