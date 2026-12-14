@@ -21,6 +21,7 @@
   "apps/customer/tests/real-app/step-picture.test.mjs": 2,
   "packages/contracts/src/edge.test.ts": 20,
   "packages/db/src/db.test.ts": 4,
+  "packages/events/src/jetstream-bus.test.ts": 2,
   "packages/venue-hyperliquid/src/budget.load.test.ts": 10,
   "services/svc-blueprint/src/card-shares.pg.test.ts": 2,
   "services/svc-campaigns/src/distributions.pg.test.ts": 11,
