@@ -291,7 +291,6 @@ const isPerp = (symbol: string): boolean => /-PERP$/i.test(symbol);
 
 export type PerpTurn = 'opened' | 'added' | 'reduced' | 'closed' | 'turned';
 
-/** How a set of fills on one perpetual moved the position: opened, added to, reduced, closed or turned (null: not known). */
 export function perpTurn(records: readonly VenueFillRecord[]): { side: 'long' | 'short'; turn: PerpTurn } | null {
   const ordered = [...records].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.fillId.localeCompare(b.fillId));
   const first = ordered[0];
@@ -309,18 +308,11 @@ export function perpTurn(records: readonly VenueFillRecord[]): { side: 'long' | 
 export interface PerpFill {
   market: string;
   move: { side: 'long' | 'short'; turn: PerpTurn } | null;
-  /** The fill closed some of a position, so the venue reports what it made or lost. */
   closing: boolean;
-  /** What the venue says it made or lost on what was closed (signed), or null while not closing or not reported. */
   result: string | null;
-  /**
-   * What moved in money: the result of what it closed, else the fee it charged (a perpetual fill buys no coin and
-   * spends no notional; it moves margin and charges a fee). Null when the fees came in more than one asset.
-   */
   shown: { amount: string; asset: string; up: boolean } | null;
 }
 
-/** A venue fill on a perpetual (a futures contract), read as such; null for a spot or convert line. */
 export function perpFillOf(line: SourceLine): PerpFill | null {
   const detail = line.detail;
   if (detail?.kind !== 'trade' || detail.convert || detail.records.length === 0) return null;
@@ -718,7 +710,6 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
       { fillId: line.ref, amount: line.amount, quoteAmount: line.detail.quote.amount, fee: line.detail.fee },
     ];
     for (const leg of legs) {
-      // A perpetual fill buys or sells a contract: no coin comes in and no notional is paid; only its fee moves money.
       if (perp)
         out.push({
           part: buy ? 'perp-buy' : 'perp-sell',

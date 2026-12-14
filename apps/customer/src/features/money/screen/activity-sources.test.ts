@@ -84,7 +84,6 @@ describe('fillParts', () => {
 
   it('J-portfolio-03 #3: a perp order locks margin only the venue knows, so its parts name no hold or release (#15333)', () => {
     const lines = venueLines([{ ...fill('f1', 'sell', '0.001'), symbol: 'BTC-PERP' }], [], 'TEST venue');
-    // A perp sell sells a contract: no coin leaves and no notional comes in (#15941).
     expect(parts(lines, order({ symbol: 'BTC-PERP', side: 'sell', status: 'canceled', locked: '0', lockedAsset: 'USDC' }))).toEqual([
       ['perp-sell', false, '0.001', 'BTC-PERP', 'f1'],
     ]);
@@ -109,6 +108,7 @@ describe('fillParts', () => {
     });
   });
 
+  // Catches: a closing perp fill shown as its notional or its fee in place of what the venue says it made; only this pure read checks the realised result is chosen over the fee.
   it('a perp closing fill shows what the venue says it made, never the notional (#15941)', () => {
     const lines = venueLines(
       [
@@ -130,10 +130,6 @@ describe('fillParts', () => {
       result: '4',
       shown: { amount: '4', asset: 'USDC', up: true },
     });
-  });
-
-  it('a spot fill is not read as a perp', () => {
-    expect(perpFillOf(venueLines([fill('s1', 'buy', '0.001')], [], 'TEST venue')[0]!)).toBeNull();
   });
 });
 

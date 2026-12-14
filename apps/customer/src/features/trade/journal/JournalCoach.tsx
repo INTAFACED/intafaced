@@ -152,7 +152,6 @@ function CoachAnswer({ result }: { result: Answered }) {
   const j = result.journal;
   const asset = j.feeAsset ?? '';
   const usd = (v: string | null) => (v === null ? t('unknownNet') : `${displayAmount(v)} ${asset}`.trim());
-  // A stub engine's text is a digest of the question, not words: it is never shown as the Coach's (#15943).
   const stub = result.engine === 'sandbox';
   const parts = (value: string, unit: string): readonly FigurePart[] => [
     ...formatNumberToParts(value, language),

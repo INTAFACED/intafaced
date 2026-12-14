@@ -32,7 +32,6 @@ import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
-/** The amount a line shows; a perpetual fill shows what it made or lost when it closed, else the fee it charged. */
 export const lineAmount = (line: SourceLine, t: T, sign = '') => {
   const perp = perpFillOf(line);
   if (perp) {
@@ -45,7 +44,6 @@ export const lineAmount = (line: SourceLine, t: T, sign = '') => {
     : `${sign}${num.exact(line.amount)} ${line.asset}`;
 };
 
-/** Whether a line's money came in: a perpetual fill comes in only when it made money or earned a rebate. */
 const lineUp = (line: SourceLine): boolean => {
   const perp = perpFillOf(line);
   return perp ? perp.shown?.up === true : line.direction === 'in';

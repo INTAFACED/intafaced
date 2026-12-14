@@ -216,7 +216,6 @@ function CoachAnswer({
           <Copy k="answerReplayed" />
         </p>
       )}
-      {/* A stub engine's text is a digest of the question, not words: it is never shown as the Coach's (#15943). */}
       {result.engine !== 'sandbox' && (
         <p lang="und" data-coach-answer="">
           {result.answer}

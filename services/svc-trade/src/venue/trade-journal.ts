@@ -394,7 +394,6 @@ export function journalTrade(
   read: {
     readonly candles: readonly VenueCandle[];
     readonly funding: readonly UserVenueFundingPayment[] | null;
-    /** When the person's other fills on this market were made: a minute that holds one is not this trade's alone (#15942). */
     readonly elsewhere?: readonly Date[];
   } & Partial<RulesContext>,
 ): JournalTradeFigures {
@@ -437,8 +436,6 @@ export function journalTrade(
   let mae: JournalTradeFigures['excursion']['mae'] = null;
   let mfe: JournalTradeFigures['excursion']['mfe'] = null;
   if (complete) {
-    // A minute the trade shares with another of the person's own fills (the one it opened or closed in) holds prints from
-    // outside the trade, so its candle's low and high are not this trade's: there, only the trade's own fills count.
     const outside = (read.elsewhere ?? []).filter((t) => t.getTime() < openedAt.getTime() || t.getTime() > closedAt.getTime());
     const shared = new Set(outside.map(bucketOf));
     const ranges = window.flatMap((c) =>

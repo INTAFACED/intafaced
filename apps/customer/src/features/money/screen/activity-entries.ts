@@ -18,7 +18,7 @@ import type { ActivityGroup } from './activity-view';
 import { groupInAsset, titleOf as bankTitleOf } from './activity-view';
 import type { activityPageCopy } from './activity-page-copy';
 import type { moneyCopy } from './copy';
-import { add, dec, str, sub, SCALE, type Scaled } from '../../../data/decimal';
+import { add, dec, str, SCALE, type Scaled } from '../../../data/decimal';
 import type { ActivityItem } from './deps';
 
 type Zone = Preferences['timeZone'];
