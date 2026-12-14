@@ -85,7 +85,7 @@ describe('the Runs panel while a background run is going (#7533)', () => {
       expect(tab).toBeDefined();
       await act(async () => tab!.click());
       await act(async () => vi.advanceTimersByTimeAsync(0));
-      expect(row(host)).toContain('Running in the background (TEST): step 29 of 6000');
+      expect(row(host)).toContain('Running in the background: step 29 of 6000');
 
       answers['own.backgroundRuns'] = { ok: true, data: [stopped] };
       await act(async () => vi.advanceTimersByTimeAsync(3000));

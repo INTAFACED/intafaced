@@ -22,7 +22,6 @@ const messages = {
   'Board sell': 'Sell',
   'Board quote': '{provider}: {price} {asset}',
   'Board best': 'Best',
-  'Board test': 'TEST',
   'Board unknown provider': 'Provider not on the list',
   'Board house': 'Desk',
   'Board more': 'More requests than shown; the counts are of the requests shown.',

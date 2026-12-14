@@ -265,7 +265,7 @@ describe('the key list on the app system (#15109)', () => {
     expect(heads).toEqual([
       'Keys on this account',
       'What a key can do',
-      'Try it on TEST first',
+      'Try it in the sandbox first',
       'Keeping a key safe',
       'Connected apps',
       'Limits',

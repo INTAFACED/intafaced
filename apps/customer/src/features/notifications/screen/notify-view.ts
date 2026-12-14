@@ -113,10 +113,6 @@ export function describe(
   };
 }
 
-export function carriesFigure(item: Pick<Notification, 'params'>): boolean {
-  return [item.params.amount, item.params.qty].some((value) => dec(text(value)) !== null);
-}
-
 const KIND_LINK: Readonly<Record<string, string>> = {
   'trade.fill': '/money/activity?tab=trades',
   'trade.order.terminal': '/money/activity?tab=orders',

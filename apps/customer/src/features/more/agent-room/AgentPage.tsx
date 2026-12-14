@@ -25,7 +25,6 @@ import {
   StatusWord,
   Table,
   TableMark,
-  Tag,
   type QuickAction,
 } from '@intafaced/ui/app';
 import type { OwnAgent, OwnAgentRunRow } from '@intafaced/contracts/agents-own';
@@ -418,7 +417,6 @@ function MadeHero({ made, ran, hide, t }: { made: Made | null; ran: boolean; hid
     <>
       <div className="app-balance__label">
         {t('made')}
-        {made?.test ? <Tag test>TEST</Tag> : null}
         <IconKey icon="eye" label={hide ? t('show') : t('hide')} pressed={hide} onPress={() => savePreferences({ hideBalances: !hide })} />
       </div>
       <div className="app-hero">

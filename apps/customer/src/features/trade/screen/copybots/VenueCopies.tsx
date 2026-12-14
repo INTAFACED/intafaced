@@ -31,7 +31,6 @@ function Source({ rows }: { rows: readonly CopyPosition[] }) {
       {t('Each copy is your own order on {venue}, placed by this follow’s agent permission, as {venue} reports it.', {
         venue: on.venueName,
       })}
-      {on.test ? ' TEST' : ''}
     </InfoNote>
   );
 }

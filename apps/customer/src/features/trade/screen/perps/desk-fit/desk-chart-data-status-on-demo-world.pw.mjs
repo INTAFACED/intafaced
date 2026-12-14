@@ -72,7 +72,7 @@ for (const [width, height] of [
     await expect(chip).toHaveAttribute('aria-label', /^Data status: /);
     await expectChipInHead(chart);
     await expect(chart.getByTestId('chart-banner')).toHaveCount(0);
-    await expect(chart.getByTestId('venue-test')).toBeVisible();
+    await expect(chart.getByTestId('venue-test')).toHaveCount(0);
     await expect(chart.getByTestId('perps-chart-long')).toBeEnabled();
     await expect(chart.getByTestId('perps-chart-short')).toBeEnabled();
   });
