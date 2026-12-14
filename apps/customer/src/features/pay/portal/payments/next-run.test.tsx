@@ -1,12 +1,21 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 
 import { NextRun } from './Subscriptions';
 import { feeStory, percentOfBps, starterFeeStory } from '../ui/fee-story';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('the next run of a subscription', () => {
   it('names a time that is still to come', () => {
-    const future = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    const future = new Date(TEST_NOW_MS + 3 * 86_400_000).toISOString();
     const out = renderToString(<NextRun status="active" nextRunAt={future} />);
     expect(out).toContain('<time');
     expect(out).not.toContain('Overdue');

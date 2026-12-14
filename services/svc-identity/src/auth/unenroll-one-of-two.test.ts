@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import { mintApiKeyAfterPasskey, requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { PlaceDoor } from './place-door.js';
@@ -6,6 +6,15 @@ import { rotateApiKeyAfterPasskey } from './rotate-api-key-passkey.js';
 import { unenrollOneOfTwo } from './unenroll-one-of-two.js';
 import { beginVerifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
 import type { ChallengeStorePort } from './webauthn.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 vi.mock('./unenroll-passkey.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./unenroll-passkey.js')>();
@@ -96,7 +105,7 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
             id: s.id,
             user_id: s.user_id,
             revoked: s.revoked,
-            expires_at: new Date(Date.now() + 60_000),
+            expires_at: new Date(TEST_NOW_MS + 60_000),
           }));
       }
       const named = values[0];
@@ -194,7 +203,7 @@ function memChallenges(): ChallengeStorePort {
         challenge: e.challenge,
         userId: e.userId,
         kind: e.kind as 'authentication',
-        expiresAt: Date.now() + 60_000,
+        expiresAt: TEST_NOW_MS + 60_000,
       };
     },
   };

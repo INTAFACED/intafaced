@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -18,6 +18,15 @@ import { BOOT_TIMEOUT_MS, bootIdentity } from './boot.testkit.js';
 import type { RankService } from './rank/rank-service.js';
 import { createIdentityRouter } from './router.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const EDGE_SECRET = 'identity-401-vs-403-public-doors-edge-secret-32';
 const INTERNAL_SECRET = 'identity-401-vs-403-public-doors-internal-32';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -36,7 +45,7 @@ function principal(scopes: string[]): Principal {
     scopes,
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 
@@ -60,7 +69,7 @@ function blankHmacHeaders(scopes: string[]): Record<string, string> {
 function blankServiceHmac(): Record<string, string> {
   return {
     [SERVICE_HEADER]: 'svc-trade',
-    [SERVICE_TIMESTAMP_HEADER]: String(Math.floor(Date.now() / 1000)),
+    [SERVICE_TIMESTAMP_HEADER]: String(Math.floor(TEST_NOW_MS / 1000)),
     [SERVICE_SIGNATURE_HEADER]: '',
   };
 }

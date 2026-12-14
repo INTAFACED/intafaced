@@ -6,6 +6,15 @@ import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-
 import { heldKeys, type ActionResult, type RunAction } from '../../venue/VenueKit';
 import { VenueEditOrder } from './VenueOrderChanges';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock('../../venue/VenueKit', async (original) => {
@@ -84,7 +93,7 @@ describe('Cancel and replace, then Cancel on the replacement', () => {
               order: { venueClientOrderId: REPLACEMENT, price: '39000', locked: '78', lockedAsset: 'USDC' },
             },
           ],
-          asOf: new Date(),
+          asOf: new Date(TEST_NOW_MS),
         } as never,
       };
       return Promise.resolve(answer);
