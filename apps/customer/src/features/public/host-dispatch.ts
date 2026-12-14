@@ -1,3 +1,5 @@
+import { isPlaceholderAddress } from '../../shared/reference';
+
 const HOST_DISPATCH_RECEIPT = '/host-dispatch.json';
 const HOST_ROLES = ['apex', 'app', 'join'] as const;
 type HostRole = (typeof HOST_ROLES)[number];
@@ -36,7 +38,14 @@ function hostDispatchView(body: unknown): HostDispatchView {
     return unreadable('host.receipt_invalid');
   }
   const test = receipt.test === true;
-  if (!test && hosts.some((host) => text(host?.host)?.startsWith('http:'))) return unreadable('host.receipt_invalid');
+  if (
+    !test &&
+    hosts.some((host) => {
+      const value = text(host?.host);
+      return value !== null && (value.startsWith('http:') || isPlaceholderAddress(value));
+    })
+  )
+    return unreadable('host.receipt_invalid');
   const code = (value: unknown) => {
     const result = text(value);
     return result === 'served' || result?.startsWith('host.') ? result : null;

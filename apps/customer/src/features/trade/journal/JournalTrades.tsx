@@ -2,6 +2,7 @@ import type { JournalTrade, TradeJournal } from '@intafaced/contracts/trade-jour
 import { ButtonLink } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
+import { dates } from '../../../data';
 import { TestMark } from '../venue/volt/VoltVenue';
 import { journalCopy } from './journal-copy';
 import { tradePrice } from './journal-model';
@@ -20,7 +21,7 @@ const inAsset = (value: string, asset: string) => `${displayAmount(value, 2)} ${
 
 const figure = (value: string) => displayAmount(value);
 
-const when = (iso: string) => new Date(iso).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+const when = (iso: string) => dates.stamp(iso, undefined, Date.now(), true);
 
 export function JournalTrades({ journal, picked }: { journal: TradeJournal; picked: string | null }) {
   const { t } = journalTradesCopy.useCopy();
