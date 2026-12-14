@@ -153,6 +153,10 @@ test(`${J} #1 reads the contract strip and Funding tab: current rate, countdown,
   const left = Date.parse(f.nextFundingAt) - Date.now();
   expect(left).toBeGreaterThan(0);
   await expect(line(tab, 'countdown')).toHaveText(/^in (\d+h )?\d+m$/);
+  // The person sees each of them: every figure the step names is whole on screen in the desk's panel, none under its edge.
+  for (const name of ['rate', 'countdown', 'premium', 'interest', 'cap', 'mark', 'index']) {
+    await expect(line(tab, name), name).toBeInViewport({ ratio: 1 });
+  }
   await expect(tab.getByTestId('venue-test')).toHaveCount(0);
   await ledgerUntouched(s);
 });
