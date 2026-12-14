@@ -58,7 +58,6 @@ export function TestMoney({ address, api }: { address: string; api: Pick<ApiClie
     <section className="app-wi__arrival" aria-label={t(landed ? 'arrived' : 'arriving')} data-testid="way-in-test-money">
       <p className="app-label app-t2">{t(landed ? 'arrived' : 'arriving')}</p>
       <p className="app-head">{t(landed ? 'fundsIn' : 'fundsComing')}</p>
-      <p className="app-label app-t2">{t('fundsNote')}</p>
       <ol className="app-track">
         {STAGES.map((name, i) => {
           const done = landed || i < at;

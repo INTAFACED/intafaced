@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { DoneSoFar, Door, Icon, Key, Lines, StatusWord } from '@intafaced/ui/app';
+import { Door, Icon, Key } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -116,14 +116,6 @@ export function RefusalWords({ text }: { text: string }) {
     <>
       <p>{first}</p> {rest && <p>{rest}</p>}
     </>
-  );
-}
-
-export function SoFar({ title, steps }: { title: string; steps: readonly { label: string; done: string }[] }) {
-  return (
-    <DoneSoFar title={title}>
-      <Lines lines={steps.map((step) => ({ label: step.label, value: <StatusWord tone="done">{step.done}</StatusWord> }))} />
-    </DoneSoFar>
   );
 }
 

@@ -66,15 +66,6 @@ export function ShortAddress({ address, ...marks }: { address: string; 'data-emb
   );
 }
 
-export function DoneSoFar({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="app-box" aria-label={title}>
-      <p className="app-sofar">{title}</p>
-      {children}
-    </section>
-  );
-}
-
 export function HelpSearch({
   label,
   words,

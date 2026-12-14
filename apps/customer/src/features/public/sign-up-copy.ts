@@ -6,7 +6,7 @@ const messages = {
   screeningUnset:
     'The breached-password screening list is not set in this build, so a new password is not checked against known data breaches.',
   countryPick: 'Choose a country',
-  subdivision: 'Province or territory you live in',
+  subdivision: 'Province or territory',
   subdivisionPick: 'Choose a province or territory',
   'identity.registration_closed': 'Sign-up is closed right now. Nothing was created.',
   'identity.registration_open_unset': 'Sign-up is closed: the owner has not published whether it is open. Nothing was created.',

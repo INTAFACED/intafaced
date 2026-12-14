@@ -29,13 +29,12 @@ import { validAuthSession } from '../public-auth-guards';
 import { signInAnswerSchema, type SignInAnswer } from '../RecoveryCodeUsed';
 import { secondsLeft } from '../sign-up';
 import { wayInCopy } from './way-in-copy';
-import { RefusalWords, SoFar, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
+import { RefusalWords, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 export type SignInCard = 'start' | 'code' | 'second' | 'device';
 type Way = 'code' | 'passkey' | 'wallet';
 type Sent = { flowId: string; name: string; sentAt: number; resendAt: number; expiresAt: string };
-const kindOf = (name: string) => (name.includes('@') ? 'email' : /^\+?[\d\s()-]+$/.test(name) ? 'phone' : 'handle');
 type Second = { way: Way; code: string; options: SecondStep | undefined };
 
 export function SignInStep({
@@ -406,8 +405,7 @@ export function SignInStep({
           ]}
         />
       </div>
-      {kindOf(sent.name) === 'email' && !refusal && <CardNote quiet icon="mail" name={t('checkSpam')} />}
-      <SoFar title={t('soFar')} steps={[{ label: t(kindOf(sent.name)), done: t('codeSentShort') }]} />
+      {sent.name.includes('@') && !refusal && <CardNote quiet icon="mail" name={t('checkSpam')} />}
       <WayInFoot label={t('cardOf', { n: 2, of: 4 })}>
         <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
           {busy ? t('checking') : t('continue')}
@@ -416,7 +414,6 @@ export function SignInStep({
     </form>
   ) : (
     <form ref={form} method="post" className="app-wi__form" onSubmit={sendCode} aria-label={t('startTitle')}>
-      <WayInLede>{t('startBody')}</WayInLede>
       <TextField
         label={t('identifier')}
         formName="identifier"
@@ -450,20 +447,12 @@ export function SignInStep({
               subApart
               lead={<Icon name="wallet" small />}
               name={t('wallet')}
-              sub={t('walletSub')}
               chevron
               onPress={() => !held && void once((signal) => withWallet(signal, ''))}
             />
           </li>
           <li>
-            <Row
-              subApart
-              lead={<Icon name="lock" small />}
-              name={t('password')}
-              sub={t('passwordSub')}
-              chevron
-              onPress={() => !busy && onPassword()}
-            />
+            <Row subApart lead={<Icon name="lock" small />} name={t('password')} chevron onPress={() => !busy && onPassword()} />
           </li>
         </Rows>
       </div>

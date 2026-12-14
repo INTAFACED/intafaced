@@ -59,7 +59,7 @@ export {
 } from './components/money-parts.js';
 export { SearchBox, DayField, KeyedField, SmallIconKey, RowName, LinkKey } from './components/activity-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
-export { DeadEnd, CardNote, ShortAddress, DoneSoFar, HelpSearch } from './components/wayin.js';
+export { DeadEnd, CardNote, ShortAddress, HelpSearch } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';
 export { PickRow, SwitchRow, FixedOn, EndRow } from './components/settings-rows.js';
 export { OptRow, Secret, Matrix, Unread, Origin, LevelHead, KeyRow, type MatrixCell } from './components/account.js';

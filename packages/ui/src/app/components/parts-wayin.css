@@ -1022,13 +1022,6 @@ body:has(dialog.app-sheet.app-wi[open]) > #root {
 .app-wi .app-row__chev {
   display: grid;
 }
-.app-sofar {
-  margin: 0;
-  padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
-  color: var(--app-text-2);
-}
 .app-wi .app-lines dt {
   flex: none;
 }

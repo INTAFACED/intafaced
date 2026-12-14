@@ -116,9 +116,7 @@ test(`${J} #1 "About you" makes the account, signs in and opens "Your wallet"; a
   test.setTimeout(240_000);
   const who = person();
   await reachAboutYou(page, who);
-  await expect(
-    sheet(page).getByText('We check every trader’s name and country before the first order. No document, no selfie.', { exact: true }),
-  ).toBeVisible();
+  await expect(sheet(page).getByText('No document, no selfie.', { exact: true })).toBeVisible();
   await noAccount(who);
 
   // Under-age (the stack's TEST minimum age is 18), a blocked country (AQ, closed on the stack's TEST owner list), then a
@@ -1042,7 +1040,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
 
   // Canada with no province: identity cannot tell Ontario from Quebec, so it asks; the card offers the provinces.
   await sheet(page).getByLabel('Country you live in', { exact: true }).selectOption('CA');
-  const province = sheet(page).getByLabel('Province or territory you live in', { exact: true });
+  const province = sheet(page).getByLabel('Province or territory', { exact: true });
   await expect(province.locator('option', { hasText: 'Ontario' })).toHaveCount(1);
   await expect(province.locator('option', { hasText: 'Quebec' })).toHaveCount(1);
   await refused(

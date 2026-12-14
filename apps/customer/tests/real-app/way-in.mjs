@@ -66,7 +66,7 @@ export async function aboutYou(
   await card.getByLabel('Legal name', { exact: true }).fill(legalName);
   await card.getByLabel('Date of birth', { exact: true }).fill(dateOfBirth);
   await card.getByLabel('Country you live in', { exact: true }).selectOption(country);
-  if (subdivision) await card.getByLabel('Province or territory you live in', { exact: true }).selectOption(subdivision);
+  if (subdivision) await card.getByLabel('Province or territory', { exact: true }).selectOption(subdivision);
   await card.getByLabel('Nationality', { exact: true }).selectOption(nationality);
   if (usPerson !== null)
     await card.getByRole('radio', { name: usPerson ? 'I am a US person' : 'I am not a US person', exact: true }).check();

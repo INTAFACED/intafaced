@@ -155,7 +155,7 @@ for (const [size, viewport] of [
       await page.route('**/api/identity/trpc/auth.signUpFinish', (route) =>
         reply(route, { ...session, accountType: 'individual', trading: { state: 'not_run' } }),
       );
-      const province = sheet.getByLabel('Province or territory you live in', { exact: true });
+      const province = sheet.getByLabel('Province or territory', { exact: true });
       await sheet.getByLabel('Country you live in', { exact: true }).selectOption('ID');
       await province.selectOption('ID-BA');
       await expect(province.locator('option:checked')).toHaveText('Bali');

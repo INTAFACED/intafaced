@@ -168,7 +168,7 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
   // Identity makes the handle; the stack's operators approve a person by it.
   who.handle = (await (await api(who)).get('/api/identity/trpc/me')).body.result.data.handle;
   run.reset({ who });
-  await expect(card(page).getByText('Your money stays in a wallet only you control. We never hold it.', { exact: true })).toBeVisible();
+  await expect(card(page).getByText('We never hold your money.', { exact: true })).toBeVisible();
   await expect(card(page).getByText('No seed phrase to lose', { exact: true })).toBeVisible();
   const own = card(page).getByRole('radio', { name: 'Connect the one I use', exact: true });
   await expect(own, 'the drawn choice, project-state decision PR #4820').toBeEnabled();
@@ -343,7 +343,6 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         // trading checks pass, proven by beta-testnet.test.mjs); a test stack has no testnet funder, so the card's words are read.
         // The venue credits it to that address's account there, never to the wallet on chain.
         await expect(done.getByText('25 TEST USDC is on its way to your trading account', { exact: true })).toBeVisible();
-        await expect(done).toContainText('This is test money on the venue’s test network.');
         await stepPicture(page);
         await done.getByRole('button', { name: 'Open the desk', exact: true }).click();
         await expect(page).toHaveURL(/\/trade\/futures/);

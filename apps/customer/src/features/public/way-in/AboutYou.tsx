@@ -16,7 +16,7 @@ import { signUpCopy } from '../sign-up-copy';
 import { subdivisionOptions } from '../subdivisions';
 import { homeCountry } from './home-country';
 import { wayInCopy } from './way-in-copy';
-import { RefusalWords, SoFar, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
+import { RefusalWords, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const GENERAL_BLOCK = 'We cannot open accounts for this country right now.';
@@ -37,14 +37,12 @@ export type AboutAnswers = {
 export function AboutYou({
   signUp,
   invite,
-  settled,
   onOpened,
   kept,
   onForward,
 }: {
   signUp: SignUpTicket;
   invite: string | undefined;
-  settled: readonly { label: string; done: string }[];
   onOpened: (cleared: boolean, answers: AboutAnswers) => void;
   kept?: AboutAnswers | undefined;
   onForward?: () => void;
@@ -144,7 +142,6 @@ export function AboutYou({
           label={t('legalName')}
           formName="legalName"
           autoComplete="name"
-          hint={t('legalNameHint')}
           minLength={2}
           maxLength={200}
           required
@@ -249,7 +246,6 @@ export function AboutYou({
           )}
         </div>
       )}
-      <SoFar title={t('soFar')} steps={settled} />
       <WayInFoot label={t('cardOf', { n: 3, of: 4 })}>
         <Key variant="lime" type="submit" aria-disabled={sending || undefined} aria-describedby={refusal ? problemId : undefined}>
           {sending ? t('opening') : t('continue')}
