@@ -52,7 +52,7 @@ function approvals() {
         requesterIsFounder: true,
         policyVersion: 'p1',
         createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        expiresAt: '2099-01-01T00:00:00.000Z',
         status: 'CONSUMED',
       };
     },

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, normalize } from 'node:path';
 import { autoRevertOf } from './exact-revert.mjs';
 
 const SCOPE = /^(?:apps\/customer\/|packages\/ui\/src\/lit\/).+\.(?:css|tsx?|mjs)$/;
@@ -70,7 +71,7 @@ function cssDeclarations(code) {
   return selectorOnly ? '' : text;
 }
 
-const KIT_CLASS = /\.lit-[a-z]/;
+const KIT_CLASS = /\.(?:lit|app)-[a-z]/;
 
 function cssSelector(code) {
   if (/^\s*@/.test(code)) return '';
@@ -369,6 +370,38 @@ export function judgeFile(path, text, only = null, rooms = new Set()) {
   return { findings, allowed };
 }
 
+const NOT_PROD_CSS = /(?:\.|\/)(?:test|spec|fixtures?|pw|stories)\.|\/__tests__\/|\/__gallery__\/|\/tests\/|\/harness\/|\/render-record\//;
+const CSS_IMPORT_SPEC =
+  /(?:import\s+(?:[^'";]*?\s+from\s+)?|import\(\s*|@import\s+(?:url\()?)['"]([^'"]+\.css(?:\?[^'"]*)?)['"]|<link\b[^>]*\bhref=['"]([^'"]+\.css(?:\?[^'"]*)?)['"]/g;
+
+export function findUnimportedCss(files, read = (p) => readFileSync(p, 'utf8')) {
+  const cssFiles = files.filter((f) => /^apps\/customer\/src\/.+\.css$/.test(f) && !NOT_PROD_CSS.test(f));
+  const prodFiles = files.filter(
+    (f) => /^apps\/customer\/(?:src\/|index\.html$)/.test(f) && /\.(?:tsx?|mjs|js|css|html)$/.test(f) && !NOT_PROD_CSS.test(f),
+  );
+  const imported = new Set();
+  for (const f of prodFiles) {
+    const raw = read(f)
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '');
+    const src = /\.(?:tsx?|mjs|js)$/.test(f) ? raw.replace(/(^|[^:])\/\/.*$/gm, '$1') : raw;
+    for (const m of src.matchAll(CSS_IMPORT_SPEC)) {
+      const spec = (m[1] ?? m[2]).split('?')[0];
+      if (spec.startsWith('.')) imported.add(normalize(join(dirname(f), spec)));
+      else if (spec.startsWith('/')) imported.add(normalize(join('apps/customer', spec.slice(1))));
+    }
+  }
+  return cssFiles
+    .filter((f) => !imported.has(f))
+    .sort()
+    .map((path) => ({
+      path,
+      line: 1,
+      rule: 'unimported stylesheet',
+      text: 'CSS file under apps/customer/src is not imported by any production file',
+    }));
+}
+
 function git(args) {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 }
@@ -438,6 +471,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     findings.push(...r.findings);
     allowed.push(...r.allowed);
   }
+  const customerFiles = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', 'apps/customer'])
+    .split('\n')
+    .filter((f) => f && existsSync(f));
+  findings.push(...findUnimportedCss(customerFiles));
   for (const a of allowed) console.log(`⚠ allowed raw value ${a.path}:${a.line}  ${a.text}`);
   if (findings.length === 0) {
     console.log('✓ look-drift clean — changed lines take their look from role tokens');
@@ -459,9 +496,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   );
   if (findings.some((x) => x.rule === 'kit part restyled'))
     console.error(
-      "\n  kit part restyled: a room's CSS never names a kit class (.lit-*). Set the kit's tokens on the room's own wrapper" +
-        ' (--lit-radius) or a kit density attribute on it (data-lit-keys, data-lit-fields,' +
-        ' data-lit-segmented, data-lit-down), or add a variant to the kit part in packages/ui/src/lit/components/components.css.',
+      "\n  kit part restyled: a room's CSS never names a kit class (.lit-* or .app-*). Set the kit's tokens on the room's own wrapper" +
+        ' (--lit-radius / --app-*) or a kit density attribute on it (data-lit-keys, data-lit-fields,' +
+        ' data-lit-segmented, data-lit-down), or add a variant to the kit part in packages/ui/src/lit/ or packages/ui/src/app/.',
+    );
+  if (findings.some((x) => x.rule === 'unimported stylesheet'))
+    console.error(
+      '\n  unimported stylesheet: every .css file under apps/customer/src must be imported by a production file; delete dead stylesheets.',
     );
   process.exit(1);
 }

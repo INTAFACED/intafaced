@@ -1,43 +1,34 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TestSessionProvider } from '../session';
+import { FreezeAccount } from './FreezeAccount';
 
 const USER = '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f';
 const SINCE = '2026-12-05T08:26:00.000Z';
-const { api, calls, state } = vi.hoisted(() => {
-  const calls: string[] = [];
-  const state = { ended: false };
-  return {
-    calls,
-    state,
-    api: {
-      canWrite: () => true,
-      call(record: { path: string }) {
-        calls.push(record.path);
-        if (state.ended)
-          return Promise.resolve({
-            ok: false,
-            reason: 'unauthorized',
-            status: 401,
-            code: 'auth.session_invalid',
-            message: 'session ended',
-          });
-        if (record.path === 'auth.selfFreezeStatus')
-          return Promise.resolve({ ok: true, data: { frozen: false, reason: null, since: null } });
-        if (record.path === 'auth.selfFreeze') {
-          state.ended = true;
-          return Promise.resolve({ ok: true, data: { frozen: true, reason: 'compromise', since: SINCE, changed: true } });
-        }
-        return Promise.resolve({ ok: false, reason: 'error', message: 'not in this test' });
-      },
-    },
-  };
-});
-vi.mock('../session', () => ({ useSession: () => ({ userId: USER, api }), OwnerPasskey: () => null }));
-vi.mock('../money', () => ({ StepUpInline: () => null }));
-
-import { FreezeAccount } from './FreezeAccount';
+const calls: string[] = [];
+const state = { ended: false };
+const api = {
+  canWrite: () => true,
+  call(record: { path: string }) {
+    calls.push(record.path);
+    if (state.ended)
+      return Promise.resolve({
+        ok: false,
+        reason: 'unauthorized',
+        status: 401,
+        code: 'auth.session_invalid',
+        message: 'session ended',
+      });
+    if (record.path === 'auth.selfFreezeStatus') return Promise.resolve({ ok: true, data: { frozen: false, reason: null, since: null } });
+    if (record.path === 'auth.selfFreeze') {
+      state.ended = true;
+      return Promise.resolve({ ok: true, data: { frozen: true, reason: 'compromise', since: SINCE, changed: true } });
+    }
+    return Promise.resolve({ ok: false, reason: 'error', message: 'not in this test' });
+  },
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -54,7 +45,13 @@ beforeEach(async () => {
   document.body.append(host);
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<FreezeAccount />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: USER, api }}>
+        <FreezeAccount />
+      </TestSessionProvider>,
+    ),
+  );
   await settle();
 });
 afterEach(() => {

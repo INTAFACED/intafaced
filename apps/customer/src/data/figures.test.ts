@@ -70,6 +70,37 @@ describe('one number part', () => {
     ]);
   });
 
+  // Catches: Coin Y-axis ticks over 1,000 showing non-round 2dp decimals (48,809.00), triangle-signed changes double-signing (▲ +$1,847.00 (+3.95%)),
+  // and flat 0.00% being styled as gain; every output is a string or union literal, so types and lint pass them.
+  it('rounds axis ticks over 1,000, leaves signs to triangles in num.change, and keeps flat zero neutral (project-state decision PR #4930, project-state decision PR #4936)', () => {
+    expect(['48809.00', '48809.60', '999.50', '0.4125', '0', null].map((v) => num.tick(v))).toEqual([
+      '48,809',
+      '48,810',
+      '999.50',
+      '0.4125',
+      '0',
+      '—',
+    ]);
+    expect(['48809.60', '999.50', '0'].map((v) => num.tickUsd(v))).toEqual(['$48,810', '$999.50', '$0']);
+    expect([
+      num.change('1847', '0.0395'),
+      num.change('-1847', '-0.0395'),
+      num.change('0', '0'),
+      num.change('0.0001', '0.00001'),
+      num.change('-0.0001', '-0.00001'),
+      num.change(null, '0.01'),
+    ]).toEqual(['▲ $1,847.00 (3.95%)', '▼ $1,847.00 (3.95%)', '$0.00 (0.00%)', '▲ <$0.01 (<0.01%)', '▼ <$0.01 (<0.01%)', '—']);
+    expect(['0.0275', '-0.0214', '0', '0.00', '-0.00', null, undefined].map((v) => num.trend(v))).toEqual([
+      'gain',
+      'loss',
+      'flat',
+      'flat',
+      'flat',
+      'flat',
+      'flat',
+    ]);
+  });
+
   // Catches: two venues’ AAPL-PERP rows reading the same with neither saying which venue holds it; both are strings, so types pass it.
   it('names a market, and the venue of each when two read the same', () => {
     expect(['xyz:AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT'].map(marketName)).toEqual(['AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT']);

@@ -688,7 +688,7 @@ function Rule({ summary, t, onSaved }: { summary: PayYourselfSummary; t: T; onSa
   const dayId = useId();
   async function save() {
     const saved = await api.call(BANK_PAY_YOURSELF_SET_RULE, { weekday, cap: cap.trim() });
-    setNote(saved.ok ? t('ruleSaved') : `${saved.message}${saved.code ? ` (${saved.code})` : ''}`);
+    setNote(saved.ok ? t('ruleSaved') : saved.code ? refusalCopy(saved.code).title : saved.message);
     if (saved.ok) onSaved();
   }
   const rule = summary.rule;

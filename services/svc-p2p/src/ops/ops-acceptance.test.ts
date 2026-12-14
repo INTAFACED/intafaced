@@ -120,7 +120,7 @@ describe('svc-p2p operator desk', () => {
       scopes,
       tier: 'basic',
       mfa: true,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     } as Principal;
     const raw = encodePrincipal(principal);
     return edge({

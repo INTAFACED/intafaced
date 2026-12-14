@@ -309,6 +309,18 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
     title: 'Too many lines to sort oldest first',
     body: 'Narrow the dates, the account or the filters, then try again.',
   },
+  statusSubUnset: {
+    title: 'Status updates are switched off',
+    body: 'Subscribing is closed because its safeguards are not set.',
+  },
+  agentSpendCapUnset: {
+    title: 'No spend cap is set',
+    body: 'Set a spend cap per session before publishing this agent.',
+  },
+  agentNameUnset: {
+    title: 'Name this agent first',
+    body: 'Give this agent a name before saving or publishing it.',
+  },
 };
 
 const REFERENCE: Readonly<Partial<Record<RefusalKind, string>>> = {

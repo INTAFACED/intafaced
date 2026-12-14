@@ -1,23 +1,14 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
+import { TestWalletProvider } from '../../protocol';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const state = vi.hoisted(() => ({ wallet: '0' as string | null, free: '25' }));
 
-vi.mock('../../session', () => ({ useSession: () => ({ api: {}, userId: 'TEST-user' }) }));
-vi.mock('../../../shared/resource', async (original) => ({
-  ...(await original<typeof import('../../../shared/resource')>()),
-  useResource: (_load: unknown, key: string) => ({
-    resource: key.startsWith('move-wallet:')
-      ? { status: 'ready', data: state.wallet }
-      : key.startsWith('move-venue:')
-        ? { status: 'ready', data: { asset: 'USDC', withdrawable: state.free } }
-        : { status: 'loading' },
-  }),
-}));
 vi.mock('../../protocol', async (original) => ({
   ...(await original<typeof import('../../protocol')>()),
-  useWallet: () => ({ chainId: 421614, read: async () => null, sign: async () => ({ status: 'rejected' }) }),
   useVenueDepositRoute: () => ({
     chainId: 421614,
     token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
@@ -43,7 +34,25 @@ vi.mock('../screen/standing-data', async (original) => ({
 
 import { MoveMoneySheet } from './MoveMoneySheet';
 
-const sheet = () => renderToString(<MoveMoneySheet start="deposit" onClose={() => {}} />).replace(/<!-- -->/g, '');
+const sheet = () =>
+  renderToString(
+    <TestResourceProvider
+      value={(_load, key) => ({
+        resource: key.startsWith('move-wallet:')
+          ? { status: 'ready', data: state.wallet as never }
+          : key.startsWith('move-venue:')
+            ? { status: 'ready', data: { asset: 'USDC', withdrawable: state.free } as never }
+            : { status: 'loading' },
+        reload: () => undefined,
+      })}
+    >
+      <TestSessionProvider value={{ api: {}, userId: 'TEST-user' }}>
+        <TestWalletProvider value={{ chainId: 421614, read: async () => null, sign: async () => ({ status: 'rejected' }) }}>
+          <MoveMoneySheet start="deposit" onClose={() => {}} />
+        </TestWalletProvider>
+      </TestSessionProvider>
+    </TestResourceProvider>,
+  ).replace(/<!-- -->/g, '');
 
 describe('Deposit with an empty wallet (#15447)', () => {
   // Catches: a newcomer with nothing in the wallet meeting 0.00 with no key and no reason, or the note drawn over a

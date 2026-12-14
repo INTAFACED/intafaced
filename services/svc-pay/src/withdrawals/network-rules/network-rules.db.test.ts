@@ -84,7 +84,7 @@ describe('withdrawal network rules (real Postgres)', () => {
       scopes: [...SESSION_SCOPES],
       mfa: true,
       tier: 'full',
-      expiresAt: new Date(Date.now() + 3_600_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     };
     api = ns.createCaller({ principal, service: null, region: 'DE', requestId: 'r' });
 
@@ -95,7 +95,7 @@ describe('withdrawal network rules (real Postgres)', () => {
       scopes: ['trade:read'],
       tier: 'full',
       mfa: false,
-      expiresAt: new Date(Date.now() + 3_600_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     } as Principal);
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-pay' })({
       headers: {
