@@ -164,7 +164,9 @@ describe('the perp desk and its addresses', () => {
     mockState.markets = mockState.markets.map((m) => ({ ...m, mark: { known: true, value: '61234.5' } }));
     render(perps());
     const size = () =>
-      host.querySelector<HTMLInputElement>('[data-testid="venue-ticket"] input[name="size"], [data-testid="venue-ticket"] input')!;
+      host.querySelector<HTMLInputElement>(
+        '[data-testid="venue-ticket"] :is(input[data-testid="perps-ticket-size"], [data-testid="perps-ticket-size"] input)',
+      )!;
     typeInto(size(), '0.3');
     expect(host.textContent).toContain('61,234.5');
     mockState.marketsStale = true;

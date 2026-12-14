@@ -122,6 +122,16 @@
   .pd [data-testid='perps-ticket'] [data-testid='venue-ticket-leverage'] {
     margin-block-end: 0.4375rem;
   }
+  /* The leverage setting under it ends on its sign key, whose own unseen box reaches down as far as theirs reach up
+     (issue 15813): the gap holds both. */
+  .pd [data-testid='perps-ticket'] [data-testid='venue-margin'] {
+    margin-block-end: calc(var(--pd-touch) - var(--pdt-control-h) + 0.125rem);
+  }
+  /* More order options, last of the fields, stands a little off the pinned foot's top edge, so its press never lands on
+     that edge's seam when the taller ticket scrolls it there (issue 15813). */
+  .pd [data-testid='perps-ticket'] .lt-disclosure {
+    margin-block-start: 0.25rem;
+  }
   .pd [data-testid='perps-ticket'] .lt-field > label::after,
   .pd [data-testid='perps-ticket'] label.lt-field:has(> input:is([type='checkbox'], [type='radio']))::after {
     content: '';
