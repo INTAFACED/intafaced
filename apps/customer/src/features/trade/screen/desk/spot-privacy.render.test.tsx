@@ -21,7 +21,6 @@ const { reads, priceLines, OWNER } = vi.hoisted(() => ({
 const venueApi = new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) });
 const venueActions = { run: vi.fn() };
 const session = { userId: null, api: { rest: () => new Promise(() => undefined) } };
-vi.mock('../../venue/VenueSession', () => ({ DeskSessionLine: () => null }));
 vi.mock('../../../../shared/chart-overlay', async (original) => ({
   ...(await original<typeof import('../../../../shared/chart-overlay')>()),
   useChartOverlay: () => undefined,

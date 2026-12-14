@@ -92,8 +92,14 @@ export const num = {
   moneyExact: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${digits(abs(v), PRICE_PLACES, ALL)}`),
   price: (value: Maybe) => read(value, (v) => `${sign(v, false)}${priced(v)}`),
   priceUsd: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${priced(v)}`),
+  tick: (value: Maybe) =>
+    read(value, (v) =>
+      v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}${digits(roundScaled(abs(v), 0), 0, 0)}` : num.price(value),
+    ),
   tickUsd: (value: Maybe) =>
-    read(value, (v) => (v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}$${digits(abs(v), 0, 0)}` : num.priceUsd(value))),
+    read(value, (v) =>
+      v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}$${digits(roundScaled(abs(v), 0), 0, 0)}` : num.priceUsd(value),
+    ),
   priceIn: (value: Maybe, quote: string) => (quote === 'USD' || dec(value) === null ? num.priceUsd(value) : `${num.price(value)} ${quote}`),
   coin: (value: Maybe) =>
     read(value, (v) => {
@@ -127,6 +133,19 @@ export const num = {
       const text = percentOf(abs(v), false);
       return roundScaled(abs(v), 4) === 0n ? text : `${v < 0n ? '▼' : '▲'} ${text}`;
     }),
+  change: (value: Maybe, ratio?: Maybe) =>
+    read(value, (v) => {
+      const amount = dollars(abs(v), false);
+      const pct = dec(ratio);
+      const tail = pct === null ? '' : ` (${percentOf(abs(pct), false)})`;
+      if (v === 0n) return `${amount}${tail}`;
+      return `${v < 0n ? '▼' : '▲'} ${amount}${tail}`;
+    }),
+  trend: (value: Maybe): 'gain' | 'loss' | 'flat' => {
+    const parsed = dec(value);
+    if (parsed === null || parsed === 0n) return 'flat';
+    return parsed > 0n ? 'gain' : 'loss';
+  },
   times: (bps: number) => `${digits((BigInt(Math.round(bps)) * SCALE) / 10_000n, 0, 2)}×`,
   count: (value: number) => digits(BigInt(Math.trunc(value)) * SCALE, 0, 0),
 };

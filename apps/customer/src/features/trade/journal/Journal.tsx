@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { dates } from '../../../data';
 import { Button } from '@intafaced/ui/lit';
 import {
   TRADE_JOURNAL_CLOSED_TRADES,
@@ -100,7 +101,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
   );
 }
 
-const when = (iso: string) => new Date(iso).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+const when = (iso: string) => dates.stamp(iso, undefined, Date.now(), true);
 
 function money(value: string, asset: string) {
   return `${displayAmount(value)} ${asset}`;

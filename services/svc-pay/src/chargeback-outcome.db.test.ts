@@ -105,8 +105,8 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
       merchantId: merchant.id,
       window: `w-${merchant.id.slice(0, 8)}`,
       assetId: 'USDT',
-      from: new Date(Date.now() - 24 * 3600_000),
-      to: new Date(Date.now() + 24 * 3600_000),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
     const payment = await pay.getPayment(authorized.id);
     if (!payment.railRef) throw new Error('settled card payment has no rail ref');
