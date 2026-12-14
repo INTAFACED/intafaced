@@ -17,7 +17,7 @@ export {
   type VenueWithdrawalTerms,
 } from './venue-wallet/venue-account-api';
 export { WalletAccountLink } from './venue-wallet/AccountLink';
-export { useConnectWallet, type WalletConnected } from './venue-wallet/connect-wallet';
+export { codeOf, useConnectWallet, type WalletConnected } from './venue-wallet/connect-wallet';
 export {
   APP_CHAIN_ID,
   refuseReason,
