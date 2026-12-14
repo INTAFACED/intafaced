@@ -68,14 +68,17 @@ function out(cmd, args) {
   return r.stdout.trim();
 }
 
+let buildAttempts = 0;
+
 function buildAt(commit) {
+  const first = buildAttempts++ === 0;
   console.log(`::group::build the Customer app at ${commit}`);
   try {
     return (
       sh('git', ['checkout', '--force', '--detach', commit]) &&
-      sh('git', ['clean', '-ffdxq']) &&
+      (first || sh('git', ['clean', '-ffdxq'])) &&
       sh('git', ['log', '-1', '--oneline']) &&
-      sh('pnpm', ['install', '--frozen-lockfile']) &&
+      sh('pnpm', ['install', '--frozen-lockfile', '--filter', '@intafaced/customer...', '--filter', '.']) &&
       sh('pnpm', ['turbo', 'run', 'build', '--filter=@intafaced/customer^...']) &&
       sh('pnpm', ['--filter', '@intafaced/customer', 'exec', 'vite', 'build'])
     );
