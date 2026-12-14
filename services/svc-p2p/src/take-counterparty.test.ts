@@ -110,7 +110,7 @@ describe('svc-p2p take refuses a maker who may not trade (#4689)', () => {
       scopes: ['p2p:read', 'p2p:write'],
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     } as Principal;
     const raw = encodePrincipal(principal);
     return createP2pRouter(p2p, instruments, undefined, { takeGate: metTakeGate(), takeStepUp: confirmedTakeStepUp() }).createCaller(

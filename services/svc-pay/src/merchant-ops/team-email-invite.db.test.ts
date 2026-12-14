@@ -42,7 +42,7 @@ const principalOf = (userId: string, over: Partial<Principal> = {}): Principal =
   scopes: ['pay:read', 'pay:write'],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
   ...over,
 });
 const ctxOf = (principal: Principal): Context => ({ principal, service: null, region: 'DE', requestId: id() });
