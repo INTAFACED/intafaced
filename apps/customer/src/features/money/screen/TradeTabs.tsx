@@ -25,7 +25,8 @@ import { useClosedOrders, useDeskMarkets, useFills, useOpenOrders, useRefreshPri
 import { DeskFillsTable as FillsTable, LoadState, DeskOrdersTable as OrdersTable, precisionOf } from '../../trade';
 import { StateBlock } from '@intafaced/ui/lit';
 import { Skeleton, Table } from '@intafaced/ui/lit/templates';
-import { displayAmount } from '../../../shared/money';
+import { num } from '../../../data/figures';
+import { marketName } from '../../../data/market-name';
 import { useResource } from '../../../shared/resource';
 import type { Order } from '../../trade';
 import { FILLS_PAGE, symbolHasAsset, tradesEmpty } from './activity-view';
@@ -263,17 +264,17 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
                 cell: (o: VenueOrder) =>
                   o.venueClientOrderId ? (
                     <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
-                      {o.symbol}
+                      {marketName(o.symbol)}
                     </a>
                   ) : (
-                    o.symbol
+                    marketName(o.symbol)
                   ),
               },
               { key: 'side', label: v('Side'), cell: (o) => word(v, 'side', o.side) },
               { key: 'type', label: v('Type'), cell: (o) => word(v, 'type', o.type) },
-              { key: 'price', label: v('Price'), align: 'end', cell: (o) => displayAmount(orderPrice(o)) },
-              { key: 'amount', label: v('Amount'), align: 'end', cell: (o) => displayAmount(o.amount) },
-              { key: 'filled', label: v('Filled'), align: 'end', cell: (o) => displayAmount(o.filled) },
+              { key: 'price', label: v('Price'), align: 'end', cell: (o) => num.asSent(orderPrice(o)) },
+              { key: 'amount', label: v('Amount'), align: 'end', cell: (o) => num.asSent(o.amount) },
+              { key: 'filled', label: v('Filled'), align: 'end', cell: (o) => num.asSent(o.filled) },
               { key: 'status', label: v('Status'), cell: (o) => word(v, 'status', o.status), cellMarks: () => ({ 'data-cell': 'status' }) },
             ]}
             rows={ended}

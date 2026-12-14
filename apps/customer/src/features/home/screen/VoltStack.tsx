@@ -1,6 +1,6 @@
 import { CardStack, CardStackLoading, Logo } from '@intafaced/ui/lit';
 import { homeCopy } from './copy';
-import { fmtUsd, type HomePortfolio, type Loadable } from './deps';
+import { num, type HomePortfolio, type Loadable } from './deps';
 import { Money } from './volt-parts';
 
 export function VoltStack({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hidden: boolean }) {
@@ -12,12 +12,12 @@ export function VoltStack({ portfolio, hidden }: { portfolio: Loadable<HomePortf
     <CardStack
       label={t('Your holdings')}
       data-testid="volt-stack"
-      back={{ label: t('Crypto'), href: '/money#crypto', value: <Money value={fmtUsd(data.cryptoUsd)} hidden={hidden} /> }}
+      back={{ label: t('Crypto'), href: '/money#crypto', value: <Money value={num.money(data.cryptoUsd)} hidden={hidden} /> }}
       front={{
         label: t('Cash'),
         href: '/money#cash',
         mark: <Logo variant="mark" size={24} />,
-        value: <Money value={fmtUsd(data.cashUsd)} hidden={hidden} />,
+        value: <Money value={num.money(data.cashUsd)} hidden={hidden} />,
       }}
     />
   );

@@ -72,16 +72,18 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
         ) : (
           <>
             <Col span={12} on="phone">
-              <Seg
-                inPage
-                label={`${payCopy.t('offers')} · ${payCopy.t('yourOrders')}`}
-                options={[
-                  { id: 'offers', label: payCopy.t('offers') },
-                  { id: 'orders', label: payCopy.t('yourOrders') },
-                ]}
-                chosen={shown}
-                onChoose={setShown}
-              />
+              <div data-testid="p2p-phone-tabs">
+                <Seg
+                  inPage
+                  label={`${payCopy.t('offers')} · ${payCopy.t('yourOrders')}`}
+                  options={[
+                    { id: 'offers', label: payCopy.t('offers') },
+                    { id: 'orders', label: payCopy.t('yourOrders') },
+                  ]}
+                  chosen={shown}
+                  onChoose={setShown}
+                />
+              </div>
             </Col>
             <Col span={8} stack="col" on={shown === 'offers' ? undefined : 'laptop'}>
               <BoardOffers key={visit} pay={pay} userId={userId} arrival={arrival} first={first.resource} retry={first.reload} />

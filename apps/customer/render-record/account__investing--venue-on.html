@@ -61,7 +61,7 @@
 <div class="app-grid">
 <div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">Money</h1>
-<span class="app-label app-t2">Your wallet, your trading account and your spending account, in one place.</span>
+<span class="app-label app-t2">Wallet, trading and spending in one view.</span>
 <span class="app-label app-t3">
 <a class="app-link" href="/uc/assets" aria-label="Supported assets and networks">Supported assets</a>
 </span>
@@ -94,7 +94,7 @@
 <div data-part="body">
 <div class="lt-stack">
 <div class="lt-stack lt-stack-tight">
-<p class="app-label app-t2" data-testid="assets-lede">Where each of your assets sits, as its own source reports it. INTAFACED holds none of these funds and adds none of them into one balance.</p>
+<p class="app-label app-t2" data-testid="assets-lede">Self-custodial balances by source.</p>
 <p data-testid="standing-prices" class="lt-hint" data-state="failed">Prices couldn’t be read right now, so nothing is valued and there is no total.</p>
 <ul data-testid="standing-parts" class="lt-rows">
 <li data-testid="standing-part" data-part="wallet" data-state="unread" data-value-usd="" data-held="unknown">
@@ -245,7 +245,7 @@
 <span class="app-state__dot" aria-hidden="true">
 </span>Ready</span>
 </div>
-<p class="app-pline">A withdrawal from your venue account goes to this wallet. To send it elsewhere, change the address when you withdraw.</p>
+<p class="app-pline">Default venue withdrawal wallet. Editable per withdrawal.</p>
 </section>
 </section>
 <section class="lt-stack" aria-label="Your wallet" data-testid="venue-wallet">
@@ -262,7 +262,7 @@
 <span id="where-emergency-title">Emergency</span>
 </h2>
 </div>
-<p class="app-pline">Lost your phone, or something looks wrong? Freezing signs out every device, revokes every API key and every permission you gave an agent or app, and stops your scheduled agent orders at once. Your funds stay in your own wallet and venue account. Unfreezing waits a set time, then needs your authenticator code or a passkey. You freeze in Security, with your password.</p>
+<p class="app-pline">Signs out all devices, revokes API keys and agent permissions, and halts scheduled orders. Funds stay in your wallet and venue account. Freeze in Security.</p>
 <div class="app-panelkeys">
 <a class="app-key app-key--grey" href="/uc/safe" data-testid="assets-freeze">Freeze everything</a>
 </div>
@@ -434,7 +434,7 @@
 </div>
 </div>
 </div>
-<p data-testid="money-note" class="app-pline">What your venue account held then and now, worked out from its balances, fills and credits. Valued only where a price is published.</p>
+<p data-testid="money-note" class="app-pline">Derived from balances, fills and credits at published prices.</p>
 </section>
 </div>
 </details>
