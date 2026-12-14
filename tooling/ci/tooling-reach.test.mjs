@@ -272,8 +272,27 @@ test('namedPaths: a path, a folder, a relative path; a comment, a bare top or a 
   assert.deepEqual([...namedPaths('tooling/ci/x.mjs', "import '../nowhere/x.mjs';", files)], []);
 });
 
-test('jobsText keeps only the jobs it is asked for', () => {
-  const yml = 'on: push\njobs:\n  gates:\n    a: 1\n  changes:\n    b: 2\n  build:\n    c: 3\n';
-  assert.equal(jobsText(yml, ['changes']), '  changes:\n    b: 2');
-  assert.equal(jobsText(yml), '  changes:\n    b: 2\n  build:\n    c: 3\n');
+test('jobsText keeps only the jobs it is asked for and strips sparse-checkout lists without hiding run steps', () => {
+  const yml = [
+    'on: push',
+    'jobs:',
+    '  gates:',
+    '    a: 1',
+    '  changes:',
+    '    steps:',
+    '      - uses: actions/checkout@v7',
+    '        with:',
+    '          sparse-checkout: |',
+    '            tooling/ci',
+    '            tooling/scripts',
+    '      - run: node tooling/ci/closure-reuse.mjs',
+    '  build:',
+    '    c: 3',
+    '',
+  ].join('\n');
+  const changesOnly = jobsText(yml, ['changes']);
+  assert.doesNotMatch(changesOnly, /tooling\/ci\n|tooling\/scripts/);
+  assert.match(changesOnly, /tooling\/ci\/closure-reuse\.mjs/);
+  assert.match(jobsText(yml), /c: 3/);
+  assert.doesNotMatch(jobsText(yml), /a: 1/);
 });

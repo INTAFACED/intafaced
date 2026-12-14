@@ -1493,6 +1493,8 @@ test('while the beta updates, a page load gets the drawn hold page, read from th
     assert.match(String(headers['content-security-policy']), new RegExp(`script-src ${allowed.replace(/[+/]/g, '\\$&')};`));
     assert.match(String(headers['content-security-policy']), /default-src 'none'/);
     assert.match(body, /<body data-system="app">/, 'the mark every page of the app system carries');
+    assert.doesNotMatch(body, /class="testbar"/, 'no visible amber testbar strip on hold pages');
+    assert.match(body, /id="local-test-stack-banner" hidden aria-hidden="true" data-money-mode="test"/, 'keeps non-visual test marker');
     const face = /@font-face\{font-family:'Manrope Variable';[^}]*url\(data:font\/woff2;base64,([A-Za-z0-9+/=]+)\)/.exec(body)?.[1] ?? '';
     assert.equal(Buffer.from(face, 'base64').subarray(0, 4).toString('latin1'), 'wOF2', "the app's own typeface travels inside the page");
     assert.match(String(headers['content-security-policy']), /font-src data:;/, 'and the page may use it');

@@ -1,18 +1,16 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { TestResourceProvider } from '../../../../shared/resource';
+import { MerchantPortal } from '../MerchantPortal';
+import { groups } from '../home-layout/groups';
+import { TestSessionProvider } from '../../../session';
 
 const ME = '33333333-3333-4333-8333-333333333333';
 const forbidden = {
   status: 'failed' as const,
   failure: { ok: false as const, reason: 'forbidden' as const, message: 'Forbidden', code: 'FORBIDDEN' },
 };
-vi.mock('../../../../shared/resource', () => ({
-  useResource: () => ({ resource: forbidden, reload: () => undefined }),
-}));
-
-import { MerchantPortal } from '../MerchantPortal';
-import { groups } from '../home-layout/groups';
-import { TestSessionProvider } from '../../../session';
+const resourceOverride = () => ({ resource: forbidden, reload: () => undefined });
 
 const businessRooms = groups.flatMap((group) => group.items.map(([href]) => href));
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!.replace(/&amp;/g, '&'));
@@ -24,7 +22,9 @@ describe('a personal account with no business and no pay:onboard', () => {
       const nav = tabs(
         renderToString(
           <TestSessionProvider value={{ api: {}, userId: ME }}>
-            <MerchantPortal path={path} />
+            <TestResourceProvider value={resourceOverride}>
+              <MerchantPortal path={path} />
+            </TestResourceProvider>
           </TestSessionProvider>,
         ),
       );
@@ -39,7 +39,9 @@ describe('a personal account with no business and no pay:onboard', () => {
     it(`setup on ${path} starts with turning on two-step sign-in, never a refusal or a raw reference`, () => {
       const out = renderToString(
         <TestSessionProvider value={{ api: {}, userId: ME }}>
-          <MerchantPortal path={path} />
+          <TestResourceProvider value={resourceOverride}>
+            <MerchantPortal path={path} />
+          </TestResourceProvider>
         </TestSessionProvider>,
       );
       expect(out).toContain('First, turn on two-step sign-in');

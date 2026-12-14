@@ -56,7 +56,7 @@ const environ = (obj) =>
   Object.entries(obj)
     .map(([k, v]) => `${k}=${v}`)
     .join('\0') + '\0';
-const PAGE = '<body><div id="local-test-stack-banner">LOCAL TEST STACK — TEST PRICES · TEST FUNDS · not real money</div>';
+const PAGE = '<body><div id="local-test-stack-banner" hidden aria-hidden="true" data-money-mode="test"></div>';
 
 test('the link is the Customer port of the beta slot, as localhost, and the mailbox port is free on that slot', () => {
   const ports = slotPorts(BETA_SLOT);
