@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AHEAD_JOB_FILES, classify, isGateOnlyTooling, isLintAllowlistJson, isRustFile, narrowed, readEdges } from './ci-affected.mjs';
 import { AUTO_REVERT_BRANCH } from './exact-revert.mjs';
@@ -15,11 +15,13 @@ import {
   affectedPackagesForTask,
   affectedToolingTests,
   buildRepoImportGraph,
+  isNonVitestFile,
   loadWorkspace,
   packageDirOf,
   posixPath,
   reachTests,
   scanFileExactCrossReads,
+  scopeFilesForGraph,
 } from './workspace-graph.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -229,6 +231,7 @@ export function evaluateClosure({
   nonVitestIgnored = null,
   readerFiles = null,
   toolingTarget = { mode: 'full', files: [] },
+  toolingTargetsOf = null,
   maxTargetedTests = 120,
 }) {
   if (!baseSha) {
@@ -272,24 +275,62 @@ export function evaluateClosure({
   const toolingDiffFiles = diffFromBase.filter(isToolingScopeFile);
   const toolingCommits = commits.filter((c) => (c.files ?? []).some(isToolingScopeFile));
   const coveredToolingFiles = new Set(toolingCommits.flatMap((c) => (c.files ?? []).filter(isToolingScopeFile)));
-  const prCoversTooling =
+  const toolingCommitsVerified =
     commits.length > 0 &&
     commits.length <= 15 &&
     toolingDiffFiles.length > 0 &&
     toolingDiffFiles.every((f) => coveredToolingFiles.has(f)) &&
+    toolingCommits.every((c) => c.prInfo?.ok && c.prInfo.toolingOk && c.prBlobsVerified !== false);
+  const prCoversTooling =
+    toolingCommitsVerified &&
     toolingCommits.every(
       (c) =>
-        c.prInfo?.ok &&
-        c.prInfo.toolingOk &&
-        c.prBlobsVerified !== false &&
-        ((commits.length === 1 && gatesExactSingle) ||
-          (Array.isArray(c.movedFiles) &&
-            c.movedFiles.every((f) => !isToolingScopeFile(f)) &&
-            (c.toolingMovedFiles === undefined ||
-              (Array.isArray(c.toolingMovedFiles) && c.toolingMovedFiles.every((f) => !isToolingScopeFile(f)))))),
+        (commits.length === 1 && gatesExactSingle) ||
+        (Array.isArray(c.movedFiles) &&
+          c.movedFiles.every((f) => !isToolingScopeFile(f)) &&
+          (c.toolingMovedFiles === undefined ||
+            (Array.isArray(c.toolingMovedFiles) && c.toolingMovedFiles.every((f) => !isToolingScopeFile(f))))),
     );
-  const resolvedToolingMode = prCoversTooling ? 'skip' : toolingTarget.mode;
-  const resolvedToolingFiles = prCoversTooling ? [] : toolingTarget.files;
+  let resolvedToolingMode = prCoversTooling ? 'skip' : toolingTarget.mode;
+  let resolvedToolingFiles = prCoversTooling ? [] : toolingTarget.files;
+  if (!prCoversTooling && toolingCommitsVerified && typeof toolingTargetsOf === 'function') {
+    let toolingFellBack = false;
+    const interactionTooling = new Set();
+    for (const c of toolingCommits) {
+      const movedList = c.toolingMovedFiles !== undefined ? c.toolingMovedFiles : c.movedFiles;
+      if (!Array.isArray(movedList)) {
+        toolingFellBack = true;
+        break;
+      }
+      const movedTooling = movedList.filter(isToolingScopeFile);
+      if (!movedTooling.length) continue;
+      const selfT = toolingTargetsOf(c.files.filter(isToolingScopeFile));
+      const movedT = toolingTargetsOf(movedTooling);
+      if (selfT.mode === 'skip' || movedT.mode === 'skip') continue;
+      if (selfT.mode === 'full' && movedT.mode === 'full') {
+        toolingFellBack = true;
+        break;
+      }
+      if (selfT.mode === 'full') {
+        for (const f of movedT.files) interactionTooling.add(f);
+      } else if (movedT.mode === 'full') {
+        for (const f of selfT.files) interactionTooling.add(f);
+      } else {
+        const movedSet = new Set(movedT.files);
+        for (const f of selfT.files) if (movedSet.has(f)) interactionTooling.add(f);
+      }
+    }
+    if (!toolingFellBack) {
+      const list = [...interactionTooling].sort();
+      if (list.length === 0) {
+        resolvedToolingMode = 'skip';
+        resolvedToolingFiles = [];
+      } else if (list.length <= 80) {
+        resolvedToolingMode = 'targeted';
+        resolvedToolingFiles = list;
+      }
+    }
+  }
 
   if (commits.length === 1 && commits[0].parent === baseSha && commits[0].prInfo?.ok) {
     const c = commits[0];
@@ -444,19 +485,51 @@ export function evaluateClosure({
   const direct = cls.full
     ? { fallback: true, reason: 'full-trigger without verified PR closure', tests: [] }
     : reachTests(graph, diffFromBase, { crossReads, ignoreFiles, readerFiles: mappedReaders });
-  if (!direct.fallback && direct.tests.length > 0 && direct.tests.length <= maxTargetedTests) {
+  if (!direct.fallback && direct.tests.length <= maxTargetedTests) {
     const pwOnly = diffFromBase.every((f) => f.endsWith('.pw.mjs') || f.endsWith('.md'));
+    const tsDiff = diffFromBase.filter((f) => /\.(?:[cm]?tsx?|json|css)$/.test(f) && !isNonVitestFile(f));
+    const extraDirect = readerDirsFor(diffFromBase);
+    let buildMode = 'none';
+    let targetedBuildDirs = [];
+    if (!pwOnly && (tsDiff.length || extraDirect.length)) {
+      if (ws) {
+        const dirs = affectedPackagesForTask(tsDiff, { ws, task: 'typecheck', crossReads, extraDirs: extraDirect }).dirs;
+        if (dirs.length === 0) buildMode = 'none';
+        else if (dirs.length <= 8) {
+          buildMode = 'targeted';
+          targetedBuildDirs = dirs;
+        } else {
+          buildMode = 'fallback';
+        }
+      } else {
+        buildMode = 'fallback';
+      }
+    }
+    if (direct.tests.length === 0) {
+      return {
+        testsMode: 'none',
+        buildMode,
+        gatesMode: gatesExactSingle ? 'reuse' : defaultGatesMode,
+        toolingMode: resolvedToolingMode,
+        reusedRun: null,
+        gatesReusedRun: gatesExactSingle ? commits[0].prInfo.runId : null,
+        targetedTests: [],
+        targetedBuildDirs,
+        toolingFiles: resolvedToolingFiles,
+        why: `direct module-graph run: 0 Vitest tests, ${targetedBuildDirs.length} build/typecheck pkg(s)`,
+      };
+    }
     return {
       testsMode: 'targeted',
-      buildMode: pwOnly ? 'none' : 'fallback',
+      buildMode,
       gatesMode: gatesExactSingle ? 'reuse' : defaultGatesMode,
       toolingMode: resolvedToolingMode,
       reusedRun: null,
       gatesReusedRun: gatesExactSingle ? commits[0].prInfo.runId : null,
       targetedTests: direct.tests,
-      targetedBuildDirs: [],
+      targetedBuildDirs,
       toolingFiles: resolvedToolingFiles,
-      why: `direct module-graph targeted run: ${direct.tests.length} test file(s)${pwOnly ? ' (.pw.mjs only)' : ''}`,
+      why: `direct module-graph targeted run: ${direct.tests.length} test file(s)${pwOnly ? ' (.pw.mjs only)' : buildMode === 'targeted' ? `, ${targetedBuildDirs.length} build/typecheck pkg(s)` : ''}`,
     };
   }
 
@@ -563,7 +636,14 @@ export async function decideGatesFast({ repo, id, sha, root = ROOT, read = ghGet
   };
 }
 
-export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }) {
+async function waitForTree(waitPath) {
+  if (!waitPath) return;
+  while (!existsSync(waitPath)) await new Promise((r) => setTimeout(r, 50));
+  const code = Number(readFileSync(waitPath, 'utf8').trim());
+  if (code !== 0) throw new Error(`working tree fill failed with exit ${code}`);
+}
+
+export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet, treeWait = process.env.CLOSURE_TREE_WAIT || null }) {
   const runs = await mainRuns(repo);
   const self = runs.find((r) => String(r.id) === String(id)) ?? {
     id: Number(id) || Number.MAX_SAFE_INTEGER,
@@ -609,9 +689,16 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
     };
   }
 
-  const toolingTarget = affectedToolingTests(diffFromBase, root);
+  const needToolingScan = diffFromBase.some(isToolingScopeFile);
+  const getToolingTarget = async () => {
+    if (!needToolingScan) return { mode: 'skip', files: [] };
+    await waitForTree(treeWait);
+    return affectedToolingTests(diffFromBase, root);
+  };
+
   const ciTouched = diffFromBase.filter(isMainCiCode);
   if (ciTouched.length > 0) {
+    const toolingTarget = await getToolingTarget();
     return {
       baseSha,
       baseWhy: basePick.why,
@@ -630,6 +717,7 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
 
   const classification = classify(diffFromBase);
   if (commitShas.length > 1 && (diffFromBase.some(isGlobalOrRust) || classification.rust)) {
+    const toolingTarget = await getToolingTarget();
     const defaultGatesMode = diffFromBase.some(isMetaGateInput) ? 'full' : 'fast';
     return {
       baseSha,
@@ -735,15 +823,33 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
     !classification.rust &&
     !diffFromBase.some(isGlobalOrRust);
 
+  const toolingTarget = await getToolingTarget();
   let ws = null;
   let crossReads = [];
   let graph = null;
   if (needsGraph) {
+    await waitForTree(treeWait);
     ws = loadWorkspace(root);
     crossReads = scanFileExactCrossReads(root, ws);
+    const allScopeFiles = [...diffFromBase, ...commits.flatMap((c) => [...(c.files ?? []), ...(c.movedFiles ?? [])])];
+    const mappedReaders = narrowedReaderFiles(allScopeFiles);
+    const extraDirs = [
+      ...new Set(
+        allScopeFiles
+          .flatMap((f) => mappedReaders[posixPath(f)] ?? [])
+          .map((rf) => packageDirOf(rf))
+          .filter(Boolean),
+      ),
+    ];
+    const scopeDirs = new Set([
+      ...affectedPackagesForTask(allScopeFiles, { ws, task: 'test', crossReads, extraDirs }).dirs,
+      ...extraDirs,
+      ...allScopeFiles.map((f) => packageDirOf(f)).filter(Boolean),
+    ]);
     const allTracked = git(root, 'ls-files', 'apps', 'packages', 'services').split('\n').filter(Boolean);
+    const scopedFiles = scopeFilesForGraph(allTracked, scopeDirs);
     graph = buildRepoImportGraph({
-      files: allTracked,
+      files: scopedFiles,
       read: (f) => {
         try {
           return readFileSync(`${root}/${f}`, 'utf8');
@@ -754,8 +860,26 @@ export async function decideClosure({ repo, id, sha, root = ROOT, read = ghGet }
     });
   }
 
-  const verdict = evaluateClosure({ baseSha, commits, diffFromBase, classification, graph, ws, crossReads, toolingTarget });
+  const toolingTargetsOf = needToolingScan ? (fs) => affectedToolingTests(fs, root, { maxTargeted: Number.POSITIVE_INFINITY }) : null;
+  const verdict = evaluateClosure({
+    baseSha,
+    commits,
+    diffFromBase,
+    classification,
+    graph,
+    ws,
+    crossReads,
+    toolingTarget,
+    toolingTargetsOf,
+  });
   return { baseSha, baseWhy: basePick.why, diffFromBase, commits, ...verdict };
+}
+
+export function targetedShards(tests) {
+  const n = Array.isArray(tests) ? tests.length : 0;
+  if (n > 72) return ['1/3', '2/3', '3/3'];
+  if (n > 24) return ['1/2', '2/2'];
+  return ['1/1'];
 }
 
 export function targetedInfra(tests, root = ROOT) {
@@ -808,6 +932,7 @@ async function main() {
       const bare =
         (answer.targetedTests ?? []).length > 0 &&
         (answer.targetedTests ?? []).every((f) => f.startsWith('apps/customer/') || f.startsWith('packages/ui/'));
+      const shards = targetedShards(answer.targetedTests ?? []);
       appendFileSync(
         out,
         [
@@ -821,6 +946,8 @@ async function main() {
           `tooling_files=${JSON.stringify(answer.toolingFiles ?? [])}`,
           `targeted_tests=${JSON.stringify(answer.targetedTests ?? [])}`,
           `targeted_build_dirs=${JSON.stringify(answer.targetedBuildDirs ?? [])}`,
+          `targeted_shards=${JSON.stringify(shards)}`,
+          `targeted_split=${shards.length > 1 ? 'true' : 'false'}`,
           `targeted_bare=${bare ? 'true' : 'false'}`,
           `targeted_evm=${infra.evm ? 'true' : 'false'}`,
           `targeted_java=${infra.java ? 'true' : 'false'}`,

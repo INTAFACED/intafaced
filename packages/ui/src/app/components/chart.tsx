@@ -52,7 +52,7 @@ export function Chart({
   if (points.length < 2) return <div className="app-chart app-chart--quiet" role="img" aria-label={label} />;
   const lo = Math.min(...ys);
   const hi = Math.max(...ys);
-  const y = (v: number) => PAD + (1 - (v - lo) / (hi - lo || 1)) * (H - PAD * 2);
+  const y = (v: number) => (hi === lo ? H / 2 : PAD + (1 - (v - lo) / (hi - lo)) * (H - PAD * 2));
   const x = (i: number) => (i / (points.length - 1)) * W;
   const d = ys.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
   const first = ys[0] ?? 0;

@@ -289,7 +289,7 @@ jobs:
 
       - name: Look gate on the rooms it changes
         env:
-          LOOK_GATE_WORKERS: 4
+          LOOK_GATE_WORKERS: 6
           # What tells main-bisect's automatic revert (exact-revert.mjs autoRevertOf), as ci.yml's Doctrine gates job sets it.
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
