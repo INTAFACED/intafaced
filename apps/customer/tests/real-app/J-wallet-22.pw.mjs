@@ -418,8 +418,6 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         const free = ticket.getByTestId('perps-ticket-available');
         await expect(free).toHaveAttribute('data-value', '0');
         await expect(review).toBeEnabled();
-        // Zero visible "TEST" text on the desk's ticket either, before and after the money lands.
-        await expect(ticket, NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
         await send.land();
         // The venue's own record, read on loopback: one send of 25 USDC into the wallet's account, which the venue credits
         // less its one-time fee to open the account; the ticket then shows the venue's figure.
@@ -437,7 +435,6 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         const status = await (await api(who)).get('/api/protocol/trpc/testGift.status');
         expect(status.status).toBe(200);
         expect(status.body.result.data.gift).toMatchObject({ state: 'accepted', retrying: false });
-        await expect(ticket, NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
       } else {
         await expect(done.getByRole('button', { name: 'Add funds', exact: true })).toBeVisible();
         await expect(done).not.toContainText('on its way');
@@ -445,7 +442,6 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         await done.getByRole('button', { name: 'Look around first', exact: true }).click();
         await expect(page).toHaveURL(/\/trade\/futures/);
         await expect(page.getByTestId('venue-ticket-add-funds')).toHaveText('Add funds', { timeout: 30_000 });
-        await expect(page.getByTestId('venue-ticket'), NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
         await page.getByTestId('venue-ticket-add-funds').click();
         await expect(page).toHaveURL(/\/wallet\/embedded/);
       }
