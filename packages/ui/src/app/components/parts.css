@@ -1528,15 +1528,15 @@ html[data-app-sheet='open'] {
     min-block-size: var(--app-metal-h-l);
   }
   /* on a laptop the bar's Trade key is the screen's one lime key, so page actions go grey */
-  .app-main .app-act--lime .app-act__disc,
-  .app-main .app-key--lime:not(.app-sheet .app-key--lime) {
+  :is(.app-main, .app-scope) .app-act--lime .app-act__disc,
+  :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime) {
     background: var(--app-e2);
     color: var(--app-text-1);
   }
-  .app-main .app-key--lime:not(.app-sheet .app-key--lime) {
+  :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime) {
     box-shadow: var(--app-hair-inset-edge);
   }
-  .app-main .app-key--lime:not(.app-sheet .app-key--lime):hover {
+  :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime):hover {
     background: var(--app-raised-hover);
   }
   .app-sheet {
