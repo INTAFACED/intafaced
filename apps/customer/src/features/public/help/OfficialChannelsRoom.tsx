@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent, type Ref } from 'react';
 import { checkOfficialChannel, type OfficialChannelList } from '@intafaced/contracts/support-official-channels';
 import { DeadEnd, Key, TextField } from '@intafaced/ui/app';
 import { useResource } from '../../../shared/resource';
+import { isPlaceholderAddress } from '../../../shared/reference';
 import { useSession } from '../../session';
 import { defineCopy } from '../../../shared/i18n';
 import { FailureNote, useSupportContact, Waiting } from '../../more';
@@ -138,6 +139,8 @@ function SupportChannels() {
 
 function Published({ list }: { list: OfficialChannelList }) {
   const { t } = copy.useCopy();
+  const domains = list.test ? list.domains : list.domains.filter((domain) => !isPlaceholderAddress(domain));
+  const channels = list.test ? list.channels : list.channels.filter((channel) => !isPlaceholderAddress(channel.url));
   return (
     <section data-testid="official-channels__list" aria-label={t('title')} className="app-art__words">
       {list.test && (
@@ -147,7 +150,7 @@ function Published({ list }: { list: OfficialChannelList }) {
       )}
       <h3 className="app-head">{t('domainsTitle')}</h3>
       <ul lang="zxx">
-        {list.domains.map((domain) => (
+        {domains.map((domain) => (
           <li key={domain}>{domain}</li>
         ))}
       </ul>
@@ -161,11 +164,11 @@ function Published({ list }: { list: OfficialChannelList }) {
           </ul>
         </>
       )}
-      {list.channels.length > 0 && (
+      {channels.length > 0 && (
         <>
           <h3 className="app-head">{t('channelsTitle')}</h3>
           <ul>
-            {list.channels.map((channel) => (
+            {channels.map((channel) => (
               <li key={channel.url}>
                 <span lang="und">{channel.label}</span>: <span lang="zxx">{channel.url}</span>
               </li>

@@ -648,17 +648,17 @@ export function PaidPanel({ read }: { read: PaidRead }) {
             <DayBars shares={read.paid.days} label={t('paidBars', { days })} />
             <Rows>
               <li data-cell="paid-venue" data-value={read.paid.venue}>
-                <Row size="one" name={t('paidVenue')} value={num.cents(read.paid.venue)} masked />
+                <Row size="one" name={t('paidVenue')} value={`${num.cents(read.paid.venue)} ${read.asset}`} masked />
               </li>
               <li data-cell="paid-builder" data-value={read.paid.ours}>
-                <Row size="one" name={t('paidOurs')} value={num.cents(read.paid.ours)} masked />
+                <Row size="one" name={t('paidOurs')} value={`${num.cents(read.paid.ours)} ${read.asset}`} masked />
               </li>
               <li data-cell="paid-rebates" data-value={read.paid.rebates}>
-                <Row name={t('paidRebates')} sub={t('paidRebatesSub')} value={num.cents(read.paid.rebates)} masked />
+                <Row name={t('paidRebates')} sub={t('paidRebatesSub')} value={`${num.cents(read.paid.rebates)} ${read.asset}`} masked />
               </li>
               {read.paid.others.map((o) => (
                 <li key={o.asset} data-cell="paid-other" data-asset={o.asset}>
-                  <Row size="one" name={t('paidOther', { asset: o.asset })} value={num.asSent(o.paid)} masked />
+                  <Row size="one" name={t('paidOther', { asset: o.asset })} value={`${num.asSent(o.paid)} ${o.asset}`} masked />
                 </li>
               ))}
             </Rows>

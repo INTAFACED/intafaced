@@ -1,75 +1,76 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TestSessionProvider } from '../../session';
+import { BusinessPayoutsRoom } from './BusinessPayoutsRoom';
 
-const world = vi.hoisted(() => ({
+const ACCOUNT = '44444444-4444-4444-8444-444444444444';
+const world = {
   runs: [] as unknown[],
   contractors: [] as unknown[],
   holdRuns: null as Promise<void> | null,
   mutations: [] as { procedure: string; body: unknown }[],
   answer: (_procedure: string, _body: unknown): unknown => null,
-}));
-vi.mock('../../session', async (original) => {
-  const real = await original<typeof import('../../session')>();
-  const api = {
-    canWrite: () => true,
-    query: async (_service: string, procedure: string) => {
-      if (procedure === 'businessTeam.overview')
-        return {
-          ok: true,
-          data: {
-            account: { id: ACCOUNT, name: 'TEST Payroll', assetId: 'USDT', status: 'active' },
-            owner: true,
-            me: {
-              userId: 'owner',
-              handle: 'owner',
-              role: 'admin',
-              customRole: null,
-              advisor: false,
-              departmentId: null,
-              permissions: ['view', 'export', 'propose', 'approve', 'manage_team', 'team_spend'],
-            },
-            inviteMinutes: null,
-            partner: { label: 'TEST partner bank', amount: '700', asOf: null },
+};
+const sessionApi = {
+  canWrite: () => true,
+  query: async (_service: string, procedure: string) => {
+    if (procedure === 'businessTeam.overview')
+      return {
+        ok: true,
+        data: {
+          account: { id: ACCOUNT, name: 'TEST Payroll', assetId: 'USDT', status: 'active' },
+          owner: true,
+          me: {
+            userId: 'owner',
+            handle: 'owner',
+            role: 'admin',
+            customRole: null,
+            advisor: false,
+            departmentId: null,
+            permissions: ['view', 'export', 'propose', 'approve', 'manage_team', 'team_spend'],
           },
-        };
-      if (procedure === 'businessPayouts.runs') {
-        const hold = world.holdRuns;
-        if (hold) await hold;
-        return { ok: true, data: world.runs };
-      }
-      if (procedure === 'businessPayouts.wallet') return { ok: true, data: null };
-      if (procedure === 'factorStatus') return { ok: true, data: { authenticator: { on: true }, passkeys: { count: 0 } } };
-      if (procedure === 'businessPayouts.contractors') return { ok: true, data: world.contractors };
-      return { ok: true, data: [] };
-    },
-    mutate: async (_service: string, procedure: string, body: unknown) => {
-      world.mutations.push({ procedure, body });
-      return { ok: true, data: world.answer(procedure, body) };
-    },
-    call(
-      this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
-      record: { kind: string; module: string; path: string; output: unknown },
-      input?: unknown,
-      opts?: unknown,
-    ) {
-      return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
-        record.module,
-        record.path,
-        input,
-        record.output,
-        opts,
-      ]);
-    },
-  };
-  const session = { api, userId: 'owner', profiles: { business: { accountId: ACCOUNT, name: 'TEST Payroll' } } };
-  return { ...real, useSession: () => session as never };
-});
-
-const ACCOUNT = vi.hoisted(() => '44444444-4444-4444-8444-444444444444');
-
-import { BusinessPayoutsRoom } from './BusinessPayoutsRoom';
+          inviteMinutes: null,
+          partner: { label: 'TEST partner bank', amount: '700', asOf: null },
+        },
+      };
+    if (procedure === 'businessPayouts.runs') {
+      const hold = world.holdRuns;
+      if (hold) await hold;
+      return { ok: true, data: world.runs };
+    }
+    if (procedure === 'businessPayouts.wallet') return { ok: true, data: null };
+    if (procedure === 'factorStatus') return { ok: true, data: { authenticator: { on: true }, passkeys: { count: 0 } } };
+    if (procedure === 'businessPayouts.contractors') return { ok: true, data: world.contractors };
+    return { ok: true, data: [] };
+  },
+  mutate: async (_service: string, procedure: string, body: unknown) => {
+    world.mutations.push({ procedure, body });
+    return { ok: true, data: world.answer(procedure, body) };
+  },
+  call(
+    this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
+    record: { kind: string; module: string; path: string; output: unknown },
+    input?: unknown,
+    opts?: unknown,
+  ) {
+    return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
+      record.module,
+      record.path,
+      input,
+      record.output,
+      opts,
+    ]);
+  },
+};
+const roomElement = () => (
+  <TestSessionProvider
+    value={{ api: sessionApi, userId: 'owner', profiles: { business: { accountId: ACCOUNT, name: 'TEST Payroll' } } as never }}
+  >
+    <BusinessPayoutsRoom />
+  </TestSessionProvider>
+);
 
 const run = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -165,7 +166,7 @@ describe('bulk payments: the run just imported', () => {
   it('is the one shown and confirmed while the list of runs is still reloading', async () => {
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(<BusinessPayoutsRoom />));
+    await act(async () => mounted.render(roomElement()));
     await settle();
     expect(host.querySelector('[data-testid="bulk-run"]')?.getAttribute('data-id')).toBe(EMPTY);
 
@@ -234,7 +235,7 @@ describe('contractor batch', () => {
     ];
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(<BusinessPayoutsRoom />));
+    await act(async () => mounted.render(roomElement()));
     await settle();
     await act(
       async () =>

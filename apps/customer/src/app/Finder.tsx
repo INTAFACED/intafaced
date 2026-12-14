@@ -767,7 +767,7 @@ function MarketLine({ market, points }: { market: MarketView; points: readonly D
       {points && points.length > 1 ? <Sparkline points={points} trend={trend} /> : null}
       <span className="app-row__end app-finder__end">
         <span className="app-row__value app-num" data-money>
-          {market.price ?? '—'}
+          {market.last ? num.priceIn(market.last, market.quote) : '—'}
         </span>
         <span className={`app-row__note app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
           {changeText(market.change)}
@@ -799,7 +799,13 @@ function Preview({ row, points }: { row: Row | undefined; points: readonly Decim
         </div>
         <div className="app-finder__px">
           <span className="app-finder__fig app-num" data-money>
-            {market.price ?? '—'} <span className="app-finder__unit">{market.quote}</span>
+            {market.quote === 'USD' ? (
+              num.priceUsd(market.last)
+            ) : (
+              <>
+                {market.price ?? '—'} <span className="app-finder__unit">{market.quote}</span>
+              </>
+            )}
           </span>
           <span className={`app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
             {changeText(market.change)} <span className="app-finder__unit">24 h</span>

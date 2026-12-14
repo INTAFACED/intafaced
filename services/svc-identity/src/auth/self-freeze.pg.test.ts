@@ -213,7 +213,7 @@ if (!available) {
     const outbox = withFreezeLink({ send: async (m) => void sent.push(m) }, db.sql, { warn: (_o, msg) => void warned.push(msg) });
     const notice = async (userId: string, email: string, purpose: 'password-changed' | 'password-reset') => {
       sent.length = 0;
-      await outbox.send({ email, userId, code: '', expiresAt: new Date(Date.now() + 60_000), purpose });
+      await outbox.send({ email, userId, code: '', expiresAt: new Date('2099-01-01T00:00:00Z'), purpose });
       return sent[0]!;
     };
 

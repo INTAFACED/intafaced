@@ -137,8 +137,8 @@ describe('payout maker-checker', () => {
       merchantId: mid,
       window,
       assetId: 'USDT',
-      from: new Date(Date.now() - 86_400_000),
-      to: new Date(Date.now() + 86_400_000),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
   }
   const payout = (settlementId: string) => pay.payoutSettlement({ settlementId, railId: 'crypto-native' });
@@ -592,8 +592,8 @@ describe('payout maker-checker', () => {
       merchantId,
       window: 'w-held',
       assetId: 'USDT',
-      from: new Date(Date.now() - 86_400_000),
-      to: new Date(Date.now() + 86_400_000),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
     expect(s.status).toBe('pending');
     await expect(approvals.request(maker(), { merchantId, settlementId: s.id, railId: 'crypto-native' })).rejects.toMatchObject({

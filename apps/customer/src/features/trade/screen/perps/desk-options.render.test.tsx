@@ -6,6 +6,8 @@ import { testChain, testPolicyLive } from '../options/fixtures';
 import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../venue-api';
 import { DeskSettingsProvider, type DeskSettingsValue } from './desk-settings';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import { TestSessionProvider } from '../../../session';
 import { OptionChain, OptionPayoff, type ChainKept } from './DeskOptions';
 import { useDeskOptions } from './options-state';
 
@@ -20,11 +22,20 @@ vi.mock('../options/data', () => ({
   useOptionQuotes: () => quotes,
   useOptionOrders: () => ({ open: ready([]), closed: ready([]) }),
 }));
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({ status: 'empty' }),
-}));
 vi.mock('../desk/data', () => ({ useDeskApi: () => api, useRefreshPrivate: () => () => undefined }));
+const EMPTY = { status: 'empty' as const };
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => (key === 'venue-tickers' ? EMPTY : LOADING),
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const sessionApi = { rest: () => new Promise(() => undefined) };
 vi.mock('../rooms/write', async (original) => ({
   ...(await original<typeof import('../rooms/write')>()),
   useRoomWriter: () => ({
@@ -56,23 +67,26 @@ function Desk({
   const layer = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   return (
-    <DeskSettingsProvider value={{ record: { status: 'ready', value: kept }, change: vi.fn() }}>
-      <div ref={layer} data-testid="desk">
-        <span ref={setBar} />
-        <div data-testid="chain">
-          <OptionChain options={options} under={under(base)} choose={choose} bar={bar} layer={layer} kept={chain} keep={keep} />
+    <TestSessionProvider value={{ userId: null, api: sessionApi }}>
+      <DeskSettingsProvider value={{ record: { status: 'ready', value: kept }, change: vi.fn() }}>
+        <div ref={layer} data-testid="desk">
+          <span ref={setBar} />
+          <div data-testid="chain">
+            <OptionChain options={options} under={under(base)} choose={choose} bar={bar} layer={layer} kept={chain} keep={keep} />
+          </div>
+          <div data-testid="payoff">
+            <OptionPayoff options={options} />
+          </div>
         </div>
-        <div data-testid="payoff">
-          <OptionPayoff options={options} />
-        </div>
-      </div>
-    </DeskSettingsProvider>
+      </DeskSettingsProvider>
+    </TestSessionProvider>
   );
 }
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   vi.setSystemTime(new Date('2026-12-03T00:00:00Z'));
   api.preview.mockReset().mockResolvedValue({
     ok: true,
@@ -89,6 +103,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setDefaultPoller(null);
   vi.useRealTimers();
 });
 

@@ -50,7 +50,7 @@ const principalFor = (userId: string, over: Partial<Principal> = {}): Principal 
   scopes: [...SESSION_SCOPES],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
   ...over,
 });
 const ctxOf = (principal: Principal | null, service: string | null = null): Context => ({

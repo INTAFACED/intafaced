@@ -12,9 +12,6 @@ await preloadSettingsDialogs();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('../DeskNews', () => ({ DeskNews: () => null }));
-vi.mock('../desk-news', () => ({ useNewsUnseen: () => false }));
-
 let host: HTMLDivElement;
 let root: Root;
 const layer = createRef<HTMLDivElement>();
@@ -44,7 +41,9 @@ beforeEach(() => {
   root = createRoot(host);
   act(() =>
     root.render(
-      <TestSessionProvider value={{ api: {}, userId: 'u-1' }}>
+      <TestSessionProvider
+        value={{ api: { rest: () => new Promise(() => undefined), call: () => new Promise(() => undefined) }, userId: 'u-1' }}
+      >
         <div className="pd" ref={layer}>
           <DeskSettingsProvider value={record}>
             <TopBar
