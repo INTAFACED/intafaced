@@ -1,7 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { z } from 'zod';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { savePreferences } from '../../shared/preferences';
+
+beforeEach(() => {
+  savePreferences({ hideBalances: true });
+});
+afterEach(() => {
+  savePreferences({ hideBalances: false });
+});
 
 vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
