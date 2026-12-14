@@ -152,7 +152,6 @@ function CoachAnswer({ result }: { result: Answered }) {
   const j = result.journal;
   const asset = j.feeAsset ?? '';
   const usd = (v: string | null) => (v === null ? t('unknownNet') : `${displayAmount(v)} ${asset}`.trim());
-  const test = result.engine !== 'live';
   const parts = (value: string, unit: string): readonly FigurePart[] => [
     ...formatNumberToParts(value, language),
     { type: 'literal', value: ' ' },
@@ -202,7 +201,7 @@ function CoachAnswer({ result }: { result: Answered }) {
       </p>
       {result.charge.state === 'settled' ? (
         <p data-testid="coach-billed">
-          <Copy k="billed" />: <Figure size="body" parts={parts(result.charge.billedAmount, result.assetId)} test={test} />
+          <Copy k="billed" />: <Figure size="body" parts={parts(result.charge.billedAmount, result.assetId)} />
         </p>
       ) : (
         <RefusalBox refusal={{ variant: 'account-hold', title: t('billed'), body: t('unpaid'), reference: result.charge.code }} />

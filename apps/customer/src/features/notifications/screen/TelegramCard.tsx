@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
-import { LoadFailed, Loading, StateTag } from './parts';
+import { LoadFailed, Loading } from './parts';
 import { telegramCopy } from './telegram-copy';
 import { useTelegram } from './telegram-source';
 
@@ -55,7 +55,6 @@ export function TelegramCard() {
           </span>
           {s.state !== 'off' && s.test && <span className="lt-hint">{copy.t('testBot')}</span>}
         </span>
-        {s.state !== 'off' && s.test && <StateTag>{copy.t('testTag')}</StateTag>}
         {s.state === 'off' ? (
           <Button tone="secondary" disabled aria-describedby={`${id}-off`}>
             {copy.t('connect')}

@@ -517,7 +517,7 @@ test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": 
   // The stub engine's words are labelled TEST, and its 0 bill too.
   await expect(answer.getByTestId('coach-words').getByTestId('venue-test')).toHaveCount(0);
   await expect(answer.getByTestId('coach-billed')).toContainText(`Billed for this answer: 0 ${data.assetId}`);
-  await expect(answer.getByTestId('coach-billed')).toContainText('TEST');
+  await expect(answer.getByTestId('coach-billed')).not.toContainText('TEST');
 
   // Billed through the usual meter: exactly one new sealed window, this answer's own session, settled at 0.
   const now = await meter(account);

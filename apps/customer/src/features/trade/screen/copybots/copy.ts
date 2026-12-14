@@ -522,7 +522,7 @@ const messages = {
   'Paid once per period, in the asset above.': 'Paid once per period, in the asset above.',
   Pair: 'Pair',
   Paper: 'Paper',
-  'Paper cash (TEST)': 'Paper cash (TEST)',
+  'Paper cash (TEST)': 'Paper cash',
   'Paper only': 'Paper only',
   'Paper strategies': 'Paper strategies',
   'Paper strategies use pretend money. Their results are not live performance and are never shown as such.':
@@ -730,7 +730,7 @@ const messages = {
   'Suspended: your venue account had less than {amount} {asset} free. It resumes by itself once the funds arrive.':
     'Suspended: your venue account had less than {amount} {asset} free. It resumes by itself once the funds arrive.',
   'Switched off': 'Switched off',
-  'TEST account: no real money': 'TEST account: no real money',
+  'TEST account: no real money': 'Paper account: no real money',
   'TP / SL': 'TP / SL',
   'That bot is now {state}.': 'That bot is now {state}.',
   'That follow is no longer in your list.': 'That follow is no longer in your list.',

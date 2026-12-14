@@ -135,7 +135,7 @@ describe('rooms with no backing service', () => {
       />,
     );
     expect(published).toContain(
-      'TEST testnet proof of work: 8×8 matrix multiplication, at least 8 leading zero bits. Testnet shares earn no credit.',
+      'Sandbox proof of work: 8×8 matrix multiplication, at least 8 leading zero bits. Testnet shares earn no credit.',
     );
     expect(published).toContain('It is not the token’s live proof of work, and it is not audited.');
     expect(published).toMatch(/data-testid="mining-solo-credit" data-code="mining.emission_unpublished"/);
@@ -148,7 +148,7 @@ describe('rooms with no backing service', () => {
       />,
     );
     expect(blank).toMatch(/data-testid="mining-pow-unset" data-code="mining.pow_spec_unset"/);
-    expect(blank).not.toContain('TEST testnet');
+    expect(blank).not.toContain('Sandbox proof of work');
   });
   it('Mining workers show a published default difficulty, a refused one by name, and paging back', () => {
     const data = (

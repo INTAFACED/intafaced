@@ -16,8 +16,9 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
     ['perps-blotter', page.getByTestId('perps-blotter').getByRole('heading', { name: 'Positions', exact: true })],
   ]) {
     const panel = page.getByTestId(id);
+    await expect(panel.getByTestId('venue-test')).toHaveCount(0);
     await expect(title).toBeInViewport({ ratio: 1 });
-    await expect(panel.getByTestId('venue-test'), `${id}: no TEST mark (#15928)`).toHaveCount(0);
+    expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), `${id}: title fits whole`).toBe(true);
     const head = await panel.locator('thead').first().boundingBox();
     const tabs = panel.locator('.pd-blotter > .lit-segmented');
     if (await tabs.count()) {

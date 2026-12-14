@@ -47,7 +47,7 @@ describe('The newest inbox row on Home (J-home-ia-11 #3)', () => {
     const html = renderToString(<Inbox />);
     expect(html).toContain('data-testid="home-inbox"');
     expect(html.match(/data-testid="nf-row"/g) ?? []).toHaveLength(1);
-    expect(html).toMatch(/data-testid="nf-test"[^>]*>TEST</);
+    expect(html).not.toContain('data-testid="nf-test"');
     expect(html).toContain('href="/notifications"');
   });
 

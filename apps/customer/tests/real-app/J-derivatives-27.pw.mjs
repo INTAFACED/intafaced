@@ -827,7 +827,7 @@ test(`${J} #10 holds a stock perpetual through a TEST split: the position settle
     await expect(shown).toHaveAttribute('data-kind', 'split', { timeout: 20_000 });
     await expect(shown).toHaveAttribute('data-reopened', event.reopenedAt);
     await expect(shown.getByTestId('venue-market-event-words')).toHaveText(
-      `${displayName} reports a TEST ${SPLIT_RATIO} for 1 split on ${MARGINED} at ${event.eventAt}: every order on it was cancelled and every position settled at the mark price ${event.settlementPrice}. The venue reopened it at ${event.reopenedAt}.`,
+      `${displayName} reports a ${SPLIT_RATIO} for 1 split on ${MARGINED} at ${event.eventAt}: every order on it was cancelled and every position settled at the mark price ${event.settlementPrice}. The venue reopened it at ${event.reopenedAt}.`,
     );
 
     // My orders cancelled, and the position settled, as the venue records them.

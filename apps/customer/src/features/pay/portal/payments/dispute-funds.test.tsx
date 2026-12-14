@@ -75,7 +75,7 @@ describe("a dispute's money on its case page (M-disp-01; J-merchant-18 #5)", () 
       />,
     );
     expect(pending).toContain("opening isn't booked yet, so nothing has been taken");
-    expect(pending).toContain('TEST');
+    expect(pending).not.toContain('TEST');
     const failed: Resource<DisputeFunds> = {
       status: 'failed',
       failure: { ok: false, status: 503, reason: 'error', code: 'pay.dispute_funds_unavailable', message: 'x' } as never,

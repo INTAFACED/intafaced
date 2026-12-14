@@ -326,6 +326,7 @@ export function RoutedReview({
   intent,
   size,
   rows,
+  figures,
   status,
   owner,
   run,
@@ -345,6 +346,7 @@ export function RoutedReview({
   intent: OrderIntent;
   size?: ReactNode;
   rows?: ReactNode;
+  figures?: ReactNode;
   status: VenueUp;
   owner: string;
   run: RunAction;
@@ -541,12 +543,13 @@ export function RoutedReview({
                 </dd>
               </div>
               <div>
-                <dt>{route.side === 'buy' ? t('Expected cost') : t('Expected proceeds')}</dt>
+                <dt>{p?.perpetual ? t('Expected value') : route.side === 'buy' ? t('Expected cost') : t('Expected proceeds')}</dt>
                 <dd className="lt-num" data-line="route-total">
                   {displayAmount(chosen.cost.total)} {route.quoteAsset}
                   {chosen.cost.unknownFees.length > 0 ? ` (${t('Known fees only')})` : ''}
                 </dd>
               </div>
+              {figures}
               <div>
                 <dt>{t('Why this venue')}</dt>
                 <dd data-line="route-why">{routeWhy(t, route)}</dd>

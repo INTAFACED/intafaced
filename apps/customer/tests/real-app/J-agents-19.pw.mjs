@@ -254,7 +254,7 @@ test(`${J} #3 prepares a valid test-network grant: scope, expiry and status read
     .fill('');
   await grant(page).getByRole('combobox', { name: 'Expires' }).selectOption({ label: 'In 1 day' });
   await grant(page).getByRole('button', { name: 'Prepare grant' }).click();
-  await expect(onChain(page).getByText('TESTNET', { exact: true })).toBeVisible();
+  await expect(onChain(page).getByText('Sandbox', { exact: true })).toBeVisible();
   await expect(onChain(page).getByTestId('unsigned-call')).toHaveText(/^0x[0-9a-f]+$/);
   for (const term of ['Scope', 'Expiry', 'Status']) await expect(onChain(page).getByRole('term').filter({ hasText: term })).toBeVisible();
   // Prepared, not yet on the chain.
@@ -280,7 +280,7 @@ test(`${J} #3 prepares a valid test-network grant: scope, expiry and status read
   expect(granted.selectors.map((s) => s.toLowerCase())).toEqual([SWAP_EXACT_IN]);
   await expect(scope).toContainText(new RegExp(granted.targets[0], 'i'));
   await expect(onChain(page).getByRole('term').filter({ hasText: 'Spent' }).locator('xpath=following-sibling::dd[1]')).toContainText(
-    '0 of 1 TEST ETH',
+    '0 of 1 ETH',
   );
 });
 
@@ -294,7 +294,7 @@ test(`${J} #4 asks the agent to trade with a live key, first inside the key's ca
   const sent = workspace(page).getByRole('region', { name: 'Order sent' });
   const refused = workspace(page).getByRole('region', { name: 'Trade refused' });
   // The workspace names the cap the person signed, as the chain holds it: 1 TEST ETH, none of it used yet.
-  await expect(workspace(page).getByTestId('navigator-cap')).toContainText('The cap you signed: 1 TEST ETH', { timeout: 30_000 });
+  await expect(workspace(page).getByTestId('navigator-cap')).toContainText('The cap you signed: 1 ETH', { timeout: 30_000 });
 
   // Inside the cap: the order goes through, with no approval asked, tagged as placed by the assistant.
   await ask.fill(TRADE_ASK);
@@ -315,7 +315,7 @@ test(`${J} #4 asks the agent to trade with a live key, first inside the key's ca
   expect(after.sent - before.sent).toBe(1);
   expect(before.weth - after.weth).toBe(parseEther('0.1'));
   expect(after.b).toBeGreaterThan(before.b);
-  await expect(workspace(page).getByTestId('navigator-cap')).toContainText('hold 0.1; 0.9 TEST ETH is left');
+  await expect(workspace(page).getByTestId('navigator-cap')).toContainText('hold 0.1; 0.9 ETH is left');
 
   // Above the cap: refused naming the cap, with its typed code, before anything is signed.
   await ask.fill(ABOVE_CAP_ASK);
@@ -323,7 +323,7 @@ test(`${J} #4 asks the agent to trade with a live key, first inside the key's ca
   await expect(refused).toBeVisible({ timeout: 30_000 });
   const alert = refused.getByRole('alert');
   await expect(alert).toHaveAttribute('data-refusal-code', 'agents.navigator_trade_over_cap');
-  await expect(alert).toContainText('above the cap you signed, 1 TEST ETH, of which 0.9 TEST ETH is left');
+  await expect(alert).toContainText('above the cap you signed, 1 ETH, of which 0.9 ETH is left');
   await expect(refused).toContainText('Nothing was signed or sent');
   await expect(sent).toHaveCount(0);
   const afterRefusal = await holdings();

@@ -88,7 +88,7 @@ test('J-charts-desk-04 #6 adds open interest, funding and an on-chain series: dr
   expect(funding.value.length).toBeGreaterThan(0);
   const perpetual = funding.symbol;
   const per = funding.intervalSeconds % 3600 === 0 ? `${funding.intervalSeconds / 3600}h` : `${funding.intervalSeconds}s`;
-  const lineName = `${funding.test ? 'TEST ' : ''}Funding rate ${perpetual} (% per ${per})`;
+  const lineName = `Funding rate ${perpetual} (% per ${per})`;
   const rows = funding.value.map((r) => ({ t: Date.parse(r.fundingAt), rate: r.rate })).sort((a, b) => a.t - b.t);
   // Percent per interval, to two fewer decimals than the rate carries (never fewer than two).
   const digits = Math.max(2, Math.max(...rows.map((r) => (r.rate.split('.')[1] ?? '').length)) - 2);

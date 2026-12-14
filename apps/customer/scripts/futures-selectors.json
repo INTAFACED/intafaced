@@ -131,7 +131,7 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-derivatives-26.pw.mjs"]
     },
     { "kind": "label", "name": "Units", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
-    { "kind": "label", "name": "Weekly target (TEST USDC)", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
+    { "kind": "label", "name": "Weekly target (USDC)", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     {
       "kind": "role",
       "role": "alert",

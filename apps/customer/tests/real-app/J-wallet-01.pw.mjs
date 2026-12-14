@@ -288,7 +288,7 @@ test(`${J} #1 opens Assets: the wallet's assets read from the chain and the venu
   // resting order, and Can withdraw is the venue's free figure.
   const venueSection = page.getByTestId('source-venue');
   await expect(venueSection).toHaveAttribute('data-source', 'venue');
-  await expect(venueSection.getByTestId('source-venue-test')).toHaveText('TEST');
+  await expect(venueSection.getByTestId('source-venue-test')).toHaveCount(0);
   const { row, venue } = await venueRowAgrees(page, owner, 'USDC');
   // The as-of shown is the venue's own stamp on a read the page made: after the venue's clock before Assets opened, and
   // no later than the venue's clock now.

@@ -681,7 +681,7 @@ export function Ticket({
       builderFee: null,
       ...(trimmedLabel !== '' ? { label: trimmedLabel } : {}),
     };
-    if (status.routes) {
+    if (status.routes && !sized) {
       const route = await venue.routePreview(owner, intent);
       if (ticketChangedSincePress()) return;
       if (!route.ok) {
@@ -912,9 +912,6 @@ export function Ticket({
   const reviewOpens: OpeningOrder | null = review
     ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
     : null;
-  const reviewMargin: PerpMargin | null = perp && reviewOpens ? openingMarginOf(perp.initialMargin, reviewOpens) : null;
-  const commit = review && reviewOpens ? commitBreakdown(review.preview.value, reviewOpens) : null;
-  const total = commit?.total ?? null;
   const tierOf = (order: Pick<OrderIntent, 'side' | 'price' | 'reduceOnly'>, size: string) =>
     projectedVenueTier(market, account.positions.data?.value ?? null, order.side, size, order.price, order.reduceOnly);
   const projected = perp?.riskTier ?? (review ? tierOf(review.intent, review.intent.amount) : null);
@@ -1428,6 +1425,19 @@ export function Ticket({
           intent={routed.intent}
           size={<SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />}
           rows={<OrderRows intent={routed.intent} exits={routed.exits} market={market} notSentOn={routedExitsElsewhere} />}
+          figures={
+            routed.route.chosen ? (
+              <PerpCommitRows
+                preview={routed.route.chosen.preview.value}
+                opens={{
+                  reduceOnly: routed.intent.reduceOnly,
+                  side: routed.intent.side,
+                  size: routed.intent.amount,
+                  position: routedExitsElsewhere === null ? heldPosition : undefined,
+                }}
+              />
+            ) : null
+          }
           status={status}
           owner={owner}
           run={run}
@@ -1538,47 +1548,7 @@ export function Ticket({
               ) : null}
             </>
           }
-          figures={
-            perp ? (
-              <>
-                <div>
-                  <dt>{t('Initial margin')}</dt>
-                  <dd className="lt-num" data-line="initial-margin">
-                    <Known value={reviewMargin ?? perp.initialMargin} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Liquidation price')}</dt>
-                  <dd className="lt-num" data-line="liquidation">
-                    <Known value={perp.liquidationPrice} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Leverage and mode')}</dt>
-                  <dd data-line="leverage">
-                    {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Total to commit')}</dt>
-                  <dd className="lt-num">
-                    <span data-line="total">
-                      <Known value={total === null ? { known: false } : { known: true, value: total }} /> {review.preview.value.lock.asset}
-                    </span>
-                    {commit?.extraLock ? (
-                      <span className="lt-kv-note" data-line="total-note">
-                        {t('Total lock note', {
-                          extra: displayAmount(commit.extraLock),
-                          marginAndFees: displayAmount(commit.marginAndFees),
-                          asset: review.preview.value.lock.asset,
-                        })}
-                      </span>
-                    ) : null}
-                  </dd>
-                </div>
-              </>
-            ) : null
-          }
+          figures={perp && reviewOpens ? <PerpCommitRows preview={review.preview.value} opens={reviewOpens} /> : null}
           extra={
             <>
               <OrderRows intent={review.intent} exits={review.exits} market={market} />
@@ -1936,6 +1906,53 @@ function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown
     return { marginAndFees, total: formatAmount(lockUnits), extraLock: formatAmount(lockUnits - marginAndFeesUnits) };
   }
   return { marginAndFees, total: marginAndFees, extraLock: null };
+}
+
+function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: OpeningOrder }) {
+  const { t } = futuresVenueCopy.useCopy();
+  const perp = preview.perpetual;
+  if (!perp) return null;
+  const commit = commitBreakdown(preview, opens);
+  const total = commit?.total ?? null;
+  return (
+    <>
+      <div>
+        <dt>{t('Initial margin')}</dt>
+        <dd className="lt-num" data-line="initial-margin">
+          <Known value={openingMarginOf(perp.initialMargin, opens)} />
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Liquidation price')}</dt>
+        <dd className="lt-num" data-line="liquidation">
+          <Known value={perp.liquidationPrice} />
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Leverage and mode')}</dt>
+        <dd data-line="leverage">
+          {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Total to commit')}</dt>
+        <dd className="lt-num">
+          <span data-line="total">
+            <Known value={total === null ? { known: false } : { known: true, value: total }} /> {preview.lock.asset}
+          </span>
+          {commit?.extraLock ? (
+            <span className="lt-kv-note" data-line="total-note">
+              {t('Total lock note', {
+                extra: displayAmount(commit.extraLock),
+                marginAndFees: displayAmount(commit.marginAndFees),
+                asset: preview.lock.asset,
+              })}
+            </span>
+          ) : null}
+        </dd>
+      </div>
+    </>
+  );
 }
 
 export function totalToCommit(p: VenuePreview, opens?: OpeningOrder): string | null {

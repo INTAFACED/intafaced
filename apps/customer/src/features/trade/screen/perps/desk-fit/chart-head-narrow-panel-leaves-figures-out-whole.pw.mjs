@@ -20,6 +20,8 @@ test('desk at 1440x900: a narrow chart panel keeps the market name clear of the 
   const chart = page.getByTestId('perps-chart');
   await expect(chart.getByTestId('perps-chart-change')).toContainText('24h');
 
+  await expect(chart.getByTestId('venue-test')).toHaveCount(0);
+
   const widths = [354, 474];
   for (let width = 258; width <= 720; width += 6) widths.push(width);
   const seen = await chart.evaluate((panel, all) => {

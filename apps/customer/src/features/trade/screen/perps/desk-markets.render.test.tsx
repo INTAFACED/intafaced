@@ -930,7 +930,7 @@ describe('the account panel', () => {
       value: { ...history('day', ['0', '0'], ['0', '0']).value, asset: 'USDC-PERP' },
     };
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect(host.querySelector('h2')?.textContent).toBe('Perp account');
+    expect(host.querySelector('h2')?.textContent?.trim()).toBe('Perp account');
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('0.00 USDC');
     expect(host.textContent).not.toContain('USDC-PERP');
   });
