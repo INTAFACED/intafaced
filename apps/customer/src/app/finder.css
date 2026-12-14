@@ -48,6 +48,7 @@ html:has(.finder-portal) {
 }
 
 .finder-bar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: var(--app-sp-2);
@@ -121,6 +122,7 @@ html:has(.finder-portal) {
 }
 
 .finder-widgets {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--app-sp-2);
@@ -153,7 +155,15 @@ html:has(.finder-portal) {
   flex-direction: row;
   align-items: stretch;
   justify-content: space-between;
-  gap: var(--app-sp-2);
+  gap: var(--app-sp-1);
+}
+
+.finder-tile--watch > button {
+  block-size: auto;
+  min-block-size: 0;
+  padding: 0;
+  flex-shrink: 0;
+  align-self: stretch;
 }
 
 .finder-watch__body {
@@ -163,6 +173,29 @@ html:has(.finder-portal) {
   flex-direction: column;
   justify-content: space-between;
   gap: var(--app-sp-1);
+}
+
+.finder-watch__body > button {
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: 0;
+  padding: 0;
+  justify-content: stretch;
+}
+
+.finder-watch__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+  padding-inline: var(--app-sp-1);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+
+.finder-watch__unit {
+  font-variant-numeric: var(--app-numerals);
 }
 
 .finder-watch__row {
@@ -192,12 +225,28 @@ html:has(.finder-portal) {
 .finder-watch__name {
   display: inline-flex;
   align-items: center;
-  gap: var(--app-sp-2);
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: var(--app-sp-1);
+  flex-shrink: 0;
   white-space: nowrap;
   font-weight: var(--app-w-body);
+  color: var(--app-text-1);
+}
+
+.finder-watch__coin {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.finder-watch__coin > span {
+  inline-size: var(--app-ic);
+  block-size: var(--app-ic);
+  font-size: var(--app-t-label);
+}
+
+.finder-watch__ticker {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .finder-watch__end {
@@ -205,6 +254,7 @@ html:has(.finder-portal) {
   align-items: baseline;
   gap: var(--app-sp-2);
   flex-shrink: 0;
+  white-space: nowrap;
   font-variant-numeric: var(--app-numerals);
 }
 
@@ -259,20 +309,20 @@ html:has(.finder-portal) {
   display: flex;
   align-items: center;
   justify-content: space-around;
-  gap: var(--app-sp-3);
+  gap: var(--app-sp-2);
   block-size: 100%;
 }
 
 .finder-gauge {
   display: flex;
   align-items: center;
-  gap: var(--app-sp-2);
+  gap: var(--app-sp-1);
   min-inline-size: 0;
 }
 
 .finder-gauge__svg {
-  inline-size: var(--app-mark);
-  block-size: var(--app-mark);
+  inline-size: var(--app-mark-s);
+  block-size: var(--app-mark-s);
   flex-shrink: 0;
 }
 
@@ -317,6 +367,12 @@ html:has(.finder-portal) {
   color: var(--app-text-3);
 }
 
+.finder-tile--spark > button {
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+}
+
 .finder-spark-btn {
   display: flex;
   flex-direction: column;
@@ -335,26 +391,28 @@ html:has(.finder-portal) {
 
 .finder-spark__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--app-sp-2);
+  row-gap: var(--app-sp-1);
+  column-gap: var(--app-sp-2);
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
 }
 
 .finder-spark__title {
+  flex-shrink: 0;
   font-weight: var(--app-w-body);
   color: var(--app-text-1);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .finder-spark__nums {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--app-sp-2);
+  gap: var(--app-sp-1);
   flex-shrink: 0;
+  white-space: nowrap;
   font-variant-numeric: var(--app-numerals);
 }
 
@@ -406,6 +464,7 @@ html:has(.finder-portal) {
 }
 
 .finder-kinds {
+  flex-shrink: 0;
   min-inline-size: 0;
   padding-block: var(--app-sp-2);
   padding-inline: var(--app-margin-phone);
@@ -557,7 +616,7 @@ html:has(.finder-portal) {
   }
 
   .finder-widgets {
-    grid-template-columns: 1.05fr 0.95fr 1.15fr;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.9fr) minmax(0, 1.15fr);
     padding-block: var(--app-sp-3);
     padding-inline: var(--app-pad);
   }
@@ -640,8 +699,10 @@ html:has(.finder-portal) {
   }
 
   .finder-foot {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
+    flex-wrap: nowrap;
     gap: var(--app-sp-3);
     block-size: var(--app-row-receipt);
     padding-block: 0;
@@ -650,12 +711,15 @@ html:has(.finder-portal) {
     background: var(--app-panel);
     font-size: var(--app-t-label);
     color: var(--app-text-3);
+    overflow: hidden;
   }
 
   .finder-foot__item {
     display: inline-flex;
     align-items: center;
     gap: var(--app-sp-1);
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 
   .finder-space {
