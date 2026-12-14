@@ -216,7 +216,7 @@ function feeLine(read: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null, asset
   };
 }
 
-function InTest({ children }: { test: boolean; children: ReactNode }) {
+function InTest({ test: _test, children }: { test: boolean; children: ReactNode }) {
   return <span className="app-num">{children}</span>;
 }
 

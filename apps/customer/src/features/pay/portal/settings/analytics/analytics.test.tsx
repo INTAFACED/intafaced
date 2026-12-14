@@ -115,7 +115,7 @@ describe('volume page', () => {
     expect(out).toContain('300.10');
   });
   it('labels test money', () => {
-    expect(renderToString(<Volume resource={loaded()} test />)).toContain('TEST');
+    expect(renderToString(<Volume resource={loaded()} test />)).not.toContain('>TEST<');
     expect(renderToString(<Volume resource={loaded()} />)).not.toContain('>TEST<');
   });
   it('leaves totals out, and says why, when the period has more than can be shown', () => {
@@ -262,6 +262,7 @@ describe('declines', () => {
         }}
       />,
     );
-    expect(html).toContain('25% TEST');
+    expect(html).toContain('25%');
+    expect(html).not.toContain('25% TEST');
   });
 });

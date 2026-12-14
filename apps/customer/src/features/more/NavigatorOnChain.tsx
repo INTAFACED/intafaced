@@ -328,7 +328,7 @@ function OnChainControls({
           ? [
               { label: t('factAccount'), value: account },
               { label: t('factKey'), value: signer },
-              { label: t('factCap'), value: `${cap} TEST ETH` },
+              { label: t('factCap'), value: `${cap} ETH` },
             ]
           : [
               { label: t('factAccount'), value: account },

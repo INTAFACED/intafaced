@@ -130,7 +130,7 @@ async function depositFromWallet(page, wallet, amount) {
   await expect(actions.locator('[data-venue-test-label]')).toBeVisible();
   await expect(actions.getByTestId('venue-balance')).toBeVisible();
   await actions.getByLabel('Amount').fill(amount);
-  await venueAction(page, 'Deposit TEST USDC').click();
+  await venueAction(page, 'Deposit USDC').click();
   // The wallet's sheet comes next; a refusal in its place fails the step at once, in the room's own words.
   const continueInWallet = sheet(page).getByRole('button', { name: 'Continue in wallet' });
   const refused = page.locator('[data-refusal]');
@@ -141,7 +141,7 @@ async function depositFromWallet(page, wallet, amount) {
   expect(wallet.sends[sent].method).toBe('eth_sendTransaction');
   // The TEST venue credits after 3 confirmations, and the stack's anvil mines a block per transaction only.
   await mineBlocks(2);
-  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${amount} TEST USDC.`, { timeout: 60_000 });
+  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${amount} USDC.`, { timeout: 60_000 });
   return String(wallet.sends[sent].hash).toLowerCase();
 }
 
@@ -378,14 +378,14 @@ test(`${J} #2 verifies and deposits TEST USDC from the wallet into the venue acc
   const wallet = await openVenue(page, me, meKey, { rpcUrl: testChain().gateUrl });
   await connectedNow(page);
   await page.getByRole('region', { name: 'Venue actions' }).getByLabel('Amount').fill(DEPOSIT);
-  await venueAction(page, 'Deposit TEST USDC').click();
+  await venueAction(page, 'Deposit USDC').click();
   await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
   await expect.poll(() => wallet.sends.length).toBe(1);
   expect(wallet.sends[0].method).toBe('eth_sendTransaction');
   await expect(page.getByTestId('venue-deposit')).toBeVisible();
   // The TEST venue credits after 3 confirmations, and the stack's anvil mines a block per transaction only.
   await mineBlocks(2);
-  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} TEST USDC.`, { timeout: 60_000 });
+  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} USDC.`, { timeout: 60_000 });
 
   // The TEST venue's own record of the deposit, read from the venue itself, never through our door: one credited deposit
   // of exactly the amount, from the transfer this wallet signed, and that much USDC in the wallet's venue account.

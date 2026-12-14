@@ -16,8 +16,9 @@ export function ModeNav() {
 
 export function AccountBadge({ paper }: { paper: boolean }) {
   const { t } = roomCopy.useCopy();
-  if (isDevBuild() || isTestBuild(globalThis.document)) return <Badge tone="warn">{t('TEST account: no real money')}</Badge>;
-  return paper ? <Badge tone="warn">{t('Paper: no money moves')}</Badge> : <Badge tone="neutral">{t('Live account: real orders')}</Badge>;
+  if (paper) return <Badge tone="warn">{t('Paper: no money moves')}</Badge>;
+  if (isDevBuild() || isTestBuild(globalThis.document)) return null;
+  return <Badge tone="neutral">{t('Live account: real orders')}</Badge>;
 }
 
 export { Freshness, InfoNote, RefusalNote } from './notes';

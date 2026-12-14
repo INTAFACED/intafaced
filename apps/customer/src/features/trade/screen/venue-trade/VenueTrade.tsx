@@ -143,7 +143,6 @@ function NotReady({ status, tab, onTab, onClose, owner, pairs }: Shared & { owne
       wallet={null}
       title={t('Trade')}
       test={status.test}
-      testWord={t('TEST')}
       step="form"
       onClose={onClose}
       tabs={<Tabs tab={tab} onTab={onTab} />}
@@ -322,7 +321,6 @@ function Trading({
       wallet={owner}
       title={shown.title}
       test={status.test}
-      testWord={t('TEST')}
       step={shown.step}
       focusId={shown.focusId}
       back={shown.back}

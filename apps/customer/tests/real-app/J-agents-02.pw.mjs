@@ -455,7 +455,7 @@ test(`${J} #4 asks for a run when the payment method's available amount, as the 
     return `${day}, ${at.hour}:${at.minute}`;
   }, asOf);
   await expect(refusal).toContainText(
-    `Wallet ${address.slice(0, 6)}…${address.slice(-4)} holds ${figure} ${token}, as TEST chain 84532, block ${block} reported it at ${shown}.`,
+    `Wallet ${address.slice(0, 6)}…${address.slice(-4)} holds ${figure} ${token}, as chain 84532, block ${block} reported it at ${shown}.`,
   );
   await expect(refusal).toContainText('so it did not start. Nothing was charged.');
   await expect(session(page).getByRole('region', { name: 'Reply' })).toHaveCount(0);
