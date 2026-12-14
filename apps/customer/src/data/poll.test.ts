@@ -32,8 +32,12 @@ afterEach(() => vi.useRealTimers());
 
 describe('poller: request budget', () => {
   it('a frozen wall clock never stops the budget refilling: a read past the burst still starts (#14326)', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
-    const poller = createPoller({ visibility: visibility(), budgetPerMinute: 120 });
+    const poller = createPoller({
+      visibility: visibility(),
+      budgetPerMinute: 120,
+      now: () => 1_800_000_000_000,
+      elapsed: () => vi.getMockedSystemTime()!.valueOf(),
+    });
     const stops: Array<() => void> = [];
     for (let i = 0; i < 20; i += 1)
       stops.push(poller.source(`k${i}`, async () => ok(i), { intervalMs: 60_000 }).subscribe(() => undefined));
