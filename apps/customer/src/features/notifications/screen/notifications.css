@@ -6,7 +6,7 @@
 .nf-pop__inner {
   display: flex;
   flex-direction: column;
-  inline-size: min(var(--app-sheet-w), calc(100vw - var(--app-margin-phone)));
+  inline-size: min(calc(var(--app-sheet-w) - var(--app-sp-7) - var(--app-sp-6)), calc(100vw - var(--app-margin-phone)));
   outline: none;
   overflow: hidden;
   background: var(--app-panel);
