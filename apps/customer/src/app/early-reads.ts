@@ -1,10 +1,12 @@
 import { BANK_BUSINESS_LIST } from '@intafaced/contracts/bank-business-procedures';
-import { CHART_TEMPLATES_NAMESPACE } from '@intafaced/contracts/chart-templates-preferences';
-import { DESK_LAYOUTS_NAMESPACE } from '@intafaced/contracts/desk-layouts-preferences';
-import { DESK_SETTINGS_NAMESPACE } from '@intafaced/contracts/desk-settings-preferences';
+import {
+  CHART_TEMPLATES_NAMESPACE,
+  DESK_LAYOUTS_NAMESPACE,
+  DESK_SETTINGS_NAMESPACE,
+  WATCHLISTS_NAMESPACE,
+} from '@intafaced/contracts/desk-preference-namespaces';
 import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
 import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
-import { WATCHLISTS_NAMESPACE } from '@intafaced/contracts/watchlists-preferences';
 import type { ApiClient } from '../shared/api';
 import { DESK_PATHS } from './desk-paths';
 
