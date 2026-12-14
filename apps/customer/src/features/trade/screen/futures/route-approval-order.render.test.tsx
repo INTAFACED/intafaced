@@ -34,7 +34,6 @@ const ROUTE = partial<RoutePreview>({
     venueId: 'venue-b',
     displayName: 'TEST Venue B',
     test: true,
-    reason: 'lowest_cost',
     cost: {
       venueId: 'venue-b',
       fillsNow: '0.1',
