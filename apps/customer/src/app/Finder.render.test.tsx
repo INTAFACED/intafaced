@@ -257,7 +257,8 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await openViaKey({ key: 'k', metaKey: true });
 
     await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-testid="finder-widget-watchlist"]')?.textContent).toContain('BTC-PERP');
+      expect(document.body.querySelector('[data-testid="finder-widget-watchlist"]')?.textContent).toContain('BTC');
+      expect(document.body.querySelector('[data-testid="finder-widget-watchlist"] [aria-label="BTC-PERP"]')).not.toBeNull();
     });
     expect(widgets()).not.toBeNull();
 
@@ -319,31 +320,34 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
 
     const watchlist = () => document.body.querySelector('[data-testid="finder-widget-watchlist"]')!;
     const pager = () => document.body.querySelector<HTMLButtonElement>('[data-testid="finder-watchlist-pager"]')!;
-    await vi.waitFor(() => expect(watchlist().textContent).toContain('BTC-PERP'));
+    await vi.waitFor(() => expect(watchlist().textContent).toContain('BTC'));
 
-    expect(watchlist().textContent).toContain('ETH-PERP');
-    expect(watchlist().textContent).toContain('SOL-PERP');
-    expect(watchlist().textContent).not.toContain('HYPE-PERP');
+    expect(watchlist().textContent).toContain('ETH');
+    expect(watchlist().textContent).toContain('SOL');
+    expect(watchlist().querySelector('[aria-label="BTC-PERP"]')).not.toBeNull();
+    expect(watchlist().textContent).not.toContain('HYPE');
 
     await act(async () => pager().click());
-    expect(watchlist().textContent).toContain('HYPE-PERP');
-    expect(watchlist().textContent).toContain('GOLD-PERP');
-    expect(watchlist().textContent).not.toContain('BTC-PERP');
+    expect(watchlist().textContent).toContain('HYPE');
+    expect(watchlist().textContent).toContain('GOLD');
+    expect(watchlist().querySelector('[aria-label="GOLD-PERP"]')).not.toBeNull();
+    expect(watchlist().textContent).not.toContain('BTC');
 
     await act(async () => {
       searchInput().dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowDown', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }),
       );
     });
-    expect(watchlist().textContent).toContain('AVAX-USDC');
-    expect(watchlist().textContent).not.toContain('HYPE-PERP');
+    expect(watchlist().textContent).toContain('AVAX');
+    expect(watchlist().querySelector('[aria-label="AVAX-USDC"]')).not.toBeNull();
+    expect(watchlist().textContent).not.toContain('HYPE');
 
     await act(async () => {
       searchInput().dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowUp', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }),
       );
     });
-    expect(watchlist().textContent).toContain('HYPE-PERP');
+    expect(watchlist().textContent).toContain('HYPE');
   });
 
   // Catches: ⌘1-4 quick jumps, / slash quick-execute actions, or Esc focus restoration silently failing after portaling to document.body; types and lint do not check keyboard routing or focus handback.
@@ -435,5 +439,55 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     });
     expect(dialog()).toBeNull();
     expect(desk.outerHTML).toBe(beforeHtml);
+  });
+
+  // Catches: watchlist coin icons and tickers crushing to 0px at 1440px or clipping mid-glyph at 390px, sparkline pair title truncating with ellipsis, and desktop footer hints wrapping onto 2 cramped lines (CP2 visual check); unit tests on data alone do not inspect compact ticker layout, flex-shrink guards, or footer single-line CSS.
+  it('renders unclipped compact watchlist tickers, non-truncating sparkline pair header, and single-line desktop footer (project-state decision PR #4930, project-state decision PR #4936)', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', metaKey: true });
+
+    const watchlist = () => document.body.querySelector<HTMLElement>('[data-testid="finder-widget-watchlist"]')!;
+    await vi.waitFor(() => {
+      expect(watchlist().querySelectorAll('.finder-watch__row').length).toBe(3);
+    });
+
+    const tickers = Array.from(watchlist().querySelectorAll('.finder-watch__ticker')).map((el) => el.textContent);
+    expect(tickers).toEqual(['BTC', 'ETH', 'SOL']);
+    expect(watchlist().querySelectorAll('.finder-watch__coin .app-coin').length).toBe(3);
+    expect(watchlist().querySelector('.finder-watch__head')?.textContent).toContain('USDC');
+    const prices = Array.from(watchlist().querySelectorAll('.finder-watch__price')).map((el) => el.textContent);
+    expect(prices).toEqual(['94,218.50', '3,412.20', '218.42']);
+
+    const sparkTitle = document.body.querySelector<HTMLElement>('[data-testid="finder-widget-sparkline"] .finder-spark__title')!;
+    expect(sparkTitle.textContent).toBe('BTC-PERP');
+
+    const foot = document.body.querySelector<HTMLElement>('.finder-foot')!;
+    expect(foot.textContent).not.toContain('Hidden screens are never results');
+    expect(foot.textContent).toContain('Jump');
+    expect(foot.textContent).toContain('Actions');
+    expect(foot.textContent).toContain('Watchlist');
+    expect(foot.textContent).toContain('Close');
+
+    const watchNameBlock = /\.finder-watch__name\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
+    expect(watchNameBlock).toContain('flex-shrink: 0');
+    expect(watchNameBlock).not.toContain('overflow: hidden');
+    expect(watchNameBlock).not.toContain('text-overflow: ellipsis');
+
+    const sparkTitleBlock = /\.finder-spark__title\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
+    expect(sparkTitleBlock).toContain('flex-shrink: 0');
+    expect(sparkTitleBlock).not.toContain('text-overflow: ellipsis');
+
+    const footItemBlock = /\.finder-foot__item\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
+    expect(footItemBlock).toContain('white-space: nowrap');
+    expect(footItemBlock).toContain('flex-shrink: 0');
+
+    const footBlocks = [...finderCss.matchAll(/\.finder-foot\s*\{([^}]*)\}/g)].map((m) => m[1] ?? '');
+    expect(footBlocks.at(-1)).toContain('flex-wrap: nowrap');
   });
 });
