@@ -259,7 +259,11 @@ function signedIn(userId: string, region = 'DE') {
 }
 const signedOut = () => edge({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-public' });
 
-function caller(d: Omit<VenueConnectionDeps, 'chainId'>, ctx = signedIn(ALICE), embeddedWallet?: EmbeddedWalletRouterDeps) {
+function caller(
+  d: Omit<VenueConnectionDeps, 'chainId'> & { chainId?: VenueConnectionDeps['chainId'] },
+  ctx = signedIn(ALICE),
+  embeddedWallet?: EmbeddedWalletRouterDeps,
+) {
   const routerDeps = {
     chain: { config: { chainId: CHAIN_ID, factory: ZERO, implementation: ZERO }, isDeployed: async () => false },
     registry: { accountsOf: async () => [] },
@@ -304,6 +308,25 @@ describe('venueWallet.* mounted', () => {
     });
     await alice.venueWallet.challenge({ address: OTHER.address, origin: ORIGIN });
     expect(paid.rows.size).toBe(1);
+  });
+
+  // Catches: the venue connection keyed or worded on the protocol's chain while the venue takes wallets on another, so the
+  // message names a chain the sign sheet does not; every other test here runs one chain for both and cannot tell.
+  it('#15815: a venue on another chain than the protocol’s: the message, the connection and its checks all name the venue’s chain', async () => {
+    const VENUE_CHAIN = 421614;
+    const d = deps({ chainId: () => VENUE_CHAIN });
+    const alice = caller(d);
+    const issued = await alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN });
+    expect(parseSiweMessage(issued.message).chainId).toBe(VENUE_CHAIN);
+    expect(issued.message).toContain(`Chain ID: ${VENUE_CHAIN}`);
+    expect(issued.message).not.toContain(`Chain ID: ${CHAIN_ID}`);
+    const opened = await alice.venueWallet.open({
+      challenge: issued.challenge,
+      signature: await WALLET.signMessage({ message: issued.message }),
+    });
+    expect(opened.chainId).toBe(VENUE_CHAIN);
+    expect((await alice.venueWallet.status()).connections).toEqual([expect.objectContaining({ chainId: VENUE_CHAIN, status: 'live' })]);
+    expect(await alice.venueWallet.authorize({ address: WALLET.address, action: 'deposit' })).toMatchObject({ live: true });
   });
 
   it('connects a signed-in person’s wallet; status shows it live with its expiry and holdsKey false', async () => {
