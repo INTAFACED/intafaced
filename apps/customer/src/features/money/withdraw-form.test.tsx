@@ -20,10 +20,6 @@ vi.mock('../session', async (original) => ({
   ...(await original<typeof import('../session')>()),
   useSession: () => ({ userId: 'u1', api: {} }),
 }));
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 import { WithdrawForm } from './WithdrawForm';
 import { AddressBook, AddressTable, WithdrawalAddresses, readinessWords } from './WithdrawalAddresses';
 import { withdrawalCopy } from './withdrawal-copy';

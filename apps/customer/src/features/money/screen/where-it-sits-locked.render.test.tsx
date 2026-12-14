@@ -9,10 +9,6 @@ const state = vi.hoisted(() => ({
   rows: [] as VenueRead['rows'],
 }));
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../session', () => ({ useSession: () => ({ api: {} }) }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'ready', data: { value: [] } } }) }));
 vi.mock('..', () => ({

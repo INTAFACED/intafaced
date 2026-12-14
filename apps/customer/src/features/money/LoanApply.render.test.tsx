@@ -4,10 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionSpec } from './components';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
 type Read =
   { status: 'ready'; data: unknown } | { status: 'failed'; failure: { ok: false; reason: string; code?: string; message: string } };

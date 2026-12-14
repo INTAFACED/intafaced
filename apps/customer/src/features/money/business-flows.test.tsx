@@ -1,16 +1,17 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { z } from 'zod';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { currentPreferences, savePreferences } from '../../shared/preferences';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return {
-    ...real,
-    usePreferences: () => real.currentPreferences(),
-    currentPreferences: () => ({ ...real.currentPreferences(), hideBalances: true }),
-  };
+savePreferences({ hideBalances: true });
+beforeEach(() => {
+  savePreferences({ hideBalances: true });
 });
+afterAll(() => {
+  savePreferences({ hideBalances: false });
+});
+
 vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
   return { ...real, useSession: () => ({ api: { canWrite: () => true, query: async () => ({ ok: false }) }, userId: 'user-1' }) as never };
@@ -157,6 +158,7 @@ describe('paying a person by handle or email', () => {
 describe('payroll', () => {
   const spec = payrollSpec(copy, account, source, lines, 30050n * 10n ** 16n);
   it('shows the source, every person with the exact amount, the total and the limit before anything is sent', () => {
+    expect(currentPreferences().hideBalances).toBe(true);
     expect(spec.record).toBe(BANK_BUSINESS_RUN_PAYROLL);
     expect(spec.fields).toBeUndefined();
     expect(spec.facts).toEqual([

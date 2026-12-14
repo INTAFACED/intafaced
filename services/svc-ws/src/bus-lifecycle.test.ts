@@ -12,11 +12,14 @@ function ok(partial: Partial<BusLifecycleConnectResult> = {}): BusLifecycleConne
   };
 }
 
-async function flushUntil(pred: () => boolean, turns = 40): Promise<void> {
-  for (let i = 0; i < turns && !pred(); i += 1) {
-    await Promise.resolve();
-    await new Promise((r) => setImmediate(r));
-  }
+async function flushUntil(pred: () => boolean): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      await Promise.resolve();
+      expect(pred()).toBe(true);
+    },
+    { timeout: 2_000, interval: 1 },
+  );
 }
 
 describe('bus lifecycle reconnect', () => {

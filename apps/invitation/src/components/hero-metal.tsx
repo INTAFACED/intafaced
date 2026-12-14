@@ -1,19 +1,20 @@
-import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react';
+import { useCallback, useRef, useState, type ComponentPropsWithoutRef } from 'react';
+import { usePrefersReducedMotion } from '../lib/reduced-motion';
 import { ArrowRight } from './icons';
 import { MetalButton } from './metal-button';
 
 function CrossfadeLabel({ text }: { text: string }) {
   const [state, setState] = useState<{ shown: string; previous: string | null }>({ shown: text, previous: null });
   if (state.shown !== text) setState({ shown: text, previous: state.shown });
-  useEffect(() => {
-    if (state.previous === null) return;
+  const fadeOutRef = useCallback((node: HTMLSpanElement | null) => {
+    if (!node) return;
     const timer = window.setTimeout(() => setState((now) => ({ ...now, previous: null })), 320);
     return () => window.clearTimeout(timer);
-  }, [state.previous, state.shown]);
+  }, []);
   return (
     <span className="label-crossfade" data-swapping={state.previous !== null || undefined}>
       {state.previous !== null && (
-        <span className="label-out" aria-hidden="true">
+        <span key={`${state.previous}:${state.shown}`} ref={fadeOutRef} className="label-out" aria-hidden="true">
           {state.previous}
         </span>
       )}
@@ -32,26 +33,24 @@ export function HeroMetal({
   onFocus,
   ...props
 }: ComponentPropsWithoutRef<'button'> & { label: string }) {
-  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const reducedMotion = usePrefersReducedMotion();
   const [active, setActive] = useState(true);
   const feedbackTimer = useRef<number | undefined>(undefined);
-  const feedback = () => {
+  const feedback = useCallback(() => {
     window.clearTimeout(feedbackTimer.current);
     setActive(true);
     feedbackTimer.current = window.setTimeout(() => setActive(false), 900);
-  };
-  useEffect(() => {
-    feedback();
-    return () => window.clearTimeout(feedbackTimer.current);
   }, []);
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const changed = () => setReducedMotion(media.matches);
-    media.addEventListener('change', changed);
-    return () => media.removeEventListener('change', changed);
-  }, []);
+  const mountRef = useCallback(
+    (node: HTMLSpanElement | null) => {
+      if (!node) return;
+      feedback();
+      return () => window.clearTimeout(feedbackTimer.current);
+    },
+    [feedback],
+  );
   return (
-    <span className="hero-cta">
+    <span ref={mountRef} className="hero-cta">
       <MetalButton
         {...props}
         className={`outreach-primary welcome-cta ${className}`}

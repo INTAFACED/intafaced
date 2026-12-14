@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { getAddress as toChecksum } from 'viem';
 import { MemoryEventBus } from '@intafaced/events';
@@ -56,11 +56,6 @@ function revoked(address: Address): SessionLog {
   };
 }
 
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setImmediate(resolve));
-  await new Promise((resolve) => setImmediate(resolve));
-}
-
 describe('session logs publish only for a registered factory account', () => {
   it('drops an unregistered look-alike and publishes registered accounts, deployed or not', async () => {
     const store = new MemoryAccountStore();
@@ -114,7 +109,10 @@ describe('session logs publish only for a registered factory account', () => {
       granted(DEPLOYED, `0x${'c3'.repeat(32)}` as Hex),
     ]);
     onRevoked?.onLogs([revoked(FOREIGN), revoked(UNDEPLOYED), revoked(DEPLOYED)]);
-    await settle();
+    await vi.waitFor(() => {
+      expect(bus.emitted('protocolSessionKeyCreated')).toHaveLength(2);
+      expect(bus.emitted('protocolSessionKeyCancelled')).toHaveLength(2);
+    });
     observer.stop();
 
     expect(errors).toEqual([]);

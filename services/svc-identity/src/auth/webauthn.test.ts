@@ -1,5 +1,5 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign as cryptoSign } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { encodeCbor, type CborValue } from './cbor.js';
 import {
   ChallengeStore,
@@ -82,11 +82,17 @@ describe('ChallengeStore (in-memory)', () => {
   });
 
   it('refuses an expired challenge and does not accept after TTL', async () => {
-    const store = new ChallengeStore(60_000);
-    await store.put('authentication', 'chal-exp', 'user-1', 1);
-    await new Promise((r) => setTimeout(r, 5));
-    expect(await store.take('chal-exp', 'authentication')).toBeNull();
-    expect(store.size).toBe(0);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-10-01T00:00:00.000Z'));
+      const store = new ChallengeStore(60_000);
+      await store.put('authentication', 'chal-exp', 'user-1', 1);
+      vi.advanceTimersByTime(5);
+      expect(await store.take('chal-exp', 'authentication')).toBeNull();
+      expect(store.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('accepts null userId (unknown authentication target)', async () => {
@@ -150,25 +156,31 @@ describe('SqlChallengeStore (shared backend — multi-pod simulation)', () => {
   });
 
   it('refuses wrong kind and expired; prunes on put', async () => {
-    const { sql, table } = makeSharedChallengeSql();
-    const store = new SqlChallengeStore(sql, 60_000);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-10-01T00:00:00.000Z'));
+      const { sql, table } = makeSharedChallengeSql();
+      const store = new SqlChallengeStore(sql, 60_000);
 
-    await store.put('step-up', 'kind-check', 'user-b');
-    expect(await store.take('kind-check', 'authentication')).toBeNull();
+      await store.put('step-up', 'kind-check', 'user-b');
+      expect(await store.take('kind-check', 'authentication')).toBeNull();
 
-    await store.put('authentication', 'ttl-check', 'user-b', 1);
-    await new Promise((r) => setTimeout(r, 5));
-    expect(await store.take('ttl-check', 'authentication')).toBeNull();
+      await store.put('authentication', 'ttl-check', 'user-b', 1);
+      vi.advanceTimersByTime(5);
+      expect(await store.take('ttl-check', 'authentication')).toBeNull();
 
-    table.set('stale', {
-      challenge: 'stale',
-      kind: 'registration',
-      user_id: 'x',
-      expires_at: new Date(Date.now() - 1000),
-    });
-    await store.put('registration', 'fresh', 'user-b');
-    expect(table.has('stale')).toBe(false);
-    expect(table.has('fresh')).toBe(true);
+      table.set('stale', {
+        challenge: 'stale',
+        kind: 'registration',
+        user_id: 'x',
+        expires_at: new Date(Date.now() - 1000),
+      });
+      await store.put('registration', 'fresh', 'user-b');
+      expect(table.has('stale')).toBe(false);
+      expect(table.has('fresh')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
