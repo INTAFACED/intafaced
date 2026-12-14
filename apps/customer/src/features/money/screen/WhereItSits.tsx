@@ -515,7 +515,6 @@ function TradingCard({
     <Panel
       title={t('Place trading')}
       headingRef={headingRef}
-      count={status.test ? 'TEST' : undefined}
       action={desk ? <PanelLink href={desk}>{status.venue.displayName}</PanelLink> : undefined}
     >
       <div className="app-moneyacct">
@@ -1033,13 +1032,7 @@ function VenueSource({
         chip={venueName}
         title={title}
         line={t('Venue line')}
-        mark={
-          status.test ? (
-            <span data-testid="source-venue-test" title={t('TEST note')}>
-              <Tag test>{t('TEST')}</Tag>
-            </span>
-          ) : null
-        }
+        mark={null}
         read={data ? <ReadAgo iso={data.asOf} words="Read venue" t={t} /> : null}
         valueUsd={data ? valued?.valueUsd : null}
         hidden={hidden}

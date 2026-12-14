@@ -125,7 +125,7 @@ test(`${J} #1 opens Deposit to the venue: the chain and asset the venue's bridge
   await expect(deposit(page).getByTestId('wallet-token-balance')).toHaveText(`100 ${route.asset}`);
   await expect(deposit(page).getByTestId('wallet-gas-balance')).toHaveText('0 ETH');
   await shownAsOf(deposit(page).getByTestId('wallet-balances-as-of'), since);
-  await expect(deposit(page).locator('[data-deposit-test-label]')).toHaveText('TEST venue and TEST chain: TEST figures, no real money.');
+  await expect(deposit(page).locator('[data-deposit-test-label]')).toHaveText('Sandbox venue and chain: simulated figures, no real money.');
 });
 
 test(`${J} #2 tries to deposit with none of the chain's gas token: stopped before signing, the gas token named, the estimated network fee or "not known", how to add it; no sponsored deposit while the gas-sponsor setting is blank; nothing signed`, async ({

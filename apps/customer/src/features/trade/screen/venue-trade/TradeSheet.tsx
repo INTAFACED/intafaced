@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { Icon, Key, Tag } from '@intafaced/ui/app';
+import { Icon, Key } from '@intafaced/ui/app';
 import { useModalDialog } from '../../../../shared/modal-dialog';
 import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
@@ -8,8 +8,8 @@ export function TradeSheet({
   testId,
   wallet,
   title,
-  test,
-  testWord,
+  test: _test,
+  testWord: _testWord,
   step,
   focusId,
   back,
@@ -22,8 +22,8 @@ export function TradeSheet({
   testId: string;
   wallet: string | null;
   title: string;
-  test: boolean;
-  testWord: string;
+  test?: boolean;
+  testWord?: string;
   step: string;
   focusId?: string;
   back?: { label: string; onPress: () => void };
@@ -78,7 +78,6 @@ export function TradeSheet({
         <h2 className="app-head" id={titleId} tabIndex={-1}>
           {title}
         </h2>
-        {test ? <Tag test>{testWord}</Tag> : null}
         <Key variant="quiet" aria-label={t('closeDialog')} lang={languageFor('closeDialog')} disabled={busy} onClick={onClose}>
           <Icon name="close" />
         </Key>

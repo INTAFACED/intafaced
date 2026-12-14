@@ -378,14 +378,14 @@ test(`${J} #1 does the first step by its real event, a deposit of TEST USDC from
   const signer = await openVenue(depositing, me, walletKey);
   await connectedNow(depositing);
   await depositing.getByRole('region', { name: 'Venue actions' }).getByLabel('Amount').fill(DEPOSIT);
-  await venueAction(depositing, 'Deposit TEST USDC').click();
+  await venueAction(depositing, 'Deposit USDC').click();
   await sheet(depositing).getByRole('button', { name: 'Continue in wallet' }).click();
   await expect.poll(() => signer.sends.length).toBe(1);
   expect(signer.sends[0].method).toBe('eth_sendTransaction');
   await expect(depositing.getByTestId('venue-deposit')).toBeVisible();
   // The TEST venue credits after 3 confirmations, and the stack's anvil mines a block per transaction only.
   await mineBlocks(2);
-  await expect(depositing.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} TEST USDC.`, { timeout: 60_000 });
+  await expect(depositing.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} USDC.`, { timeout: 60_000 });
   await depositing.context().close();
 
   // The venue's own record of the deposit, read from the TEST venue itself, never through our door: the step counts from

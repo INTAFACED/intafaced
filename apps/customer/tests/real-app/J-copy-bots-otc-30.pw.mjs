@@ -285,7 +285,7 @@ test(`${J} #4 opens the DOM tab: the preview card names the engine; the sample l
   await expect(card).toContainText('Engine: CFD dealing and MetaTrader 5-class account server');
   await expect(card).toContainText('not connected');
   await expect(dom).toContainText('Preview · sample data');
-  await expect(dom.getByText('TEST', { exact: true })).toBeVisible();
+  await expect(dom.getByText('DEMO', { exact: true })).toBeVisible();
   const sample = dom.getByRole('table', { name: 'Preview · sample data' });
   const rows = sample.locator('tbody tr');
   await expect(rows.first()).toBeVisible();

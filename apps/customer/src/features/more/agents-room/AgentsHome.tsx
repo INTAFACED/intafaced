@@ -31,7 +31,6 @@ import { num, splitNumber } from '../../../data/figures';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
-import { isTestBuild } from '../../../shared/test-build';
 import { Stamp } from '../../../shared/Stamp';
 import { clockTime, dayIn, utcDay } from '../../../shared/time';
 import { t as copyText } from '../copy';
@@ -156,7 +155,7 @@ export function AgentsHome({
   );
 }
 
-function Hero({ fleet: { agents, refusedCalls, test } }: { fleet: Fleet }) {
+function Hero({ fleet: { agents, refusedCalls } }: { fleet: Fleet }) {
   const { t } = agentsHomeCopy.useCopy();
   const { hideBalances } = usePreferences();
   const nameOf = useAgentNames();
@@ -164,10 +163,7 @@ function Hero({ fleet: { agents, refusedCalls, test } }: { fleet: Fleet }) {
     return (
       <>
         <div className="app-balance">
-          <div className="app-balance__label">
-            {t('emptyLabel')}
-            {isTestBuild() ? <Tag test>TEST</Tag> : null}
-          </div>
+          <div className="app-balance__label">{t('emptyLabel')}</div>
           <p className="app-title">{t('emptyTitle')}</p>
           <p className="app-balance__when">{t('emptyBody')}</p>
         </div>
@@ -207,7 +203,6 @@ function Hero({ fleet: { agents, refusedCalls, test } }: { fleet: Fleet }) {
       <div className="app-balance">
         <div className="app-balance__label">
           {t('madeLabel')}
-          {test ? <Tag test>TEST</Tag> : null}
           <IconKey
             icon="eye"
             label={hideBalances ? t('show') : t('hide')}

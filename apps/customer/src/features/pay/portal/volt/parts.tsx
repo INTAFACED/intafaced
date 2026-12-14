@@ -671,7 +671,17 @@ export function Details({ values }: { values: [string, ReactNode, string?][] }) 
   );
 }
 
-export function MoneyText({ value, asset, test = false, sign }: { value: string; asset: string; test?: boolean; sign?: 'minus' | 'plus' }) {
+export function MoneyText({
+  value,
+  asset,
+  test: _test = false,
+  sign,
+}: {
+  value: string;
+  asset: string;
+  test?: boolean;
+  sign?: 'minus' | 'plus';
+}) {
   const { t } = uiCopy.useCopy();
   const exact = useExactMoneyScope();
   const rounded = isRounded(value, asset);
@@ -679,14 +689,6 @@ export function MoneyText({ value, asset, test = false, sign }: { value: string;
     <span title={!exact && rounded ? `${formatMoney(value, asset, { exact: true })} ${asset}` : undefined}>
       {formatMoney(value, asset, { exact, sign })} <span lang="zxx">{asset}</span>
       {exact && rounded && <span> ({t('exactTag')})</span>}
-      {test && (
-        <>
-          {' '}
-          <span className="lt-test" title={t('testTip')}>
-            {t('testTag')}
-          </span>
-        </>
-      )}
     </span>
   );
 }
@@ -697,12 +699,7 @@ export function NotConfigured({ children }: { children?: ReactNode }) {
 }
 
 export function TestTag() {
-  const { t } = portalCopy.useCopy();
-  return (
-    <span className="lt-test" title={t('testValueTip')}>
-      {t('testValue')}
-    </span>
-  );
+  return null;
 }
 
 export function HeroFigure({ value, asset, testId }: { value: string; asset: string; testId?: string }) {

@@ -469,7 +469,7 @@ test(`${J} #7 starts solo mining, or submits a share that fails validation: solo
   const pow = page.getByTestId('mining-pow');
   await expect(pow).toHaveAttribute('data-testnet', 'true');
   await expect(pow).toHaveText(
-    `TEST testnet proof of work: ${PUBLISHED.MINING_POW_DIMENSION}×${PUBLISHED.MINING_POW_DIMENSION} matrix multiplication, at least ${PUBLISHED.MINING_POW_TARGET_BITS} leading zero bits. Testnet shares earn no credit.`,
+    `Sandbox proof of work: ${PUBLISHED.MINING_POW_DIMENSION}×${PUBLISHED.MINING_POW_DIMENSION} matrix multiplication, at least ${PUBLISHED.MINING_POW_TARGET_BITS} leading zero bits. Testnet shares earn no credit.`,
   );
   expect(PUBLISHED.MINING_POW_TESTNET).toBe('true');
   await expect(

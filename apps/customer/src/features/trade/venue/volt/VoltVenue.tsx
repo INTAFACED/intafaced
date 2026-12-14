@@ -9,14 +9,8 @@ import { VENUE_POLL_MS } from '../poll';
 import { SETTLED_STATUSES, outcomeText, unknownText, useAsOfText, useVenueApi, word } from '../venue-words';
 import type { ActionResult } from '../VenueKit';
 
-export function TestMark({ test }: { test: boolean }) {
-  const { t } = venueCopy.useCopy();
-  if (!test) return null;
-  return (
-    <span className="lt-test" data-testid="venue-test" title={t('Venue TEST note')}>
-      {t('TEST')}
-    </span>
-  );
+export function TestMark({ test: _test }: { test: boolean }) {
+  return null;
 }
 
 export function Known({
