@@ -1220,6 +1220,12 @@ jobs:
           fetch-depth: ${{ startsWith(github.event.pull_request.head.ref, 'revert/auto-') && '0' || '1' }}
           filter: ${{ startsWith(github.event.pull_request.head.ref, 'revert/auto-') && 'blob:none' || '' }}
           persist-credentials: false
+      # Fetch main's bench scripts in the background while pnpm, Node, nats-server and workspace packages install
+      # (~10–14 s off the serial critical path, project-state#4859).
+      - name: Start taking main's bench
+        run: |
+          d="$RUNNER_TEMP/phone-main" && mkdir -p "$d" "$RUNNER_TEMP/main"
+          (set +e; (set -euo pipefail; git fetch --no-tags --quiet --depth=1 origin "${{ github.event.repository.default_branch }}"; git archive FETCH_HEAD tooling/ci tooling/bench tooling/uiproof | tar -x -C "$RUNNER_TEMP/main"; if [[ "$PR_HEAD_REF" == revert/auto-* ]]; then git fetch --no-tags --quiet origin "$PR_HEAD_SHA"; fi) > "$d/log" 2>&1; echo $? > "$d/exit.tmp"; mv "$d/exit.tmp" "$d/exit") < /dev/null > /dev/null 2>&1 &
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -1236,14 +1242,20 @@ jobs:
         uses: ./.github/actions/nats-server
         with:
           path: ${{ runner.temp }}/nats-server
-      - name: Install the pull request's stack and take main's bench
+      - name: Install the pull request's stack
+        run: pnpm install --frozen-lockfile
+      - name: Main's bench is ready
         run: |
-          set -euo pipefail
-          git fetch --no-tags --quiet --depth=1 origin "${{ github.event.repository.default_branch }}"
-          mkdir -p "$RUNNER_TEMP/main"
-          git archive FETCH_HEAD tooling/ci tooling/bench tooling/uiproof | tar -x -C "$RUNNER_TEMP/main"
-          if [[ "$PR_HEAD_REF" == revert/auto-* ]]; then git fetch --no-tags --quiet origin "$PR_HEAD_SHA"; fi
-          pnpm install --frozen-lockfile
+          d="$RUNNER_TEMP/phone-main"
+          while [ ! -f "$d/exit" ]; do sleep 0.2; done
+          cat "$d/log"
+          exit "$(cat "$d/exit")"
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
       # The Rust services' release binaries, from the cache Real-app journeys keeps (its key and path, so main's entry is
       # found): `start` checks each against the hash of its own inputs kept beside it (stack-bin-inputs.sha256) and builds
       # again any that does not match, so a copy built from other source is never started. Building them all took 219 s
@@ -1266,7 +1278,10 @@ jobs:
       - name: Start the pull request's stack (TEST funds only)
         run: |
           set -euo pipefail
-          pnpm --filter @intafaced/customer^... --filter @intafaced/svc-edge... --filter @intafaced/svc-identity... --filter @intafaced/svc-trade... --filter @intafaced/svc-ws... build
+          (
+            while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+            pnpm turbo run build --filter=@intafaced/customer^... --filter=@intafaced/svc-edge... --filter=@intafaced/svc-identity... --filter=@intafaced/svc-trade... --filter=@intafaced/svc-ws...
+          )
           VITE_TEAM_URL="https://127.0.0.1:3101" pnpm --filter @intafaced/customer exec vite build
           rm -rf "$RUNNER_TEMP/customer-dist"
           mv apps/customer/dist "$RUNNER_TEMP/customer-dist"
