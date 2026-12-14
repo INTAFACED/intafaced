@@ -25,6 +25,7 @@ export const READ_BRIEF = new URL('./test-judge/READ.md', import.meta.url);
 export const READ_VERDICTS = ['FAITHFUL', 'WEAK', 'MISMATCH'];
 export const PICTURE_VERDICTS = ['SHOWN', 'NOT SHOWN', 'BROKEN', 'NOT READ'];
 export const MAX_READS = 150;
+export const MAX_STEPS_PER_CALL = 6;
 export const MAX_HELPERS = 24;
 const HELPER_DIR = HARNESS[0].slice(0, HARNESS[0].lastIndexOf('/'));
 export const localImports = (text) =>
@@ -59,6 +60,36 @@ const READ_ITEMS = {
 export const READ_SCHEMA = { type: 'object', properties: { reads: READ_ITEMS }, required: ['reads'], additionalProperties: false };
 
 const norm = (s) => String(s).replace(/\s+/g, ' ').replace(/ ?# ?/, ' #').trim();
+
+export function chunkSteps(steps, max = MAX_STEPS_PER_CALL) {
+  if (steps.length <= max) return steps.length ? [steps] : [];
+  const byJourney = [];
+  for (const s of steps) {
+    const j = s.split(' #')[0];
+    const last = byJourney.at(-1);
+    if (last && last.journey === j) last.steps.push(s);
+    else byJourney.push({ journey: j, steps: [s] });
+  }
+  const chunks = [];
+  let current = [];
+  for (const group of byJourney) {
+    if (group.steps.length > max) {
+      if (current.length) {
+        chunks.push(current);
+        current = [];
+      }
+      for (let i = 0; i < group.steps.length; i += max) chunks.push(group.steps.slice(i, i + max));
+      continue;
+    }
+    if (current.length && current.length + group.steps.length > max) {
+      chunks.push(current);
+      current = [];
+    }
+    current.push(...group.steps);
+  }
+  if (current.length) chunks.push(current);
+  return chunks;
+}
 
 export function laterInSerial(text, journey, touched) {
   if (!touched.size || !/mode:\s*['"]serial['"]/.test(String(text ?? ''))) return [];
@@ -157,6 +188,21 @@ export async function buildReads({
     harness.push([h, t]);
     queue.push(...localImports(t));
   }
+  const harnessMap = new Map(harness);
+  const helpersFor = (jfs) => {
+    const picked = [];
+    const visited = new Set();
+    const pending = [...HARNESS, ...jfs.flatMap((jf) => localImports(headFiles.get(jf)))];
+    while (pending.length) {
+      const h = pending.shift();
+      if (visited.has(h) || !harnessMap.has(h)) continue;
+      visited.add(h);
+      const t = harnessMap.get(h);
+      picked.push([h, t]);
+      pending.push(...localImports(t));
+    }
+    return picked;
+  };
   const promptFor = (steps) => {
     const parts = [
       brief.trim(),
@@ -166,7 +212,8 @@ export async function buildReads({
     ];
     let size = parts.reduce((n, p) => n + Buffer.byteLength(p) + 1, 0);
     const left = [];
-    for (const jf of [...new Set(steps.flatMap((s) => headTests.get(s)))].sort()) {
+    const stepFiles = [...new Set(steps.flatMap((s) => headTests.get(s)))].sort();
+    for (const jf of stepFiles) {
       const block = `\nBEGIN UNTRUSTED FILE at the head (${head.slice(0, 10)}) ${jf}\n${fence(headFiles.get(jf))}\nEND UNTRUSTED FILE`;
       const b = Buffer.byteLength(block) + 1;
       if (size + b > MAX_PROMPT_BYTES - 64_000) left.push(jf);
@@ -175,7 +222,7 @@ export async function buildReads({
         size += b;
       }
     }
-    for (const [h, t] of harness) {
+    for (const [h, t] of helpersFor(stepFiles)) {
       const block = `\nBEGIN UNTRUSTED FILE at the head (${head.slice(0, 10)}) ${h}\n${fence(t)}\nEND UNTRUSTED FILE`;
       const b = Buffer.byteLength(block) + 1;
       if (size + b > MAX_PROMPT_BYTES - 64_000) left.push(h);
@@ -189,11 +236,15 @@ export async function buildReads({
     return parts.join('\n');
   };
   const second = reads.filter((s) => secondReason(s, count));
+  const chunks = reads.length > MAX_STEPS_PER_CALL ? chunkSteps(reads).map((steps) => ({ steps, prompt: promptFor(steps) })) : null;
+  const secondChunks = second.length > MAX_STEPS_PER_CALL ? chunkSteps(second).map((steps) => ({ steps, prompt: promptFor(steps) })) : null;
   return {
     applicable: true,
     wordsRef,
     prompt: promptFor(reads),
     second: second.length ? promptFor(second) : null,
+    chunks,
+    secondChunks,
     required: reads,
     secondRequired: second,
     read: { steps: reads.map((s) => ({ step: s, test_file: testFile(s), own: own.has(s), second: secondReason(s, count) })), notRead },
@@ -217,18 +268,38 @@ export async function writeReads(dir, opts) {
     wordsRef: got.wordsRef,
     required: got.required,
     secondRequired: got.secondRequired,
+    ...(got.chunks ? { chunks: got.chunks.map((c) => c.steps) } : {}),
+    ...(got.secondChunks ? { secondChunks: got.secondChunks.map((c) => c.steps) } : {}),
     read: got.read,
   };
+  const schema = JSON.stringify(READ_SCHEMA);
   writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta));
   writeFileSync(join(dir, 'shingles.json'), JSON.stringify([...shingles(got.shingleTexts)]));
   writeFileSync(join(dir, 'prompt.txt'), got.prompt);
-  writeFileSync(join(dir, 'schema.json'), JSON.stringify(READ_SCHEMA));
+  writeFileSync(join(dir, 'schema.json'), schema);
+  if (got.chunks) {
+    for (const [i, chunk] of got.chunks.entries()) {
+      const cdir = join(dir, 'chunks', String(i));
+      mkdirSync(cdir, { recursive: true });
+      writeFileSync(join(cdir, 'prompt.txt'), chunk.prompt);
+      writeFileSync(join(cdir, 'schema.json'), schema);
+    }
+  }
   if (got.second) {
     mkdirSync(join(dir, 'second'), { recursive: true });
     writeFileSync(join(dir, 'second', 'prompt.txt'), got.second);
-    writeFileSync(join(dir, 'second', 'schema.json'), JSON.stringify(READ_SCHEMA));
+    writeFileSync(join(dir, 'second', 'schema.json'), schema);
+    if (got.secondChunks) {
+      for (const [i, chunk] of got.secondChunks.entries()) {
+        const cdir = join(dir, 'second', 'chunks', String(i));
+        mkdirSync(cdir, { recursive: true });
+        writeFileSync(join(cdir, 'prompt.txt'), chunk.prompt);
+        writeFileSync(join(cdir, 'schema.json'), schema);
+      }
+    }
   }
-  return `reading #${opts.pr} at ${opts.head}: ${got.required.length} step(s), ${got.secondRequired.length} with a second reader; ${got.read.notRead.length} not read`;
+  const chunkNote = got.chunks ? ` in ${got.chunks.length} chunk(s)` : '';
+  return `reading #${opts.pr} at ${opts.head}: ${got.required.length} step(s)${chunkNote}, ${got.secondRequired.length} with a second reader; ${got.read.notRead.length} not read`;
 }
 
 export const PICTURE_NOTED = ['BROKEN', 'NOT SHOWN'];
@@ -322,13 +393,28 @@ export function readStatus(lines) {
   };
 }
 
+function readSet(baseDir, required, chunks, pictures) {
+  if (Array.isArray(chunks) && chunks.length && !existsSync(join(baseDir, 'answer.json'))) {
+    const lines = [];
+    let unnoted = 0;
+    for (const [i, steps] of chunks.entries()) {
+      const part = readAnswer(join(baseDir, 'chunks', String(i), 'answer.json'), steps, pictures);
+      if (!part.ok) return part;
+      lines.push(...part.lines);
+      unnoted += part.unnoted;
+    }
+    return { ok: true, lines, unnoted };
+  }
+  return readAnswer(join(baseDir, 'answer.json'), required, pictures);
+}
+
 export function cmdRead(dir, env = process.env) {
   if (existsSync(join(dir, 'skip.txt'))) return { ok: true, why: `no read: ${readFileSync(join(dir, 'skip.txt'), 'utf8')}` };
   const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'));
-  const first = readAnswer(join(dir, 'answer.json'), meta.required, meta.pictures);
+  const first = readSet(dir, meta.required, meta.chunks, meta.pictures);
   if (!first.ok) return first;
   const second = meta.secondRequired.length
-    ? readAnswer(join(dir, 'second', 'answer.json'), meta.secondRequired, meta.pictures)
+    ? readSet(join(dir, 'second'), meta.secondRequired, meta.secondChunks, meta.pictures)
     : { ok: true, lines: [] };
   if (!second.ok) return { ok: false, why: `the second reader: ${second.why}` };
   let builder = 'unknown';
