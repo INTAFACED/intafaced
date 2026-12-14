@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 
 /**
@@ -134,6 +135,127 @@ export async function processesWhileStuck(browserCdp, before, { proc = '/proc', 
     ].join(', ');
   });
   return `over ${seconds.toFixed(1)} s: ${words.length ? words.join('; ') : 'no renderer named'}`;
+}
+
+/** How many frames of a frozen process's main thread are named. */
+const STACK_FRAMES = 16;
+
+/** Runs a command, killed after `within` ms; resolves its exit code and output, never rejects. */
+function runBounded(cmd, args, within) {
+  return new Promise((resolve) => {
+    execFile(
+      cmd,
+      args,
+      { timeout: within, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, env: { ...process.env, DEBIAN_FRONTEND: 'noninteractive' } },
+      (error, stdout, stderr) =>
+        resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: `${stdout}${stderr}` }),
+    );
+  });
+}
+
+const asRoot = (cmd, args) => (process.getuid?.() === 0 ? [cmd, args] : ['sudo', ['-n', cmd, ...args]]);
+
+const debuggers = new WeakMap(); // run -> its debugger, found once
+/**
+ * A debugger that may attach to the browser's processes: gdb, run as root (a renderer is not the test's child, so Yama's
+ * ptrace scope refuses it otherwise). A GitHub-hosted runner has passwordless sudo but no gdb, so there it is installed
+ * the first time a page freezes, never on a run where none does. Resolves `{ gdb }` or `{ why }`.
+ */
+function debuggerFor(run) {
+  if (!debuggers.has(run)) debuggers.set(run, findDebugger(run));
+  return debuggers.get(run);
+}
+async function findDebugger(run) {
+  {
+    if (process.platform !== 'linux') return { why: 'reads Linux processes' };
+    if (process.getuid?.() !== 0 && (await run('sudo', ['-n', 'true'], 5_000)).code !== 0)
+      return { why: 'no root: sudo asks for a password' };
+    if ((await run(...asRoot('gdb', ['--version']), 10_000)).code === 0) return { gdb: true };
+    if (process.env.GITHUB_ACTIONS !== 'true') return { why: 'no gdb on this machine' };
+    const install = asRoot('apt-get', ['install', '-y', '-q', '--no-install-recommends', 'gdb']);
+    if ((await run(...install, 120_000)).code !== 0) {
+      await run(...asRoot('apt-get', ['update', '-q']), 120_000);
+      if ((await run(...install, 120_000)).code !== 0) return { why: 'gdb not installed' };
+    }
+    return { gdb: true };
+  }
+}
+
+/** A process's mapped files as [start, end, file offset, file name], for naming a stripped frame by its library and offset. */
+function parseMaps(text) {
+  return text
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/))
+    .filter((f) => f.length >= 6 && f[5].startsWith('/'))
+    .map(([range, , offset, , , file]) => {
+      const [start, end] = range.split('-').map((h) => BigInt(`0x${h}`));
+      return { start, end, offset: BigInt(`0x${offset}`), name: file.split('/').pop() };
+    });
+}
+
+/** gdb's backtrace of one thread (the attached process's main thread) in words: each frame's function where it has a name, and its library and offset. */
+export function framesInWords(backtrace, mapsText = '') {
+  const maps = parseMaps(mapsText);
+  const frames = [];
+  for (const line of backtrace.split('\n')) {
+    const m = /^#\d+\s+(?:(0x[0-9a-f]+) in )?(\S+)(?:.*? from (\S+))?/.exec(line.trim());
+    if (!m) continue;
+    const [, address, name, from] = m;
+    if (address && BigInt(address) === 0n) continue; // the unwinder's end, no frame
+    let place = from ? from.split('/').pop() : '';
+    if (address) {
+      const at = BigInt(address);
+      const map = maps.find((r) => at >= r.start && at < r.end);
+      if (map) place = `${map.name}+0x${(at - map.start + map.offset).toString(16)}`;
+      else if (!place) place = address;
+    }
+    frames.push([name === '??' ? '' : name, place].filter(Boolean).join(' '));
+    if (frames.length === STACK_FRAMES) break;
+  }
+  return frames;
+}
+
+/**
+ * Where each of the browser's processes (`list`, a processSample's) was waiting while a page was frozen outside its own
+ * script, in words for the run's log: its main thread's user-space stack, read with gdb as root. `futex_do_wait` says only
+ * that a thread waits; the stack says on what (a synchronous IPC to the GPU or the browser, a lock, a task). Each process is
+ * given up after `within` ms, and finding (or, on CI, installing) gdb after `findWithin` ms, so a frozen page's close
+ * stays bounded. `run(cmd, args, within)` is the command runner.
+ */
+export async function stacksWhileStuck(list, { run = runBounded, within = 30_000, findWithin = 180_000 } = {}) {
+  const signal = AbortSignal.timeout(findWithin);
+  const late = new Promise((resolve) =>
+    signal.addEventListener('abort', () => resolve({ why: `no debugger in ${findWithin} ms` }), { once: true }),
+  );
+  const ready = await Promise.race([debuggerFor(run), late]);
+  if (!ready?.gdb) return `stacks not read: ${ready?.why ?? 'no debugger'}`;
+  const words = await Promise.all(
+    list.map(async (p) => {
+      const pid = String(p.id);
+      const [maps, bt] = await Promise.all([
+        run(...asRoot('cat', [`/proc/${pid}/maps`]), within),
+        run(
+          ...asRoot('gdb', [
+            '-p',
+            pid,
+            '-batch',
+            '-nx',
+            '-q',
+            '-ex',
+            'set pagination off',
+            '-ex',
+            'set print frame-arguments none',
+            '-ex',
+            `bt ${STACK_FRAMES}`,
+          ]),
+          within,
+        ),
+      ]);
+      const frames = framesInWords(bt.out, maps.code === 0 ? maps.out : '');
+      return `${kindOf(p)} ${pid} main: ${frames.length ? frames.join(' < ') : `not read (gdb exit ${bt.code})`}`;
+    }),
+  );
+  return `stacks: ${words.length ? words.join('; ') : 'no process named'}`;
 }
 
 /**
