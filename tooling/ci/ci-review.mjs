@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   writeInputs,
+  narrowTests,
   recordTests,
   ciSource,
   readWordsApi,
@@ -1324,6 +1325,24 @@ export async function narrowedReview({ pull, diff, runs, attempts, diffOf, baseA
   return null;
 }
 
+export async function narrowedTests({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
+  if (!everyFileIndexed(diff) || AUTO_REVERT_BRANCH.test(String(pull.ref ?? ''))) return null;
+  const read = await reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt });
+  if (!read) return null;
+  const { newest, verdicts, briefsDate } = read;
+  for (const [sha, h] of newest) {
+    const v = await verdicts(sha, h);
+    if (!v) continue;
+    if (v.tests !== 'pass') return null;
+    if (!(await stillStands({ sha, h, briefsDate, baseAtOf }))) return null;
+    const before = await diffOf(sha);
+    if (typeof before !== 'string' || !everyFileIndexed(before)) return null;
+    const n = narrowTests(diff, before);
+    return n ? { from: sha, ...n } : null;
+  }
+  return null;
+}
+
 export function narrowNote({ from, carried }, bytes) {
   return [
     `This head's diff against main is ${bytes} bytes. ${carried.length} of its files have a patch byte for byte the same as at head ${from}, which this review and its test part PASSed; the job's code leaves those out (ci-review.mjs narrowedReview). The diff below holds every file whose patch changed since, whole: judge their change against the brief as part of the whole pull request, and never fail it for a file left out. The files left out, as the diff names them (untrusted):`,
@@ -1362,7 +1381,7 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     if (r.status !== 200) throw new Error(`could not read ${p}: HTTP ${r.status}`);
     return JSON.parse(r.text);
   };
-  if (!pull.ref) return { carried: null, narrowed: null };
+  if (!pull.ref) return { carried: null, narrowed: null, tests: null };
   const q = `event=pull_request_target&branch=${encodeURIComponent(pull.ref)}&per_page=100`;
   const runs = (await json(`/repos/${repo}/actions/workflows/ci-review.yml/runs?${q}`)).workflow_runs ?? [];
   const attempts = async (run) => {
@@ -1415,7 +1434,8 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     failRead,
   };
   const carried = await carriedVerdict(io);
-  return { carried, narrowed: carried ? null : await narrowedReview(io) };
+  if (carried) return { carried, narrowed: null, tests: null };
+  return { carried, narrowed: await narrowedReview(io), tests: await narrowedTests(io) };
 }
 
 export async function writeReviewInputs(
@@ -1433,6 +1453,7 @@ export async function writeReviewInputs(
     revertOf = null,
     loadOwner = null,
     narrow = '',
+    testsNarrowed = null,
   },
 ) {
   mkdirSync(dir, { recursive: true });
@@ -1487,6 +1508,7 @@ export async function writeReviewInputs(
     brief: testsBrief(testsBriefText),
     lead,
     reviewDiff: parts[0],
+    narrowed: testsNarrowed,
   });
   if (split.tooLarge) {
     const finding = `the diff is ${bytes} bytes, over ${MAX_DIFF_BYTES}, and can't be reviewed in parts (${split.tooLarge}); it can't be reviewed whole; split the pull request`;
@@ -1599,9 +1621,9 @@ async function cmdDiff(dir) {
   console.log(diffReadLine(r.text));
   readableDiff(r.text, pull);
   const diff = await sourcesAsText(r.text, pull, repo);
-  const { carried, narrowed } = await readCarry({ repo, pull, diff }).catch((e) => {
+  const { carried, narrowed, tests } = await readCarry({ repo, pull, diff }).catch((e) => {
     console.log(`carry: none (${String(e.message).split('\n')[0]})`);
-    return { carried: null, narrowed: null };
+    return { carried: null, narrowed: null, tests: null };
   });
   if (carried) return console.log(writeCarried(dir, { head: pull.head, carried }));
   let comparison = null;
@@ -1670,6 +1692,7 @@ async function cmdDiff(dir) {
       testsBrief: readFileSync(JUDGE_BRIEF, 'utf8'),
       images,
       narrow: narrowed ? narrowNote(narrowed, Buffer.byteLength(diff)) : '',
+      testsNarrowed: tests,
       loadOwner: (rows) => readOwnerRecord(psToken("the owner's record"), getText, rows),
       revertOf: await automaticRevert({
         repo,
