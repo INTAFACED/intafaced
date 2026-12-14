@@ -66,9 +66,9 @@ const finderCopy = defineCopy('customer.finder', {
   Margin: 'Margin',
   Equity: 'Equity',
   'No live price series yet': 'No live price series yet',
-  'Quick jump': 'Quick jump',
-  'Slash actions': 'Slash actions',
-  'Page watchlist': 'Page watchlist',
+  Watchlist: 'Watchlist',
+  Jump: 'Jump',
+  Actions: 'Actions',
   'Buy crypto': 'Buy crypto',
   'Convert between assets': 'Convert between assets',
   'Deposit, withdraw or send': 'Deposit, withdraw or send',
@@ -950,20 +950,19 @@ function SearchPanel({
         </span>
         <span className="finder-foot__item">
           <kbd className="finder-kbd">{`${MOD_LABEL}1–4`}</kbd>
-          {fc.t('Quick jump')}
+          {fc.t('Jump')}
         </span>
         <span className="finder-foot__item">
           <kbd className="finder-kbd">/</kbd>
-          {fc.t('Slash actions')}
+          {fc.t('Actions')}
         </span>
         {!words.length && pageCount > 1 && (
           <span className="finder-foot__item">
             <kbd className="finder-kbd">{`${MOD_LABEL}⇧↑↓`}</kbd>
-            {fc.t('Page watchlist')}
+            {fc.t('Watchlist')}
           </span>
         )}
         <span className="finder-space" />
-        <span>{t('Hidden screens are never results')}</span>
         <span className="finder-foot__item">
           <kbd className="finder-kbd">Esc</kbd>
           {t('Close')}
@@ -1058,23 +1057,41 @@ function GlanceableWidgets({
   const equityOffset = equity ? Math.round((GAUGE_CIRC * (100 - equity.pct)) / 100) : GAUGE_CIRC;
   const leadTrend = leadMarket ? trendOf(leadMarket.change) : 'flat';
   const leadSpark = leadPoints ? sparkPath(leadPoints) : null;
+  const watchQuotes = new Set(pageMarkets.map((market) => market.quote).filter(Boolean));
+  const sharedQuote = pageMarkets.length > 0 && watchQuotes.size === 1 ? [...watchQuotes][0]! : null;
 
   return (
     <div className="finder-widgets" data-testid="finder-widgets">
       <div className="finder-tile finder-tile--watch" data-testid="finder-widget-watchlist" aria-pressed="true">
         <div className="finder-watch__body">
+          {sharedQuote && (
+            <div className="finder-watch__head">
+              <span>{fc.t('Watchlist')}</span>
+              <span className="finder-watch__unit">{sharedQuote}</span>
+            </div>
+          )}
           {pageMarkets.length > 0 ? (
             pageMarkets.map((market) => {
               const trend = trendOf(market.change);
+              const baseTicker = marketCoin(market.coin);
+              const priceLabel = market.last
+                ? sharedQuote
+                  ? market.quote === 'USD'
+                    ? num.priceUsd(market.last)
+                    : num.price(market.last)
+                  : num.priceIn(market.last, market.quote)
+                : null;
               return (
-                <Key key={market.symbol} variant="quiet" onPress={() => onOpenMarket(market)}>
+                <Key key={market.symbol} variant="quiet" aria-label={market.name} onPress={() => onOpenMarket(market)}>
                   <span className="finder-watch__row">
                     <span className="finder-watch__name">
-                      <Coin asset={market.coin} />
-                      <span>{market.name}</span>
+                      <span className="finder-watch__coin">
+                        <Coin asset={market.coin} />
+                      </span>
+                      <span className="finder-watch__ticker">{baseTicker}</span>
                     </span>
                     <span className="finder-watch__end">
-                      {market.last ? <span className="finder-watch__price">{num.priceIn(market.last, market.quote)}</span> : null}
+                      {priceLabel ? <span className="finder-watch__price">{priceLabel}</span> : null}
                       <span
                         className={`finder-watch__move${
                           trend === 'gain' ? ' finder-watch__move--gain' : trend === 'loss' ? ' finder-watch__move--down' : ''
@@ -1143,7 +1160,7 @@ function GlanceableWidgets({
         </div>
       </div>
 
-      <div className="finder-tile" data-testid="finder-widget-sparkline">
+      <div className="finder-tile finder-tile--spark" data-testid="finder-widget-sparkline">
         {leadMarket ? (
           <Key variant="quiet" onPress={() => onOpenMarket(leadMarket)}>
             <span className="finder-spark-btn">
