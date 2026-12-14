@@ -24,7 +24,7 @@ import { mc } from '../../money/copy';
 import { starterFeeStory } from '../../ui/fee-story';
 import { describeDestination, railWords } from '../../money/destination';
 import { usePortalHeading } from '../../volt/heading';
-import { Chip, Details, Empty, Gate, LinkButton, ListShell, MoreFooter, Section, SelectField, Timeline } from '../../volt/parts';
+import { Chip, Details, Empty, Gate, LinkButton, ListShell, MoreFooter, Section, SelectField, TestTag, Timeline } from '../../volt/parts';
 import { Review } from '../../volt/Review';
 import { kybWord } from './kyb-word';
 import {
@@ -313,7 +313,7 @@ function Overview(props: OnboardingViewProps) {
           </LinkButton>
         )}
         <p className="lt-muted">
-          {a('limitsLine')}{' '}
+          {a('limitsLine')} <TestTag />{' '}
           <a className="lt-link" href="/pay/limits">
             {t('reviewLimits')}
           </a>
@@ -708,9 +708,12 @@ function StepGoLive(props: OnboardingViewProps) {
             [t('factLive'), steps.kybStatus === 'approved' ? a('liveByIntafaced') : a('liveWaitingVerification')],
             [
               t('factLimits'),
-              <a className="lt-link" href="/pay/limits">
-                {t('reviewLimits')}
-              </a>,
+              <>
+                <TestTag />{' '}
+                <a className="lt-link" href="/pay/limits">
+                  {t('reviewLimits')}
+                </a>
+              </>,
             ],
           ]}
         />

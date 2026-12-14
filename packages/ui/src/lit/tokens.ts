@@ -89,9 +89,9 @@ export const flat: RoleMap = {
   'font-ui': v('font-ui'),
   'font-mono': v('font-mono'),
   'font-figure': v('font-ui'),
-  'cents-size': '1em',
+  'cents-size': '0.6em',
   'cents-shift': '0',
-  'cents-tone': 'currentColor',
+  'cents-tone': 'var(--lit-text-3)',
   'radius-panel': v('r-lg'),
   'radius-tile': v('r-md'),
   'radius-key': v('r-md'),
@@ -204,9 +204,9 @@ const litBase: RoleMap = {
   'font-ui': "'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
   'font-mono': "'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace",
   'font-figure': "'Geist Variable', Geist, ui-sans-serif, system-ui, sans-serif",
-  'cents-size': '1em',
+  'cents-size': '0.6em',
   'cents-shift': '0',
-  'cents-tone': 'currentColor',
+  'cents-tone': 'var(--lit-text-3)',
   'radius-panel': '24px',
   'radius-tile': '18px',
   'radius-key': '18px',
@@ -279,16 +279,14 @@ const litBaseLight: Partial<RoleMap> = {
   'status-stale': '#8A5A00',
 };
 
-const FIGURE_FACE: 'geist' | 'manrope' | 'inter' = 'geist';
-const CENTS: 'solid' | 'raise' | 'dim' = 'solid';
+const FIGURE_FACE: 'manrope' | 'inter' = 'manrope';
+const CENTS: 'raise' | 'dim' = 'dim';
 
 const FACES = {
-  geist: "'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
   manrope: "'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
   inter: "'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
 } as const;
 const CENTS_LOOK = {
-  solid: { 'cents-size': '1em', 'cents-shift': '0', 'cents-tone': 'currentColor' },
   raise: { 'cents-size': '0.42em', 'cents-shift': '0.95em', 'cents-tone': 'currentColor' },
   dim: { 'cents-size': '0.6em', 'cents-shift': '0', 'cents-tone': 'var(--lit-text-3)' },
 } as const;
@@ -299,6 +297,7 @@ const TILES: Partial<RoleMap> = {
   'solid-rim-dim': 'rgba(239, 245, 242, 0)',
 };
 
+// V2 Bioluminescent Solid palette (project-state decision PR #4930).
 export const limeA: Partial<RoleMap> = {
   page: '#050708',
   'page-2': '#050708',
@@ -309,7 +308,7 @@ export const limeA: Partial<RoleMap> = {
   'line-strong': '#22322D',
   'grid-line': '#0E1614',
   'text-1': '#EFF5F2',
-  'text-2': '#95ABA2',
+  'text-2': '#A0B5AC',
   'text-3': '#859D93',
   'text-disabled': '#859D93',
   accent: '#EFF5F2',
@@ -333,8 +332,8 @@ export const limeA: Partial<RoleMap> = {
   'status-stale': '#F2C14E',
   'status-failed': '#FF4D6A',
   'status-done': '#3CE0A0',
-  'status-unknown': '#95ABA2',
-  'test-tag-fg': '#95ABA2',
+  'status-unknown': '#A0B5AC',
+  'test-tag-fg': '#A0B5AC',
   'object-fg': '#EFF5F2',
   'top-glow': '#0F2A1F',
   'header-tint': '#0A1612',
@@ -359,8 +358,8 @@ const voltDark: Partial<RoleMap> = {
   sheen: 'linear-gradient(transparent, transparent)',
   'fill-shadow': 'none',
   'corner-glow': 'color-mix(in srgb, var(--lit-accent) 10%, transparent)',
-  'glass-bg': 'var(--lit-solid-bg)',
-  'glass-blur': 'none',
+  'glass-bg': 'linear-gradient(transparent, transparent), rgba(15, 17, 23, 0.92)',
+  'glass-blur': 'blur(20px) saturate(120%)',
   'glass-rim': '#22322D',
   'glass-rim-dim': '#22322D',
   'glass-shadow': '0 32px 80px rgba(0, 0, 0, 0.68), 0 4px 16px rgba(0, 0, 0, 0.42)',
@@ -378,7 +377,7 @@ const voltDark: Partial<RoleMap> = {
   'control-rim-active': 'rgba(239, 245, 242, 0.6)',
   focus: '#FFFFFF',
   'legal-bg': '#111819',
-  'legal-border': '#95ABA2',
+  'legal-border': '#A0B5AC',
   'refusal-bg': '#0B0F10',
   'refusal-fg': '#E6EEEA',
   'refusal-border': '#22322D',
@@ -487,8 +486,8 @@ const volt = {
 
 export const solid: Partial<RoleMap> = {
   field: 'none',
-  'glass-bg': 'var(--lit-solid-bg)',
-  'glass-blur': 'none',
+  'glass-bg': 'linear-gradient(transparent, transparent), rgba(15, 17, 23, 0.92)',
+  'glass-blur': 'blur(20px) saturate(120%)',
   sheen: 'linear-gradient(transparent, transparent)',
   veil: 'color-mix(in srgb, var(--lit-page) 86%, transparent)',
   'corner-glow': 'transparent',

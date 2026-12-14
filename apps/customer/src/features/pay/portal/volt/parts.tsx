@@ -696,6 +696,15 @@ export function NotConfigured({ children }: { children?: ReactNode }) {
   return <em>{children ?? t('notConfigured')}</em>;
 }
 
+export function TestTag() {
+  const { t } = portalCopy.useCopy();
+  return (
+    <span className="lt-test" title={t('testValueTip')}>
+      {t('testValue')}
+    </span>
+  );
+}
+
 export function HeroFigure({ value, asset, testId }: { value: string; asset: string; testId?: string }) {
   const { hideBalances } = usePreferences();
   if (hideBalances)

@@ -108,7 +108,7 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
                 {session ? null : (
                   <>
                     <a className="tb-login" href="/login">
-                      {shell('Sign in')}
+                      {shell('Log in')}
                     </a>
                     <a className="tb-signup" href="/register">
                       {shell('Sign up')}

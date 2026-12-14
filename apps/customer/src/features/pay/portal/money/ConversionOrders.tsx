@@ -21,6 +21,7 @@ import {
   MoneyText,
   Section,
   SelectField,
+  TestTag,
   Timeline,
   ToneChip,
 } from '../volt/parts';
@@ -58,6 +59,15 @@ const localRefusal = (message: string): Extract<ApiResult<never>, { ok: false }>
   message,
 });
 
+function TestNotice() {
+  const { t } = mc.useCopy();
+  return (
+    <p className="lt-hint" role="note">
+      <TestTag /> <strong>{t('cvTestTitle')}</strong> {t('cvTestBody')}
+    </p>
+  );
+}
+
 function Off() {
   const { t } = mc.useCopy();
   return (
@@ -89,6 +99,7 @@ function Conversion({ portal, merchantId }: { portal: PortalApi; merchantId: str
   const count = (n: number) => (all.length >= 50 ? t('mnCountNewest', { n }) : String(n));
   return (
     <div className="lt-stack">
+      <TestNotice />
       <HaltNotice resource={halts.resource} scopes={['conversion']} />
       <Freshness asOf={readAt} />
       {r.status === 'failed' && isConversionOff(r.failure) ? (
@@ -193,6 +204,7 @@ function ConversionDetail({ portal, orderId }: { portal: PortalApi; orderId: str
   const off = useMemo(() => r.status === 'failed' && isConversionOff(r.failure), [r]);
   return (
     <div className="lt-stack">
+      <TestNotice />
       {off ? (
         <Off />
       ) : (

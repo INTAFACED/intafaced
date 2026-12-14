@@ -10,7 +10,7 @@ export const colors = {
   'line-stronger': '#4D4D4D',
   'line-popup': 'rgba(255, 255, 255, 0.13)',
   fg: '#FFFFFF',
-  'fg-2': '#909090',
+  'fg-2': '#A0B5AC',
   'fg-3': '#888888',
   'fg-disabled': '#5B5B5B',
   'overlay-hover': 'rgba(255, 255, 255, 0.16)',
@@ -70,8 +70,8 @@ export const redUpOverrides: Partial<Record<ColorToken, string>> = {
 };
 
 export const fonts = {
-  ui: "'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
-  mono: "'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace",
+  ui: "'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif",
+  mono: "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace",
 } as const;
 
 export const textStyles = {

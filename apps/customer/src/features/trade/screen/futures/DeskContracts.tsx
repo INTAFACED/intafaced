@@ -21,6 +21,7 @@ import {
   type RunAction,
 } from '../../venue/VenueKit';
 import { ApproveDeskSheet, VenueSessionPanel, useDeskSession } from '../../venue/VenueSession';
+import { betaRooms } from '../../../../app/beta-volt';
 import { ChartLookContext } from '../../../charts';
 import { DeskEmpty } from '../perps/desk-empty';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
@@ -41,6 +42,7 @@ import { useTicketKeys } from './ticket-keys';
 import { chartLayersOf } from './chart-layers';
 import {
   AccountRow,
+  BetaMoveFromReads,
   BlotterRead,
   FillSounds,
   PrimaryLeverageRoutes,
@@ -229,7 +231,7 @@ export function Contracts({
     breakevenNote: (symbol: string) => breakeven.noteAt('row', symbol),
     desk: { onTrade: toTicketField, allVenues: <AllVenuesPositions status={status} run={run} /> },
   });
-  const question = null;
+  const question = betaRooms() ? <BetaMoveFromReads owner={owner} /> : null;
   const blotter = (
     <div className="lt-stack">
       {owner ? (

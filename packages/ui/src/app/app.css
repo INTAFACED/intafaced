@@ -34,9 +34,10 @@
     var(--app-page)
   ); /* a field's, switch's, tick box's or outline key's resting edge: opaque, 3:1 or more on page, panel and raised (WCAG 1.4.11) */
   --app-veil: color-mix(in srgb, var(--app-page) 60%, transparent); /* under a sheet or the search */
-  --app-font-ui: var(--lit-font-ui); /* text, controls and figures; the faces load from lit/fonts.css */
-  --app-font-mono: var(--lit-font-mono); /* addresses and codes */
-  --app-cents-tone: var(--lit-cents-tone); /* cents' tone: solid full-weight cents */
+  --app-font-ui:
+    'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* text, controls and figures; the faces load from lit/fonts.css */
+  --app-font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace; /* addresses and codes */
+  --app-cents-tone: currentColor; /* cents' tone: solid full-weight cents */
   --app-hit: 44px; /* the smallest thing a thumb is asked to press */
   --app-focus-ring: 2px solid var(--app-focus); /* one focus ring everywhere */
   --app-focus-gap: 2px; /* the ring's gap */
@@ -93,7 +94,7 @@
   --app-avatar: 32px; /* drawn; its hit is --app-hit */
   --app-topbar-phone: 56px; /* the phone's top bar */
   --app-topbar-laptop: 56px; /* the laptop's top bar */
-  --app-testbar-h: 28px; /* the TEST bar */
+  --app-testbar-h: 0px; /* the TEST bar (hidden per project-state decision PR #4930) */
   --app-tabbar-h: 64px; /* the floating tab bar */
   --app-tabbar-inset: 12px; /* the tab bar's distance from the screen's sides and foot */
   --app-sheet-w: 480px; /* Move money on a laptop */

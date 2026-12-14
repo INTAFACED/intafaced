@@ -89,9 +89,9 @@
   --lit-font-ui: var(--if-font-ui);
   --lit-font-mono: var(--if-font-mono);
   --lit-font-figure: var(--if-font-ui);
-  --lit-cents-size: 1em;
+  --lit-cents-size: 0.6em;
   --lit-cents-shift: 0;
-  --lit-cents-tone: currentColor;
+  --lit-cents-tone: var(--lit-text-3);
   --lit-radius-panel: var(--if-r-lg);
   --lit-radius-tile: var(--if-r-md);
   --lit-radius-key: var(--if-r-md);
@@ -168,7 +168,7 @@
   --lit-page-2: #050708;
   --lit-field: none;
   --lit-text-1: #eff5f2;
-  --lit-text-2: #95aba2;
+  --lit-text-2: #a0b5ac;
   --lit-text-3: #859d93;
   --lit-text-disabled: #859d93;
   --lit-line: #16211e;
@@ -207,8 +207,8 @@
   --lit-link-2: #d99bff;
   --lit-link-3: #f2c14e;
   --lit-link-4: #ff94b0;
-  --lit-glass-bg: var(--lit-solid-bg);
-  --lit-glass-blur: none;
+  --lit-glass-bg: linear-gradient(transparent, transparent), rgba(15, 17, 23, 0.92);
+  --lit-glass-blur: blur(20px) saturate(120%);
   --lit-glass-rim: #22322d;
   --lit-glass-rim-dim: #22322d;
   --lit-glass-shadow: 0 32px 80px rgba(0, 0, 0, 0.68), 0 4px 16px rgba(0, 0, 0, 0.42);
@@ -232,25 +232,25 @@
   --lit-focus: #ffffff;
   --lit-legal-bg: #111819;
   --lit-legal-fg: #ffffff;
-  --lit-legal-border: #95aba2;
+  --lit-legal-border: #a0b5ac;
   --lit-refusal-bg: #0b0f10;
   --lit-refusal-fg: #e6eeea;
   --lit-refusal-border: #22322d;
   --lit-warn-text: #f2c14e;
   --lit-error-text: #ff4d6a;
   --lit-test-tag-bg: rgba(239, 245, 242, 0.08);
-  --lit-test-tag-fg: #95aba2;
+  --lit-test-tag-fg: #a0b5ac;
   --lit-status-pending: #f2c14e;
   --lit-status-failed: #ff4d6a;
   --lit-status-done: #3ce0a0;
-  --lit-status-unknown: #95aba2;
+  --lit-status-unknown: #a0b5ac;
   --lit-status-stale: #f2c14e;
-  --lit-font-ui: 'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lit-font-ui: 'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --lit-font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --lit-font-figure: 'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --lit-cents-size: 1em;
+  --lit-font-figure: 'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lit-cents-size: 0.6em;
   --lit-cents-shift: 0;
-  --lit-cents-tone: currentColor;
+  --lit-cents-tone: var(--lit-text-3);
   --lit-radius-panel: 12px;
   --lit-radius-tile: 8px;
   --lit-radius-key: 999px;
@@ -394,7 +394,7 @@
   --lit-sheen: linear-gradient(transparent, transparent);
   --lit-fill-shadow: none;
   --lit-corner-glow: color-mix(in srgb, var(--lit-accent) 10%, transparent);
-  --lit-glass-blur: none;
+  --lit-glass-blur: blur(20px) saturate(120%);
   --lit-secondary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(13, 13, 12, 0.08);
   --lit-object-bg:
     radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%), linear-gradient(160deg, #262624, #0a0a09 72%);
@@ -403,11 +403,11 @@
     0 26px 40px -22px rgba(30, 28, 20, 0.6);
   --lit-object-spark-bg: linear-gradient(180deg, #5aebb3, #3ce0a0 45%, #2ac88c);
   --lit-object-spark-fg: #04110b;
-  --lit-font-ui: 'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --lit-font-figure: 'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --lit-cents-size: 1em;
+  --lit-font-ui: 'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lit-font-figure: 'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lit-cents-size: 0.6em;
   --lit-cents-shift: 0;
-  --lit-cents-tone: currentColor;
+  --lit-cents-tone: var(--lit-text-3);
   --lit-radius-panel: 12px;
   --lit-radius-tile: 8px;
   --lit-radius-key: 999px;
@@ -424,8 +424,8 @@
 /* Solid surfaces: the in-app switch, and automatically for more contrast, forced colours or reduced transparency. */
 :root:where([data-look='lit'][data-surfaces='solid']) {
   --lit-field: none;
-  --lit-glass-bg: var(--lit-solid-bg);
-  --lit-glass-blur: none;
+  --lit-glass-bg: linear-gradient(transparent, transparent), rgba(15, 17, 23, 0.92);
+  --lit-glass-blur: blur(20px) saturate(120%);
   --lit-sheen: linear-gradient(transparent, transparent);
   --lit-veil: color-mix(in srgb, var(--lit-page) 86%, transparent);
   --lit-corner-glow: transparent;
@@ -434,8 +434,8 @@
 @media (prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce) {
   :root:where([data-look='lit']) {
     --lit-field: none;
-    --lit-glass-bg: var(--lit-solid-bg);
-    --lit-glass-blur: none;
+    --lit-glass-bg: linear-gradient(transparent, transparent), rgba(15, 17, 23, 0.92);
+    --lit-glass-blur: blur(20px) saturate(120%);
     --lit-sheen: linear-gradient(transparent, transparent);
     --lit-veil: color-mix(in srgb, var(--lit-page) 86%, transparent);
     --lit-corner-glow: transparent;
@@ -568,7 +568,7 @@
   --lit-line-strong: #22322d;
   --lit-grid-line: #0e1614;
   --lit-text-1: #eff5f2;
-  --lit-text-2: #95aba2;
+  --lit-text-2: #a0b5ac;
   --lit-text-3: #859d93;
   --lit-text-disabled: #859d93;
   --lit-accent: #eff5f2;
@@ -592,8 +592,8 @@
   --lit-status-stale: #f2c14e;
   --lit-status-failed: #ff4d6a;
   --lit-status-done: #3ce0a0;
-  --lit-status-unknown: #95aba2;
-  --lit-test-tag-fg: #95aba2;
+  --lit-status-unknown: #a0b5ac;
+  --lit-test-tag-fg: #a0b5ac;
   --lit-object-fg: #eff5f2;
   --lit-top-glow: #0f2a1f;
   --lit-header-tint: #0a1612;

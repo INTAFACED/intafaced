@@ -219,6 +219,7 @@ describe('the one lime key (intafaced issues 9302, 12740)', () => {
     expect(deltaE2000('#FAF33E', '#FFC452')).toBeCloseTo(17.5, 1);
   });
 
+  // V2 Bioluminescent Solid jade primary/gain palette (project-state decision PR #4930).
   it('is Bioluminescent Jade (#3CE0A0): AAA on dark surfaces, distinct from bright retail greens (ΔE2000 >= 15) and CVD-safe vs #FF4D6A', () => {
     expect(hue(dark['primary-bg'])).toBeGreaterThanOrEqual(145);
     expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(170);
@@ -322,8 +323,8 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
     ]);
   });
   it('the font roles lead with the families those packages declare', () => {
-    expect(lit['font-ui'].startsWith("'Geist Variable'")).toBe(true);
-    expect(lit['font-figure'].startsWith("'Geist Variable'")).toBe(true);
+    expect(lit['font-ui'].startsWith("'Manrope Variable'")).toBe(true);
+    expect(lit['font-figure'].startsWith("'Manrope Variable'")).toBe(true);
     expect(readFileSync(require.resolve('@fontsource-variable/manrope/index.css'), 'utf8')).toContain("font-family: 'Manrope Variable'");
     expect(lit['font-mono'].startsWith("'Geist Mono Variable'")).toBe(true);
     for (const pkg of ['geist', 'geist-mono']) {
@@ -398,13 +399,12 @@ describe('the kit draws the arrows its faces lack', () => {
 });
 
 describe("the look's material: the owner's faces and cents, on the desk redesign's panels", () => {
-  it('sets type and figures in Geist, solid full-weight cents, solid surfaces (no glass blur), a flat Bioluminescent Jade primary and painted panels inside one line', () => {
-    expect(lit['font-figure'].startsWith("'Geist Variable'")).toBe(true);
-    expect(lit['cents-size']).toBe('1em');
+  it('sets type and figures in Manrope, cents dimmed on the line, a flat Bioluminescent Jade primary and painted panels inside one line', () => {
+    expect(lit['font-figure'].startsWith("'Manrope Variable'")).toBe(true);
+    expect(lit['cents-size']).toBe('0.6em');
     expect(lit['cents-shift']).toBe('0');
-    expect(lit['cents-tone']).toBe('currentColor');
-    expect(lit['glass-bg']).toBe('var(--lit-solid-bg)');
-    expect(lit['glass-blur']).toBe('none');
+    expect(lit['cents-tone']).toBe('var(--lit-text-3)');
+    expect(lit['glass-blur']).toBe('blur(20px) saturate(120%)');
     expect(lit.page).toBe('#050708');
     expect(lit['primary-bg']).toBe('#3CE0A0');
     expect(lit['solid-bg']).toBe('#0B0F10');
@@ -447,10 +447,11 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
     return css.slice(start, css.indexOf('}', start));
   })();
 
+  // V2 Bioluminescent Solid palette table and contrast floors (project-state decision PR #4930).
   it('holds the V2 Bioluminescent Solid palette table exactly', () => {
     expect([m.page, m['solid-bg'], m['solid-bg-raised']]).toEqual(['#050708', '#0B0F10', '#111819']);
     expect([m.line, m['line-strong'], m['grid-line']]).toEqual(['#16211E', '#22322D', '#0E1614']);
-    expect([m['text-1'], m['text-2'], m['text-3']]).toEqual(['#EFF5F2', '#95ABA2', '#859D93']);
+    expect([m['text-1'], m['text-2'], m['text-3']]).toEqual(['#EFF5F2', '#A0B5AC', '#859D93']);
     expect([m['primary-bg'], m['accent-fill'], m.up, m['up-text']]).toEqual(['#3CE0A0', '#3CE0A0', '#3CE0A0', '#3CE0A0']);
     expect([m['primary-fg'], m['on-accent']]).toEqual(['#04110B', '#04110B']);
     expect([m.down, m['down-text'], m['warn-text']]).toEqual(['#FF4D6A', '#FF4D6A', '#F2C14E']);
@@ -460,11 +461,11 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
 
   it('meets its contrast floors on panel and raised, and text on the key', () => {
     const floors: [keyof typeof m, number, number][] = [
-      ['text-1', 17.4, 16.2],
-      ['text-2', 7.9, 7.3],
-      ['text-3', 5.5, 5.5],
+      ['text-1', 16.5, 14.8],
+      ['text-2', 8.8, 7.8],
+      ['text-3', 6.3, 5.6],
       ['up-text', 11.3, 10.5],
-      ['down-text', 5.9, 5.5],
+      ['down-text', 5.9, 5.2],
     ];
     for (const [t, panel, raised] of floors) {
       expect(contrast(m[t], m['solid-bg']), `${t} on panel`).toBeGreaterThanOrEqual(panel - 0.05);

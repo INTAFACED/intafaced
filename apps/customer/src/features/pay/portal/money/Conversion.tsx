@@ -12,7 +12,7 @@ import { formatMoney } from '../ui/format';
 import { useRequestId } from '../payments/invoice-model';
 import { uiCopy } from '../ui/copy';
 import { FlowRoom } from '../volt/FlowRoom';
-import { Empty, Facts, Gate, LinkButton, MoneyText, Section, SelectField } from '../volt/parts';
+import { Empty, Facts, Gate, LinkButton, MoneyText, Section, SelectField, TestTag } from '../volt/parts';
 import { Review } from '../volt/Review';
 import { NamedBlocker } from './kit-parts';
 import { mc } from './copy';
@@ -26,6 +26,15 @@ export { ConversionChip } from './ConversionOrders';
 
 export const conversionRequestScope = (settlementId: string | null) => `conversion:${settlementId ?? 'none'}`;
 const orderHref = (id: string) => `/pay/conversion/${encodeURIComponent(id)}`;
+
+function TestNotice() {
+  const { t } = mc.useCopy();
+  return (
+    <p className="lt-callout lt-callout-warn" role="note">
+      <TestTag /> <strong>{t('cvTestTitle')}</strong> {t('cvTestBody')}
+    </p>
+  );
+}
 
 function Off() {
   const { t } = mc.useCopy();
@@ -68,6 +77,7 @@ function ConversionNew({ portal, merchantId }: { portal: PortalApi; merchantId: 
   const stepReason = useMoneyReason('payout', 'convert');
   return (
     <div className="lt-stack">
+      <TestNotice />
       {refusal?.off ? (
         <Off />
       ) : (
