@@ -42,12 +42,14 @@ describe('The newest inbox row on Home (J-home-ia-11 #3)', () => {
     testBuild.on = true;
   });
 
-  it('draws the newest notification as the inbox row, TEST on a test build, with a link to the rest', () => {
+  it('draws the newest notification as the inbox row, with no TEST tag on a test build, and a link to the rest', () => {
     inbox.state = { status: 'ready', items: [credited], nextCursor: null };
     const html = renderToString(<Inbox />);
     expect(html).toContain('data-testid="home-inbox"');
     expect(html.match(/data-testid="nf-row"/g) ?? []).toHaveLength(1);
-    expect(html).toMatch(/data-testid="nf-test"[^>]*>TEST</);
+    // Zero visible TEST tags (Nino 14 Dec 2026, project-state#4936).
+    expect(html).not.toContain('data-testid="nf-test"');
+    expect(html).not.toMatch(/>TEST</);
     expect(html).toContain('href="/notifications"');
   });
 

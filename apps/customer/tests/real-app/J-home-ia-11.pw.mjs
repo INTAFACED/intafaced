@@ -56,6 +56,13 @@ async function openBell(page) {
   return inbox;
 }
 
+/** Zero visible "TEST" tags on the page (Nino 14 Dec 2026, project-state#4936): no TEST tag element, and no element whose
+ * whole text is TEST. */
+async function expectNoTestTag(page) {
+  await expect(page.locator('.lt-test, .app-tag--test, [data-status="test"]')).toHaveCount(0);
+  await expect(page.getByText('TEST', { exact: true })).toHaveCount(0);
+}
+
 /** The documented tester step (tooling/scripts/local-test-entry.mjs) for founder a: the one value it prints after `label`. */
 const ENTRY_SCRIPT = 'tooling/scripts/local-test-entry.mjs';
 function entry(cmd, label) {
@@ -359,7 +366,7 @@ function cents(units) {
   return `$${text.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${text.slice(-2)}`;
 }
 
-test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a TEST partner balance in the total, each labelled TEST and naming its TEST adapter as source, a TEST notice and one inbox row, each labelled TEST`, async ({
+test(`${J} #3 the founder's Home shows a wallet with venue funds and a partner balance in the total from the seeded test-stack adapters naming each source, a seeded notice and one inbox row, with zero visible TEST tags`, async ({
   page,
   stepPicture,
 }) => {
@@ -385,7 +392,8 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   if (await show.isVisible()) await show.click();
   await expect(page.getByRole('button', { name: 'Hide balances', exact: true }).first()).toBeVisible();
 
-  // Each part of the total is labelled TEST and names the TEST adapter it is read from, with that source's own figures.
+  // Each part of the total names the test-stack adapter it is read from, with that source's own figures, and carries no
+  // TEST tag (Nino 14 Dec 2026: zero visible "TEST" on customer screens; project-state#4936).
   const part = (id) => standing.locator(`[data-testid="standing-part"][data-part="${id}"]`);
   const venue = await venueInfo();
   const named = [
@@ -396,8 +404,8 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   for (const [id, label, adapter] of named) {
     await expect(part(id)).toHaveAttribute('data-state', 'read');
     await expect(part(id).getByTestId('standing-part-label')).toHaveText(label);
-    await expect(part(id).getByTestId('standing-part-test')).toHaveText('TEST');
-    await expect(part(id).getByTestId('standing-part-adapter')).toHaveText(`from the TEST adapter ${adapter}`);
+    await expect(part(id).getByTestId('standing-part-test')).toHaveCount(0);
+    await expect(part(id).getByTestId('standing-part-adapter')).toHaveText(`from ${adapter}`);
   }
   // The wallet holds the TEST chain's TEST ETH and TEST USD; neither has a published price, so it is named, never $0.
   await expect(part('wallet')).toHaveAttribute('data-value-usd', '');
@@ -417,18 +425,22 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   await expect(part('partner').getByTestId('standing-part-value')).toHaveText(cents(partnerUsd));
   const total = standing.getByTestId('standing-figure').locator('[data-slot="hero-number"] [role=img]');
   await expect(total).toHaveAttribute('aria-label', cents(venueUsd + partnerUsd));
-  await expect(standing.getByTestId('standing-test')).toHaveText('TEST');
+  // The total carries no TEST tag; that it is test-stack money stays in the page's data, never on screen.
+  await expect(standing.getByTestId('standing-test')).toHaveCount(0);
+  await expect(standing.getByTestId('standing-figure')).toHaveAttribute('data-money-mode', 'test');
 
-  // One TEST notice, the one the seed published (drafted by one founder and published by the other).
+  // One seeded notice, the one the seed published (drafted by one founder and published by the other).
   const shown = page.getByTestId('home-notice').filter({ hasText: HOME_NOTICE_TITLE });
   await expect(shown).toHaveCount(1);
-  expect(HOME_NOTICE_TITLE).toContain('TEST');
-  await expect(shown.getByTestId('home-notice__title')).toContainText('TEST');
-  // One inbox row behind Home's bell, the one svc-notify filed for founder b's TEST payment, and it says TEST beside the amount.
+  await expect(shown.getByTestId('home-notice__title')).toContainText(HOME_NOTICE_TITLE);
+  // Zero visible TEST tags anywhere on Home: no tag element, and no element whose whole text is TEST.
+  await expectNoTestTag(page);
+  // One inbox row behind Home's bell, the one svc-notify filed for founder b's payment, with no TEST tag beside the amount.
   const inbox = await openBell(page);
   const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
   await expect(row).toHaveCount(1);
-  await expect(row.getByTestId('nf-test')).toHaveText('TEST');
+  await expect(row.getByTestId('nf-test')).toHaveCount(0);
+  await expectNoTestTag(page);
   // The bell shows the newest rows, so the inbox's own count is read from the services: exactly one row for that payment.
   const status = seedStatus();
   expect(status.status, status.out).toBe(0);
@@ -485,7 +497,7 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   expect(content()).toBe(contentBefore);
 
   // In the app: the founder signs in with the same details as before the refused starts (the vault is unchanged) and Home
-  // shows only what the test build's seed made in #3, one inbox row labelled TEST: the refused starts added nothing.
+  // shows only what the test build's seed made in #3, one inbox row: the refused starts added nothing.
   const founder = vault().founders[0];
   const ctx = await makeContext({ log: () => {} });
   await page.goto('/login?redirect=%2Fhome');
@@ -497,7 +509,6 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   const inbox = await openBell(page);
   const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
   await expect(row).toHaveCount(1);
-  await expect(row.getByTestId('nf-test')).toHaveText('TEST');
   // Read again after the page: still exactly the one row the test build's seed filed.
   expect(content()).toBe(contentBefore);
   await stepPicture();

@@ -5,7 +5,6 @@ import { useSession } from '../../session';
 import { stamp } from '../../../shared/time';
 import { centreCopy } from './centre-copy';
 import { notifyCopy } from './copy';
-import { TestFigureTag } from './InboxRow';
 import { channelStatus, deliveries, type Delivery, type Notification } from './notify-api';
 import { ServiceOffNotice } from '../../../shared/service-off';
 import { LoadFailed, Loading, StateTag } from './parts';
@@ -92,7 +91,6 @@ function Row({
             {words.body ? `${words.body} · ` : ''}
             <span lang="zxx">{stamp(item.createdAt, zone)}</span>
           </span>
-          <TestFigureTag item={item} />
         </span>
         <Button tone="quiet" aria-expanded={open} onClick={() => void toggle()}>
           {copy.t(open ? 'hideDelivery' : 'showDelivery')}

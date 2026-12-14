@@ -109,6 +109,7 @@ export function StandingTotal({
       data-testid="standing-figure"
       data-unit={btcTotal !== null ? 'BTC' : 'USD'}
       data-total-usd={totalUsd ?? ''}
+      data-money-mode={test ? 'test' : undefined}
     >
       {totalUsd === null ? (
         <span data-testid="standing-no-total">{t('No total')}</span>
@@ -116,12 +117,7 @@ export function StandingTotal({
         <HeroNumber value={btcTotal ?? totalUsd} unit={btcTotal !== null ? 'btc' : 'usd'} hidden={hidden} />
       ) : (
         <HeroTotal parts={btcTotal !== null ? btcParts(btcTotal) : usdParts(totalUsd)} hidden={hidden} unknownLabel={t('No total')} />
-      )}{' '}
-      {test ? (
-        <span className="lt-test" data-testid="standing-test" title={t('TEST note')}>
-          {t('TEST')}
-        </span>
-      ) : null}
+      )}
     </div>
   );
   const lines = (
@@ -338,21 +334,13 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
     >
       <span>
         <span data-testid="standing-part-label">{partName(part, t)}</span>
-        {part.test ? (
-          <>
-            {' '}
-            <span className="lt-test" data-testid="standing-part-test">
-              {t('TEST')}
-            </span>
-          </>
-        ) : null}
       </span>
       <span className="lt-hint">
         <span data-testid="standing-part-source">{t(PART_SOURCE[part.id])}</span>
         {part.test && part.label ? (
           <>
             {', '}
-            <span data-testid="standing-part-adapter">{t('Source TEST adapter', { name: part.label })}</span>
+            <span data-testid="standing-part-adapter">{t('Source adapter', { name: part.label })}</span>
           </>
         ) : null}
         {held !== null && held !== 'unknown' && part.asOf ? (

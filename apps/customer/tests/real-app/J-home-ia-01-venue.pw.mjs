@@ -232,11 +232,11 @@ test(`${J} #1 Home's total adds what the wallet, the venue account and the partn
   await balancesShown(page);
 
   // The total is the sum of what is priced, worked out here from the venue's and the partner's own figures at svc-ops'
-  // published TEST prices, to the cent, and labelled TEST.
+  // published TEST prices, to the cent, with no TEST tag on screen (project-state#4936).
   await totalIs(standing, owner);
   const { prices, venue, parts } = await expectedTotal({ owner });
   expect(venue.total).toBe(VENUE_USDC);
-  await expect(standing.getByTestId('standing-test')).toHaveText('TEST');
+  await expect(standing.getByTestId('standing-test')).toHaveCount(0);
   await expect(standing.getByTestId('standing-prices')).toContainText('Valued at the prices TEST price list states.');
   await expect(standing.getByTestId('standing-prices-as-of')).toHaveAttribute('datetime', prices.asOf);
 
@@ -472,7 +472,7 @@ test(`with no wallet connected, Home and Assets total the partner account and sa
     await expect(partner.getByTestId('standing-part-source')).toHaveText('the partner’s own figures');
     await expect(partner.getByTestId('standing-part-value')).toHaveText('$50.00');
     expect(await spoken(home)).toBe('$50.00');
-    await expect(home.getByTestId('standing-test')).toHaveText('TEST');
+    await expect(home.getByTestId('standing-test')).toHaveCount(0);
     await expect(page.getByTestId('home-standing-connect')).toContainText(
       'Connect your wallet to see what your wallet and your venue account hold.',
     );

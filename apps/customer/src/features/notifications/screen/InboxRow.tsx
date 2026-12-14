@@ -1,11 +1,10 @@
 import { Fail, Icon, Key, Note, Row } from '@intafaced/ui/app';
 import { usePreferences } from '../../../shared/preferences';
-import { isTestBuild } from '../../../shared/test-build';
 import { notifyCopy } from './copy';
 import { kindIcon } from './kind-icon';
 import { refusalCopy } from './data';
 import type { Notification } from './notify-api';
-import { carriesFigure, describe, fullTime, linkFor, whenLabel, type NotifyMarket } from './notify-view';
+import { describe, fullTime, linkFor, whenLabel, type NotifyMarket } from './notify-view';
 import type { InboxState } from './use-notifications';
 
 export function InboxRow({
@@ -38,7 +37,6 @@ export function InboxRow({
       sub={body ? <span data-testid="nf-body">{body}</span> : undefined}
       trailing={
         <span className="app-row__end">
-          <TestFigureTag item={item} />
           <time className="app-row__note" dateTime={item.createdAt} title={fullTime(item.createdAt, timeZone, now)}>
             {label}
           </time>
@@ -47,15 +45,6 @@ export function InboxRow({
       }
     />
   );
-}
-
-export function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) {
-  const copy = notifyCopy.useCopy();
-  return isTestBuild() && carriesFigure(item) ? (
-    <span data-testid="nf-test" data-status="test" className="app-tag app-tag--test">
-      {copy.t('TEST')}
-    </span>
-  ) : null;
 }
 
 export function InboxFailure({ state, onRetry }: { state: Extract<InboxState, { status: 'failed' }>; onRetry: () => void }) {

@@ -2,7 +2,6 @@ import { Icon, Key, Row } from '@intafaced/ui/app';
 import { navigate } from '../../../app/location';
 import { usePreferences } from '../../../shared/preferences';
 import { notifyCopy } from './copy';
-import { TestFigureTag } from './InboxRow';
 import type { Notification } from './notify-api';
 import { describe, linkFor, type NotifyMarket } from './notify-view';
 
@@ -28,11 +27,7 @@ export function NotificationCard({
       testId="nf-row"
       size="card"
       lead={<Icon name="mail" small />}
-      name={
-        <>
-          <span data-testid="nf-title">{title}</span> <TestFigureTag item={item} />
-        </>
-      }
+      name={<span data-testid="nf-title">{title}</span>}
       sub={body ? <span data-testid="nf-body">{body}</span> : undefined}
       trailing={
         <Key
