@@ -64,6 +64,12 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Size from my risk': 'Size from my risk',
   'Order value': 'Order value',
   'Margin at': 'Margin at {times}x',
+  'Margin at unsigned': 'Margin at {times}x, once you sign it',
+  'Liquidation at unsigned': 'At {times}x, once you sign it',
+  'Stop past liquidation long':
+    'Your stop loss at {stop} is at or below the estimated liquidation price, {liquidation}: the venue would liquidate this long before the stop triggers.',
+  'Stop past liquidation short':
+    'Your stop loss at {stop} is at or above the estimated liquidation price, {liquidation}: the venue would liquidate this short before the stop triggers.',
   'Venue fee': 'Venue fee',
   'Venue fee maker': 'Venue fee, as maker {pct}%',
   'Venue fee taker': 'Venue fee, as taker {pct}%',
