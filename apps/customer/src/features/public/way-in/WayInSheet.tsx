@@ -233,7 +233,7 @@ function YouAreIn({
   return (
     <div className="app-wi__form" data-testid="way-in-done">
       <div className="app-receipt">
-        <span className="app-receipt__mark" aria-hidden="true">
+        <span className="app-receipt__mark" data-obsidian-check="true" aria-hidden="true">
           <Icon name="check" />
         </span>
         <h3 className="app-title">{t('doneTitle')}</h3>
