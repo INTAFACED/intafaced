@@ -1633,23 +1633,23 @@ console.log('local-test-stack: customer folder override checks passed');
 
 {
   const { bannerSiteDecision } = await import('./local-test-stack.mjs');
-  const { BANNER_TEXT } = await import('../../apps/customer/deployment/test-banner.mjs');
-  const page = (banner) => `<html><body><div>${banner}</div></body></html>`;
-  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_TEXT) }), 'ready');
+  const { BANNER_HTML } = await import('../../apps/customer/deployment/test-banner.mjs');
+  const page = (banner) => `<html><body>${banner}</body></html>`;
+  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_HTML) }), 'ready');
   assert.equal(
     bannerSiteDecision({ owned: true, status: 200, text: page('LOCAL TEST STACK — TEST PRICES · TEST FUNDS · not real money') }),
     'restart',
     'a page with an older banner restarts its process',
   );
-  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_TEXT) }, 'A NEWER BANNER'), 'restart');
+  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_HTML) }, 'A NEWER BANNER'), 'restart');
   assert.equal(bannerSiteDecision({ owned: true, status: 0, text: '' }), 'start');
-  assert.equal(bannerSiteDecision({ owned: false, status: 200, text: page(BANNER_TEXT) }), 'start');
+  assert.equal(bannerSiteDecision({ owned: false, status: 200, text: page(BANNER_HTML) }), 'start');
   const { bannerSiteReady, startCustomer, startInvitation, startApex } = await import('./local-test-stack.mjs');
   const { STACK_PORTS } = await import('./local-test-facts.mjs');
   const rec = { pid: 4242 };
   for (const [banner, kept] of [
     ['LOCAL TEST STACK — TEST PRICES · TEST FUNDS · not real money', false],
-    [BANNER_TEXT, true],
+    [BANNER_HTML, true],
   ]) {
     const stops = [];
     const answer = await bannerSiteReady('apex', rec, 'http://apex.test/', STACK_PORTS.apex, {

@@ -392,7 +392,7 @@ export function ReceivePanel({ address, chainId, coin, t }: { address: string; c
     </Key>
   );
   return (
-    <Panel id={RECEIVE_ID} title={t('receiveTitle')} label={t('receiveTitle')} action={<Tag test>{t('testNetwork')}</Tag>}>
+    <Panel id={RECEIVE_ID} title={t('receiveTitle')} label={t('receiveTitle')}>
       <AddressCode value={receivePayload(address, chainId)} label={t('receiveCode')} failed={t('qrFailed')}>
         {(code) => <QrBox code={code} address={address} label={t('receiveAddress')} keys={key} />}
       </AddressCode>
