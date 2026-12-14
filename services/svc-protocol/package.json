@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@noble/post-quantum": "0.8.0",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "rimraf": "^6.1.4",
     "solc": "0.8.28",
     "tsx": "^4.23.15",
