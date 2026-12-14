@@ -89,7 +89,7 @@
 }
 .app-hero__cents {
   font-size: var(--app-cents);
-  color: var(--app-text-2);
+  color: var(--app-cents-tone);
   letter-spacing: 0;
 }
 .app-hero__cur {

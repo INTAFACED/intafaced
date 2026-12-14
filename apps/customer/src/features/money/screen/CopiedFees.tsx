@@ -1,4 +1,4 @@
-import { PLine, Tag } from '@intafaced/ui/app';
+import { PLine } from '@intafaced/ui/app';
 import { stamp } from '../../../shared/time';
 import { copiedFeesCopy } from './copied-fees-copy';
 import { useMyCopyFees, type CopiedFillFees } from './copied-fees-source';
@@ -18,7 +18,6 @@ export function CopiedFees() {
       <div className="app-panel__head">
         <h2 id="money-copied-fees-title" className="app-head">
           {t('Title')}
-          {read.status === 'ready' && read.data.venue?.test ? <Tag test>{t('TEST')}</Tag> : null}
         </h2>
       </div>
       <PLine>{t('Lede')}</PLine>

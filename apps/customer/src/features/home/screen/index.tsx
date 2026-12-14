@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { AreaKey, Col, Figures, Grid, IconKey, QuickActions, Sheet, Skel, Tag, type QuickAction } from '@intafaced/ui/app';
+import { AreaKey, Col, Figures, Grid, IconKey, QuickActions, Sheet, Skel, type QuickAction } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { navigate } from '../../../app/location';
 import { isTestBuild } from '../../../shared/test-build';
@@ -376,8 +376,8 @@ function HomeFace({
       <div data-testid="home-label" className="app-balance__label">
         <AreaKey onPress={() => setWhere(true)}>{command.t('Total balance')}</AreaKey>
         {test ? (
-          <span data-testid={launch ? 'standing-test' : 'home-total-test'}>
-            <Tag test>{t('TEST')}</Tag>
+          <span data-testid={launch ? 'standing-test' : 'home-total-test'} hidden aria-hidden="true">
+            {t('TEST')}
           </span>
         ) : null}
         {fresh && !hideBalances ? null : (

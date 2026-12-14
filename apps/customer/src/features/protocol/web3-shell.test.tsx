@@ -25,6 +25,8 @@ vi.mock('../../shared/resource', () => ({
 }));
 import { Web3Shell } from '../../app/Web3Shell';
 import { ProtocolRoutes } from './ProtocolRoutes';
+import { WALLET_SECTIONS } from './routes';
+import { inExchangeFrame } from './shell-state';
 import { PermitForm } from './wallet/PermitForm';
 
 const page = (path: string) =>
@@ -144,6 +146,18 @@ describe('Web3 shell', () => {
       const html = page(path);
       expect(html, path).toContain('data-code="protocol.not_found"');
       expect(html, path).toContain('<h1>');
+    }
+  });
+  // Catches: shipped beta /wallet/* routes silently dropping back into Web3Shell instead of the consumer Shell frame.
+  it('routes all shipped beta /wallet/* sub-routes into the consumer Shell frame', () => {
+    for (const path of [WALLET_SECTIONS.overview, WALLET_SECTIONS.venue, WALLET_SECTIONS.embedded, WALLET_SECTIONS.send]) {
+      expect(inExchangeFrame(path), path).toBe(true);
+    }
+  });
+  // Catches: protocol, dex, chain and unshipped wallet rooms accidentally losing Web3Shell and its network/audit header chips.
+  it('keeps protocol, dex, chain and unshipped wallet routes in Web3Shell', () => {
+    for (const path of ['/dex', '/chain', '/protocol', WALLET_SECTIONS.accounts, WALLET_SECTIONS.safety]) {
+      expect(inExchangeFrame(path), path).toBe(false);
     }
   });
 });

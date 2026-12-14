@@ -193,7 +193,7 @@ import {
   DEFAULT_SERVICES,
 } from './local-test-state.mjs';
 import { lostAccountFiles, pgDurable, pgServerFlags, retireAccountFiles } from './local-test-db-state.mjs';
-import { BANNER_WORDS, withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
+import { BANNER_HTML, withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
 import { profileOff, stackProfile } from './local-stack-profile.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -1885,7 +1885,7 @@ async function pinOpsFounders() {
   await startNodeService(serviceDefs(readJson(P.secrets)).find((d) => d.name === 'ops'));
 }
 
-export function bannerSiteDecision({ owned, status, text }, banner = BANNER_WORDS) {
+export function bannerSiteDecision({ owned, status, text }, banner = BANNER_HTML) {
   if (!owned || status !== 200) return 'start';
   return text.includes(banner) ? 'ready' : 'restart';
 }
@@ -2271,7 +2271,7 @@ async function healthTable({ gateMarket = false } = {}) {
       'customer',
       PORTS.customer,
       procs.customer?.pid,
-      cust.status === 200 && cust.text.includes(BANNER_WORDS) ? 'ok (banner on)' : `DOWN (${cust.status})`,
+      cust.status === 200 && cust.text.includes(BANNER_HTML) ? 'ok (banner on)' : `DOWN (${cust.status})`,
     ),
   );
   const invitation = await httpGet(`${INVITATION_ORIGIN}/`, 2500);
@@ -2280,7 +2280,7 @@ async function healthTable({ gateMarket = false } = {}) {
       'invitation',
       PORTS.invitation,
       procs.invitation?.pid,
-      invitation.status === 200 && invitation.text.includes(BANNER_WORDS) ? 'ok (banner on)' : `DOWN (${invitation.status})`,
+      invitation.status === 200 && invitation.text.includes(BANNER_HTML) ? 'ok (banner on)' : `DOWN (${invitation.status})`,
     ),
   );
   const apex = await httpGet(`${APEX_ORIGIN}/`, 2500);
@@ -2289,7 +2289,7 @@ async function healthTable({ gateMarket = false } = {}) {
       'apex',
       PORTS.apex,
       procs.apex?.pid,
-      apex.status === 200 && apex.text.includes(BANNER_WORDS) ? 'ok (TEST)' : `DOWN (${apex.status})`,
+      apex.status === 200 && apex.text.includes(BANNER_HTML) ? 'ok (TEST)' : `DOWN (${apex.status})`,
     ),
   );
   const admin = await httpGet(`${ADMIN_ORIGIN}/login`, 4000);

@@ -5,17 +5,7 @@ import { holdInView } from '../../../../shared/hold-in-view';
 import { useWhenSet } from '../../../../shared/outside';
 import type { VenueFill, VenueMarket, VenuePosition, VenueUp } from '../../venue-api';
 import { useVenueRead } from '../../venue/shared-read';
-import {
-  BalancesPanel,
-  ReadProblem,
-  VENUE_POLL_MS,
-  useTradingAddress,
-  useVenueAccount,
-  useVenueApi,
-  type RunAction,
-  type VenueAccount,
-} from '../../venue/VenueKit';
-import { BetaMoveQuestion } from '../../../../app/BetaMoveQuestion';
+import { BalancesPanel, ReadProblem, VENUE_POLL_MS, useVenueAccount, useVenueApi, type RunAction } from '../../venue/VenueKit';
 import { futuresVenueCopy } from './venue-copy';
 import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral } from './VenueRisk';
@@ -118,17 +108,6 @@ export function FillSounds({ owner, events }: { owner: string; events: DeskEvent
   const { fills } = useVenueAccount(owner, { positions: true });
   useWhenSet(fills.data?.value ?? null, (list) => events.fills(owner, list));
   return null;
-}
-
-function BetaMoveWhenClosed({ account }: { account: Pick<VenueAccount, 'fills'> }) {
-  const closed = account.fills.data !== null && account.fills.data.value.some((fill) => fill.realisedPnl !== null);
-  return closed ? <BetaMoveQuestion /> : null;
-}
-
-export function BetaMoveFromReads({ owner }: { owner: string | null }) {
-  const trading = useTradingAddress();
-  const account = useVenueAccount(owner ?? trading, { positions: true });
-  return <BetaMoveWhenClosed account={account} />;
 }
 
 export function PrimaryLeverageRoutes({

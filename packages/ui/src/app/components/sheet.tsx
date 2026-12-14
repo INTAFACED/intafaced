@@ -5,7 +5,6 @@ import { Seg } from './controls.js';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
 import { Row, Rows } from './row.js';
-import { Tag } from './status-word.js';
 
 let sheetsOpen = 0;
 
@@ -46,13 +45,19 @@ export function Sheet({
   return (
     <>
       <div className="app-veil" data-layer="sheet" aria-hidden="true" onClick={onClose} />
-      <section className="app-sheet" role="dialog" aria-modal="true" aria-labelledby={head} data-testid={testId}>
+      <section
+        className="app-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={head}
+        data-testid={testId}
+        data-test-mode={test ? 'true' : undefined}
+      >
         <div className="app-sheet__grab" aria-hidden="true" />
         <div className="app-sheet__head">
           <h2 className="app-head" id={head}>
             {title}
           </h2>
-          {test && <Tag test>TEST</Tag>}
           <button type="button" className="app-iconkey" aria-label={closeLabel} onClick={onClose}>
             <Icon name="close" />
           </button>

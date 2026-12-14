@@ -7,20 +7,13 @@ import { newRequestId } from '../model';
 import { refusalText } from '../refusal';
 import { reason, type ReasonKey } from '../chrome/copy';
 import { Button } from '@intafaced/ui/lit';
-import { Empty, EntityList, Failure, Loading, NotLive, TestTag, type EntityColumn } from '../volt/parts';
+import { Empty, EntityList, Failure, Loading, NotLive, type EntityColumn } from '../volt/parts';
 import type { ListQuery } from './api';
 import { mc } from './copy';
-import { useTestMode } from './test-mode';
 import { isStatementBusy } from './money-words';
 
 export function TestBanner() {
-  const { t } = mc.useCopy();
-  if (!useTestMode()) return null;
-  return (
-    <p className="lt-hint" role="note">
-      <TestTag /> {t('mnTestBanner')}
-    </p>
-  );
+  return null;
 }
 
 export function NamedBlocker({ title, why, needs, children }: { title: string; why: ReasonKey; needs: string; children?: ReactNode }) {

@@ -118,7 +118,7 @@ export function StandingTotal({
         <HeroTotal parts={btcTotal !== null ? btcParts(btcTotal) : usdParts(totalUsd)} hidden={hidden} unknownLabel={t('No total')} />
       )}{' '}
       {test ? (
-        <span className="lt-test" data-testid="standing-test" title={t('TEST note')}>
+        <span data-testid="standing-test" hidden aria-hidden="true">
           {t('TEST')}
         </span>
       ) : null}

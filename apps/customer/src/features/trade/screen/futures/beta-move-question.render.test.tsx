@@ -131,31 +131,31 @@ const render = () =>
   );
 const question = () => host.querySelector('[data-testid="beta-move-question"]');
 
-describe('the beta closing question on the futures desk (#12614)', () => {
-  it('asks a tester who traded even while their wallet is on another network than the venue’s', () => {
+describe('the beta closing question strip is omitted on the futures desk', () => {
+  it('omits the strip even when a tester traded with their wallet on another network', () => {
     mockState.fills = { [TRADER]: [FILL] };
     render();
     expect(host.querySelector('[data-testid="venue-wallet"]')).not.toBeNull();
-    expect(question()).not.toBeNull();
+    expect(question()).toBeNull();
   });
 
-  it('does not ask a tester whose wallet has no order, position or fill', () => {
+  it('omits the strip when the wallet has no order, position or fill', () => {
     render();
     expect(question()).toBeNull();
   });
 
-  it('does not ask a tester whose only fill opened a position: no trade is closed yet', () => {
+  it('omits the strip when the only fill opened a position', () => {
     mockState.owner = TRADER;
     mockState.fills = { [TRADER]: [OPEN_FILL] };
     render();
     expect(question()).toBeNull();
   });
 
-  it('asks a tester on the venue’s network who has a fill, from the desk’s own reads', () => {
+  it('omits the strip when a tester on the venue network has closed fills', () => {
     mockState.owner = TRADER;
     mockState.trading = null;
     mockState.fills = { [TRADER]: [OPEN_FILL, FILL] };
     render();
-    expect(question()).not.toBeNull();
+    expect(question()).toBeNull();
   });
 });

@@ -272,10 +272,10 @@ test('rooms fit: the account menu Sign out stays clear of the phone bottom dock 
 // The Web3 bar's status labels take a line of their own below a wide desktop: the bar grows to hold them, whole, and the
 // room's title starts under it.
 for (const width of [390, 768, 1440]) {
-  test(`rooms fit: /wallet/embedded keeps the Web3 bar's labels inside the bar, above the title, at ${width} wide`, async ({ page }) => {
+  test(`rooms fit: /wallet/accounts keeps the Web3 bar's labels inside the bar, above the title, at ${width} wide`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await signIn(page, who);
-    await open(page, '/wallet/embedded');
+    await open(page, '/wallet/accounts');
     const title = page.getByRole('main').getByRole('heading', { level: 1 });
     await expect(title).toBeVisible();
     const labels = page.getByTestId('tb').locator('[data-chip]');

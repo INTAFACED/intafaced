@@ -130,4 +130,23 @@ describe('the 3:1 control edge (issue 15637)', () => {
     const shadow = /box-shadow:\s*([^;]+);/.exec(body)?.[1] ?? '';
     expect([...appReadsDeep(shadow)]).toContain('control-edge');
   });
+
+  // Catches: regression of V2 Bioluminescent Solid type weights (Geist 400/500), solid cents, 17px hero currency, and luminous emerald e3 specular hairline.
+  it('enforces V2 Bioluminescent Solid type weights, solid cents, 17px hero currency and emerald e3 specular top hairline', () => {
+    expect(all.get('w-hero')).toBe('400');
+    expect(all.get('w-title')).toBe('400');
+    expect(all.get('w-figure')).toBe('400');
+    expect(all.get('w-body')).toBe('500');
+    expect(all.get('cents-tone')).toBe('var(--lit-cents-tone)');
+    expect(all.get('rim-e3')).toBe('color-mix(in srgb, var(--app-key) 22%, transparent)');
+    expect(all.get('e3-depth')).toContain('inset 0 1px 0 var(--app-rim-e3)');
+    const curRule = partsCss.slice(partsCss.indexOf('\n.app-hero__cur {'), partsCss.indexOf('}', partsCss.indexOf('\n.app-hero__cur {')));
+    expect(curRule).toContain('font-size: var(--app-t-head);');
+    expect(curRule).not.toContain('var(--app-cents)');
+    const centsRule = partsCss.slice(
+      partsCss.indexOf('\n.app-hero__cents {'),
+      partsCss.indexOf('}', partsCss.indexOf('\n.app-hero__cents {')),
+    );
+    expect(centsRule).toContain('color: var(--app-cents-tone);');
+  });
 });

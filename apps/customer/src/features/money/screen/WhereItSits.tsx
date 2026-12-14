@@ -1035,8 +1035,8 @@ function VenueSource({
         line={t('Venue line')}
         mark={
           status.test ? (
-            <span data-testid="source-venue-test" title={t('TEST note')}>
-              <Tag test>{t('TEST')}</Tag>
+            <span data-testid="source-venue-test" hidden aria-hidden="true">
+              {t('TEST')}
             </span>
           ) : null
         }

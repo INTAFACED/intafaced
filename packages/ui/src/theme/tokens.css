@@ -6,11 +6,11 @@
  */
 
 :root {
-  --if-bg: #000000;
-  --if-panel: #121212;
+  --if-bg: #050708;
+  --if-panel: #0b0f10;
   --if-field: #212121;
   --if-hover: #1d1d1d;
-  --if-raised: #2c2c2c;
+  --if-raised: #111819;
   --if-pill-active: #383838;
   --if-line: #2e2e2e;
   --if-line-strong: #383838;
@@ -26,9 +26,9 @@
   --if-menu: #343434;
   --if-tooltip: #4d4d4d;
   --if-popover: #171717;
-  --if-up: #25a750;
-  --if-up-text: #25a750;
-  --if-on-up: #0b0b0b;
+  --if-up: #3ce0a0;
+  --if-up-text: #3ce0a0;
+  --if-on-up: #04110b;
   --if-down: #ca3f64;
   --if-down-text: #e0567a;
   --if-on-down: #ffffff;
@@ -39,11 +39,11 @@
   --if-up-bg-soft: #072110;
   --if-error: #ff5d73;
   --if-error-text: #f57a8a;
-  --if-lime: #c8f64a;
-  --if-lime-hover: #d4fa6e;
-  --if-lime-press: #b5e03a;
-  --if-on-lime: #0b0b0b;
-  --if-lime-soft: rgba(200, 246, 74, 0.16);
+  --if-lime: #3ce0a0;
+  --if-lime-hover: #5aebb3;
+  --if-lime-press: #2ac88c;
+  --if-on-lime: #04110b;
+  --if-lime-soft: rgba(60, 224, 160, 0.16);
   --if-warn: #f5a915;
   --if-warn-text: #ffc452;
   --if-scrim: rgba(0, 0, 0, 0.68);
@@ -53,7 +53,7 @@
   --if-vol-up: #135428;
   --if-vol-down: #652032;
   --if-grid: #171717;
-  --if-alloc-1: #c8f64a;
+  --if-alloc-1: #3ce0a0;
   --if-alloc-2: #e6e6e6;
   --if-alloc-3: #a6a6a6;
   --if-alloc-4: #737373;
@@ -62,8 +62,8 @@
   --if-base: var(--if-bg);
   --if-focus: var(--if-lime);
   --if-accent-text: var(--if-lime);
-  --if-font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --if-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --if-font-ui: 'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --if-font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --if-text-2xs: 12px;
   --if-leading-2xs: 16px;
   --if-weight-2xs: 500;
@@ -158,13 +158,13 @@
   --if-up: #ca3f64;
   --if-up-text: #e0567a;
   --if-on-up: #ffffff;
-  --if-down: #25a750;
-  --if-down-text: #25a750;
-  --if-on-down: #0b0b0b;
+  --if-down: #3ce0a0;
+  --if-down-text: #3ce0a0;
+  --if-on-down: #04110b;
   --if-up-bg: #280d14;
   --if-down-bg: #0b361a;
   --if-up-hover: #b43255;
-  --if-down-hover: #1a8d40;
+  --if-down-hover: #2ac88c;
 }
 
 @media (prefers-reduced-motion: reduce) {
