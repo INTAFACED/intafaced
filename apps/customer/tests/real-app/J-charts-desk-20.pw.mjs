@@ -262,7 +262,8 @@ test(`${J} #1 presses "Replay this trade" on the closed trade in Journal: the ch
   await expect(chart(page)).toHaveAttribute('data-first', String(v.candles[0]));
   await expect(chart(page)).toHaveAttribute('data-last', String(v.candles[v.start]));
   expect(v.candles[v.start]).toBe(v.entryBar - BARS_BEFORE * MINUTE);
-  await expect(page.getByTestId('replay-source')).toContainText('TEST');
+  // The venue's bars, named by the venue the stack serves.
+  await expect(page.getByTestId('replay-source')).toContainText(/^\s*Bars from \S.*, 1m · /);
   await expect(page.getByTestId('replay-source')).toContainText('1m');
   // The chart is drawn at a height its bars can be read at, not a strip.
   await expect.poll(async () => (await chart(page).boundingBox())?.height ?? 0).toBeGreaterThan(200);
@@ -378,7 +379,7 @@ test(`${J} #3 replays the older trade whose candles the venue no longer returns:
     await expect(source).toHaveAttribute('data-source', 'record');
     await expect(source).toHaveAttribute('data-stored-at', storedAt ?? '');
     await expect(source).toContainText(`stored ${new Date(storedAt ?? '').toISOString().replace('T', ' ').slice(0, 16)} UTC`);
-    await expect(source).toContainText('TEST');
+    await expect(source).not.toContainText('TEST');
     // The bars kept are the venue's own 1m bars from 10 before the entry bar to the exit bar, stopped 10 bars before the
     // entry bar: never a made-up chart.
     await expect(page.getByTestId('replay-bars-none')).toHaveCount(0);

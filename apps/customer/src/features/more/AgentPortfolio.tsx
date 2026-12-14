@@ -176,7 +176,7 @@ function Planner({ agent }: { agent: OwnAgent }) {
         {(shown ?? []).map((p) => (
           <article key={p.proposalId} aria-label={`${t('proposal')} ${p.proposalId}`} data-proposal-id={p.proposalId}>
             <Text as="h4" variant="label">
-              {t('proposal')} {p.test ? 'TEST' : ''}
+              {t('proposal')}
             </Text>
             <p data-testid="proposal-status">{t(`status_${p.status}`)}</p>
             <DataTable label={t('holdings')} headers={[t('colAsset'), t('colHeld'), t('colPrice'), t('colValue'), t('colTarget')]}>

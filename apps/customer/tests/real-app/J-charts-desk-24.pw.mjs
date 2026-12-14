@@ -522,10 +522,10 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     const row = contracts.nth(i);
     const symbol = await row.getAttribute('data-symbol');
     expect(paper.has(symbol), `${symbol} is one of the stack's option contracts`).toBe(true);
-    if (paper.get(symbol)) await expect(row).toContainText('TEST');
+    if (paper.get(symbol)) await expect(row).toContainText('DEMO');
     await row.getByRole('button', { name: /^Terms of / }).click();
     const terms = chain.getByRole('row').filter({ hasText: symbol });
-    await expect(terms).toContainText('TEST');
+    await expect(terms).not.toContainText(/\bTEST\b/);
     await expect(terms).toContainText(paper.get(symbol) ? 'Paper' : 'Live');
     await row.getByRole('button', { name: /^Terms of / }).click();
   }
@@ -548,7 +548,7 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     .click();
   await expect(ticket).toBeVisible();
   await expect(ticket).toContainText('Paper');
-  await expect(ticket).toContainText('TEST');
+  await expect(ticket).toContainText('DEMO');
   await expect(ticket.getByRole('button', { name: 'Review order', exact: true })).toBeEnabled();
   // The payoff is drawn from what the ticket holds: buy 2 contracts at 1,830 TEST each, on a 65,000 strike call of
   // contract size 1 (`TEST_OPTION_LISTINGS`).
@@ -568,16 +568,16 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
       .locator('[data-slot="key-value-row"]')
       .filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) })
       .locator('dd');
-  await expect(kv('Net price')).toHaveText(/^You pay 3,660(\.0+)? TEST$/);
+  await expect(kv('Net price')).toHaveText(/^You pay 3,660(\.0+)? DEMO$/);
   await expect(kv('Best result')).toHaveText('Unlimited');
-  await expect(kv('Worst result')).toHaveText(/^−3,660(\.0+)? TEST$/);
-  await expect(kv('Break-even')).toHaveText(/^66,830(\.0+)? TEST$/);
-  // Each price at expiry's result is (max(price − strike, 0) − premium) × size × contract size, every figure TEST.
+  await expect(kv('Worst result')).toHaveText(/^−3,660(\.0+)? DEMO$/);
+  await expect(kv('Break-even')).toHaveText(/^66,830(\.0+)? DEMO$/);
+  // Each price at expiry's result is (max(price − strike, 0) − premium) × size × contract size, every figure DEMO.
   const rows = payoff.getByRole('table', { name: 'Result at expiry', exact: true }).locator('tbody tr');
   await expect(rows).toHaveCount(3);
   const figureOf = (text) =>
     text
-      .replace(/TEST|[,+\s]/g, '')
+      .replace(/DEMO|[,+\s]/g, '')
       .replace('−', '-')
       .replace(/(\.\d*?)0+$/, '$1')
       .replace(/\.$/, '');
@@ -590,8 +590,8 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     const cells = rows.nth(i).getByRole('cell');
     await expect(cells).toHaveCount(3);
     const [spotText, resultText, wordText] = await cells.allInnerTexts();
-    expect(spotText).toContain('TEST');
-    expect(resultText).toContain('TEST');
+    expect(spotText).toContain('DEMO');
+    expect(resultText).toContain('DEMO');
     expect([figureOf(spotText), figureOf(resultText), wordText.trim()], `payoff row ${i + 1}`).toEqual([spot, result, word]);
   }
   // The chart follows the picked contract: the chart panel turns into that contract's own chart, named by its strike and
@@ -599,7 +599,7 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
   const contractChart = page.getByTestId('perps-chart').getByTestId('perps-contract-chart');
   await expect(contractChart).toBeVisible();
   await expect(contractChart.getByRole('heading', { level: 2 })).toHaveText(/^BTC .*\b65,000 Call$/);
-  await expect(contractChart.getByTestId('perps-contract-quote')).toHaveText('Bid 1,830 TEST · Ask 1,890 TEST');
+  await expect(contractChart.getByTestId('perps-contract-quote')).toHaveText('Bid 1,830 DEMO · Ask 1,890 DEMO');
   await stepPicture(page);
 });
 

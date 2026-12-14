@@ -298,7 +298,7 @@ test(`${J} #2 an invitee finishes the last step: the summary moves from in progr
     await expect(venuePage.locator('[data-venue-address]')).toHaveText(wallet);
     const actions = venuePage.getByRole('region', { name: 'Venue actions' });
     await actions.getByLabel('Amount').fill('25');
-    await actions.getByRole('button', { name: 'Deposit TEST USDC' }).click();
+    await actions.getByRole('button', { name: 'Deposit USDC' }).click();
     await sheet.getByRole('button', { name: 'Continue in wallet' }).click();
     await expect.poll(() => signer.sends[0]?.hash ?? null).not.toBeNull();
     const hash = signer.sends[0].hash.toLowerCase();

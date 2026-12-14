@@ -146,7 +146,7 @@ describe('Help answers a deposit question (#14803)', () => {
     const article = await openArticle('Deposits and withdrawals');
     const terms = article.querySelector('[data-testid="help-money-terms"]')!;
     expect(terms).toBeTruthy();
-    expect(terms.querySelector('[data-testid="venue-test"]')).toBeTruthy();
+    expect(terms.querySelector('[data-testid="venue-test"]')).toBeNull();
     expect(cell(terms, 'network')).toBe('TEST chain');
     expect(cell(terms, 'minimum')).toBe('5 USDC');
     expect(cell(terms, 'deposit-fee')).toContain('network fee your wallet shows');

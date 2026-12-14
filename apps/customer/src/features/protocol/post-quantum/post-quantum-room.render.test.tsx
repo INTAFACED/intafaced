@@ -103,14 +103,14 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
 
     const on = await open('on');
     expect(on.panels).toEqual(['Post-quantum account', 'Activity', 'Can approve', 'Withdrawal addresses', 'Rules on money out']);
-    expect(words('[data-pq-balance]')).toBe('TEST 78 USDC');
+    expect(words('[data-pq-balance]')).toBe('78 USDC');
     expect(host.querySelector('[data-pq-address]')?.getAttribute('data-pq-address')).toBe(ACCOUNT.address);
     expect(words('[data-pq-address]')).toBe(`${ACCOUNT.address.slice(0, 6)}…${ACCOUNT.address.slice(-4)}`);
     expect(words('[data-pq-out-today]')).toMatch(/^20\.00 of 50$/);
-    expect(words('[data-pq-arrival="transfer_in"] [data-pq-arrived]')).toBe('TEST 99 USDC');
-    expect(words('[data-pq-account-fee]')).toBe('TEST 1 USDC');
-    expect(words(`[data-pq-departure="${WAITED}"] [data-pq-sent]`)).toBe('TEST 20 USDC');
-    expect(words(`[data-pq-departure="${WAITED}"] [data-pq-send-fee]`)).toBe('TEST 1 USDC');
+    expect(words('[data-pq-arrival="transfer_in"] [data-pq-arrived]')).toBe('99 USDC');
+    expect(words('[data-pq-account-fee]')).toBe('1 USDC');
+    expect(words(`[data-pq-departure="${WAITED}"] [data-pq-sent]`)).toBe('20 USDC');
+    expect(words(`[data-pq-departure="${WAITED}"] [data-pq-send-fee]`)).toBe('1 USDC');
     expect(words('[data-pq-rule-left]')).toBe('30.00 left');
     expect(host.querySelector('[data-pq-money] .app-figs')?.textContent).toContain('No trading key yet');
     expect(words(`[data-pq-withdrawal-address="${WAITING}"] button`)).toBe('Cancel');

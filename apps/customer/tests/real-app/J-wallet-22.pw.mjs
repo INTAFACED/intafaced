@@ -999,7 +999,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
 });
 
 /** The name the page announces the person's TEST wallet under (EIP-6963), for every room that offers a browser wallet. */
-const ANNOUNCED = 'INTAFACED wallet (TEST)';
+const ANNOUNCED = 'INTAFACED wallet';
 
 test(`${J} outside: the wallet is a browser wallet for the rest of the app: Money's wallet panel offers Connect ${ANNOUNCED} and connects it, and the futures desk places and cancels an order it signs after the passkey`, async ({
   page,

@@ -43,7 +43,7 @@ test('a tester places a paper option order and cancels it', async ({ page }) => 
   await ticket.getByLabel('Size in contracts', { exact: true }).fill('1');
   await ticket.getByLabel('Limit price', { exact: true }).fill('1200');
   await ticket.getByRole('button', { name: 'Review order', exact: true }).click();
-  await expect(ticket).toContainText('1,200 USDC TEST');
+  await expect(ticket).toContainText('1,200 USDC');
   await ticket.getByRole('button', { name: 'Place order', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Place order', exact: true }).click();
 
