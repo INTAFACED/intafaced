@@ -14,36 +14,48 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+import { ChartSourceContext, type ChartSource } from '../../trade';
+import { TestSessionProvider } from '../../session';
+import { createPoller, setDefaultPoller, type Poller } from '../../../data/poll';
+import { MarketChartWidget } from './MarketChartWidget';
+
 const world = vi.hoisted(() => ({
   asked: [] as string[],
   marks: [] as { sampledAt: string; price: string }[],
   markDown: false,
 }));
-vi.mock('../../session/session', () => {
-  const api = {
-    query: () => new Promise(() => {}),
-    mutate: () => new Promise(() => {}),
-    call: () => new Promise(() => {}),
-    rest: async (path: string, _schema: unknown, opts: { query?: Record<string, string> }) => {
-      world.asked.push(`${path}?${new URLSearchParams(opts.query ?? {}).toString()}`);
-      if (path !== '/venue/price-history') return new Promise(() => {});
-      if (world.markDown) return { ok: false, reason: 'network', status: 503 };
-      return {
-        ok: true,
-        data: {
-          venueId: 'test-venue',
-          asOf: new Date(TEST_NOW_MS).toISOString(),
-          symbol: opts.query?.symbol,
-          kind: 'mark',
-          series: world.marks,
-          reason: null,
-          test: true,
-        },
-      };
-    },
+const api = {
+  query: () => new Promise(() => {}),
+  mutate: () => new Promise(() => {}),
+  call: () => new Promise(() => {}),
+  rest: async (path: string, _schema: unknown, opts: { query?: Record<string, string> }) => {
+    world.asked.push(`${path}?${new URLSearchParams(opts.query ?? {}).toString()}`);
+    if (path !== '/venue/price-history') return new Promise(() => {});
+    if (world.markDown) return { ok: false, reason: 'network', status: 503 };
+    return {
+      ok: true,
+      data: {
+        venueId: 'test-venue',
+        asOf: new Date(TEST_NOW_MS).toISOString(),
+        symbol: opts.query?.symbol,
+        kind: 'mark',
+        series: world.marks,
+        reason: null,
+        test: true,
+      },
+    };
+  },
+};
+const READY_OWNER = { status: 'ready' as const, data: {}, asOf: 0 };
+const OWNER_SOURCE = { subscribe: () => () => undefined, getSnapshot: () => READY_OWNER };
+function makeTestPoller(): Poller {
+  const real = createPoller();
+  return {
+    ...real,
+    source: ((key, fetcher, options) =>
+      key.startsWith('chart-owner-values') ? OWNER_SOURCE : real.source(key, fetcher, options)) as Poller['source'],
   };
-  return { useSession: () => ({ userId: 'u1', api }) };
-});
+}
 vi.mock('../../trade/screen/desk/data', () => ({
   useDeskMarkets: () => ({ status: 'loading' }),
   useDeskApi: () => ({}),
@@ -66,13 +78,6 @@ vi.mock('./history', async (original) => ({
   ...(await original<typeof import('./history')>()),
   useChartHistory: () => ({ state: { status: 'idle' }, load: async () => ({ status: 'idle' }), oldestReachable: 0 }),
 }));
-vi.mock('./owner-values', async (original) => ({
-  ...(await original<typeof import('./owner-values')>()),
-  useChartOwnerValues: () => ({ status: 'ready', data: {}, asOf: 0 }),
-  useChartOwnerCounts: () => ({ status: 'ready', data: {}, asOf: 0 }),
-}));
-import { ChartSourceContext, type ChartSource } from '../../trade';
-import { MarketChartWidget } from './MarketChartWidget';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -114,6 +119,7 @@ const deskMarket = (symbol: string) => ({
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
+  setDefaultPoller(makeTestPoller());
   host = document.createElement('div');
   document.body.appendChild(host);
   world.asked = [];
@@ -123,6 +129,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
+  setDefaultPoller(null);
   host.remove();
 });
 
@@ -131,9 +138,11 @@ async function render(symbol: string) {
   const mounted = root;
   await act(async () =>
     mounted.render(
-      <ChartSourceContext.Provider value={source}>
-        <MarketChartWidget market={deskMarket(symbol)} interval="15m" mode="candles" onInterval={() => {}} onMode={() => {}} />
-      </ChartSourceContext.Provider>,
+      <TestSessionProvider value={{ userId: 'u1', api }}>
+        <ChartSourceContext.Provider value={source}>
+          <MarketChartWidget market={deskMarket(symbol)} interval="15m" mode="candles" onInterval={() => {}} onMode={() => {}} />
+        </ChartSourceContext.Provider>
+      </TestSessionProvider>,
     ),
   );
 }

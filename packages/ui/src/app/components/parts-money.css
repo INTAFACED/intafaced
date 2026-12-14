@@ -1487,7 +1487,7 @@ dialog.app-sheet:not([open]) {
 }
 dialog.app-sheet::backdrop {
   background: var(--app-veil);
-  backdrop-filter: blur(2px);
+  backdrop-filter: none;
 }
 
 /* the amount you type: the system's typed field drawn as the sheet's 56, no box around it, its name under it */

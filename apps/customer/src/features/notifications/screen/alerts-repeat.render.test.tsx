@@ -3,72 +3,87 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const reads = vi.hoisted(() => ({
+import { TestResourceProvider, type ResourceOverride } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
+import AlertsPage from './AlertsPage';
+
+const reads = {
   items: [] as unknown[],
   burst: null as null | { windowMinutes: number; maxTriggers: number },
   maxConditions: null as null | number,
   quotaStatus: 'ready' as 'ready' | 'loading' | 'failed',
-}));
-vi.mock('./use-alerts', () => ({
-  useAlerts: () => ({
-    state: { status: 'ready', items: reads.items, evaluation: { markSource: 'live', canFire: true, code: null } },
-    reload: () => undefined,
-  }),
-  useAlertMarkets: () => ({
-    status: 'ready',
-    markets: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
-    tradable: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
-  }),
-}));
-vi.mock('./use-triggers', () => ({
-  useTriggers: () => ({
-    state: {
-      status: 'ready',
-      page: {
-        retentionDays: 7,
-        items: [
-          {
-            alertId: '11111111-1111-4111-8111-111111111111',
-            seq: 1,
-            marketId: 'm1',
-            condition: 'crossing',
-            targetPrice: '100',
-            markPrice: '101',
-            firedAt: '2026-10-20T10:00:00.000Z',
-            notificationId: null,
-          },
-          {
-            alertId: '11111111-1111-4111-8111-111111111111',
-            seq: 2,
-            marketId: 'm1',
-            condition: 'crossing',
-            targetPrice: '100',
-            markPrice: '99',
-            firedAt: '2026-10-20T11:00:00.000Z',
-            notificationId: null,
-          },
-        ],
-      },
+};
+const LISTED_MARKETS = [
+  { id: 'm1', symbol: 'BTC/USDT', base: 'BTC', quote: 'USDT', spot: true, paper: false, orderable: true, precision: { price: '0.01' } },
+];
+const TRIGGERS_PAGE = {
+  retentionDays: 7,
+  items: [
+    {
+      alertId: '11111111-1111-4111-8111-111111111111',
+      seq: 1,
+      marketId: 'm1',
+      condition: 'crossing',
+      targetPrice: '100',
+      markPrice: '101',
+      firedAt: '2026-10-20T10:00:00.000Z',
+      notificationId: null,
     },
-    reload: () => undefined,
-  }),
-}));
-vi.mock('./use-quota', () => ({
-  useAlertQuota: () => ({
-    state:
-      reads.quotaStatus === 'ready'
-        ? { status: 'ready', quota: { kind: 'price', used: 0, max: 10, burst: reads.burst, maxConditions: reads.maxConditions } }
-        : { status: reads.quotaStatus },
-    reload: () => undefined,
-  }),
-}));
-vi.mock('../../session/session', async (original) => {
-  const real = await original<typeof import('../../session')>();
-  return { ...real, useSession: () => ({ ...real.useSession(), mode: 'Personal', userId: 'u1' }) };
-});
-
-import { SessionProvider } from '../../session';
-import AlertsPage from './AlertsPage';
+    {
+      alertId: '11111111-1111-4111-8111-111111111111',
+      seq: 2,
+      marketId: 'm1',
+      condition: 'crossing',
+      targetPrice: '100',
+      markPrice: '99',
+      firedAt: '2026-10-20T11:00:00.000Z',
+      notificationId: null,
+    },
+  ],
+};
+const reload = () => undefined;
+const MARKETS_RES = { resource: { status: 'ready' as const, data: LISTED_MARKETS }, reload };
+const TRIGGERS_RES = { resource: { status: 'ready' as const, data: TRIGGERS_PAGE }, reload };
+const LOADING_RES = { resource: { status: 'loading' as const }, reload };
+const FAILED_RES = {
+  resource: { status: 'failed' as const, failure: { ok: false as const, reason: 'unreachable' as const, message: 'failed' } },
+  reload,
+};
+let lastAlertsKey = '';
+let lastAlertsRes: unknown = LOADING_RES;
+let lastQuotaKey = '';
+let lastQuotaRes: unknown = LOADING_RES;
+const resourceOverride: ResourceOverride = ((_load: unknown, key: string) => {
+  if (key.startsWith('notify-alert-markets:')) return MARKETS_RES;
+  if (key.startsWith('notify-alerts:')) {
+    const sig = JSON.stringify(reads.items);
+    if (sig !== lastAlertsKey) {
+      lastAlertsKey = sig;
+      lastAlertsRes = {
+        resource: { status: 'ready', data: { items: reads.items, evaluation: { markSource: 'live', canFire: true, code: null } } },
+        reload,
+      };
+    }
+    return lastAlertsRes;
+  }
+  if (key.startsWith('notify-alert-triggers:')) return TRIGGERS_RES;
+  if (key.startsWith('notify-alert-quota:')) {
+    if (reads.quotaStatus === 'ready') {
+      const sig = JSON.stringify([reads.burst, reads.maxConditions]);
+      if (sig !== lastQuotaKey) {
+        lastQuotaKey = sig;
+        lastQuotaRes = {
+          resource: { status: 'ready', data: { kind: 'price', used: 0, max: 10, burst: reads.burst, maxConditions: reads.maxConditions } },
+          reload,
+        };
+      }
+      return lastQuotaRes;
+    }
+    if (reads.quotaStatus === 'failed') return FAILED_RES;
+    return LOADING_RES;
+  }
+  return LOADING_RES;
+}) as ResourceOverride;
 
 let host: HTMLDivElement, root: Root;
 const row = (patch: Record<string, unknown> = {}) => ({
@@ -101,9 +116,11 @@ afterEach(() => {
 const mount = () =>
   act(async () =>
     root.render(
-      <SessionProvider>
-        <AlertsPage />
-      </SessionProvider>,
+      <TestSessionProvider value={{ mode: 'Personal', userId: 'u1' }}>
+        <TestResourceProvider value={resourceOverride}>
+          <AlertsPage />
+        </TestResourceProvider>
+      </TestSessionProvider>,
     ),
   );
 

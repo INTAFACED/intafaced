@@ -26,7 +26,13 @@ export const LIT_LIME = [
   '--lit-link-1',
 ];
 const LIME_PLACE = /\.app-key--lime\b|\.app-act--lime\b|\[aria-current|\[aria-pressed=(['"])true\1\]|gain/;
-const GLOW = { token: '--app-glow', place: /^\.app-shell$/ };
+const AMBIENT = [
+  { token: '--app-glow', place: /^\.app-shell$/ },
+  {
+    token: '--app-e3-depth',
+    place: /^\.(?:app-tabbar|app-sheet|app-palette|app-finder|app-chart__pill|app-pnlchart__pill)$/,
+  },
+];
 const LIME_CLASS_HOME = {
   'app-key--lime': 'packages/ui/src/app/components/key.tsx',
   'app-act--lime': 'packages/ui/src/app/components/quick-actions.tsx',
@@ -158,7 +164,10 @@ export function judgeCss(path, text, lime) {
     const used = [...d.value.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]).filter((n) => lime.has(n));
     if (used.length && !d.keyframes) {
       const parts = d.selector.split(',').map((s) => s.trim());
-      const ok = used.every((n) => (n === GLOW.token ? parts.every((s) => GLOW.place.test(s)) : parts.every((s) => LIME_PLACE.test(s))));
+      const ok = used.every((n) => {
+        const ambient = AMBIENT.find((a) => a.token === n);
+        return ambient ? parts.every((s) => ambient.place.test(s)) : parts.every((s) => LIME_PLACE.test(s));
+      });
       if (!ok) say(`lime (${used.join(', ')}) on "${d.selector}": only the lime key, the chosen tab or chip, or a gain`);
     }
     if (used.length && d.keyframes && !/gain/.test(d.selector)) say(`lime (${used.join(', ')}) in an animation that is not a gain's`);

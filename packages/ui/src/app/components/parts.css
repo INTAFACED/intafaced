@@ -4,6 +4,20 @@
  * the chosen tab or chip, and gains (--app-gain): tooling/ci/app-values.mjs refuses anything else. Load after app.css.
  */
 
+/* Scope V2 Bioluminescent Solid Geist faces, solid surfaces, and solid cents to APP rooms and hosted Shell rooms, excluding /trade (.app-bare) (project-state decision PR #4930). */
+[data-system='app']:not(.app-bare) {
+  --lit-font-ui: var(--app-font-ui);
+  --lit-font-figure: var(--app-font-ui);
+  --lit-font-mono: var(--app-font-mono);
+  --if-font-ui: var(--app-font-ui);
+  --if-font-mono: var(--app-font-mono);
+  --lit-glass-bg: var(--app-panel);
+  --lit-glass-blur: none;
+  --lit-cents-size: 1em;
+  --lit-cents-tone: currentColor;
+  font-family: var(--app-font-ui);
+}
+
 .app-shell {
   min-block-size: var(--app-screen);
   background: var(--app-e0);
@@ -89,7 +103,7 @@
 }
 .app-hero__cents {
   font-size: var(--app-cents);
-  color: var(--app-text-2);
+  color: var(--app-cents-tone);
   letter-spacing: 0;
 }
 .app-hero__cur {
@@ -1073,7 +1087,7 @@ html[data-app-sheet='open'] {
   inset: 0 0 -1000vh;
   z-index: 40;
   background: var(--app-veil);
-  backdrop-filter: blur(2px);
+  backdrop-filter: none;
   animation: app-fade var(--app-m-sheet) var(--app-ease);
 }
 .app-sheet {

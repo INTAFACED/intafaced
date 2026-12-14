@@ -151,9 +151,9 @@ describe('the trade chart draws the colours of the box it is in (intafaced issue
     await act(async () => void savePreferences({ accessibleColours: true }));
     const violet = getComputedStyle(mountPoint).getPropertyValue('--lit-link-2').trim().toLowerCase();
     expect(violet).toMatch(/^#/);
-    expect(lower(candleOptions.at(-1)!)).toEqual({ up: '#a6d94e', down: violet, wickUp: '#a6d94e', wickDown: violet });
+    expect(lower(candleOptions.at(-1)!)).toEqual({ up: '#3ce0a0', down: violet, wickUp: '#3ce0a0', wickDown: violet });
     expect(volumeColours).toHaveLength(2);
-    expect(volumeColours[0]).toContain('#a6d94e');
+    expect(volumeColours[0]).toContain('#3ce0a0');
     expect(volumeColours[1]!.toLowerCase()).toContain(violet);
     expect(volumeColours).not.toEqual(before);
   });

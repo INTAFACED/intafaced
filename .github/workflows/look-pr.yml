@@ -85,6 +85,12 @@ jobs:
           if [ -n "$BEFORE" ]; then sha=$(git rev-parse --verify "${BEFORE}^{commit}"); else sha=$(git rev-parse HEAD^1); fi
           inputs=$(git ls-tree -r "$sha" -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
           { echo "sha=$sha"; echo "key=look-dist-before-$RUNNER_OS-$inputs"; } >> "$GITHUB_OUTPUT"
+      - name: Head inputs for look-dist-after cache
+        id: after-sha
+        if: matrix.side == 'after'
+        run: |
+          inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
+          { echo "dist_key=look-dist-before-$RUNNER_OS-$inputs"; echo "i18n_key=look-i18n-$RUNNER_OS-$inputs"; } >> "$GITHUB_OUTPUT"
       - name: Restore cached Customer app build at the base
         id: dist-cache
         if: matrix.side == 'before'
@@ -92,6 +98,20 @@ jobs:
         with:
           path: apps/customer/dist
           key: ${{ steps.base-sha.outputs.key }}
+      - name: Restore cached Customer app build at the head
+        id: after-dist-cache
+        if: matrix.side == 'after'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.after-sha.outputs.dist_key }}
+      - name: Restore cached i18n build at the head
+        id: after-i18n-cache
+        if: matrix.side == 'after' && steps.after-dist-cache.outputs.cache-hit == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/i18n/dist
+          key: ${{ steps.after-sha.outputs.i18n_key }}
       # Copy the standalone base builder before switching commits, then expand to the full tree so turbo-main hashes match.
       - name: Take the base builder from this run's commit
         if: matrix.side == 'before' && steps.dist-cache.outputs.cache-hit != 'true'
@@ -108,16 +128,16 @@ jobs:
           test -n "$culprit"
           git checkout --detach "$culprit^" && git log -1 --oneline
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: matrix.side != 'before' || steps.dist-cache.outputs.cache-hit != 'true'
+        if: (matrix.side != 'before' || steps.dist-cache.outputs.cache-hit != 'true') && (matrix.side != 'after' || steps.after-dist-cache.outputs.cache-hit != 'true' || steps.after-i18n-cache.outputs.cache-hit != 'true')
         continue-on-error: ${{ matrix.side == 'parent' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.side != 'before' || steps.dist-cache.outputs.cache-hit != 'true'
+        if: (matrix.side != 'before' || steps.dist-cache.outputs.cache-hit != 'true') && (matrix.side != 'after' || steps.after-dist-cache.outputs.cache-hit != 'true' || steps.after-i18n-cache.outputs.cache-hit != 'true')
         continue-on-error: ${{ matrix.side == 'parent' }}
         with:
           node-version-file: .node-version
           cache: pnpm
       - name: Restore main's turbo cache
-        if: matrix.side != 'before' || steps.dist-cache.outputs.cache-hit != 'true'
+        if: (matrix.side != 'before' || steps.dist-cache.outputs.cache-hit != 'true') && (matrix.side != 'after' || steps.after-dist-cache.outputs.cache-hit != 'true' || steps.after-i18n-cache.outputs.cache-hit != 'true')
         continue-on-error: ${{ matrix.side == 'parent' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -125,7 +145,7 @@ jobs:
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
       - name: Restore this pull request's turbo cache
-        if: matrix.side == 'after' && github.event_name == 'pull_request'
+        if: matrix.side == 'after' && github.event_name == 'pull_request' && (steps.after-dist-cache.outputs.cache-hit != 'true' || steps.after-i18n-cache.outputs.cache-hit != 'true')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -153,18 +173,25 @@ jobs:
           path: apps/customer/dist
           key: ${{ steps.base-build.outputs.save_key }}
       - run: pnpm install --frozen-lockfile --filter @intafaced/customer... --filter .
-        if: matrix.side == 'after'
+        if: matrix.side == 'after' && (steps.after-dist-cache.outputs.cache-hit != 'true' || steps.after-i18n-cache.outputs.cache-hit != 'true')
       - run: pnpm install --frozen-lockfile
         if: matrix.side == 'parent'
         continue-on-error: true
       - name: Build the Customer app
-        if: matrix.side != 'before'
+        if: matrix.side == 'parent' || (matrix.side == 'after' && (steps.after-dist-cache.outputs.cache-hit != 'true' || steps.after-i18n-cache.outputs.cache-hit != 'true'))
         continue-on-error: ${{ matrix.side == 'parent' }}
         run: |
           while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           pnpm turbo run build --filter=@intafaced/customer^...
           pnpm --filter @intafaced/customer exec vite build
           if [ "${{ matrix.side }}" = parent ]; then git rev-parse HEAD > apps/customer/dist/look-built-from.txt; fi
+      - name: Save cached i18n build at the head
+        if: matrix.side == 'after' && steps.after-i18n-cache.outputs.cache-hit != 'true' && steps.after-sha.outputs.i18n_key != ''
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/i18n/dist
+          key: ${{ steps.after-sha.outputs.i18n_key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: ${{ matrix.side == 'parent' }}
         with:
@@ -175,7 +202,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.side == 'after'
         with:
-          name: look-i18n
+          name: look-dist-i18n
           path: packages/i18n/dist
           retention-days: 1
           if-no-files-found: error
@@ -247,25 +274,16 @@ jobs:
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: look-i18n
-          path: packages/i18n/dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: look-dist-before
-          path: ${{ runner.temp }}/before
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: look-dist-after
-          path: ${{ runner.temp }}/after
-      - name: Download the reverted commit's parent
-        if: startsWith(github.event.pull_request.head.ref || '', 'revert/auto-')
-        continue-on-error: true
+      - name: Download build artifacts in parallel
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: look-dist-parent
-          path: ${{ runner.temp }}/parent
+          pattern: look-dist-*
+          path: ${{ runner.temp }}/look-art
+          merge-multiple: false
+      - name: Place i18n build
+        run: |
+          mkdir -p packages/i18n/dist
+          cp -R "$RUNNER_TEMP/look-art/look-dist-i18n/." packages/i18n/dist/
 
       # Main's rules: its copy of tooling/ci/look-gate sits next to the pull request's, so relative imports still resolve.
       # The pull request's own copy runs only while main's has no `--pr` (the pull request that adds it).
@@ -289,7 +307,7 @@ jobs:
 
       - name: Look gate on the rooms it changes
         env:
-          LOOK_GATE_WORKERS: 4
+          LOOK_GATE_WORKERS: 6
           # What tells main-bisect's automatic revert (exact-revert.mjs autoRevertOf), as ci.yml's Doctrine gates job sets it.
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
@@ -299,8 +317,8 @@ jobs:
           PR_COMMITS: ${{ github.event.pull_request.commits }}
         run: |
           args=()
-          if [ -f "$RUNNER_TEMP/parent/index.html" ]; then args+=(--parent "$RUNNER_TEMP/parent"); fi
-          node "$GATE" --pr --before "$RUNNER_TEMP/before" --after "$RUNNER_TEMP/after" "${args[@]}" --shard ${{ matrix.shard }}/36 --out look-pr-out
+          if [ -f "$RUNNER_TEMP/look-art/look-dist-parent/index.html" ]; then args+=(--parent "$RUNNER_TEMP/look-art/look-dist-parent"); fi
+          node "$GATE" --pr --before "$RUNNER_TEMP/look-art/look-dist-before" --after "$RUNNER_TEMP/look-art/look-dist-after" "${args[@]}" --shard ${{ matrix.shard }}/36 --out look-pr-out
 
       - name: Keep the pictures and the report
         if: success() || failure()
@@ -336,14 +354,12 @@ jobs:
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download build artifacts in parallel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: look-dist-before
-          path: ${{ runner.temp }}/before
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: look-dist-after
-          path: ${{ runner.temp }}/after
+          pattern: look-dist-*
+          path: ${{ runner.temp }}/look-art
+          merge-multiple: false
 
       # Main's rules, as the look job takes the gate. While main has none, the copy in the commit this run is for: the pull
       # request's merge commit, or by hand the branch it was started on (its `after` may be main, which has none yet).
@@ -363,7 +379,7 @@ jobs:
       - name: Perp desk speed, base against head
         env:
           ALWAYS: ${{ github.event_name == 'workflow_dispatch' && '--always' || '' }}
-        run: node "$MEASURE" --before "$RUNNER_TEMP/before" --after "$RUNNER_TEMP/after" --prove $ALWAYS --out desk-perf-out
+        run: node "$MEASURE" --before "$RUNNER_TEMP/look-art/look-dist-before" --after "$RUNNER_TEMP/look-art/look-dist-after" --prove $ALWAYS --out desk-perf-out
 
       - name: Keep the numbers
         if: success() || failure()
