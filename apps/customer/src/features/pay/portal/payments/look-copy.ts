@@ -24,7 +24,7 @@ const en = {
   previewLabel: 'Checkout preview',
   previewEyebrow: 'Payment request',
   previewItem: 'Sample item',
-  previewAmount: '25 USDC',
+  previewAmount: '25 USDC (sample)',
   previewButton: 'Continue',
   previewNote: 'An example with sample figures. Your customers see your real product and amount.',
   save: 'Save look',

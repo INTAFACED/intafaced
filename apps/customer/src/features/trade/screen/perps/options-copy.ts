@@ -26,10 +26,10 @@ export const deskOptionsCopy = defineCopy('trade.perps.options', {
   'Implied volatility': 'Implied volatility {value}',
   'Contract terms': 'Terms of {contract}',
   'No quotes': 'Volume, open interest, chance of profit and price show — because no options quote feed is published.',
-  'Test quotes': 'No options quote feed is published. Figures shown here are illustrative: no market prices these contracts.',
+  'Test quotes': 'No options quote feed is published. Figures marked DEMO are illustrative: no market prices these contracts.',
   'Outside quotes':
     'Bid, ask, volatility, open interest, volume and delta are {source}’s own quotes for the same contracts, read {time}. Orders here are paper: they fill nothing on {source}. Chance of profit isn’t published, so it shows —.',
-  'Some test quotes': 'A row {source} doesn’t quote shows illustrative figures.',
+  'Some test quotes': 'A row {source} doesn’t quote marks its illustrative figures DEMO.',
   'Some unquoted': 'A row with no quote shows —.',
   'Some stale': 'A price marked “as of” is from {source}’s last good read: the latest read failed.',
   'As of': 'as of {time}',

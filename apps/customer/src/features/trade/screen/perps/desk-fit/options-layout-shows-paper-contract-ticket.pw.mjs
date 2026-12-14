@@ -30,15 +30,15 @@ for (const { width, height } of [
     const shot = (name) =>
       process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-${width}.png` }) : undefined;
     const contract = chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]');
-    await expect(contract.getByRole('button', { name: /at 1,890$/ })).toBeVisible();
+    await expect(contract.getByRole('button', { name: /at 1,890 DEMO$/ })).toBeVisible();
     await contract.scrollIntoViewIfNeeded();
     await shot('options-chain');
     const cells = await contract.getByRole('cell').evaluateAll((all) => all.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]));
     expect(cells.slice(2, 6)).toEqual([
-      ['312', 0],
-      ['845', 0],
-      ['21.8%', 0],
-      ['0.3301', 0],
+      ['312 DEMO', 0],
+      ['845 DEMO', 0],
+      ['21.8% DEMO', 0],
+      ['0.3301 DEMO', 0],
     ]);
     await expect(chain.getByRole('radiogroup', { name: 'Buy or sell' })).toBeVisible();
     await expect(chain.getByRole('radiogroup', { name: 'Call or put' })).toBeVisible();
@@ -47,7 +47,7 @@ for (const { width, height } of [
     const ticket = page.getByTestId('perps-option-ticket');
     await expect(ticket.getByLabel('Size in contracts')).toHaveValue('1');
     await expect(ticket.getByLabel('Limit price')).toHaveValue('1890');
-    await expect(ticket.getByTestId('perps-option-quote')).toHaveText('Mark 1,860 · Ask 1,890');
+    await expect(ticket.getByTestId('perps-option-quote')).toHaveText('Mark 1,860 DEMO · Ask 1,890 DEMO');
     await expect(ticket.getByTestId('perps-option-paper-only')).toHaveText('Options here are paper: no live option order is offered.');
     await expect(ticket.getByTestId('perps-option-paper-only')).toBeInViewport();
     await ticket.getByRole('button', { name: 'Close the option ticket' }).click();
@@ -70,7 +70,7 @@ for (const { width, height } of [
     await page.keyboard.press('Escape');
     await page.getByRole('radiogroup', { name: 'Options chain view' }).getByText('Simulated returns', { exact: true }).click();
     await expect(page.getByRole('radio', { name: 'Simulated returns', exact: true })).toBeChecked();
-    await expect(chain.getByText('60,500')).toBeVisible();
+    await expect(chain.getByText('60,500 DEMO')).toBeVisible();
     const line = await chain.getByRole('img', { name: 'Line chart of the result at expiry' }).boundingBox();
     const panel = await chain.boundingBox();
     await shot('option-returns');

@@ -71,7 +71,7 @@ async function everyFigureTest(page) {
       const at = text.indexOf(f);
       // A figure is an amount or a rate; a count ("12 months", "Repayment 3 of 12") is not a money figure.
       if (!/%| [A-Z]{3}$/.test(f)) continue;
-      expect(text.slice(at, at + f.length + 10), `figure "${f}" says sample`).toMatch(/sample/i);
+      expect(text.slice(at, at + f.length + 9), `figure "${f}" says (sample)`).toContain('(sample)');
     }
   }
 }

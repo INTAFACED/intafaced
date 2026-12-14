@@ -56,7 +56,7 @@ async function previewRoom(page, room) {
     await expect(panel).toHaveAttribute('data-blurred', 'true');
     await expect(panel).toHaveAttribute('aria-label', /sample data/);
   }
-  await expect(root).toContainText('sample');
+  await expect(root).toContainText('DEMO');
   return root;
 }
 
@@ -102,8 +102,8 @@ async function editorRoom(page) {
   await expect(page.getByRole('heading', { name: 'Code editor', level: 1 })).toBeVisible();
   const root = await previewRoom(page, 'editor');
   for (const name of EDITOR_REGIONS) await expect(root.getByRole('region', { name, exact: true }), name).toBeVisible();
-  // The file tree is a tree of files, and the sample rows are marked TEST.
-  await expect(root.getByRole('region', { name: 'Files', exact: true })).toContainText('strategies/two-averages.js');
+  // The file tree is a tree of files, and the sample rows are marked DEMO.
+  await expect(root.getByRole('region', { name: 'Files', exact: true })).toContainText('DEMO');
   return root;
 }
 

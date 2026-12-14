@@ -149,13 +149,13 @@ export function EditorRoom({ paper }: { paper: boolean }) {
         <Region name={t('files')}>
           <ul role="tree" aria-label={t('files')}>
             <li role="treeitem" aria-selected="true">
-              strategies/two-averages.js
+              DEMO strategies/two-averages.js
             </li>
             <li role="treeitem" aria-selected="false">
-              strategies/breakout.js
+              DEMO strategies/breakout.js
             </li>
             <li role="treeitem" aria-selected="false">
-              lib/indicators.js
+              DEMO lib/indicators.js
             </li>
           </ul>
         </Region>
@@ -201,9 +201,9 @@ export function EditorRoom({ paper }: { paper: boolean }) {
           </Button>
           <EnginePanel name={t('compile')}>
             <p className="lt-muted">{t('compileSample')}</p>
-            <ul>
-              <li>0 errors, 0 warnings (sample)</li>
-              <li>built in 0.4 s (sample)</li>
+            <ul lang="zxx">
+              <li>DEMO 0 errors, 0 warnings</li>
+              <li>DEMO built in 0.4 s</li>
             </ul>
           </EnginePanel>
           <a className="lt-link" href={preservePaperHref('/quant', paper)}>
@@ -217,8 +217,8 @@ export function EditorRoom({ paper }: { paper: boolean }) {
           <EnginePanel name={t('debugger')}>
             <p className="lt-muted">{t('debuggerSample')}</p>
             <ul lang="zxx">
-              <li>fast = 101.2</li>
-              <li>slow = 99.8</li>
+              <li>DEMO fast = 101.2</li>
+              <li>DEMO slow = 99.8</li>
             </ul>
           </EnginePanel>
         </Region>
@@ -226,8 +226,8 @@ export function EditorRoom({ paper }: { paper: boolean }) {
           <EnginePanel name={t('profiler')}>
             <p className="lt-muted">{t('profilerSample')}</p>
             <ul lang="zxx">
-              <li>onBar 0.12 ms</li>
-              <li>sma 0.04 ms</li>
+              <li>DEMO onBar 0.12 ms</li>
+              <li>DEMO sma 0.04 ms</li>
             </ul>
           </EnginePanel>
         </Region>

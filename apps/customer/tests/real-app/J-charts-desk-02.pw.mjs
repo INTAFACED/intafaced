@@ -391,7 +391,7 @@ test(`${J} #5 opens a TEST market: a TEST label on the chart title row and on th
   await page.goto('/trade/spot/BTC-USDT');
   const header = page.getByTestId('dk-ticker');
   await expect(header.getByTestId('dk-last')).toBeVisible({ timeout: 30_000 });
-  await expect(header.getByTestId('dk-test')).toHaveCount(0);
+  await expect(header.getByText('TEST', { exact: true })).toHaveCount(0);
   // The picture shows the desk drawn: its chart's candles (the legend comes with the first bar, the canvas once sized)
   // and both sides of the book.
   const deskChart = page.getByTestId('dk-chart');

@@ -32,7 +32,7 @@ const messages = {
   Puts: 'Puts',
   Both: 'Both',
   Paper: 'Paper',
-  'TEST figure': '{value}',
+  'TEST figure': '{value} DEMO',
   Live: 'Live',
   Open: 'Open',
   Closed: 'Closed',
