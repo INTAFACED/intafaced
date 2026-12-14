@@ -259,7 +259,7 @@ test('J-p2p-21 #2 the buyer places the order; the contract deal opens with an id
   await buyerSide.page.reload();
   await expect(order.getByTestId('order-deal-id')).toHaveText(`#${dealId}`);
   await expect(order.getByTestId('order-deal-state')).toHaveText('Funded and locked');
-  await expect(order.getByTestId('order-deal-held')).toHaveText(UNITS.toString());
+  await expect(order.getByTestId('order-deal-held')).toHaveText('10 USDT');
   await expect(order.getByTestId('order-ledger-held')).toHaveText('Nothing: the contract holds these coins');
   const escrowed = await b.query('trades.get', { tradeId });
   expect(escrowed).toMatchObject({ status: 'escrowed', escrowHeld: '0' });
@@ -301,7 +301,7 @@ test('J-p2p-21 #3 the buyer marks paid and the seller releases: the contract rel
   await buyerSide.page.reload();
   const order = buyerSide.page.getByTestId('order-contract-escrow');
   await expect(order.getByTestId('order-deal-state')).toHaveText('Released to the buyer');
-  await expect(order.getByTestId('order-deal-held')).toHaveText('0');
+  await expect(order.getByTestId('order-deal-held')).toHaveText('0 USDT');
   await expect(order.getByTestId('order-ledger-held')).toHaveText('Nothing: the contract holds these coins');
   await buyerSide.context.close();
   await sellerSide.context.close();
@@ -391,7 +391,7 @@ test('J-p2p-21 #5 after the buyer marked paid, the seller finds no Cancel: relea
   await expect(main.getByRole('button', { name: /cancel/i })).toHaveCount(0);
   await expect(actions.getByRole('button', { name: 'Refund to me from the contract', exact: true })).toHaveCount(0);
   await expect(panel.getByTestId('order-deal-state')).toHaveText('Funded and locked');
-  await expect(panel.getByTestId('order-deal-held')).toHaveText(UNITS.toString());
+  await expect(panel.getByTestId('order-deal-held')).toHaveText('10 USDT');
   // A cancel asked of svc-p2p directly is refused too: the coins are the contract's.
   const s = p2p(await api(state.seller));
   const refused = await s.bare.mutate('trades.cancel', { tradeId });

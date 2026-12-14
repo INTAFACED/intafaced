@@ -30,6 +30,8 @@ const en = {
   dealWaiting: 'Waiting for the seller to open and fund the deal',
   dealState: 'Deal on the contract',
   dealHeld: 'Held by the contract',
+  dealHeldValue: '{amount} {asset}',
+  dealHeldUnits: '{units} base units of the token',
   ledgerHeld: 'Held in the ledger',
   ledgerHeldNone: 'Nothing: the contract holds these coins',
   dealUnread: 'The deal could not be read from the chain: {reason}',
@@ -44,6 +46,7 @@ const en = {
   fundSteps: 'Contract escrow: open the deal',
   fundLockSteps: 'Contract escrow: lock the coins',
   fundApprove: 'Allow the escrow contract to take {amount} TEST tokens',
+  fundApproveUnits: 'Allow the escrow contract to take {units} base units of the TEST token',
   fundOpen: 'Open the deal paying the buyer’s wallet',
   fundLock: 'Lock the coins in deal {dealId}',
   release: 'Release from the contract in your wallet',
@@ -68,6 +71,10 @@ const en = {
   attachLock: 'Attach deal {dealId} when its lock is confirmed',
   callReverted: '{step}: reverted on the chain. Nothing changed.',
   callPending: '{step}: no receipt from the chain after a minute. Check it in your wallet, then read the deal again.',
+  strandedSeller:
+    'This order was cancelled after your coins were locked in deal #{dealId}. The contract still holds them: refund them to your wallet.',
+  strandedBuyer:
+    'This order was cancelled after the seller’s coins were locked in deal #{dealId}. The contract holds them until the seller refunds them.',
   noDealId: 'The opened deal’s id could not be read from its transaction.',
   wrongNetwork: 'Your wallet is on another network, so nothing was sent: this deal opens only on {network}.',
   wrongWallet: 'Connect the wallet {address}, which opened this deal.',
