@@ -474,6 +474,40 @@ export function RoutedReview({
         ) : (
           <>
             <TestMark test={chosen.test} />
+            {step === 'approval' && status.builder ? (
+              <section
+                role="dialog"
+                aria-label={t('Approve builder fee')}
+                data-testid="venue-route-approval"
+                className="lt-stack"
+                ref={reveal}
+              >
+                <h3>{t('Approve builder fee')}</h3>
+                <p data-line="approval-words">
+                  {t('Approval words', { venue: chosen.displayName, bps: displayAmount(status.builder.feeBps) })}
+                </p>
+                <p data-line="approval-public">{t('Approval public words', { venue: chosen.displayName })}</p>
+                <Button tone="primary" disabled={busy} onClick={() => void approve()}>
+                  {t('Approve in wallet')}
+                </Button>{' '}
+                <Button
+                  tone="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    setStep('declined');
+                  }}
+                >
+                  {t('Decline')}
+                </Button>
+                {approvalLimit(approving) ? (
+                  <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-route-approval-limit" ref={reveal}>
+                    {t('Approval limit words', { venue: chosen.displayName, detail: approvalLimit(approving) ?? '' })}
+                  </p>
+                ) : (
+                  <OutcomeLine result={approving} owner={owner} venueId={chosen.venueId} approval={{}} />
+                )}
+              </section>
+            ) : null}
             <dl className="lt-kv">
               <div>
                 <dt>{t('Routed to')}</dt>
@@ -550,34 +584,6 @@ export function RoutedReview({
             <AsOfLine asOf={chosen.preview.asOf} />
           </>
         )}
-        {step === 'approval' && chosen && status.builder ? (
-          <section role="dialog" aria-label={t('Approve builder fee')} data-testid="venue-route-approval" className="lt-stack">
-            <h3>{t('Approve builder fee')}</h3>
-            <p data-line="approval-words">
-              {t('Approval words', { venue: chosen.displayName, bps: displayAmount(status.builder.feeBps) })}
-            </p>
-            <p data-line="approval-public">{t('Approval public words', { venue: chosen.displayName })}</p>
-            <Button tone="primary" disabled={busy} onClick={() => void approve()}>
-              {t('Approve in wallet')}
-            </Button>{' '}
-            <Button
-              tone="secondary"
-              disabled={busy}
-              onClick={() => {
-                setStep('declined');
-              }}
-            >
-              {t('Decline')}
-            </Button>
-            {approvalLimit(approving) ? (
-              <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-route-approval-limit" ref={reveal}>
-                {t('Approval limit words', { venue: chosen.displayName, detail: approvalLimit(approving) ?? '' })}
-              </p>
-            ) : (
-              <OutcomeLine result={approving} owner={owner} venueId={chosen.venueId} approval={{}} />
-            )}
-          </section>
-        ) : null}
         {step === 'declined' && chosen ? (
           <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-route-declined">
             {t('Declined words', { venue: chosen.displayName })}
