@@ -279,10 +279,20 @@ test('seal: the required jobs a classification needs', () => {
 
 test('reachesLook: a change a Customer room or the kit draws, or the gate itself (#9325)', () => {
   assert(reachesLook(['apps/customer/src/features/pay/screen/index.tsx']), 'a Customer room');
+  assert(reachesLook(['apps/customer/tests/real-app/look-fixtures.mjs']), 'look-gate fixtures stay in scope');
+  assert(reachesLook(['apps/customer/tests/demo-world/page.mjs']), 'demo-world helpers read by look-gate/desk-perf stay in scope');
+  assert(reachesLook(['apps/customer/src/features/session/session.testkit.tsx']), 'testkits re-exported by src stay in scope');
   assert(reachesLook(['packages/ui/src/lit/tokens.ts']), 'the kit');
   assert(reachesLook(['tooling/ci/look-gate/policy.mjs']), 'the gate');
   assert(reachesLook(['.github/workflows/look-pr.yml']), 'its workflow');
   assert(!reachesLook(['apps/customer/README.md']), 'a doc draws nothing');
+  assert(!reachesLook(['apps/customer/src/data/poll.test.ts']), 'a Customer vitest unit test draws nothing');
+  assert(!reachesLook(['apps/customer/src/features/home/screen/PayYourself.render.test.tsx']), 'a render test draws nothing');
+  assert(!reachesLook(['apps/customer/tests/real-app/J-cex-spot-01.pw.mjs']), 'a Playwright journey test draws nothing');
+  assert(!reachesLook(['apps/customer/vitest.render.config.ts']), 'a Vitest config draws nothing');
+  assert(!reachesLook(['apps/customer/look-baselines/home.png']), 'a saved baseline image draws nothing');
+  assert(!reachesLook(['packages/ui/src/lit/lit.test.ts']), 'a UI unit test draws nothing');
+  assert(!reachesLook(['tooling/ci/look-gate/look-gate.test.mjs']), 'a look-gate unit test draws nothing');
   assert(!reachesLook(['services/svc-pay/src/x.ts', 'apps/admin/src/a.tsx']), 'a service or the console is not a Customer room');
 });
 
