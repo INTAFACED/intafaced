@@ -430,6 +430,10 @@ test(`${J} #3 the founder's Home shows a wallet with venue funds and a partner b
   const shown = page.getByTestId('home-notice').filter({ hasText: HOME_NOTICE_TITLE });
   await expect(shown).toHaveCount(1);
   await expect(shown.getByTestId('home-notice__title')).toContainText(HOME_NOTICE_TITLE);
+  expect(HOME_NOTICE_TITLE, 'project-state decision PR #4936: zero visible TEST on customer screens, J-home-ia-11 #3 named').not.toMatch(
+    /\bTEST\b/i,
+  );
+  await expect(shown.getByTestId('home-notice__title')).not.toContainText(/\bTEST\b/i);
   // Zero visible TEST tags anywhere on Home: no tag element, and no element whose whole text is TEST.
   await expectNoTestTag(page);
   // One inbox row behind Home's bell, the one svc-notify filed for founder b's payment, with no TEST tag beside the amount.
@@ -506,6 +510,8 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   const inbox = await openBell(page);
   const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
   await expect(row).toHaveCount(1);
+  await expect(row.getByText('TEST', { exact: true })).toHaveCount(0);
+  await expectNoTestTag(page);
   // Read again after the page: still exactly the one row the test build's seed filed.
   expect(content()).toBe(contentBefore);
   await stepPicture();
