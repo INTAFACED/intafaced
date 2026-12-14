@@ -9,7 +9,7 @@ export default defineConfig((env) => {
   const config = mergeConfig(app(env), {
     test: {
       include: ['src/app/render-record/**/*.compare.tsx'],
-      passWithNoTests: process.argv.some((arg) => arg.startsWith('--shard')) || Boolean(process.env.INTAFACED_VITEST_SHARD?.trim()),
+      passWithNoTests: process.argv.some((arg) => arg.startsWith('--shard')),
       environment: 'happy-dom',
       testTimeout: 120_000,
       pool: 'forks',

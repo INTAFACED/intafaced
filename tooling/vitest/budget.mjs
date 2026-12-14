@@ -34,18 +34,11 @@ export function nodeStorageOff(version = process.versions.node) {
 }
 
 const RESULTS_REPORTER = fileURLToPath(new URL('../ci/test-results-reporter.mjs', import.meta.url));
-const SHARD_ENV = 'INTAFACED_VITEST_SHARD';
 
 /** External: naming any vitest reporter replaces its defaults. */
 function testResults(env = process.env) {
   if (!env[RESULTS_ENV]) return {};
   return { reporters: ['default', ...(env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), RESULTS_REPORTER] };
-}
-
-/** External: passing `-- --shard=k/n` on turbo's CLI hashes `cliArguments` into every `^build` dependency and misses `turbo-main`. */
-function testShard(env = process.env) {
-  const raw = env[SHARD_ENV]?.trim();
-  return raw ? { shard: raw } : {};
 }
 
 const EXEC_ARGV = [...(nodeStorageOff().execArgv ?? []), ...localWorkerHeap()];
@@ -56,7 +49,6 @@ export const TEST_BUDGET = Object.freeze({
   ...localWorkers(),
   ...(EXEC_ARGV.length ? { execArgv: EXEC_ARGV } : {}),
   ...testResults(),
-  ...testShard(),
   ...workspaceExternalDeps(),
   sequence: { sequencer: TimedShardSequencer },
 });

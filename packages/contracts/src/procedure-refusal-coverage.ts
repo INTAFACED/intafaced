@@ -7,12 +7,7 @@ export function refusalCoverage(records: readonly ProcedureRecord[], ceilingFile
   let dir: string | undefined;
   return {
     setup() {
-      if (
-        process.env.PROCEDURE_REFUSALS_CHECK !== '1' ||
-        process.argv.some((arg) => arg.startsWith('--shard')) ||
-        Boolean(process.env.INTAFACED_VITEST_SHARD?.trim())
-      )
-        return;
+      if (process.env.PROCEDURE_REFUSALS_CHECK !== '1' || process.argv.some((arg) => arg.startsWith('--shard'))) return;
       dir = mkdtempSync(join(tmpdir(), 'refusals-'));
       process.env.PROCEDURE_REFUSALS_SEEN = dir;
     },
