@@ -478,7 +478,7 @@ describe('trade journal: every figure of a closed trade, against the hand-worked
     ];
     const scaled = roundTrips(fills, new Map()).find((t) => t.tradeId === 'y1')!;
     const candles = [candle('09:59', '95', '95'), candle('10:00', '90.5', '104')];
-    const elsewhere = fills.filter((f) => !f.fillId.startsWith('y')).map((f) => f.filledAt);
+    const elsewhere = fills.filter((f) => !f.fillId.startsWith('y')).map((f) => ({ at: f.filledAt, price: f.price }));
     const t = journalTrade(scaled, { stop: null, target: null }, { candles, funding: [], elsewhere });
     expect(t.entryPrice).toBe('99');
     expect(t.excursion).toEqual({

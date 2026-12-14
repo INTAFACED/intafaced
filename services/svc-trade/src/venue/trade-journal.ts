@@ -394,7 +394,7 @@ export function journalTrade(
   read: {
     readonly candles: readonly VenueCandle[];
     readonly funding: readonly UserVenueFundingPayment[] | null;
-    readonly elsewhere?: readonly Date[];
+    readonly elsewhere?: readonly { readonly at: Date; readonly price: Amount }[];
   } & Partial<RulesContext>,
 ): JournalTradeFigures {
   const { candles, funding } = read;
@@ -436,13 +436,15 @@ export function journalTrade(
   let mae: JournalTradeFigures['excursion']['mae'] = null;
   let mfe: JournalTradeFigures['excursion']['mfe'] = null;
   if (complete) {
-    const outside = (read.elsewhere ?? []).filter((t) => t.getTime() < openedAt.getTime() || t.getTime() > closedAt.getTime());
-    const shared = new Set(outside.map(bucketOf));
-    const ranges = window.flatMap((c) =>
-      shared.has(c.openAt.getTime())
-        ? trip.parts.filter((p) => bucketOf(p.filledAt) === c.openAt.getTime()).map((p) => [p.price, p.price] as const)
-        : [[c.lowPrice, c.highPrice] as const],
-    );
+    const outside = (read.elsewhere ?? []).filter((f) => f.at.getTime() < openedAt.getTime() || f.at.getTime() > closedAt.getTime());
+    const ranges = window.map((c) => {
+      const minute = c.openAt.getTime();
+      const theirs = outside.filter((f) => bucketOf(f.at) === minute).map((f) => f.price);
+      if (theirs.length === 0) return [c.lowPrice, c.highPrice] as const;
+      const mine = trip.parts.filter((p) => bucketOf(p.filledAt) === minute).map((p) => p.price);
+      const explained = (edge: Amount) => theirs.some((p) => compare(p, edge) === 0) && mine.length > 0;
+      return [explained(c.lowPrice) ? mine.reduce(min) : c.lowPrice, explained(c.highPrice) ? mine.reduce(max) : c.highPrice] as const;
+    });
     const low = ranges.map(([l]) => l).reduce(min);
     const high = ranges.map(([, h]) => h).reduce(max);
     const worst = long ? low : high;
@@ -646,7 +648,7 @@ export async function workTradeJournal(
       const own = new Set(trip.parts.map((p) => p.fillId));
       const trade = journalTrade(trip, plannedLevels(trip, orders.value, moves), {
         candles,
-        elsewhere: perpFills.filter((f) => f.symbol === trip.symbol && !own.has(f.fillId)).map((f) => f.filledAt),
+        elsewhere: perpFills.filter((f) => f.symbol === trip.symbol && !own.has(f.fillId)).map((f) => ({ at: f.filledAt, price: f.price })),
         funding: funding?.value ?? null,
         warned,
         cooledDown,
