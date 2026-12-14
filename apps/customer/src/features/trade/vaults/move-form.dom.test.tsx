@@ -2,10 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-// The vault deposit form (J-derivatives-31 #2) before and after the venue answers with the person's free USDC. Until it
-// answers, free USDC is unknown: the form shows no zero of ours and a deposit can't be reviewed, so a quick "Review" is
-// never refused against a figure the venue didn't give. Nothing here signs or sends.
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const VAULT = {
@@ -22,15 +19,6 @@ const VAULT = {
 
 const api = { balances: vi.fn(), vaultHoldings: vi.fn() };
 const run = vi.fn();
-vi.mock('../venue/VenueKit', async (actual) => ({
-  ...(await actual<typeof import('../venue/VenueKit')>()),
-  useVenueApi: () => api,
-  useVenueActions: () => ({ run }),
-}));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,7 +39,6 @@ afterEach(() => {
 });
 
 const free = (amount: string) => ({ ok: true, data: { value: [{ asset: 'USDC', free: amount, locked: '0' }] } });
-// The venue's answers are promises already settled (or held by the test): flushing microtasks lets the form read them.
 const settle = () =>
   act(async () => {
     for (let i = 0; i < 10; i += 1) await Promise.resolve();
@@ -61,15 +48,17 @@ const q = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]
 async function show(direction: 'deposit' | 'withdraw' = 'deposit') {
   await act(async () =>
     root.render(
-      <MoveForm
-        owner={OWNER}
-        venue="TEST venue simulator"
-        vault={VAULT}
-        direction={direction}
-        initialAmount="100"
-        onClose={() => {}}
-        onMoved={() => {}}
-      />,
+      <TestVenueProvider api={api} actions={{ run }}>
+        <MoveForm
+          owner={OWNER}
+          venue="TEST venue simulator"
+          vault={VAULT}
+          direction={direction}
+          initialAmount="100"
+          onClose={() => {}}
+          onMoved={() => {}}
+        />
+      </TestVenueProvider>,
     ),
   );
   await settle();
@@ -84,7 +73,6 @@ describe('the vault deposit form before the venue reports free USDC', () => {
     expect(q('vault-free')!.getAttribute('data-value')).toBe('');
     const review = q('vault-review') as HTMLButtonElement;
     expect(review.disabled).toBe(true);
-    // A click while it is held does nothing: no refusal against a zero, no review.
     await act(async () => review.click());
     expect(q('vault-problem')).toBeNull();
     expect(q('vault-review-line')).toBeNull();

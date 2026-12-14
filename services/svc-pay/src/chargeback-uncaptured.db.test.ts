@@ -3,41 +3,19 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import postgres from 'postgres';
-import { founderDisputeListSchema } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import {
-  InsufficientFundsError,
-  MemoryLedger,
-  formatAmount,
-  insuranceFund,
-  merchantProceeds,
-  parseAmount as amt,
-  railBoundary,
-  userAvailable,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, merchantProceeds, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { DISPUTE_FEE_NOTE } from './chargeback-ledger.js';
 import { PostgresDisputeCaseStore } from './fraud/dispute-case-store.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
-import { createFounderMerchantReads } from './namespaces/founder-merchant-reads.js';
-import { listControlAudit } from './control/audit.js';
-import { PayError, PayService, type PaymentView } from './payment-service.js';
+import { PayService, type PaymentView } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * Lost, won, and shortfall outcomes against the real pay tables and MemoryLedger.
- * These fail on main: a lost dispute did not debit the merchant, a won dispute
- * did not restore it, and a short pot refused instead of posting the shortfall.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
-// Main loads every up migration. That includes 0009_pay_submerchant_tree.sql,
-// which createMerchant needs for parent_merchant_id.
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -52,10 +30,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   if (envUrl) {
     const parsed = new URL(envUrl);
     const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-    // createTestDatabase refuses an admin connection whose database does not
-    // end in _test. The shared lead Postgres (test-db.env) is named "test";
-    // the same server already has intafaced_test, and the per-run database
-    // is created from that admin connection.
     if (!name.endsWith('_test')) parsed.pathname = '/intafaced_test';
     return { url: parsed.toString(), stop: async () => undefined };
   }

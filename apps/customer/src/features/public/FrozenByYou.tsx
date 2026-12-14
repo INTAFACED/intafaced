@@ -7,11 +7,6 @@ import { stamp } from '../../shared/time';
 import { accountStatusCopy, selfFreezeCopy } from '../account';
 import { frozenByYouCopy } from './frozen-by-you-copy';
 
-/**
- * After a sign-in to an account its owner froze (J-identity-11 #3, I-account-lifecycle-09): the freeze is named as the
- * person's own, from identity's account status, with when it started, what it stops and how they lift it, never as a
- * generic error. Security holds the lift itself; Continue goes where the sign-in was headed.
- */
 export function FrozenByYou({
   freeze,
   onContinue,
@@ -21,7 +16,6 @@ export function FrozenByYou({
   freeze: AccountRestriction;
   onContinue: () => void;
   onSecurity: () => void;
-  /** `none` when the room frame draws the single `h1`. */
   heading?: 'h1' | 'none';
 }) {
   const { t, languageFor } = frozenByYouCopy.useCopy();
@@ -31,9 +25,7 @@ export function FrozenByYou({
   const lift = freeze.lift.by === 'owner_after_wait' ? freeze.lift.availableAt : null;
   const liftAt = lift === null ? NaN : Date.parse(lift);
   const [now, setNow] = useState(() => Date.now());
-  // The page turns to "reactivate now" when the wait ends while it is open.
   useTimeout(() => setNow(Date.now()), liftAt > now ? Math.min(liftAt - now + 50, 2 ** 31 - 1) : null, now);
-  // An owner wait identity could not state reads as unset, never as open.
   const liftKey = Number.isNaN(liftAt) ? 'liftUnset' : liftAt > now ? 'liftAt' : 'liftNow';
   return (
     <section

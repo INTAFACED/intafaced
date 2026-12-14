@@ -1,15 +1,3 @@
-/**
- * Holdings change over a period on the launch model (J-portfolio-06 #3, PF-balances-02): what each coin in the person's
- * venue account held at the start of the range and now, and what rose or fell over the range.
- *
- * Worked out from the venue's own records: current balances (`balances`, plus vault equity where read), spot/perp fills
- * since `from` (`fills`, using the venue's ceiling quote rounding and fees), and credits from outside since `from`
- * (`arrivals`, or credited `deposits` when a venue exposes no arrivals list). `startAmount = endAmount - netChangeInWindow`.
- *
- * Prices: valued only where a published price applies (`valuation.prices`). Dollar coins (`USDT`, `USDC`) published at
- * par value both ends; volatile coins have no published historical price here, so `startValueUsd` stays null ("Not
- * priced"), never reusing today's price for a past moment.
- */
 import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/money-math';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import type { VenueArrival, VenueBalance, VenueFill } from '../../trade';
@@ -26,7 +14,7 @@ export interface VenueVaultEquity {
   equity: string;
 }
 
-export interface VenueChangeRow {
+interface VenueChangeRow {
   assetId: string;
   startAmount: string;
   endAmount: string;
@@ -117,8 +105,6 @@ export function venueHoldingsChange(input: {
     const start = end - change;
     if (start === 0n && end === 0n) continue;
     const endPrice = priceOf.get(asset) ?? null;
-    // Only dollar coins published at par carry that price at the start of a past window; volatile coins have no
-    // historical price feed here and stay unpriced at the start rather than reusing today's price.
     const startPrice = asset === 'USDT' || asset === 'USDC' ? (priceOf.get(asset) ?? null) : null;
     rows.push({
       assetId: asset,

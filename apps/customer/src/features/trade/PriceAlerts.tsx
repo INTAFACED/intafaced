@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import { parsesAs, type ApiResult } from '../../shared/api';
 import { customerRoomHref } from '../../app/navigation';
 import { useResource } from '../../shared/resource';
+import { useEventListener } from '../../shared/outside';
+import { useLifetime } from '../../shared/lifetime';
 import { Button, Dialog, EmptyState, Failure, Field, Loading } from '../../shared/ui';
 import { useSession } from '../session';
 import type { Listing } from './trade-api';
@@ -24,14 +26,11 @@ import {
   NOTIFY_CANCEL_ALERT,
   NOTIFY_EVALUATE_ALERT,
 } from '@intafaced/contracts/notify-notify-procedures';
+import { Stamp } from '../../shared/Stamp';
+import { RefusalReference } from '../../shared/refusal-reference';
 
-// Alert targets permit arbitrary decimal precision. The 18-place money parser
-// would silently change a threshold; prices never pass through a JS number.
 const validPrice = (value: string) => /^\+?\d+(?:\.\d+)?$/.test(value.trim()) && /[1-9]/.test(value.trim());
 const positive = priceAlertSchema.shape.targetPrice.refine(validPrice);
-/** A watch as svc-notify answers it, narrowed to what this panel shows: a positive target, and a fired watch has its time. */
-// This panel only manages level alerts (no condition, or above/below a level); a crossing alert is kept on the alerts page,
-// because its evaluation depends on the side the price was last seen on.
 const alertSchema = priceAlertSchema
   .pick({
     id: true,
@@ -142,21 +141,12 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
   } | null>(null);
   const key = storageKey(userId);
   const [stored, setStored] = useState<Stored>(() => readMarker(key));
-  const alive = useRef(true),
-    running = useRef(false),
+  const running = useRef(false),
     controller = useRef<AbortController | null>(null);
-  useEffect(() => {
-    alive.current = true;
-    const changed = (event: StorageEvent) => {
-      if (event.key === key || event.key === null) setStored(readMarker(key));
-    };
-    window.addEventListener('storage', changed);
-    return () => {
-      alive.current = false;
-      controller.current?.abort();
-      window.removeEventListener('storage', changed);
-    };
-  }, [key]);
+  const alive = useLifetime(() => controller.current?.abort(), key);
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (event.key === key || event.key === null) setStored(readMarker(key));
+  });
   const rows =
     read.resource.status === 'ready'
       ? read.resource.data.items.filter(
@@ -329,8 +319,6 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
             }
           }
         }
-        // Only the matching original response can release this local attempt.
-        // A later list row, matching create parameters or empty read cannot.
         const absentCreateService =
           !outcome.ok &&
           original.action === 'create' &&
@@ -466,7 +454,7 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
                 <Copy k="unit" params={{ quote: market.quote, base: market.base }} />
               </p>
             )}
-            {result.code && <code lang="">{result.code}</code>}
+            {result.code && <RefusalReference code={result.code} />}
           </section>
         )}
         {review && !stored.marker ? (
@@ -642,14 +630,14 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
                 <p>
                   <Copy k="created" />:{' '}
                   <time lang="" dateTime={selected.createdAt}>
-                    {selected.createdAt}
+                    <Stamp at={selected.createdAt} />
                   </time>
                 </p>
                 {selected.firedAt && (
                   <p>
                     <Copy k="firedAt" />:{' '}
                     <time lang="" dateTime={selected.firedAt}>
-                      {selected.firedAt}
+                      <Stamp at={selected.firedAt} />
                     </time>
                   </p>
                 )}

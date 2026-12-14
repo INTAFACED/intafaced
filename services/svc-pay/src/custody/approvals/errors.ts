@@ -1,20 +1,7 @@
-import { TRPCError } from '@intafaced/contracts/trpc';
+import type { TRPCError } from '@intafaced/contracts/trpc';
+import { mapPayDomainError, PayDetailedDomainError } from '../../namespaces/trpc-domain-error.js';
 
-export type CustodyApprovalErrorCode =
-  | 'custody_approval.quorum_unset'
-  | 'custody_approval.executor_unwired'
-  | 'custody_approval.conflict'
-  | 'custody_approval.not_found'
-  | 'custody_approval.not_pending'
-  | 'custody_approval.expired'
-  | 'custody_approval.hash_mismatch'
-  | 'custody_approval.initiator_cannot_decide'
-  | 'custody_approval.approver_not_registered'
-  | 'custody_approval.wrong_kind'
-  | 'custody_approval.approver_unknown'
-  | 'custody_approval.list_limit_unset';
-
-const KIND: Record<CustodyApprovalErrorCode, TRPCError['code']> = {
+const KIND = {
   'custody_approval.quorum_unset': 'PRECONDITION_FAILED',
   'custody_approval.executor_unwired': 'PRECONDITION_FAILED',
   'custody_approval.conflict': 'CONFLICT',
@@ -27,21 +14,11 @@ const KIND: Record<CustodyApprovalErrorCode, TRPCError['code']> = {
   'custody_approval.wrong_kind': 'BAD_REQUEST',
   'custody_approval.approver_unknown': 'NOT_FOUND',
   'custody_approval.list_limit_unset': 'BAD_REQUEST',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-/** One typed refusal per rule. `code` reaches the client in the message and as `error.data.cause.code`; `detail` is safe to show. */
-export class CustodyApprovalError extends Error {
-  constructor(
-    readonly code: CustodyApprovalErrorCode,
-    message: string,
-    readonly detail: Record<string, unknown> = {},
-  ) {
-    super(message);
-    this.name = 'CustodyApprovalError';
-  }
-}
+export type CustodyApprovalErrorCode = keyof typeof KIND;
+export class CustodyApprovalError extends PayDetailedDomainError<CustodyApprovalErrorCode> {}
 
-/** What an executor throws: `retryable` keeps the task `approved` so the same task runs again; otherwise it ends `failed` with `code`. */
 export class CustodyTaskExecutionError extends Error {
   constructor(
     readonly code: string,
@@ -53,10 +30,4 @@ export class CustodyTaskExecutionError extends Error {
   }
 }
 
-export function custodyApprovalToTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof CustodyApprovalError) {
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}`, cause: error });
-  }
-  return error;
-}
+export const custodyApprovalToTrpcError = mapPayDomainError(CustodyApprovalError, KIND);

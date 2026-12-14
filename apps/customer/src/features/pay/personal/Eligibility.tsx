@@ -12,8 +12,6 @@ type Check = ProcedureOutput<typeof P2P_ACCESS_ELIGIBILITY>['checks'][number];
 const MET_LOOK = 'lt-hint';
 const UNMET_LOOK = 'lt-refusal';
 
-/** One check's reason in words. The service sends a code; the words are the app's. */
-
 export function eligibilityReason(t: CopyT, check: Check): string {
   const { id, state, reason } = check;
   if (id === 'verification') {
@@ -35,34 +33,28 @@ export function eligibilityReason(t: CopyT, check: Check): string {
   return t('reason_other');
 }
 
-/**
- * How P2P works and the scams to watch for, always shown beside a take. Guidance only: nothing to tick or accept, and
- * nothing is sent (owner decision 2026-10-27 dropped the forced acceptance, not the advice).
- */
 export function StaySafe() {
   const { t } = eligibilityCopy.useCopy();
   return (
-    <section aria-label={t('safeTitle')} data-testid="p2p-stay-safe">
-      <h4>{t('safeTitle')}</h4>
-      <p className="lt-hint">{t('safeIntro')}</p>
-      <ul>
-        <li>{t('safeRole')}</li>
-        <li>{t('safeOutside')}</li>
-        <li>{t('safeProhibited')}</li>
-        <li>{t('safeFakeReceipt')}</li>
-        <li>{t('safePhishing')}</li>
-        <li>{t('safeMiddle')}</li>
-        <li>{t('safePressure')}</li>
-        <li>{t('safeCancelAfterPay')}</li>
-      </ul>
-    </section>
+    <details>
+      <summary className="app-link">{t('safeTitle')}</summary>
+      <div className="app-p2p-safe" role="region" aria-label={t('safeTitle')} data-testid="p2p-stay-safe">
+        <p>{t('safeIntro')}</p>
+        <ul>
+          <li>{t('safeRole')}</li>
+          <li>{t('safeOutside')}</li>
+          <li>{t('safeProhibited')}</li>
+          <li>{t('safeFakeReceipt')}</li>
+          <li>{t('safePhishing')}</li>
+          <li>{t('safeMiddle')}</li>
+          <li>{t('safePressure')}</li>
+          <li>{t('safeCancelAfterPay')}</li>
+        </ul>
+      </div>
+    </details>
   );
 }
 
-/**
- * Every requirement for taking an ad, as `access.eligibility` reports it: met, not met with the step that fixes it, or
- * unknown. `compact` lists only what is not met (the ad's take panel); the hub lists all of them.
- */
 export function P2PEligibilityPanel({ pay, userId, compact = false }: { pay: PersonalPayApi; userId: string | null; compact?: boolean }) {
   const { t } = eligibilityCopy.useCopy();
   const eligibility = useResource((signal) => pay.eligibility(signal), `pay:p2p-eligibility:${userId}`);

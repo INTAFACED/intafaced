@@ -1,11 +1,3 @@
-//! AC-catalogue-03 and AC-enrolment-01: the courses staff made, on the learner side: the public catalogue, a course's
-//! public page and enrolling in it (`curriculum/course-learners.ts`).
-//!
-//! A published course is listed and its page is public; anything else is `academy.course_not_found`. Enrolling on the
-//! free audit track is keyed by the one open enrolment a learner may hold; a repeat answers with it. The paid
-//! certificate track is open only on a priced course while course payments are set up, and needs the learner's recorded
-//! purchase (`academy.payment_required`). No money moves here.
-
 use super::sql::Pool;
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
@@ -45,7 +37,6 @@ fn not_found(slug: &str) -> Refusal {
     .into()
 }
 
-/// One track: its name, whether it is free, and why it is closed.
 struct Track {
     track: &'static str,
     free: bool,
@@ -59,7 +50,6 @@ pub struct CourseLearners<'a> {
 }
 
 impl CourseLearners<'_> {
-    /// The published courses, most recently published first, up to `limit`.
     pub fn published(&self, limit: i64) -> Result<Json, Refusal> {
         let rows = sql::on_pool(self.pool, |c| {
             q(
@@ -102,7 +92,6 @@ impl CourseLearners<'_> {
         Ok(Json::Array(cards))
     }
 
-    /// A published course's page; signed in, the reader's own enrolment opens what is released.
     pub fn page(&self, slug: &str, reader_id: Option<&str>, now: i64) -> Result<Json, Refusal> {
         let course = self.published_row(slug)?;
         let view = self.preview.view(&course.id, reader_id, now)?;
@@ -112,14 +101,12 @@ impl CourseLearners<'_> {
         }
     }
 
-    /// The terms of enrolling and the caller's own open enrolment.
     pub fn terms(&self, user_id: &str, slug: &str) -> Result<Json, Refusal> {
         let course = self.published_row(slug)?;
         let open = sql::on_pool(self.pool, |c| open(c, &course.id, user_id))?;
         Ok(self.terms_of(&course, open))
     }
 
-    /// Enrol on an open track. A repeat while enrolled answers with the same enrolment.
     pub fn enrol(&self, user_id: &str, slug: &str, track: &str, now: i64) -> Result<Json, Refusal> {
         sql::begin(self.pool, |tx| {
             let course = first(
@@ -169,7 +156,6 @@ impl CourseLearners<'_> {
         })
     }
 
-    /// Leave the enrolment that began at `enrolled_at` (its business key); a repeat answers with the terms as they stand.
     pub fn leave(
         &self,
         user_id: &str,
@@ -283,7 +269,6 @@ impl CourseLearners<'_> {
     }
 }
 
-/// The caller's open enrolment: its track and start.
 fn open(
     c: &mut impl GenericClient,
     course_id: &str,

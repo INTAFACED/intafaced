@@ -1,16 +1,23 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import * as webauthnLib from '@simplewebauthn/server';
 import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { PlaceDoor } from './place-door.js';
 import { newlyEnrolledPasskeyOpensSession, openLiveSessionAfterNewlyEnrolledPasskey } from './enroll-after-last-session-open.js';
 
-// The WebAuthn library, watched: opening a seat after a passkey must never start a ceremony of its own.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
 });
 
-/** The code a synchronous check refuses with, or null when it passes. */
 function refusalOf(check: () => void): unknown {
   try {
     check();
@@ -20,7 +27,6 @@ function refusalOf(check: () => void): unknown {
   }
 }
 
-/** A call's outcome: its answer, or the code it refused with. */
 async function settle<T>(p: Promise<T>): Promise<{ value: T } | { code: unknown }> {
   try {
     return { value: await p };
@@ -47,7 +53,7 @@ function fakeSql(creds: unknown[] | null, session?: { id: string; user_id: strin
           id: session.id,
           user_id: session.user_id,
           revoked: session.revoked,
-          expires_at: new Date(Date.now() + 60_000),
+          expires_at: new Date(TEST_NOW_MS + 60_000),
         },
       ];
     }
@@ -143,19 +149,16 @@ describe('newlyEnrolledPasskeyOpensSession — enroll after last unenroll', () =
       const base = fakeSql([enrolledAgain], seat);
       const baseOut = await settle(new PlaceDoor(base).assertSessionLive('live-1'));
       expect(ownOut).toEqual(baseOut);
-      // One read of the stored passkeys (the gate), then the door's own read of the seat, and nothing written.
       expect(own.statements[0]).toBe('select webauthn_creds from users where id = ? limit 1');
       expect(own.statements.slice(1)).toEqual(base.statements);
       expect(own.statements.filter((s) => /insert\s+(into\s+)?(challenges|sessions)/.test(s))).toEqual([]);
     }
-    // A live seat of someone else is denied, never opened for this person.
     await expect(
       openLiveSessionAfterNewlyEnrolledPasskey(fakeSql([enrolledAgain], { id: 'live-1', user_id: 'someone-else', revoked: false }), {
         userId: A,
         sessionId: 'live-1',
       }),
     ).rejects.toMatchObject({ code: 'auth.session_denied' });
-    // Refused at the gate, the door never runs: only the passkey read.
     for (const creds of [[enrolledUnverified], []]) {
       const refused = fakeSql(creds, { id: 'live-1', user_id: A, revoked: false });
       await expect(openLiveSessionAfterNewlyEnrolledPasskey(refused, { userId: A, sessionId: 'live-1' })).rejects.toMatchObject({

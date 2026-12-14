@@ -1,14 +1,3 @@
-/**
- * Unit card — IDENTITY_MAX_SUB_ACCOUNTS refuse-closed
- *
- * 1. Promise: blank / unset is unpublished (undefined). Owner-explicit 25
- *    parses as 25. Garbage / 0 / over-max refuse boot. env.ts has no .default(25).
- * 2. Break: z.coerce.number().default(25) makes blank look published.
- * 3. Done bar: production env.ts loadEnv (not a forked slice) + source pin.
- * 4. Class M
- * 5. Paths: env.ts via loadEnv at import (same as boot)
- * 6. RED: unset parses as 25, or .default(25) returns
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const SECRET = 's'.repeat(32);

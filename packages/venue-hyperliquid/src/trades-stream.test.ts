@@ -114,10 +114,8 @@ describe('Hyperliquid trades push (#12930)', () => {
     s.socket().onopen?.();
     expect(s.socket().sent).toContainEqual({ method: 'subscribe', subscription: { type: 'trades', coin: 'BTC' } });
     s.socket().confirmAll();
-    // A market with no trade yet: the confirmation alone says the push is live.
     expect(heard).toEqual([[]]);
 
-    // The burst the venue sends on subscribing, oldest first, then one repeated and one new.
     s.socket().push('trades', [trade(101, '60500.0', 'B', T0 + 1), trade(102, '60501.0', 'A', T0 + 2)]);
     s.socket().push('trades', [trade(102, '60501.0', 'A', T0 + 2), trade(103, '60502.5', 'B', T0 + 3)]);
     expect(heard.slice(1).map(ids)).toEqual([['101', '102'], ['103']]);
@@ -131,21 +129,18 @@ describe('Hyperliquid trades push (#12930)', () => {
       tradedAt: new Date(T0 + 3),
     });
 
-    // A second watcher on the same market hears what is held, oldest first, at once; the venue is asked once.
     const second: (readonly VenuePrint[])[] = [];
     const stopSecond = s.venue.watchTrades!('BTC-PERP', { onTrades: (x) => second.push(x), onRefusal: () => {} });
     await expect.poll(() => second.length).toBe(1);
     expect(ids(second[0]!)).toEqual(['101', '102', '103']);
     expect(s.socket().sent.filter((m) => m.method === 'subscribe')).toHaveLength(1);
 
-    // A watched subscription is never idle.
     s.tick(IDLE_MS + PING_MS);
     s.socket().push('trades', [trade(104, '60503.0', 'A', T0 + 4)]);
     s.runTicks();
     expect(s.socket().sent.filter((m) => m.method === 'unsubscribe')).toHaveLength(0);
     expect(ids(heard.at(-1)!)).toEqual(['104']);
 
-    // A dropped socket refuses venue_down, and the watch subscribes again on reconnect.
     s.socket().onclose?.();
     expect(refusals.at(-1)).toMatchObject({ venueId: HL_TESTNET_VENUE_ID, code: 'venue_down' });
     s.tick(5_000);

@@ -1,10 +1,3 @@
-/**
- * The status page desk (SP-status-01, SP-status-05): what the founders define on svc-notify's public status page, what a
- * visitor reads there now, and the badge snippets another page can show. Pure and browser safe.
- *
- * Nothing here invents a state: a component's state, basis and reading come from `statusPage.read`, and a blank owner value
- * stays blank. A component with a `source` is an outside dependency whose readings a founder enters by hand.
- */
 import {
   STATUS_COMPONENT_ID,
   STATUS_COMPONENTS_MAX,
@@ -28,14 +21,12 @@ export interface StatusDefinition {
   readonly subscribeRatePerHour: number | null;
   readonly revision: number;
   readonly updatedAt: string | null;
-  /** The public site address badge links are built on; null when svc-notify has none (NOTIFY_PUBLIC_ORIGIN). */
   readonly publicOrigin: string | null;
 }
 
 const intOrNull = (v: unknown): v is number | null => v === null || Number.isInteger(v);
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
 
-/** `statusPage.definition` and `statusPage.configure` answers; null for any other shape. */
 export function readDefinition(raw: unknown): StatusDefinition | null {
   if (!isRecord(raw) || !Array.isArray(raw.components)) return null;
   const components: StatusComponentDefinition[] = [];
@@ -44,7 +35,6 @@ export function readDefinition(raw: unknown): StatusDefinition | null {
     components.push({ id: c.id, name: c.name, group: c.group, source: c.source });
   }
   const { componentCap, stalenessSeconds, uptimeDays, challengeBits, subscribeRatePerHour, revision, updatedAt } = raw;
-  // An svc-notify from before the address was added answers without it: no address, not an unreadable definition.
   const publicOrigin = raw.publicOrigin ?? null;
   if (
     !intOrNull(componentCap) ||
@@ -78,7 +68,6 @@ export interface StatusDeskView {
   readonly asOf: string;
 }
 
-/** What a founder sees after a change: the stored answer, or a refusal in words with whether anything changed. */
 export type StatusDeskReply =
   | { readonly ok: true; readonly what: 'configured' | 'recorded' }
   | { readonly ok: false; readonly title: string; readonly body: string; readonly next: string; readonly changed: 'no' | 'unknown' };
@@ -93,7 +82,6 @@ export const STATE_WORDS: Readonly<Record<StatusPageState | 'none_defined', stri
   none_defined: 'No components defined',
 };
 
-/** Why the page shows what it shows for one component, in a founder's words. */
 export const BASIS_WORDS: Readonly<Record<StatusComponentBasis, string>> = {
   incident: 'set by an open incident',
   maintenance: 'set by a maintenance window in progress',
@@ -106,7 +94,6 @@ export const BASIS_WORDS: Readonly<Record<StatusComponentBasis, string>> = {
 export const READING_STATES = ['operational', 'degraded', 'partial_outage', 'major_outage', 'maintenance'] as const;
 export type ReadingState = (typeof READING_STATES)[number];
 
-/** How long ago, in whole units, never in the future. `at` is the read time, so server and browser print the same. */
 export function ageWords(observedAt: string, at: string): string {
   const ms = Date.parse(at) - Date.parse(observedAt);
   if (!Number.isFinite(ms)) return 'at an unknown time';
@@ -117,7 +104,6 @@ export function ageWords(observedAt: string, at: string): string {
   return `${Math.floor(s / 86_400)} d ago`;
 }
 
-/** One editable row. Blank group and source are null; ids follow the service's pattern. */
 export interface ComponentDraft {
   readonly id: string;
   readonly name: string;
@@ -132,7 +118,6 @@ export const toDraft = (c: StatusComponentDefinition): ComponentDraft => ({
   source: c.source ?? '',
 });
 
-/** An owner value as typed: blank is null (cleared), anything else a whole number inside the service's bounds. */
 function ownerValue(raw: string, max: number, label: string): { ok: true; value: number | null } | { ok: false; why: string } {
   const text = raw.trim();
   if (text === '') return { ok: true, value: null };
@@ -159,10 +144,6 @@ export type ConfigureBody = {
   readonly reason: string;
 };
 
-/**
- * The change a founder asks for, checked before it leaves the browser. The service checks it again (and the cap), so this
- * only catches what can be said without it. Subscription safeguards are not part of this form and stay as they are.
- */
 export function checkDefinition(
   draft: DefinitionDraft,
   expectedRevision: number,
@@ -205,10 +186,6 @@ export function checkDefinition(
   };
 }
 
-/**
- * A reading entered by hand for an outside component: its state and the source the definition names. The console server
- * stamps the time when it sends it, so a founder's own clock never decides it.
- */
 export function readingFor(component: StatusComponentDefinition, state: ReadingState) {
   if (component.source === null) return null;
   return { componentId: component.id, state, source: component.source };
@@ -216,7 +193,6 @@ export function readingFor(component: StatusComponentDefinition, state: ReadingS
 
 const escapeAttr = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-/** The badge links for the whole page (`componentId` null) or one component, on the public site address. */
 export function badgeSnippets(origin: string, componentId: string | null, name: string) {
   const site = origin.replace(/\/+$/, '');
   const image = `${site}/api/notify/status/badge.svg${componentId ? `?component=${encodeURIComponent(componentId)}` : ''}`;

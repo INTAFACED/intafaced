@@ -1,10 +1,3 @@
-/**
- * D26-P0-01 — execution.house-tenant mount vs tracker honest gaps.
- *
- * Stage-1 external-only sealed tenant mechanism on svc-execution.
- * Internal-venue half + existence disclosure remain Class X residuals.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

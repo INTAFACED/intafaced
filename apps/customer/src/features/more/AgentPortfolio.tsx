@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import { DataTable, Field, Panel } from './agent-room/parts';
 import type { ApiResult } from '../../shared/api';
 import { useVenueMode, VenueFrame } from '../trade';
 import { agentPortfolioCopy } from './agent-portfolio-copy';
 import type { OwnAgent } from '@intafaced/contracts/agents-own';
 import { proposalSchema, listSchema, ordersSchema, approvedSchema } from '@intafaced/contracts/customer-more-agentportfolio';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Proposal = z.infer<typeof proposalSchema>;
 
@@ -47,12 +48,11 @@ function Refused({ refusal }: { refusal: Refusal }) {
   return (
     <p role="alert">
       {KNOWN.has(refusal.code) ? t(`code_${refusal.code.replaceAll('.', '_')}` as 'code_other') : t('code_other')}{' '}
-      <code lang="zxx">{refusal.code}</code>
+      <RefusalReference code={refusal.code} />
     </p>
   );
 }
 
-/** "BTC 25, ETH 10" as targets; null when a part is not an asset and a percent. */
 function targetsOf(text: string): { asset: string; percent: string }[] | null {
   const parts = text
     .split(',')
@@ -93,7 +93,6 @@ function Planner({ agent }: { agent: OwnAgent }) {
   const loaded = useResource((signal) => api.rest(`${base}/rebalances`, listSchema, { signal }), `own-rebalances:${agent.id}`);
   const orders = useResource((signal) => api.rest(`${base}/orders`, ordersSchema, { signal }), `own-orders:${agent.id}`);
   const [text, setText] = useState('');
-  // The proposal's id is chosen once per ask: the same ask sent again is the same proposal, never a second one.
   const [proposalId, setProposalId] = useState(() => crypto.randomUUID());
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -170,13 +169,15 @@ function Planner({ agent }: { agent: OwnAgent }) {
       {refused ? <Refused refusal={refused} /> : null}
       {said ? <p role="status">{said}</p> : null}
       <section role="region" aria-label={t('proposals')}>
-        <h3>{t('proposals')}</h3>
+        <Text as="h3" variant="label">
+          {t('proposals')}
+        </Text>
         {shown && shown.length === 0 ? <p className="lt-muted">{t('none')}</p> : null}
         {(shown ?? []).map((p) => (
           <article key={p.proposalId} aria-label={`${t('proposal')} ${p.proposalId}`} data-proposal-id={p.proposalId}>
-            <h4>
+            <Text as="h4" variant="label">
               {t('proposal')} {p.test ? 'TEST' : ''}
-            </h4>
+            </Text>
             <p data-testid="proposal-status">{t(`status_${p.status}`)}</p>
             <DataTable label={t('holdings')} headers={[t('colAsset'), t('colHeld'), t('colPrice'), t('colValue'), t('colTarget')]}>
               {p.holdings.map((h) => {

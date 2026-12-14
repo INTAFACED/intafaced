@@ -1,11 +1,3 @@
-/**
- * Test-only ladder numbers. Not owner D3. Not imported by production modules.
- *
- * Live jobs omit `ladderPolicy` until DIRECTION §8 names the table
- * (`skipped_d3_unset`). These values exist so mechanism tests have a coherent
- * policy object. They are deliberately coarse so nobody reads them as a
- * calibrated risk opinion.
- */
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
 import type { LiquidationLadderDeps } from './liquidation-tick.js';
@@ -22,7 +14,6 @@ export const DEFAULT_FUTURES_LADDER_POLICY: FuturesLadderPolicy = {
   maxTrancheBps: 2_500,
 };
 
-/** Deep book + full-close tranche so bankrupt ticks still seize without flattening. */
 export function deepFullCloseLadder(overrides: Partial<LiquidationLadderDeps> = {}): LiquidationLadderDeps {
   return {
     depth: {

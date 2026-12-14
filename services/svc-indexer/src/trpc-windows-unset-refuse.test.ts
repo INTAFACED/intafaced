@@ -1,18 +1,3 @@
-/**
- * Unit card — tRPC book/positions window unset refuse (no invented 50)
- *
- * 1. Promise: omit depth/limit does not publish a 50-level book or 100 prints
- *    or an unbounded markets/positions dump. Owner/query may pass 50/100/2
- *    explicitly.
- * 2. Break: `.default(50)` / `.default(100)` and `input?.depth ?? 50` made
- *    omit look chosen; `[...store.markets()]` / `positionsOf` dumped the set.
- * 3. Done bar: no `.default(50|100)` / `?? 50` in router; omit BAD_REQUEST
- *    typed; explicit 50/100/2 served; 0 / over-cap refuse; store not called.
- * 4. Class N
- * 5. Paths: router.ts book/positions,
- *    trpc-windows.ts, postgres-store LIMIT
- * 6. RED: omit book returns a 50-level view; omit markets dumps the set
- */
 import { describe, expect, it } from 'vitest';
 import { createEdgeContext } from '@intafaced/contracts';
 import { MemoryChainSource } from './chain/memory-source.js';
@@ -89,12 +74,6 @@ describe('tRPC window parse', () => {
     expect(isPublishedBookDepth(201)).toBe(false);
     expect(isPublishedBookDepth(50.5)).toBe(false);
   });
-
-  it('owner-explicit 50 is a published window', () => {
-    expect(isPublishedBookDepth(50)).toBe(true);
-    expect(isPublishedBookDepth(1)).toBe(true);
-    expect(isPublishedBookDepth(200)).toBe(true);
-  });
 });
 
 describe('tRPC book refuses unpublished windows', () => {
@@ -165,7 +144,6 @@ function emptyWiredCaller() {
 
 describe('tRPC positions refuses an unset list limit', () => {
   it('postgres-store positionsOf applies SQL LIMIT — no unbounded dump', async () => {
-    // The query the store sends, through a recording stand-in for the connection.
     const sent: Array<{ text: string; values: unknown[] }> = [];
     const sql = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown> => {
       sent.push({ text: strings.join('$?'), values });

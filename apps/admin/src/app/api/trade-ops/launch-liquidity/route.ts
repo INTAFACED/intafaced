@@ -6,17 +6,6 @@ import { planDraft } from '@/lib/trade-ops/maker-programme-drafts';
 import { checkPlan, LAUNCH_PLAN_ACTION_TYPE, LAUNCH_PLAN_MAKER_UNKNOWN, type PlanInput } from '@/lib/trade-ops/maker-programme-model';
 import { LAUNCH_PLAN_POLICY_VERSION, planPayloadHash } from '@/lib/trade-ops/maker-programme-view';
 
-/**
- * Launch-liquidity room (J-cex-spot-20 #8, RC-cex-spot-09), through svc-trade `admin.launchLiquidity.*` and identity's
- * approvals.
- *
- *   POST { action: 'propose', market, draft }               file the two-person request for the market's next plan version
- *   POST { action: 'apply',   market, draft, approvalId }   write it, once APPROVED
- *
- * The version is read here from svc-trade. A blank refuses `trade.launch_plan_unset` by name, and a maker who is not an
- * active programme member refuses `trade.launch_plan_maker_unknown`, before anything is filed; svc-trade checks both
- * again in the transaction that writes. Capital figures are plan records, not balances: nothing here moves money.
- */
 export const dynamic = 'force-dynamic';
 
 const TOKEN = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -26,7 +15,6 @@ const bad = (code: string, message: string) => refused(code, message, 400);
 async function planReq(
   ctx: TradeCtx,
   body: Record<string, unknown>,
-  /** The approval's own version on apply; on propose, the market's current version is read. */
   boundVersion?: string,
 ): Promise<Outcome<{ market: string; plan: PlanInput; expectedVersion: string; payloadHash: string }>> {
   const market = typeof body.market === 'string' ? body.market : '';

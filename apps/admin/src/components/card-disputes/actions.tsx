@@ -34,7 +34,6 @@ async function post(body: Record<string, unknown>): Promise<Answer> {
 
 const sentence = (a: Answer): string => refusalWords(a.code ?? null) ?? a.message ?? 'svc-bank refused this.';
 
-/** The steps open to a case in its state. Each form keeps its step key until the step is stored, so a lost reply is safe to repeat. */
 export function DisputeActions({ disputeId, state, credited }: { disputeId: string; state: DisputeState; credited: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

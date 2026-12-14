@@ -1,11 +1,5 @@
-import type { AcademyFeaturedSlot, AcademyTopic, AcademyTopicList } from '@intafaced/contracts/academy-courses';
+import type { AcademyFeaturedSlot, AcademyTopicList } from '@intafaced/contracts/academy-courses';
 import type { Part } from '@/lib/part';
-
-/**
- * The Learn hub desk (AC-articles-01): the featured article and the topics, as staff set them. Pure, so the server
- * loader, the route and the browser components share it.
- */
-export type { AcademyFeaturedSlot, AcademyTopic, AcademyTopicList };
 
 export interface HubView {
   readonly slot: Part<AcademyFeaturedSlot>;

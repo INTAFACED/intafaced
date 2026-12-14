@@ -10,9 +10,6 @@ import { AccountPace, AccountReadPace } from './account-pace.js';
 import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
 import { VenueBalanceWatch } from './balance-watch.js';
 
-// The balance watch and the builder-fee poster read a paced share of the accounts, so the box's weight at a venue
-// that limits it a minute stays the same however many accounts there are. A venue stand-in counts each read by account.
-
 const VENUE = 'hl-testnet';
 const owner = (i: number) => `0x${i.toString(16).padStart(40, '0')}`;
 
@@ -58,7 +55,6 @@ describe('background readers keep their pace whatever the account count', () => 
     });
     const first = await watch.tick();
     expect(first).toMatchObject({ accounts: 200, read: 24, failed: 0 });
-    // Ticks every 15 s: 6 accounts each after the first minute's credit; 24 a minute.
     let perMinute = 0;
     for (let t = 0; t < 4; t++) {
       c.advance(15_000);
@@ -69,7 +65,6 @@ describe('background readers keep their pace whatever the account count', () => 
       c.advance(15_000);
       await watch.tick();
     }
-    // Ten minutes: 24 + 24 × 10 reads, each account once before any is read twice.
     expect(v.total(v.reads.balances)).toBe(264);
     expect(v.reads.balances.size).toBe(200);
     expect(Math.max(...v.reads.balances.values())).toBe(2);
@@ -148,8 +143,6 @@ describe('background readers keep their pace whatever the account count', () => 
     expect((await store.runState(VENUE)).lastCompleteAt).toEqual(began);
   });
 
-  // The scheduled recon reads every account's fills over the last day. With a read pace it reads them one at a time,
-  // evenly spaced, so the minute it runs weighs no more than any other, however many accounts there are.
   it('the scheduled recon reads 6 accounts a minute of 30, every account once, and never more than 6 in any minute', async () => {
     const c = clock();
     const v = countingVenue({ now: c.now });
@@ -179,7 +172,6 @@ describe('background readers keep their pace whatever the account count', () => 
     expect(v.reads.fills.size).toBe(30);
     expect(v.total(v.reads.fills)).toBe(30);
     for (const at of v.reads.fillsAt) expect(v.reads.fillsAt.filter((t) => t >= at && t < at + 60_000).length).toBeLessThanOrEqual(6);
-    // 30 accounts at 6 a minute: the last is read 4 minutes 50 seconds after the first.
     expect(v.reads.fillsAt.at(-1)! - v.reads.fillsAt[0]!).toBe(290_000);
   });
 });

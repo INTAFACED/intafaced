@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4). Plain words: no internal terms, none of the banned words.
 export const moreCopy = defineCopy('more', {
   More: 'More',
   Account: 'Account',
@@ -13,6 +12,8 @@ export const moreCopy = defineCopy('more', {
   'Buy line': 'Buy crypto in a few steps',
   'Convert tile': 'Convert',
   'Convert line': 'Swap one asset for another',
+  'Repeat buy tile': 'Repeat buy',
+  'Repeat buy line': 'Buy coins every hour, day or week, with a cap and a pause',
   'Futures tile': 'Futures',
   'Futures line': 'Perpetual and dated contracts',
   'Trading account tile': 'Trading account',
@@ -38,6 +39,8 @@ export const moreCopy = defineCopy('more', {
   Information: 'Information',
   'All services': 'All services',
   'Every page in the app, by area': 'Every page in the app, by area',
+  'Overview tile': 'Account overview',
+  'Overview line': 'Your account’s trading value and what is free to trade',
   'Account tile': 'Account',
   'Account line': 'Your account ID and details',
   'Security tile': 'Security',
@@ -81,7 +84,6 @@ export const moreCopy = defineCopy('more', {
   'Chain tile': 'Chain',
   'DEX tile': 'DEX',
   'Protocol tile': 'Protocol',
-  // A Web3 tile's line: "Blocked:" and the room's standing blockers in short words (J-home-ia-02 #2). The room says each in full.
   'Blocked by': 'Blocked: {blockers}',
   'Blocker no_execution_path': 'nothing submits trades',
   'Blocker no_chain_service': 'no chain service',

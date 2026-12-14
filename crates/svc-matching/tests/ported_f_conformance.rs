@@ -1,12 +1,3 @@
-//! `shared-conformance.pin.test.ts` (`services/svc-matching/src/engine/`), ported pin for pin onto the Rust engine.
-//! Each test is named after the TypeScript `it` it ports.
-//!
-//! The law is `docs/adr/2026-09-18-matching-shared-conformance.md`: the shared matching rows INTACORE must import. The
-//! TypeScript pins read the TypeScript engine's sources (`core-tif.ts`, `types.ts`, `self-trade.ts`, `book.ts`) for
-//! phrases. Those files go with the TypeScript service, so each pin here holds the same row on the Rust: the ADR and
-//! `packages/exchange-contract/src/schemas.ts` are read as before; the engine's side of each row is its Rust type or
-//! its behaviour (an enum matched exhaustively, a fill, a refusal), and `book`'s purity is a scan of `src/book/`. The
-//! last pin names the Rust tests that hold determinism and one-book fairness, as the TypeScript pin named its files.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -24,7 +15,6 @@ use svc_matching::book::OrderBook;
 use svc_matching::book::types::{CancelReason, EngineOrder, OrderType, Side, Tif};
 use svc_matching::book::wire::{from_wire, to_wire};
 
-/// `stripComments`: drop `/* ... */` blocks and every line that starts with `//` (doc comments included).
 fn strip_comments(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -41,7 +31,6 @@ fn strip_comments(text: &str) -> String {
         .join("\n")
 }
 
-/// Every `.rs` file under `src/<dir>`, recursively, as (path, text).
 fn sources(dir: &str) -> Vec<(String, String)> {
     fn walk(path: &Path, out: &mut Vec<(String, String)>) {
         let mut entries: Vec<_> = fs::read_dir(path)
@@ -66,7 +55,6 @@ fn sources(dir: &str) -> Vec<(String, String)> {
     out
 }
 
-/// The identifiers of a text: runs of letters, digits and `_`.
 fn identifiers(text: &str) -> Vec<&str> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .filter(|w| !w.is_empty())
@@ -83,10 +71,8 @@ fn read(path: &str) -> String {
 
 const ADR: &str = "docs/adr/2026-09-18-matching-shared-conformance.md";
 const CONTRACT_SCHEMAS: &str = "packages/exchange-contract/src/schemas.ts";
-/// An order's side and time in force: contracts declares them, exchange-contract re-exports them.
 const ORDER_ENUMS: &str = "packages/contracts/src/order-enums.ts";
 
-/// `enumValues`: the quoted values of `export const <name> = z.enum([...])`.
 fn enum_values(source: &str, name: &str) -> Vec<String> {
     let head = format!("export const {name} = z.enum([");
     let start = source
@@ -101,7 +87,6 @@ fn enum_values(source: &str, name: &str) -> Vec<String> {
         .collect()
 }
 
-/// Every `Tif`; the match makes a new variant a compile error here until it is listed.
 fn all_tif() -> Vec<Tif> {
     let all = [
         Tif::Gtc,
@@ -186,8 +171,6 @@ fn adr_exists_and_names_the_shared_rows_a_chain_engineer_would_open() {
     assert!(!text.contains("self-Accepted"));
 }
 
-/// `KNOWN_TIF` is the Rust `Tif`; "missing TIF is not GTC" is held by the order's wire form, which refuses an order
-/// with no `tif` rather than defaulting it.
 #[test]
 fn tif_enum_is_one_list_exchange_contract_equals_the_engine_tif() {
     let contract = enum_values(&read(ORDER_ENUMS), "timeInForceSchema");
@@ -262,7 +245,6 @@ fn stp_v1_is_expire_resting_continue_taker_never_a_self_fill() {
     let take = book.submit(&limit("taker", "acct-a", Side::Buy, "1", "101"), None);
 
     assert!(take.accepted);
-    // The resting maker of the same account expires; the taker continues to the stranger.
     assert_eq!(take.cancellations.len(), 1);
     assert_eq!(take.cancellations[0].order_id, "own");
     assert_eq!(
@@ -326,8 +308,6 @@ fn book_matching_path_forbids_clock_randomness_and_float_money() {
     assert!(header.contains("Every price and quantity is an [`Amount`]"));
 }
 
-/// The TypeScript pin names `book.test.ts`, `dual-target-one-book.test.ts`, `core-tif.test.ts` and
-/// `serializeBooks`; their Rust ports are named here.
 #[test]
 fn determinism_pins_and_one_book_fairness_pins_still_exist() {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));

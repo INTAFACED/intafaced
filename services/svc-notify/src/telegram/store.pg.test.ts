@@ -7,11 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { PostgresTelegramStore } from './store.js';
 
-/**
- * The Telegram desk's store on the real tables: a code links once, concurrently or not; a chat holds one person; an alert
- * key is raised once under concurrent sweeps; unlinking drops the unsent alerts. Each run uses its own ids.
- */
-
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? process.env.TEST_DATABASE_URL;
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const available = URL ? await postgresAvailable(URL) : false;

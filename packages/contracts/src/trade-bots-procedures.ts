@@ -11,9 +11,6 @@ import {
   ownGridAnswer,
 } from './trade-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-trade `bots.*`, one record per call: svc-trade mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
 export const TRADE_BOTS_GRID_SETUP = defineProcedure({
@@ -145,7 +142,6 @@ export const TRADE_BOTS_GRID_CREATE = defineProcedure({
     upperPrice: decimalOrBlank,
     gridCount: z.number().int().optional().nullable(),
     investment: decimalOrBlank,
-    /** The person's own venue account (their wallet) a venue grid trades on. */
     owner: z.string().max(64).optional().nullable(),
   }),
   output: gridAnswer,

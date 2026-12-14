@@ -8,7 +8,10 @@ import {
   continueInWallet,
   expectVenuePrice,
   marketTick,
+  expectPositionsAsOf,
+  openPositionsRoom,
   openVenueDesk,
+  positionsReadTimes,
   sameDecimal,
   shownBalance,
   testDeposit,
@@ -21,6 +24,7 @@ import {
 import { setVenueRouting } from './venue-routing.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
 import { ledgerRead } from './ledger-door.mjs';
+import { grouped } from './home-steps.mjs';
 
 // J-derivatives-01's steps on the user's own venue account (B1, project-state #1789), in the running app against the
 // stack's TEST venue simulator (BTC-PERP, isolated margin only). One test per step, titled "J-derivatives-01 #<n>" as
@@ -517,6 +521,8 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
 test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as the venue reports them, each price at its market's own digits with the exact figure on hover, with an as-of time`, async ({
   page,
 }) => {
+  const from = Date.now();
+  const reads = positionsReadTimes(page);
   const { owner } = await desk(page);
   const room = page.getByTestId('venue-positions');
   const row = room.locator(`tr[data-symbol="${SYMBOL}"]`);
@@ -527,21 +533,19 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   await expectVenuePrice(row.locator('[data-cell="entry"]'), p.entryPrice, tick);
   await expectVenuePrice(row.locator('[data-cell="mark"]'), p.markPrice, tick);
   await expect(row.locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl);
-  await expect(row.locator('[data-cell="margin"]')).toHaveText(p.margin);
+  await expect(row.locator('[data-cell="margin"]')).toHaveText(grouped(p.margin));
   // The leverage and margin mode as the venue reports them: 10x isolated, set in #5 and #6.
   expect(p.leverageBps).toBe(100_000);
   expect(p.marginMode).toBe('isolated');
   await expect(row.locator('[data-cell="leverage"]')).toHaveText(`${p.leverageBps / 10_000}x Isolated`);
   if (p.liquidationPrice.known) await expectVenuePrice(row.locator('[data-cell="liquidation"]'), p.liquidationPrice.value, tick);
   else await expect(row.locator('[data-cell="liquidation"]')).toHaveText('not known');
-  // The as-of line names a time, not only the words: en-GB medium date and time ("As of 14 Nov 2026, 12:20:33"), or the
-  // venue's own ISO time when the person's time zone can't format it (VenueKit useAsOfText; the TEST stack shows that).
-  await expect(room.getByTestId('venue-as-of')).toHaveText(
-    /^As of (\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)$/,
-  );
+  // The as-of line names the venue's own time: the asOf of a positions read the desk made in this step, written to the
+  // second as the app writes an event's time ("As of Today, 12:20:33"; VenueKit useAsOfText).
+  await expectPositionsAsOf(page, room, reads, from);
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
-  // The step's picture is of the positions panel, not the ticket the desk's right column opens on.
-  await row.scrollIntoViewIfNeeded();
+  // The step's picture is of the positions room, every figure the step names whole in it.
+  await openPositionsRoom(page, row, ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
 });
 
 /** The person's fills on SYMBOL, as the venue records them. */

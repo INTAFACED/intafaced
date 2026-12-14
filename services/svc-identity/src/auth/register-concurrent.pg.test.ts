@@ -8,11 +8,6 @@ import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
 import { RankService } from '../rank/rank-service.js';
 
-/**
- * People signing up at the same moment each get their account. A bench registers TEST accounts
- * many at a time; none may be answered 500 with Postgres's serialization failure (40001) instead of an account.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const drizzleDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)

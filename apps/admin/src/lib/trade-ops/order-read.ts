@@ -1,15 +1,8 @@
-/**
- * One order as svc-trade's operator read gives it (`admin.orders.get`, J-cex-spot-18 #1, #2), for any state: the row,
- * every fill and the reject code. The service writes one audit row per read (kind `orders.get`). Browser-safe: no
- * server-only import, so the page and its tests share it.
- */
-
 const rec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === 'string';
 const dec = (v: unknown): v is string => typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v);
 const decOrNull = (v: unknown): v is string | null => v === null || dec(v);
 
-/** trade.order_status, the service's own word. */
 export type OrderStatusWord = 'pending' | 'open' | 'filled' | 'cancelled' | 'rejected' | 'expired' | 'recovery_required' | 'hold_unknown';
 const STATUSES: readonly OrderStatusWord[] = [
   'pending',
@@ -22,7 +15,6 @@ const STATUSES: readonly OrderStatusWord[] = [
   'hold_unknown',
 ];
 
-/** The status word the customer's own API gives for the same order (CCXT): svc-trade private-rest.ts toCcxtOrderStatus. */
 export type CustomerStatus = 'open' | 'closed' | 'canceled' | 'expired' | 'rejected';
 
 export function customerStatusOf(status: OrderStatusWord): CustomerStatus {
@@ -43,7 +35,6 @@ export function customerStatusOf(status: OrderStatusWord): CustomerStatus {
   }
 }
 
-/** The status in the words the customer's order page uses. */
 export function statusLabel(status: OrderStatusWord): string {
   switch (status) {
     case 'pending':
@@ -65,7 +56,7 @@ export function statusLabel(status: OrderStatusWord): string {
   }
 }
 
-export interface OrderReadFill {
+interface OrderReadFill {
   readonly id: string;
   readonly price: string;
   readonly qty: string;
@@ -91,7 +82,6 @@ export interface OrderRead {
   readonly fills: readonly OrderReadFill[];
 }
 
-/** `admin.orders.get` → OrderRead, or null when the answer is not that shape (a mismatch is a read problem, never a guess). */
 export function parseOrderRead(v: unknown): OrderRead | null {
   if (!rec(v) || !rec(v.order) || !Array.isArray(v.fills)) return null;
   const o = v.order;
@@ -126,10 +116,8 @@ export function parseOrderRead(v: unknown): OrderRead | null {
   };
 }
 
-/** The reject reason as recorded, or "None recorded": never a guessed reason. */
 export const rejectText = (code: string | null): string => (code && code.trim() ? code : 'None recorded');
 
-/** Every order id (a UUID) a customer wrote in their request, first seen first, each once. */
 export function orderIdsIn(...texts: ReadonlyArray<string | null | undefined>): string[] {
   const seen = new Set<string>();
   for (const text of texts) {
@@ -143,18 +131,12 @@ export interface SweepResult {
   readonly checked: number;
   readonly released: number;
   readonly releasedOrderIds: readonly string[];
-  /** Missing from the book, seen for the first time: a later sweep a floor on may release them. */
   readonly firstSightedOrderIds: readonly string[];
-  /** Missing from the book, first seen less than the floor ago: still waiting. */
   readonly waitingOrderIds: readonly string[];
-  /** Missing from the book, but fills could not prove no fill: holds kept. */
   readonly failedClosedOrderIds: readonly string[];
-  /** Missing from the book with no hold left: ended, nothing released. */
   readonly terminalizedNoHoldOrderIds: readonly string[];
   readonly otherActionOrderIds: readonly string[];
-  /** Not read: nothing was done to them. */
   readonly unreadableOrderIds: readonly string[];
-  /** The reconcile failed after it acted on the order: read each one before anything else. */
   readonly erroredAfterActingOrderIds: readonly string[];
   readonly ranAt: string;
 }
@@ -174,7 +156,6 @@ export function parseSweepResult(v: unknown): SweepResult | null {
     unreadableOrderIds: v.unreadableOrderIds,
     erroredAfterActingOrderIds: v.erroredAfterActingOrderIds,
   };
-  // Every list must be there: a missing one would read as "none", which is a guess.
   if (!Object.values(lists).every(ids)) return null;
   return {
     checked: v.checked,
@@ -185,7 +166,6 @@ export function parseSweepResult(v: unknown): SweepResult | null {
   };
 }
 
-/** admin.orders.reconcileStatus: the last sweep svc-trade ran, or none ever (J-cex-spot-20 #2). */
 export type ReconcileStatus = { readonly kind: 'none' } | { readonly kind: 'swept'; readonly at: string; readonly result: SweepResult };
 
 export function parseReconcileStatus(v: unknown): ReconcileStatus | null {
@@ -196,12 +176,10 @@ export function parseReconcileStatus(v: unknown): ReconcileStatus | null {
   return result ? { kind: 'swept', at: v.lastSweepAt, result } : null;
 }
 
-/** "<n> orders checked · <m> holds released", the sweep's own counts. */
 export function sweepLine(r: SweepResult): string {
   return `${r.checked} orders checked · ${r.released} holds released`;
 }
 
-/** What a sweep left for an operator to read: each list it could not settle, with its count; empty when none. */
 export function sweepLeftOpen(r: SweepResult): string[] {
   const out: string[] = [];
   if (r.erroredAfterActingOrderIds.length) out.push(`${r.erroredAfterActingOrderIds.length} failed after acting (read these first)`);
@@ -245,21 +223,17 @@ export function parseTradeAudit(v: unknown): { rows: TradeAuditRow[]; nextCursor
   return { rows, nextCursor: (v.nextCursor as string | null | undefined) ?? null };
 }
 
-/** A venue client order id (`0x` and 32 hex): the id a customer's routed order goes by, never an own-book order id. */
 export const VENUE_ORDER_ID = /^0x[0-9a-f]{32}$/i;
 
-/** Every routed-order id a customer wrote in their request, first seen first, each once, lower case. */
 export function venueOrderIdsIn(...texts: ReadonlyArray<string | null | undefined>): string[] {
   const seen = new Set<string>();
   for (const text of texts) for (const m of (text ?? '').matchAll(/\b0x[0-9a-f]{32}\b/gi)) seen.add(m[0].toLowerCase());
   return [...seen];
 }
 
-/** The venue's own order status word (packages/venue-contracts VenueOrderStatus). */
 export type VenueStatusWord = 'open' | 'partially_filled' | 'filled' | 'canceled' | 'rejected' | 'expired';
 const VENUE_STATUSES: readonly VenueStatusWord[] = ['open', 'partially_filled', 'filled', 'canceled', 'rejected', 'expired'];
 
-/** The status in the words the customer's own order page uses (apps/customer venue-copy `status_*`). */
 export function venueStatusLabel(status: VenueStatusWord): string {
   switch (status) {
     case 'open':
@@ -277,7 +251,7 @@ export function venueStatusLabel(status: VenueStatusWord): string {
   }
 }
 
-export interface VenueOrderFill {
+interface VenueOrderFill {
   readonly fillId: string;
   readonly price: string;
   readonly amount: string;
@@ -288,7 +262,7 @@ export interface VenueOrderFill {
   readonly filledAt: string;
 }
 
-export interface VenueOrderView {
+interface VenueOrderView {
   readonly symbol: string;
   readonly side: string;
   readonly type: string;
@@ -315,7 +289,6 @@ export interface VenueOrderRead {
   readonly asOf: string;
 }
 
-/** `admin.orders.venueGet` → VenueOrderRead, or null when the answer is not that shape. */
 export function parseVenueOrderRead(v: unknown): VenueOrderRead | null {
   if (!rec(v) || !str(v.accountId) || !str(v.venueId) || !str(v.owner) || !str(v.venueClientOrderId)) return null;
   if (!(v.subAccount === null || str(v.subAccount)) || !str(v.recordedAt) || !str(v.asOf)) return null;

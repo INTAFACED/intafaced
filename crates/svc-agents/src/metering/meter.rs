@@ -1,15 +1,3 @@
-//! The meter (`services/svc-agents/src/metering/meter.ts`, `UsageMeter`): exact per-session usage in `usage_records`
-//! and `usage_windows`, and each window billed once.
-//!
-//! Exact: `usage_records` holds integer token counts and the rate in force, never a cost; a window's cost is computed
-//! once, at its seal, by [`crate::metering::pricing::window_cost`].
-//!
-//! Idempotent, in three layers: a retried completion carries the same request id and its insert is discarded (unique
-//! `(session_id, request_id)`); settlement seals the window in its own transaction before anything leaves the process,
-//! so its amount is frozen (the migration's trigger refuses usage into a sealed window); and the charge goes to the
-//! ledger under the window's business key (`agent.usage:<session>:<window>`), so a resumed settle posts nothing twice.
-//! Seal, then post, then record the transaction id: a crash anywhere after the seal resumes to the same amount.
-
 use postgres::{GenericClient, IsolationLevel};
 
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -22,17 +10,12 @@ use crate::metering::Metering;
 use crate::metering::ports::{Collected, HeldBy, LedgerError, Recipe};
 use crate::metering::pricing::{self, ModelPrice, UsageGroup, charge_key_for};
 
-/// What metering can fail with, kept apart until a caller decides how to answer it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MeterError {
-    /// A domain refusal (`AgentError`): the window sealed or not found, or owed and not collected.
     Agent(AgentError),
     Store(StoreError),
-    /// A post the ledger did not take (`InsufficientFundsError`, a posting freeze, the ledger down).
     Ledger(LedgerError),
-    /// `UsagePaymentUnavailable`: how the person pays could not be read.
     PaymentUnavailable,
-    /// `PricingError`.
     Pricing(String),
 }
 
@@ -54,7 +37,6 @@ impl From<pricing::PricingError> for MeterError {
     }
 }
 
-/// How the router's guard answers it: a domain refusal by its code, anything else as the engine's outage.
 impl From<MeterError> for Refusal {
     fn from(e: MeterError) -> Refusal {
         match e {
@@ -70,12 +52,10 @@ impl From<MeterError> for Refusal {
 }
 
 fn agent(code: &str, key: &str, message: String) -> MeterError {
-    // Every code here is one `errors.ts` declares; `AgentError::new` refuses any other.
     AgentError::new(code, key, message.clone())
         .map_or(MeterError::Pricing(message), MeterError::Agent)
 }
 
-/// `UsageOwedError`: the window is earned as owed and was not collected.
 pub fn owed(reason: &str) -> MeterError {
     agent(
         "agents.window_unpaid",
@@ -84,7 +64,6 @@ pub fn owed(reason: &str) -> MeterError {
     )
 }
 
-/// One call's usage (`RecordUsageInput`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsageInput<'a> {
     pub session_id: &'a str,
@@ -98,45 +77,34 @@ pub struct UsageInput<'a> {
     pub at: Instant,
 }
 
-/// `RecordedUsage`: `recorded` is false when this request was already metered (a retry).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recorded {
     pub window_id: String,
     pub recorded: bool,
 }
 
-/// `SettlementResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settlement {
     pub session_id: String,
     pub window_id: String,
     pub charge_key: String,
     pub amount: Amount,
-    /// The asset the window was sealed in, frozen with its amount: every post, event and log line of its charge uses
-    /// it, never the current fee asset (intafaced#10080).
     pub asset_id: String,
-    /// None when nothing was billable, or the post is still owed.
     pub charge_tx_id: Option<String>,
-    /// False when the window was already settled: the retry path.
     pub settled: bool,
 }
 
-/// `UsageWindowView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowView {
     pub session_id: String,
     pub window_id: String,
-    /// `open`, `unpaid` or `settled`.
     pub state: &'static str,
-    /// None while open: the amount is fixed only at the seal.
     pub amount: Option<Amount>,
     pub asset_id: String,
     pub charge_key: Option<String>,
-    /// `opened_at`, as Postgres writes it in UTC ISO form.
     pub opened_at: String,
 }
 
-/// `UsageDayView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DayView {
     pub agent_id: String,
@@ -147,11 +115,8 @@ pub struct DayView {
     pub asset_id: String,
 }
 
-/// A settled window with nothing to bill carries this as its charge id.
 const NO_CHARGE: &str = "none";
 
-/// `unpaidWindow(sql)`: sealed, its amount fixed and positive, and the ledger has not taken it. The one definition the
-/// retry, the Usage page and session settlement share.
 pub const UNPAID: &str =
     "(w.sealed_at IS NOT NULL AND w.charge_tx_id IS NULL AND w.charged_amount > 0)";
 
@@ -163,7 +128,6 @@ fn groups_of(rows: &[postgres::Row]) -> Result<Vec<UsageGroup>, MeterError> {
     rows.iter()
         .map(|r| {
             let count = |i: usize| -> Result<i128, MeterError> {
-                // `BigInt(r.input_tokens ?? '0')`: SUM of a bigint column, an integer.
                 let t: Option<String> = r.try_get(i)?;
                 t.map_or(Ok(0), |t| {
                     t.parse::<i128>()
@@ -186,13 +150,10 @@ fn groups_of(rows: &[postgres::Row]) -> Result<Vec<UsageGroup>, MeterError> {
         .collect()
 }
 
-/// `windowFor(at)`.
 pub fn window_for(m: &Metering, at: Instant) -> Result<String, MeterError> {
     Ok(pricing::window_id_for(at, m.window_minutes)?)
 }
 
-/// `record(tx, input)`: inside the caller's transaction, so the usage commits with the audit row of the same call.
-/// Usage into a sealed window is refused `agents.window_sealed` (the migration's trigger, SQLSTATE 23001).
 pub fn record(
     m: &Metering,
     tx: &mut impl GenericClient,
@@ -245,12 +206,10 @@ pub fn record(
     }
 }
 
-/// `claimRequest`: the unique insert is the claim on `(session, request id)` before the provider is called.
 pub fn claim_request(pool: &Pool, session_id: &str, request_id: &str) -> Result<bool, MeterError> {
     claim_request_with_digest(pool, session_id, request_id, None)
 }
 
-/// `claimRequest` bound to the canonical digest of the request payload.
 pub fn claim_request_with_digest(
     pool: &Pool,
     session_id: &str,
@@ -269,8 +228,6 @@ pub fn claim_request_with_digest(
     })?)
 }
 
-/// Marks a claimed request as having an unknown upstream outcome (e.g. lost ACK / transport failure): preserved so a
-/// retry refuses instead of calling the provider twice.
 pub fn mark_claim_unknown(
     pool: &Pool,
     session_id: &str,
@@ -286,7 +243,6 @@ pub fn mark_claim_unknown(
     })?)
 }
 
-/// Marks a claimed request completed inside the caller's metering commit transaction.
 pub fn complete_claim_in(
     tx: &mut impl GenericClient,
     session_id: &str,
@@ -300,7 +256,6 @@ pub fn complete_claim_in(
     Ok(())
 }
 
-/// `releaseClaim`: the provider established refusal before executing; never deletes an `unknown` or `completed` claim.
 pub fn release_claim(pool: &Pool, session_id: &str, request_id: &str) -> Result<(), MeterError> {
     Ok(db::with_client(pool, |c| {
         c.execute(
@@ -312,7 +267,6 @@ pub fn release_claim(pool: &Pool, session_id: &str, request_id: &str) -> Result<
     })?)
 }
 
-/// `hasRequest`.
 pub fn has_request(pool: &Pool, session_id: &str, request_id: &str) -> Result<bool, MeterError> {
     Ok(db::with_client(pool, |c| {
         Ok(!c
@@ -329,7 +283,6 @@ const GROUPS: &str = "SELECT SUM(input_tokens)::text, SUM(output_tokens)::text,
         input_price_per_million::text, output_price_per_million::text
    FROM agents.usage_records";
 
-/// `groupsFor`: exact token totals per rate for one window.
 pub fn groups_for(
     c: &mut impl GenericClient,
     session_id: &str,
@@ -346,7 +299,6 @@ pub fn groups_for(
     groups_of(&rows)
 }
 
-/// `pendingCost`: what a window would cost if settled now. Bills nothing.
 pub fn pending_cost(pool: &Pool, session_id: &str, window_id: &str) -> Result<Amount, MeterError> {
     let mut conn = pool.get().map_err(StoreError::from)?;
     let groups = groups_for(
@@ -357,7 +309,6 @@ pub fn pending_cost(pool: &Pool, session_id: &str, window_id: &str) -> Result<Am
     Ok(pricing::window_cost(&groups)?)
 }
 
-/// `sessionSpend`: the session's metered cost so far, across its windows, from the same counts and rates.
 pub fn session_spend(c: &mut impl GenericClient, session_id: &str) -> Result<Amount, MeterError> {
     let rows = c.query(
         &format!(
@@ -369,7 +320,6 @@ pub fn session_spend(c: &mut impl GenericClient, session_id: &str) -> Result<Amo
     Ok(pricing::window_cost(&groups_of(&rows)?)?)
 }
 
-/// What the seal step found.
 struct Sealed {
     amount: Amount,
     asset_id: String,
@@ -378,7 +328,6 @@ struct Sealed {
     freshly_sealed: bool,
 }
 
-/// `settle`: seal the window, then bill it. `settled: false` when it was already settled, and then nothing is posted.
 pub fn settle(
     m: &Metering,
     pool: &Pool,
@@ -389,8 +338,6 @@ pub fn settle(
 ) -> Result<Settlement, MeterError> {
     let default_charge_key = charge_key_for(session_id, window_id);
 
-    // Step 1, the seal: the amount frozen under FOR UPDATE. The usage trigger takes the same lock before it trusts
-    // sealed_at, so no usage row can commit into a window once this commit lands.
     let sealed = db::transaction_retrying(pool, IsolationLevel::ReadCommitted, 5, |tx| {
         let rows = tx.query(
             "SELECT sealed_at IS NOT NULL, charged_amount::text, charge_tx_id, charged_asset, charge_key
@@ -413,7 +360,6 @@ pub fn settle(
             let stored_key: Option<String> = row.try_get(4)?;
             return Ok(Sealed {
                 amount: amount_of(charged.as_deref().unwrap_or("0")).map_err(Fail::Meter)?,
-                // A window sealed before 0002 carries no asset; it was charged in the fee asset of its day.
                 asset_id: asset.unwrap_or_else(|| m.fee_asset_id.clone()),
                 charge_key: stored_key.unwrap_or_else(|| default_charge_key.clone()),
                 charge_tx_id: row.try_get(2)?,
@@ -422,8 +368,6 @@ pub fn settle(
         }
         let groups = groups_for(tx, session_id, window_id).map_err(Fail::Meter)?;
         let amount = pricing::window_cost(&groups).map_err(|e| Fail::Meter(e.into()))?;
-        // Nothing billable: sealed and closed now. The ledger refuses a zero entry, and an open zero window could be
-        // "settled" twice.
         let tx_id = (amount <= Amount::ZERO).then(|| NO_CHARGE.to_owned());
         tx.execute(
             "UPDATE agents.usage_windows
@@ -449,7 +393,6 @@ pub fn settle(
     })
     .map_err(Fail::into_meter)?;
 
-    // Already fully settled, or nothing to bill: nothing leaves the process.
     if let Some(tx_id) = sealed.charge_tx_id {
         return Ok(Settlement {
             session_id: session_id.to_owned(),
@@ -463,10 +406,6 @@ pub fn settle(
     }
     let charge_key = sealed.charge_key;
 
-    // Step 2, the charge: sealed but unbilled, by this call or by one that died after its seal. Both resume to the same
-    // amount under the same keys. Where the person's money is held decides how (launch money model): on the custodial
-    // layer one fee charge; otherwise earned as owed and collected by their partner. A team run is owed by its
-    // business, naming the member.
     let business = team_business_of(pool, session_id)?;
     let held = m
         .payment
@@ -500,9 +439,6 @@ pub fn settle(
         .map_err(MeterError::Ledger)?;
     notify_affiliates(m, &charge_key, user_id, sealed.amount, &sealed.asset_id);
 
-    // Step 3, the record: of two settles of one unpaid window at once, both post (the ledger key keeps one charge) and
-    // only the one that records the id reports a settlement, and writes its `agentUsageSettled` in the same
-    // transaction.
     let mut settlement = Settlement {
         session_id: session_id.to_owned(),
         window_id: window_id.to_owned(),
@@ -528,10 +464,6 @@ pub fn settle(
     Ok(settlement)
 }
 
-/// The charge's record and, when this call made it, the settlement's `agentUsageSettled` in the outbox, in one
-/// transaction: a billed settlement is never recorded without its event (intafaced#10084). Returns `(recorded,
-/// charge_tx_id)`: if an earlier settle already stored the immutable receipt, returns `(false, stored_tx_id)` so
-/// ambiguous retries always retain the original receipt.
 fn record_charge(
     m: &Metering,
     pool: &Pool,
@@ -570,9 +502,6 @@ fn record_charge(
     )?)
 }
 
-/// `earnAndCollect`: earn the window once (`charge:earned:agents:<session>.<window>`), have the partner collect it
-/// under the window's key, record the collect (keyed on the partner's own payment id). A partner refusal, or no payment
-/// method, leaves it earned and owed, and throws `UsageOwedError`; the next settle asks again under the same keys.
 #[expect(
     clippy::too_many_arguments,
     reason = "the TypeScript's own inputs, one each"
@@ -664,8 +593,6 @@ fn earn_and_collect(
     Ok(settlement)
 }
 
-/// `fireAffiliateAccrue` then `fireAffiliatePayout`: a zero fee has nothing to share; a failure never unwinds the
-/// charge already posted.
 fn notify_affiliates(m: &Metering, fee_event_id: &str, user_id: &str, fee: Amount, asset_id: &str) {
     if fee <= Amount::ZERO {
         return;
@@ -674,7 +601,6 @@ fn notify_affiliates(m: &Metering, fee_event_id: &str, user_id: &str, fee: Amoun
     let _paid = m.affiliates.payout(fee_event_id);
 }
 
-/// `teamBusinessOf`: the business a team session runs for, or none.
 fn team_business_of(pool: &Pool, session_id: &str) -> Result<Option<String>, MeterError> {
     Ok(db::with_client(pool, |c| {
         Ok(c.query(
@@ -687,8 +613,6 @@ fn team_business_of(pool: &Pool, session_id: &str) -> Result<Option<String>, Met
     })?)
 }
 
-/// `unpaidWindows`: a person's sealed, unpaid windows across their own sessions, smallest first. A team session's
-/// window is the business's debt (`team::runs`), never the member's own (#10105).
 pub fn unpaid_windows(
     pool: &Pool,
     user_id: &str,
@@ -714,8 +638,6 @@ pub fn unpaid_windows(
         .collect()
 }
 
-/// The sealed, unpaid windows owed by whoever pays for this session, smallest first: for a team session, every team
-/// window its business owes, across all its members; else the person's own (\`unpaid_windows\`) (#10105).
 pub fn payer_unpaid_windows(
     pool: &Pool,
     user_id: &str,
@@ -744,7 +666,6 @@ pub fn payer_unpaid_windows(
         .collect()
 }
 
-/// `windowsOf`: one agent's sessions' windows of a person's, newest first.
 pub fn windows_of(
     m: &Metering,
     pool: &Pool,
@@ -795,7 +716,6 @@ pub fn windows_of(
         .collect()
 }
 
-/// `usageByDay`: these agents' sealed usage of a person's, per agent, UTC day and task, summed exactly.
 pub fn usage_by_day(
     m: &Metering,
     pool: &Pool,
@@ -847,7 +767,6 @@ pub fn usage_by_day(
         .collect()
 }
 
-/// `isSealed`.
 pub fn is_sealed(pool: &Pool, session_id: &str, window_id: &str) -> Result<bool, MeterError> {
     Ok(db::with_client(pool, |c| {
         Ok(c.query(
@@ -862,8 +781,6 @@ pub fn is_sealed(pool: &Pool, session_id: &str, window_id: &str) -> Result<bool,
     })?)
 }
 
-/// `openWindows`: every window of a session that still needs settle work: unsealed, or sealed and unpaid (a crash
-/// between seal and post). A zero window seals with no charge and is not returned.
 pub fn open_windows(pool: &Pool, session_id: &str) -> Result<Vec<String>, MeterError> {
     db::with_client(pool, |c| {
         open_windows_in(c, session_id).map_err(StoreError::from)
@@ -871,7 +788,6 @@ pub fn open_windows(pool: &Pool, session_id: &str) -> Result<Vec<String>, MeterE
     .map_err(MeterError::from)
 }
 
-/// \`openWindows\` read inside the caller's transaction (the session close reads it under the session's lock).
 pub fn open_windows_in(
     c: &mut impl GenericClient,
     session_id: &str,
@@ -887,8 +803,6 @@ pub fn open_windows_in(
     rows.iter().map(|r| r.try_get(0)).collect::<Result<_, _>>()
 }
 
-/// A transaction body's failure: the database's (retried when it is a serialization failure or a deadlock) or the
-/// meter's own (never retried).
 pub enum Fail {
     Store(StoreError),
     Meter(MeterError),

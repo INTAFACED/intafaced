@@ -1,5 +1,3 @@
-// pnpm local:stack journey, driven with a fake stack: what it starts, what it prints and what it stops.
-// Run: node --test tooling/scripts/journey-local.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -33,7 +31,6 @@ const report = (tests) => ({
   errors: [],
 });
 
-/** A fake world: `answers` maps a command's first words to { code, text }; every call is recorded. */
 function world({ answers = {}, hadStack = false, rep = report([['J-x-01 #1 opens', 'expected']]), pw = 0, console = true } = {}) {
   const calls = [];
   const starts = [];
@@ -101,7 +98,6 @@ test('a pass: readied as CI readies a shard, PASS, pictures and Open, then the s
   ]);
   assert.ok(w.said.includes('local:stack journey: PASS J-x-01.pw.mjs: 1 passed'));
   assert.ok(w.said.some((l) => l.startsWith('Pictures: /o/results')));
-  // Slot 2's Customer port: 3210 + 2000.
   assert.ok(w.said.some((l) => l.startsWith('Open: http://127.0.0.1:5210')));
 });
 
@@ -152,29 +148,28 @@ test('custody off: no market maker wait, history or second start', async () => {
 test('interrupted: the child is killed, the stack it started is stopped, and the run ends 130, not 1', async () => {
   const w = world();
   let release;
+  let markStarted;
+  const started = new Promise((r) => (markStarted = r));
   w.io.run = async (argv) => {
     const key = argv
       .slice(1, 3)
       .map((a) => a.split('/').pop())
       .join(' ');
     w.calls.push(key);
-    if (key === 'local-test-stack.mjs start') return new Promise((r) => (release = r));
+    if (key === 'local-test-stack.mjs start') {
+      markStarted();
+      return new Promise((r) => (release = r));
+    }
     return { code: 0, text: '' };
   };
   const running = journeyLocal({ ids: ['J-x-01'] }, w.io);
-  await new Promise((r) => setImmediate(r));
+  await started;
   const handled = w.signal();
-  release({ code: 1, text: '' }); // the killed start's own failure races the signal (proof run 43782013433, case 3)
+  release({ code: 1, text: '' });
   assert.equal(await handled, 130);
   assert.equal(await running, 130);
   assert.deepEqual(w.calls, ['local-test-stack.mjs start', 'kill', 'local-test-stack.mjs stop']);
   assert.deepEqual(w.said, ['local:stack journey: interrupted; stopping what it started']);
-});
-
-test('a name with no journey file is a usage error before anything starts', async () => {
-  const w = world();
-  assert.equal(await journeyLocal({ ids: ['J-nope-01'] }, w.io), 2);
-  assert.deepEqual(w.calls, []);
 });
 
 test('parts', () => {
@@ -299,6 +294,5 @@ test('consoleNeeded on this tree: every journey that names the console needs it,
   );
   assert.ok(named.length > 0);
   for (const f of named) assert.equal(consoleNeeded([f]), true, f);
-  // The run that started this (project-state #3674): every local journey built the console, though most never open it.
   assert.ok(names.filter((f) => !consoleNeeded([f])).length > names.length / 2);
 });

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** Words for how the hosted checkout looks (J-merchant-04 step 1). Plain English: what happened, why, what to do next. */
 const en = {
   title: 'How your checkout looks',
   purpose: 'Your logo and brand colour on the page your customers pay on, for every payment link.',
@@ -42,5 +41,4 @@ const en = {
 } as const;
 
 export const lookCopy = defineCopy('pay.portal.checkoutLook', en);
-/** The wording as written, for the copy lint. */
 export const lookMessages: Record<string, string> = en;

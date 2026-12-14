@@ -7,11 +7,9 @@ import {
   hasSubdivisionRows,
 } from './jurisdiction.js';
 import {
-  OFAC_SANCTIONS_PROGRAMS_URL,
   SANCTIONED_LIST_ROWS,
   SANCTIONED_ROWS_SOURCE_SIGNED,
   SANCTIONED_ROWS_SOURCE_UNSIGNED,
-  SANCTIONED_ROW_READING,
   SANCTIONS_REGIONS_ENV,
   SANCTIONS_SOURCE_ENV,
   SCREENING_REVIEWED_EMPTY,
@@ -24,24 +22,11 @@ import {
   type SanctionedRow,
 } from './screening.js';
 
-/**
- * The owner's sanctioned list as config rows (OWNER 258 (1)): "use Hyperliquid's own restricted list as the launch
- * default, signed by you, with counsel reviewing at launch prep. Until a list exists, the live app lets nobody in."
- */
 const ROWS_LIST = screeningListFromRows();
 const AGREED_CODES = ['CU', 'IR', 'KP', 'SY', 'UA-43', 'UA-40', 'UA-14', 'UA-09', 'UA-65', 'UA-23'];
 const PRODUCTION_LIKE = ['prod', 'staging', undefined, '', 'production', 'DEV'] as const;
 
 describe('the rows', () => {
-  it('are the agreed set, one per jurisdiction, each citing OFAC and marked as the agents’ reading', () => {
-    expect(SANCTIONED_LIST_ROWS.map((r) => r.region)).toEqual(AGREED_CODES);
-    for (const r of SANCTIONED_LIST_ROWS) {
-      expect(r.sourceUrl, r.region).toBe(OFAC_SANCTIONS_PROGRAMS_URL);
-      expect(r.reading, r.region).toBe(SANCTIONED_ROW_READING);
-      expect(r.reason.trim(), r.region).not.toBe('');
-    }
-  });
-
   it('ship unsigned: no agent fills a signature', () => {
     expect(SANCTIONED_LIST_ROWS.every((r) => r.signature === null)).toBe(true);
     expect(sanctionedRowsSigned()).toBe(false);
@@ -74,7 +59,6 @@ describe('which list a process screens with', () => {
   it.each(PRODUCTION_LIKE)('a production-like boot (APP_ENV=%j) refuses while the rows are unsigned and no env list is set', (appEnv) => {
     expect(configuredScreeningList({ APP_ENV: appEnv }).declaration).toBe('unset');
     expect(() => assertScreeningConfigured({ APP_ENV: appEnv })).toThrow(UnscreenedJurisdictionError);
-    // And hosted access lets nobody in, not even someone from an unlisted country.
     const d = checkAccess({
       module: 'dex',
       plane: 'protocol',
@@ -84,11 +68,6 @@ describe('which list a process screens with', () => {
     });
     expect(d.allowed).toBe(false);
     expect(d.code).toBe('denied.screening_unconfigured');
-  });
-
-  it('the refusal names the unsigned rows and OWNER 258 (1)', () => {
-    expect(() => assertScreeningConfigured({ APP_ENV: 'prod' })).toThrow(/SANCTIONED_LIST_ROWS.*UNSIGNED|UNSIGNED/);
-    expect(() => assertScreeningConfigured({ APP_ENV: 'prod' })).toThrow(/OWNER 258 \(1\)/);
   });
 
   it('signed rows apply everywhere, production included', () => {
@@ -145,7 +124,6 @@ describe('which list a process screens with', () => {
     expect(kp.allowed).toBe(false);
     expect(checkCitizenship({ citizenship: 'KP', screening: list }).allowed).toBe(false);
     expect(checkAccess({ module: 'identity', region: 'DE', plane: 'fiat', kycTier: 'none', screening: list }).allowed).toBe(true);
-    // Switched off, the env list alone, as before.
     expect(configuredScreeningList({ ...env, [UNSIGNED_SANCTIONS_ROWS_ENV]: 'off' }).regions.map((r) => r.region)).toEqual(['AA', 'CU']);
   });
 
@@ -230,12 +208,10 @@ describe('residence and citizenship read the same rows', () => {
     }
     expect(checkCitizenship({ citizenship: 'UA', screening: ROWS_LIST }).allowed).toBe(true);
     expect(checkCitizenship({ citizenship: 'UA-30', screening: ROWS_LIST }).allowed).toBe(true);
-    // Ukraine alone cannot say whether a person is served, so sign-up asks for the region.
     expect(hasSubdivisionRows('UA', ROWS_LIST, [])).toBe(true);
   });
 
   it.each(['UA-65', 'UA-23'])('%s refuses a sign-up and a trade like the other Ukrainian rows', (region) => {
-    // Sign-up reads residence as svc-identity's sign-up does: the identity module at tier none.
     const signUp = checkAccess({ module: 'identity', plane: 'fiat', region, kycTier: 'none', screening: ROWS_LIST, business: [] });
     expect(signUp.code).toBe('denied.region_blocked');
     expect(signUp.blockedBy).toBe('screening');

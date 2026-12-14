@@ -1,11 +1,3 @@
-/**
- * Migration runner for mining_pool.
- *
- * Applies every `NNNN_*.sql` in order, tracked in `mining_pool.__migrations`.
- * Each file and its bookkeeping row commit together. Pass `--down` to reverse
- * applied files only, each in its own transaction. `--self-check` lists the
- * files and does not open a database.
- */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

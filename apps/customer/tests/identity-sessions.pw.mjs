@@ -7,7 +7,6 @@ const owner = '11111111-1111-4111-8111-111111111111',
   other = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   one = '22222222-2222-4222-8222-222222222222',
   two = '33333333-3333-4333-8333-333333333333';
-// Both inside the last 24 hours, so neither row is folded behind "Show N more" (that has its own check below).
 const stamp = new Date(Date.now() - 2 * 3_600_000).toISOString(),
   older = new Date(Date.now() - 3 * 3_600_000).toISOString(),
   key = 'intafaced.customer.session-revoke.v1:' + owner;
@@ -108,7 +107,6 @@ async function login(page, path = '/uc/safe') {
   await expect(page).toHaveURL(new URL(path, test.info().project.use.baseURL).href);
 }
 const region = (page, name = 'Where you’re signed in') => page.getByRole('region', { name, exact: true });
-// Rows no longer show the session id; the row carries it as a data attribute so a test can still pick one.
 const seatButton = (page, id = one) =>
   region(page)
     .locator('[data-session-id="' + id + '"]')

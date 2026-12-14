@@ -1,7 +1,3 @@
-//! Saved activity filters (`saved-filters.ts`, BK-acct-07): a person names a set of `activity.list` filters and reuses
-//! it. Self-only. The name is the business key: the same name with the same filter replays, with another filter it
-//! refuses `bank.activity_filter_conflict`. The list's page size is required; blank is not a default.
-
 use service_kit::json::{self, Json};
 use service_kit::money::js_trim;
 
@@ -9,7 +5,6 @@ use super::records::ms_col;
 use super::service::{FeedError, bank};
 use crate::db::{Store, StoreError, with_client};
 
-/// `SavedFilter`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Saved {
     pub name: String,
@@ -17,7 +12,6 @@ pub struct Saved {
     pub created_at: String,
 }
 
-/// The keys of `savedFilterBody` (`activityListInput` without `limit` and `cursor`), in the schema's order.
 pub const BODY_KEYS: [&str; 14] = [
     "assetId",
     "kind",
@@ -35,7 +29,6 @@ pub const BODY_KEYS: [&str; 14] = [
     "hasNote",
 ];
 
-/// `String(value)` for an array element.
 fn js_string(v: &Json) -> String {
     match v {
         Json::String(s) => s.clone(),
@@ -47,7 +40,6 @@ fn js_string(v: &Json) -> String {
     }
 }
 
-/// `canonicalFilter`: key order, array order and absent keys do not make two filters different.
 pub fn canonical(filter: &Json) -> String {
     let Json::Object(fields) = filter else {
         return "{}".to_owned();
@@ -71,8 +63,6 @@ pub fn canonical(filter: &Json) -> String {
     Json::Object(json::js_key_order(out)).compact()
 }
 
-/// `savedFilterBody.parse(row.filter)`: the stored filter in the schema's key order. A stored value the schema does
-/// not hold (an unknown key, not an object) is the ZodError the TypeScript throws: an opaque failure.
 pub fn body(filter: &Json) -> Result<Json, FeedError> {
     let broken = || FeedError::Other(StoreError::new("the saved filter does not parse", None));
     let Json::Object(fields) = filter else {
@@ -102,7 +92,6 @@ fn cols() -> String {
     format!("name, filter::text, {}", ms_col("created_at"))
 }
 
-/// `save`.
 pub fn save(
     store: &Store,
     user_id: &str,
@@ -159,7 +148,6 @@ pub fn save(
     }
 }
 
-/// `list`: by name, at most `limit`; no page size refuses.
 pub fn list(store: &Store, user_id: &str, limit: Option<i64>) -> Result<Vec<Saved>, FeedError> {
     let Some(limit) = limit else {
         return Err(bank(
@@ -182,7 +170,6 @@ pub fn list(store: &Store, user_id: &str, limit: Option<i64>) -> Result<Vec<Save
     })?)
 }
 
-/// `remove`: deleting a name that is not there answers false.
 pub fn remove(store: &Store, user_id: &str, name: &str) -> Result<bool, FeedError> {
     let pool = store.pool()?;
     let trimmed = js_trim(name);

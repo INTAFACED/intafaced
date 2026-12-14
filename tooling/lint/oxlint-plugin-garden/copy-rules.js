@@ -1,9 +1,3 @@
-// Copy and screen rules that used to be unit tests reading source text. Each keeps the scope and word list of the test it
-// replaced (named on each rule), and reads the file as that test did, line by line, so it reports what the test failed on.
-// Scopes are decided here, from the path, because two of them need a file-name filter and a lane exclusion that an
-// `overrides` glob cannot say; the plugin's own tests pin each scope.
-
-/** The path below the repo root, with forward slashes (`apps/customer/src/...`), or null outside an app. */
 const repoPath = (context) => {
   const file = String(context.filename ?? context.getFilename())
     .split('\\')
@@ -14,7 +8,6 @@ const repoPath = (context) => {
 const CUSTOMER = 'apps/customer/src/';
 const TEST_TS = /\.test\.tsx?$/u;
 
-/** The file's lines with every comment blanked (lines kept), so a word in a comment is not copy. */
 function codeLines(sourceCode) {
   let text = sourceCode.text;
   for (const c of sourceCode.getAllComments()) {
@@ -24,12 +17,8 @@ function codeLines(sourceCode) {
   return text.split('\n');
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-promise-copy: two word lists, one per scope, as the two tests had them.
-//
-// (a) Trade lane, every non-test .ts/.tsx file (was apps/customer/src/screens/trade/copy-no-yet.test.ts).
 const TRADE_LANE = [
-  'apps/customer/src/screens/trade/',
+  'apps/customer/src/features/trade/screen/',
   'apps/customer/src/features/trade/',
   'apps/admin/src/components/trade-ops/',
   'apps/admin/src/lib/trade-ops/',
@@ -37,15 +26,12 @@ const TRADE_LANE = [
   'apps/admin/src/app/api/trade-ops/',
 ];
 const TRADE_BANNED = /\byet\b|\bcoming soon\b|\bsoon\b|check back|stay tuned|\b(?:later|future) (?:release|version|update)\b/iu;
-/** Phrases that state an empty list as it stands today; each is blanked out of its line (same length, so columns hold). */
 const TRADE_FACTS = [['No leaders are listed yet', 'a journey step’s own words: the Copy trading directory lists no leader']];
-/** The first promise word on one Trade line, with every allowed fact blanked out first; null when there is none. */
 export function tradePromise(line) {
   const rest = TRADE_FACTS.reduce((text, [phrase]) => text.split(phrase).join(' '.repeat(phrase.length)), line);
   return TRADE_BANNED.exec(rest);
 }
 
-// (b) Customer copy catalogues outside the Trade and merchant lanes (was apps/customer/src/shared/copy-promises.test.ts).
 const PROMISES = [
   /\b(?:not|isn['’]t|aren['’]t|cannot|can['’]t)\b[^.]{0,60}\byet\b/i,
   /coming soon/i,
@@ -68,8 +54,7 @@ const PROMISES = [
   /\bd[’']ici là\b/i,
   /\btant que\b[^.]{0,60}\b(?:connect|publi|activ|configur|disponible|fournis|nommé)/i,
 ];
-const OTHER_LANES = ['/screens/trade/', '/features/trade/', '/features/pay/portal/', '/features/pay/merchant'];
-/** Phrases that state where one record or one request stands today; each is cut out of its line before the check. */
+const OTHER_LANES = ['/features/trade/screen/', '/features/trade/', '/features/pay/portal/', '/features/pay/merchant'];
 const FACTS = [
   ['Not signed out yet. Reloading would sign you back in.', 'the session is still active; says what a reload does'],
   ['Not chosen yet', 'the customer has not picked a value in this form'],
@@ -94,7 +79,6 @@ const FACTS = [
 ];
 const withoutFacts = (line) => FACTS.reduce((rest, [phrase]) => rest.split(phrase).join(' '), line);
 
-/** Which word list applies to a repo path: 'trade', 'catalogue' or null. */
 export function promiseScope(path) {
   if (!path || !/\.tsx?$/u.test(path) || TEST_TS.test(path)) return null;
   if (TRADE_LANE.some((root) => path.startsWith(root))) return 'trade';
@@ -105,7 +89,6 @@ export function promiseScope(path) {
   return null;
 }
 
-/** The promise phrases on one line of a catalogue (comment lines skipped, allowed facts cut out). */
 export function cataloguePromises(line) {
   if (/^\s*(\/\/|\/\*|\*)/u.test(line)) return [];
   const rest = withoutFacts(line);
@@ -147,9 +130,6 @@ const noPromiseCopy = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/pay-portal-copy: the merchant portal's English catalogues use plain business words
-// (was the "uses no engineer words" part of apps/customer/src/features/pay/portal/copy-lint.test.ts).
 const PORTAL = 'apps/customer/src/features/pay/portal/';
 const PORTAL_BANNED = [
   ['a work-package code', /\bW\d+[a-z]?\d?\b/u],
@@ -177,14 +157,12 @@ const PORTAL_BANNED = [
   ['a snake_case word', /\b[a-z]+(?:_[a-z0-9]+)+\b/u],
   ['a service code', /\bpay\.[a-z_]+/u],
 ];
-/** The engineer words in one portal message (placeholders like `{n}` are not words). */
 export function portalWords(text) {
   const words = text.replace(/\{[A-Za-z]+\}/gu, '');
   return PORTAL_BANNED.filter(([, p]) => p.test(words)).map(([name]) => name);
 }
 export const isPortalCatalogue = (path) => !!path && path.startsWith(PORTAL) && path.endsWith('copy.ts') && !TEST_TS.test(path);
 
-/** A string the code fixes at build time (literal, template without values, or `+` of those), else null. */
 function staticString(node) {
   if (!node) return null;
   if (node.type === 'Literal' && typeof node.value === 'string') return node.value;
@@ -232,26 +210,17 @@ const payPortalCopy = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-hand-schema: customer files take service response types from @intafaced/contracts
-// (was apps/customer/src/shared/no-new-hand-schemas.test.ts, which judged only the files a branch added). Each hand
-// declaration is judged on its own, never the file: a contracts import elsewhere in the file excuses none, and no comment
-// does either. The copies main holds are each file's ceiling (tooling/ci/lint-ratchet.mjs); count them with
-// `node tooling/lint/count-rule.mjs garden/no-hand-schema`.
 const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/(^|[^:'"`])\/\/.*$/gmu, '$1');
 const CALLS_API = /\.(query|mutate|rest|scopedRest|plain)\s*(<[^>]*>)?\(|\bApiClient\b|\bApiResult\b|shared\/api['"]/u;
 const NAMED_AS_API_FILE = /(^|[-./])(schemas?|api)\.tsx?$/u;
 const DECLARING = new Set(['object', 'discriminatedUnion']);
 
-/** True when a customer file is one whose `z.object` / `z.discriminatedUnion` declarations read a service's answer:
- * it calls the API, or is named as an api or schema file. Tests, fixtures and type files are not. */
 export function handSchemaScope(path, text) {
   if (!path || !path.startsWith(CUSTOMER) || !/\.tsx?$/u.test(path) || /\.d\.ts$|\.test\.tsx?$|\.spec\.tsx?$|__fixtures__\//u.test(path))
     return false;
   return NAMED_AS_API_FILE.test(path) || CALLS_API.test(stripComments(text));
 }
 
-/** `z.object(` or `z.discriminatedUnion(`: a schema declared by hand. */
 const declares = (node) =>
   node.callee?.type === 'MemberExpression' &&
   !node.callee.computed &&
@@ -264,7 +233,6 @@ const noHandSchema = {
   create(context) {
     const path = repoPath(context);
     if (!handSchemaScope(path, context.sourceCode.text)) return {};
-    // One finding per outermost declaration: a z.object nested inside another is part of the same copy.
     let depth = 0;
     return {
       CallExpression(node) {
@@ -285,10 +253,6 @@ const noHandSchema = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-screen-literal: screen files take their words from a copy catalogue (Text, t() or defineCopy)
-// (was apps/customer/src/shared/no-new-screen-literals.test.ts, which judged only the files a branch added).
-// A screen's folder: features/<id>/screen/ (tooling/shape/feature-folders.mjs moved them there), or the desk's screens/<id>/.
 const SCREEN_FILE = /^apps\/customer\/src\/(?:screens\/|features\/[^/]+\/screen\/)/u;
 const LITERAL_EXEMPT = /literal-text-ok:[ \t]*\S[^\n]{8,}/u;
 const INLINE_TEXT = /(?<![=-])>([^<>{}=;()?:&|]{1,400})<(?=\/|[A-Za-z])/gu;
@@ -299,7 +263,6 @@ const TEXT_LINE =
   /^\s*(?!(?:import|export|const|let|var|return|function|type|interface|async|await|else|case|default|break|continue|throw|new|class|extends|if|for|while|switch|try|catch|finally|declare|enum|namespace|as|of|in|void|typeof)\b)\p{L}[\p{L}\p{N}]*(?:[ \t]+[\p{L}\p{N}.,!'’\-–—%]+){1,60}[ \t]*$/u;
 const WORD = /\p{L}{2,}/u;
 
-/** The typed-in words a screen file renders outside a catalogue, as [line, text], or none. */
 export function screenLiterals(path, text) {
   if (!path || !SCREEN_FILE.test(path) || !path.endsWith('.tsx') || /\.test\.tsx$|\.spec\.tsx$|__fixtures__\//u.test(path)) return [];
   if (LITERAL_EXEMPT.test(text)) return [];
@@ -341,8 +304,6 @@ const noScreenLiteral = {
     if (!path || !SCREEN_FILE.test(path)) return {};
     return {
       Program() {
-        // Comment stripping keeps line breaks only for block comments that hold none; line numbers are read from the stripped
-        // text, as the test did, so map them back by finding the words on the original lines when they drift.
         const text = context.sourceCode.text;
         const lines = text.split('\n');
         for (const [line, value] of screenLiterals(path, text)) {
@@ -362,11 +323,7 @@ const noScreenLiteral = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/own-gap-wording: in the shell, Home, notifications, public and Web3 copy, our own missing back end is never
-// "not connected" (was apps/customer/src/shared/own-gap-wording.test.ts; its list of known lines is now a suppression with
-// its reason on each line, so a reworded line leaves an unused suppression behind).
-const OWN_GAP_FOLDERS = ['app/', 'features/home/screen/', 'screens/notifications/', 'features/public/', 'features/protocol/'].map(
+const OWN_GAP_FOLDERS = ['app/', 'features/home/screen/', 'features/notifications/screen/', 'features/public/', 'features/protocol/'].map(
   (f) => CUSTOMER + f,
 );
 const WORDING =
@@ -376,7 +333,6 @@ const ENTRY = /^ {2}(?:(['"])((?:\\.|(?!\1).)+)\1|([\w.]+)):\s*\n?\s*(['"`])((?:
 export const isOwnGapFile = (path) =>
   !!path && OWN_GAP_FOLDERS.some((f) => path.startsWith(f)) && path.endsWith('copy.ts') && !path.includes('.test.');
 
-/** Every entry (`key: 'text'`) whose text uses own-gap "connected" wording, as { key, index }. */
 export function ownGapEntries(text) {
   const out = [];
   for (const m of text.matchAll(ENTRY)) {
@@ -404,24 +360,15 @@ const ownGapWording = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// garden/no-unsealed-claim: copy never calls anything audited, insured or guaranteed unless that line or the one above it
-// carries OWNER-SEAL(§8.9) (was the marketing-language Doctrine gate, tooling/ci/marketing-language-scan.mjs). Its scope
-// is the gate's: every non-test source file of packages/i18n/src, whose generated locale index holds the JSON catalogues'
-// text. (The customer copy catalogues were left out: two honest lines there, "No rate or purchase outcome is guaranteed."
-// and the label `auditedFlag: 'Audited'`, would need cases the gate never had.) The words and the seal are the law
-// module's, packages/config/src/marketing-language.ts; the plugin's test holds the two lists equal.
 export const CLAIM_WORDS = ['audited', 'insured', 'guaranteed'];
 const OWNER_SEAL = /OWNER-SEAL\s*\(\s*§?\s*8\.9\s*\)/iu;
 
-/** Whether a file is in the rule's scope: a non-test .ts/.js/.mjs file under packages/i18n/src. */
 export function claimScope(filename) {
   const file = String(filename).split('\\').join('/');
   if (!/\.(?:[cm]?[jt]sx?)$/u.test(file) || /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file)) return false;
   return file.startsWith('packages/i18n/src/') || file.includes('/packages/i18n/src/');
 }
 
-/** An honest use: the word negated ("not audited", "unaudited") or a field set to anything but true. */
 function honestClaimUse(line) {
   const l = String(line).toLowerCase();
   if (/\baudited\s*:\s*false\b/u.test(l)) return true;
@@ -435,7 +382,6 @@ function honestClaimUse(line) {
   return /^\s*audited\s*:/u.test(line) && !/\baudited\s*:\s*true\b/iu.test(line);
 }
 
-/** The claim words on one line that need the seal (none when this line or the one above is sealed, or the use is honest). */
 export function unsealedClaims(line, previousLine = '') {
   if (OWNER_SEAL.test(line) || OWNER_SEAL.test(previousLine) || honestClaimUse(line)) return [];
   return CLAIM_WORDS.filter((w) => new RegExp(`\\b${w}\\b`, 'iu').test(line));

@@ -1,18 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { PayError, publishedCheckoutSessionTtlSeconds } from './payment-service.js';
 import { payEnv } from './env.testkit.js';
 import { scriptedCheckout, wroteSession } from './checkout-open.testkit.js';
 
-/**
- * Owner hosted-checkout session lifetime is refuse-closed when unset.
- *
- * `z.coerce.number().default(900)` treated blank TTL env as a published
- * browser handoff. Blank is unset; 900 only when the owner publishes it.
- * Open-path refuse with a real merchant lives in payment-service.test.ts (PG-hard).
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -47,7 +48,7 @@ describe('PAY_CHECKOUT_SESSION_TTL_SECONDS unset refuse', () => {
   });
 
   it('a service built with the owner lifetime gives the session exactly that long', async () => {
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     const { pay, calls } = scriptedCheckout({ maxOpenSessionsPerLink: 25, checkoutSessionTtlSeconds: 120, now: () => now });
     await pay.openCheckoutSession({ linkToken: 'pl_test_token', geoCountry: 'DE' }).catch(() => undefined);
     const insert = calls.find((c) => c.text.includes('INSERT INTO pay.checkout_sessions'));

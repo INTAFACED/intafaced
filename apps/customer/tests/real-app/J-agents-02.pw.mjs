@@ -1,6 +1,6 @@
 // World: gates, restart
 import { test, expect } from './journey.mjs';
-import { OWN_AGENT, UNBUILT, createOwnAgent, launchAgentsRun, openOwnAgent, saveDraft, tableIn } from './agents.mjs';
+import { OWN_AGENT, UNBUILT, createOwnAgent, launchAgentsRun, openOwnAgent, saveDraft, tableIn, agentPages } from './agents.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,6 +12,8 @@ import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-fac
 import { installTestWallet } from './test-wallet.mjs';
 import { chainBalance } from './venue.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookAccounts, partnerBookMoves, partnerMainBalance, withPartner } from './partner.mjs';
+import { openSecurity } from './security-room.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-agents-02, in the running app (docs/roadmap/journeys.json): set my spending limits and see that a run I cannot pay
 // for never starts. One test per step, titled "J-agents-02 #<n>", run in order on one verified TEST account and an
@@ -65,7 +67,7 @@ test.describe.configure({ mode: 'default' });
 const main = (page) => page.getByRole('main');
 const limits = (page) => main(page).getByRole('form', { name: 'Spending limits' });
 const session = (page) => main(page).getByRole('region', { name: 'Session' });
-const pages = (page) => page.getByRole('group', { name: 'Agent pages' });
+const pages = (page) => agentPages(page);
 /** The person's ledger balances, every asset, as the ledger answers them through Edge. */
 const ledgerBalances = async (who) => (await api(who)).balances();
 /** A person's user id, as identity answers their sign-in: their name in the TEST partner's own book. */
@@ -107,11 +109,11 @@ async function atPartner(who, usdt) {
 }
 /** Sets the agent's own cap per session on its Build page, where the person who built it stores it. */
 async function setAgentCap(page, cap) {
-  await pages(page).getByRole('button', { name: 'Build', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Build', exact: true }).click();
   const builder = page.getByRole('form', { name: 'Agent builder' });
   await builder.getByRole('textbox', { name: /^Spend cap per session/ }).fill(cap);
   await saveDraft(builder);
-  await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
 }
 
 /**
@@ -123,7 +125,7 @@ async function ownAgentWithLimits(page, who, { signedIn = false } = {}) {
   await createOwnAgent(page);
   await page.goto('/agents');
   await main(page).getByRole('link', { name: OWN_AGENT, exact: true }).click(UNBUILT);
-  await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   await limits(page)
     .getByRole('textbox', { name: /^Per call/ })
     .fill('0.012');
@@ -204,7 +206,7 @@ test(`${J} #1 opens the agent's Limits page with no cap stored and opens a sessi
   await expect(session(page).getByText('No session is open.')).toBeVisible();
   // No run exists: the runs table, read again from the service after a reload, has only its header.
   await page.reload();
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   await expect(tableIn(main(page), 'Runs').getByRole('row')).toHaveCount(1);
   await expect(main(page).getByText('This agent has not run.')).toBeVisible();
 });
@@ -242,7 +244,7 @@ test(`${J} #2 sets a per-call, a per-session and a per-period cap: the lower of 
   await expect(refusal.locator('code')).toHaveText('agents.spend.above_agent_cap');
   expect(await stored()).toEqual(saved);
   await page.reload();
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   await expect(field(/^Per call/)).toHaveValue('0.012');
   await expect(field(/^Per session/)).toHaveValue('0.02');
   await expect(field(/^Per month/)).toHaveValue('5');
@@ -385,6 +387,7 @@ test(`${J} #4 asks for a run when the payment method's available amount, as the 
   const payer = await partnerPerson(page, 'ag02w', '20');
   await signIn(page, payer);
   await addPasskey(page);
+  await openSecurity(page, 'methods');
   const card = page.getByTestId('security__signin-methods');
   const walletsRow = card.getByRole('listitem', { name: 'Wallets', exact: true });
   await walletsRow.getByRole('button', { name: 'Link a wallet' }).click();
@@ -426,7 +429,31 @@ test(`${J} #4 asks for a run when the payment method's available amount, as the 
   const figure = fromUnits(held * 10n ** 12n);
   // The figure is named in the token the chain holds, by the chain's own name for it, never relabelled.
   const token = await chain.readContract({ address: TEST_USD, abi: erc20Abi, functionName: 'symbol', blockNumber: block });
-  const shown = await page.evaluate((iso) => new Date(iso).toLocaleString(), asOf);
+  const shown = await page.evaluate((iso) => {
+    const part = (ms) =>
+      Object.fromEntries(
+        new Intl.DateTimeFormat('en', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+        })
+          .formatToParts(ms)
+          .map((p) => [p.type, p.value]),
+      );
+    const key = (p) => `${p.year} ${p.month} ${p.day}`;
+    const at = part(Date.parse(iso));
+    const now = Date.now();
+    const day =
+      key(at) === key(part(now))
+        ? 'Today'
+        : key(at) === key(part(now - 86_400_000))
+          ? 'Yesterday'
+          : `${at.day} ${at.month}${at.year === part(now).year ? '' : ` ${at.year}`}`;
+    return `${day}, ${at.hour}:${at.minute}`;
+  }, asOf);
   await expect(refusal).toContainText(
     `Wallet ${address.slice(0, 6)}…${address.slice(-4)} holds ${figure} ${token}, as TEST chain 84532, block ${block} reported it at ${shown}.`,
   );
@@ -484,12 +511,26 @@ test(`${J} #4 asks for a run when the payment method's available amount, as the 
   const poorBefore = await ledgerBalances(poor);
   const poorBook = await partnerBook(poor);
   const short = session(page).getByRole('alert');
+  const partnerFigure = fromUnits(await partnerUsdt(poor));
+  const askedAt = Date.now();
   await withEngineHeld(async (engineCalls) => {
     await session(page).getByRole('button', { name: 'Run', exact: true }).click();
-    await expect(short).toContainText('Your available balance is below this run’s worst case, so it did not start.');
     await expect(short.locator('code')).toHaveText('agents.funds_insufficient');
     await stillCalls(engineCalls, 0);
   });
+  const answeredAt = Date.now();
+  await expect(short).toHaveAttribute('data-method', 'partner');
+  const partnerAsOf = (await short.getAttribute('data-as-of')) ?? '';
+  const partnerAt = Date.parse(partnerAsOf);
+  expect(
+    partnerAt >= askedAt - 5_000 && partnerAt <= answeredAt + 5_000,
+    `the partner's as-of time ${partnerAsOf} is the read made for this run (${new Date(askedAt).toISOString()}..${new Date(answeredAt).toISOString()})`,
+  ).toBe(true);
+  const partnerShown = await shownStamp(page, partnerAsOf);
+  await expect(short).toContainText(
+    `Your payment method at TEST partner bank has ${partnerFigure} USDT available, as TEST partner bank reported it at ${partnerShown}. That is below this run’s worst case of `,
+  );
+  await expect(short).toContainText('so it did not start. Nothing was charged.');
   await expect(session(page).getByRole('region', { name: 'Reply' })).toHaveCount(0);
   const poorRuns = tableIn(main(page), 'Runs').getByRole('row');
   await expect(poorRuns).toHaveCount(2);
@@ -579,7 +620,7 @@ test(`${J} #5 leaves the overage grace value blank after a window could not be p
   expect(await ledgerBalances(owes)).toEqual(ledgerStart);
 
   // The window is sealed at the run's exact cost, unpaid, on its charge key.
-  await pages(page).getByRole('button', { name: 'Usage', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Usage', exact: true }).click();
   const windows = tableIn(main(page), 'Usage windows').getByRole('row').filter({ hasText: first });
   await expect(windows).toHaveCount(1);
   await expect(windows).toContainText('Unpaid');
@@ -608,7 +649,7 @@ test(`${J} #5 leaves the overage grace value blank after a window could not be p
   await expect(main(page).getByRole('alert')).toHaveText('A usage window is unpaid. Add funds and it is retried on the same charge.');
 
   // With the grace blank, the next run refuses with recovery text and bills 0.
-  await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   await session(page).getByRole('button', { name: 'Open a session' }).click();
   const second = session(page).getByText('Session open:').locator('code');
   await expect(second).not.toHaveText(first);
@@ -656,7 +697,7 @@ test(`${J} #5 leaves the overage grace value blank after a window could not be p
     to: { owner: PARTNER_INTAFACED, assetId: 'USDT', spaceId: null },
   });
   expect(toUnits(payments[0].amount)).toBe(toUnits(cost));
-  await pages(page).getByRole('button', { name: 'Usage', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Usage', exact: true }).click();
   await expect(windows).toHaveCount(1);
   await expect(windows).toContainText('Settled');
   await expect(windows.getByTestId('charge-key')).toHaveText(key);
@@ -776,7 +817,7 @@ test(`${J} #6 sets a soft alert and a hard limit for the month: one inbox row at
   // engine held, the refused run is recorded while the admitted one waits at the engine; let go, the run in flight
   // finishes with its reply and is charged.
   // "Run twice at once" is on the agent's Test page.
-  await pages(page).getByRole('button', { name: 'Test', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Test', exact: true }).click();
   await session(page)
     .getByRole('textbox', { name: /^Ask the agent/ })
     .fill('TEST question within the limit');
@@ -799,7 +840,7 @@ test(`${J} #6 sets a soft alert and a hard limit for the month: one inbox row at
   // Read again from the service after a reload: two refused runs, both the hard limit's, at 0; the three runs charged; the
   // month under the limit; the alert still the one record.
   await page.reload();
-  await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   const refusedRuns = await ownRuns('refused');
   expect(refusedRuns).toHaveLength(2);
   expect(refusedRuns.map((row) => [row.refusalCode, row.cost])).toEqual([
@@ -875,7 +916,7 @@ test(`${J} #7 opens usage by agent, day and task: totals match the sum of sealed
   await createOwnAgent(page, { name: SECOND });
   await page.goto('/agents');
   await main(page).getByRole('link', { name: SECOND, exact: true }).click();
-  await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   await limits(page)
     .getByRole('textbox', { name: /^Per call/ })
     .fill('0.012');
@@ -896,7 +937,7 @@ test(`${J} #7 opens usage by agent, day and task: totals match the sum of sealed
   for (const name of [OWN_AGENT, SECOND]) {
     await page.goto('/agents');
     await main(page).getByRole('link', { name, exact: true }).click();
-    await pages(page).getByRole('button', { name: 'Usage', exact: true }).click();
+    await (await pages(page)).getByRole('button', { name: 'Usage', exact: true }).click();
     const sealed = tableIn(main(page), 'Usage windows');
     await expect(sealed.getByRole('row')).toHaveCount(2);
     await expect(sealed).toContainText('Settled');
@@ -951,7 +992,7 @@ test(`${J} #7 opens usage by agent, day and task: totals match the sum of sealed
     expect(ownRun[0]).toMatchObject({ inputPerMillion: null, outputPerMillion: null });
     await page.goto('/agents');
     await main(page).getByRole('link', { name: SECOND, exact: true }).click();
-    await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+    await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
     await session(page).getByRole('button', { name: 'Open a session' }).click();
     await session(page)
       .getByRole('textbox', { name: /^Ask the agent/ })

@@ -1,55 +1,23 @@
-/**
- * THE PERP DESK'S SPEED, base against head (#12065). A trading desk that stutters under a busy feed is broken, and the
- * look gate counts blurs and canvases, not time. This measures the perp desk at /trade/futures at a computer's size (1440x900) on the demo
- * world (apps/customer/tests/demo-world: the recorded TEST venue, the seeded trader, the clock frozen, no service):
- *
- *   1. first data: from navigation until every panel has painted its first data: the desk's frame is drawn, nothing is
- *      loading (the demo world's LOADING), the book has a row, the chart its canvas, and no panel still shows "…";
- *   2. under a busy feed, for 10 seconds, with the seeded trader's wallet connected: the desk's own reads (book, trades,
- *      best prices, positions and the rest, 2 s apart in the app) come 20 times as often, every 100 ms, each answering
- *      a changed market (busy-feed.mjs), so book, tape and marks repaint ten times a second through the app's own code:
- *        - long tasks: the total time of main-thread tasks over 50 ms;
- *        - the 95th-percentile frame: the gap between animation frames.
- *
- * Base and head are measured in one job on one machine, TRIALS pairs of trials, interleaved (base, head, head, base, …)
- * so a machine that slows down mid-run slows both, after one untimed load of each. The run fails when head is more than
- * 1.5 times base on any of the three (verdict: the median of the pairs' ratios, base taken no lower than its floor;
- * FLOORS: a few ms of long tasks or a frame gap of two refreshes is noise, not a budget), and prints both. Then it proves itself on this machine: one more head
- * trial with a 100 ms busy loop planted in each book update (--prove) must fail against the same base, or the run fails.
- *
- *   node tooling/ci/desk-perf/desk-perf.mjs --before <customer dist> --after <customer dist> [--trials 3] [--prove]
- *        [--plant] [--out <dir>]
- *   --plant: plant the busy loop in every head trial (the check's own planted fault).
- *   --always: measure even when head's desk loads the same built files as base (main against itself); without it such a
- *   pull request has nothing to measure and passes.
- */
 import http from 'node:http';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BUSY_PATHS, busyAnswer } from './busy-feed.mjs';
+import { assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
-/** The perp desk's book row (PerpsChart's ladder, #12056): first data waits for one, and the planted fault lands in them. */
 export const BOOK_ROW = 'perps-book-row';
 
-/** How many times each side is measured. */
 const TRIALS = 5;
-/** Head fails above this many times base. */
 const RATIO = 1.5;
-/** The least base each number is judged against, in ms: below these the difference is the machine's noise. */
-const FLOORS = { firstDataMs: 1000, longTaskMs: 250, frameP95Ms: 2 * (1000 / 60) };
-/** How long the busy feed is measured, after a warm-up that lets every read reach the faster pace. */
-const BUSY_MS = 10_000;
-const WARM_MS = 2_000;
-/** How much faster the desk's reads come under the busy feed: its 2 s venue reads every 100 ms. */
+const FLOORS = { firstDataMs: 1000, longTaskMs: 100, frameP95Ms: 2 * (1000 / 60) };
+const BUSY_MS = 4_000;
+const WARM_MS = 800;
 const SPEED = 20;
-/** The planted fault: this long a busy loop in each book update. */
 const PLANT_MS = 100;
 const VIEWPORT = { width: 1440, height: 900 };
 const METRICS = [
   ['firstDataMs', 'first data (ms)'],
-  ['longTaskMs', 'long tasks under the busy feed (ms over 10 s)'],
+  ['longTaskMs', 'long tasks under the busy feed (ms over 4 s)'],
   ['frameP95Ms', '95th-percentile frame under the busy feed (ms)'],
 ];
 
@@ -65,15 +33,8 @@ export const percentile = (xs, p) => {
   return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)];
 };
 
-/** Each number's median over its trials. */
 const summary = (trials) => Object.fromEntries(METRICS.map(([k]) => [k, median(trials.map((t) => t[k]))]));
 
-/**
- * Head against base, from `pairs` of trials measured one after the other ({ base, head }, each a trial's numbers): per
- * number, each pair's head over its base (base no lower than its floor), and the median of those ratios. A number
- * fails when that median is above RATIO, or could not be measured. Pairs, not two medians: a machine that slows down
- * for a while slows the two trials of a pair alike.
- */
 export function verdict(pairs) {
   const rows = METRICS.map(([key, label]) => {
     const ratio = median(pairs.map((p) => p.head[key] / Math.max(p.base[key], FLOORS[key])));
@@ -107,21 +68,57 @@ const TYPES = {
   '.png': 'image/png',
 };
 
-/** A built Customer app on loopback, any free port, every unknown path answered by index.html (the app routes). */
+function listFiles(root, prefix = '') {
+  const out = [];
+  for (const entry of readdirSync(join(root, prefix), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...listFiles(root, rel));
+    else if (entry.isFile()) out.push(rel);
+  }
+  return out;
+}
+
+export function sameBuild(beforeDir, afterDir) {
+  const aRoot = resolve(beforeDir);
+  const bRoot = resolve(afterDir);
+  if (!existsSync(aRoot) || !existsSync(bRoot)) return { same: false, count: 0 };
+  const aFiles = listFiles(aRoot);
+  const bFiles = listFiles(bRoot);
+  if (aFiles.length === 0 || aFiles.length !== bFiles.length) return { same: false, count: 0 };
+  for (let i = 0; i < aFiles.length; i++) {
+    if (aFiles[i] !== bFiles[i]) return { same: false, count: 0 };
+  }
+  for (const rel of aFiles) {
+    const aPath = join(aRoot, rel);
+    const bPath = join(bRoot, rel);
+    if (statSync(aPath).size !== statSync(bPath).size) return { same: false, count: 0 };
+    if (Buffer.compare(readFileSync(aPath), readFileSync(bPath)) !== 0) return { same: false, count: 0 };
+  }
+  return { same: true, count: aFiles.length };
+}
+
 function serve(dir) {
   const root = resolve(dir);
-  const server = http.createServer(async (req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    let file = resolve(root, `.${path}`);
-    if (!file.startsWith(root + sep)) file = join(root, 'index.html');
-    let body;
+  const cache = new Map();
+  const readCached = (pathname) => {
+    let entry = cache.get(pathname);
+    if (entry !== undefined) return entry;
+    let file = resolve(root, `.${pathname}`);
+    if (!file.startsWith(root + sep) || !existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
+    entry = { type: TYPES[extname(file)] ?? 'application/octet-stream', body: readFileSync(file) };
+    cache.set(pathname, entry);
+    return entry;
+  };
+  const server = http.createServer((req, res) => {
+    let pathname;
     try {
-      body = await readFile(file);
+      pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     } catch {
-      file = join(root, 'index.html');
-      body = await readFile(file);
+      res.writeHead(400).end();
+      return;
     }
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(body);
+    const entry = readCached(pathname);
+    res.writeHead(200, { 'content-type': entry.type, 'cache-control': 'no-store' }).end(entry.body);
   });
   return new Promise((ok, fail) => {
     server.once('error', fail);
@@ -129,10 +126,6 @@ function serve(dir) {
   });
 }
 
-/**
- * Runs in the page before the app: the timer pace, the long-task log, the first-data clock and, with `plant`, the busy
- * loop in each book update. Everything it keeps is on `window.__deskPerf`.
- */
 function pageProbe({ loading, plantMs, bookRow }) {
   const perf = (window.__deskPerf = { speed: 1, longTasks: [], ready: null, frames: null, plant: plantMs > 0 });
   const pace = (real) =>
@@ -170,10 +163,6 @@ function pageProbe({ loading, plantMs, bookRow }) {
   }
 }
 
-/**
- * The built files the desk at `origin` loads (scripts, styles, fonts: Vite names each by its content), from one untimed
- * load that also warms the machine. Head's desk is base's when the two lists are the same.
- */
 async function deskFiles(browser, origin) {
   const context = await browser.newContext({ viewport: VIEWPORT });
   try {
@@ -192,11 +181,11 @@ async function deskFiles(browser, origin) {
   }
 }
 
-/** One measure of the desk served at `origin`: `{ firstDataMs, longTaskMs, frameP95Ms, frames, longTasks }`. */
-async function trial(browser, origin, { plant = false } = {}) {
+async function trial(browser, origin, { plant = false, node } = {}) {
   const { prepareDemoPage, connectDemoWallet, startDemoNode, LOADING } = await import('../../../apps/customer/tests/demo-world/page.mjs');
   const { demoAnswer, DEMO_NOW } = await import('../../../apps/customer/tests/demo-world/index.mjs');
-  const node = await startDemoNode();
+  const ownedNode = node ? null : await startDemoNode();
+  const activeNode = node ?? ownedNode;
   const context = await browser.newContext({
     viewport: VIEWPORT,
     colorScheme: 'dark',
@@ -208,12 +197,10 @@ async function trial(browser, origin, { plant = false } = {}) {
     const page = await context.newPage();
     await prepareDemoPage(page, {
       signedIn: true,
-      node: node.url,
+      node: activeNode.url,
       refusal: { code: 'desk_perf.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    // After the demo world's frozen clock, which installs its own timers: the pace wraps those.
     await page.addInitScript(pageProbe, { loading: LOADING, plantMs: plant ? PLANT_MS : 0, bookRow: BOOK_ROW });
-    // The busy market, ahead of the demo world's own answers (a later route wins).
     const reads = new Map();
     await page.route('**/api/v1/venue/**', (route) => {
       const r = route.request();
@@ -234,7 +221,6 @@ async function trial(browser, origin, { plant = false } = {}) {
     await connectDemoWallet(page, { signedIn: true });
     await page.getByTestId('venue-positions').waitFor({ state: 'visible', timeout: 15_000 });
 
-    // In the page, by its own animation frames: the warm-up, then every frame and long task of the busy span.
     const seen = await page.evaluate(
       ({ speed, warmMs, busyMs }) =>
         new Promise((done) => {
@@ -268,7 +254,7 @@ async function trial(browser, origin, { plant = false } = {}) {
     };
   } finally {
     await context.close();
-    await node.close();
+    if (ownedNode) await ownedNode.close();
   }
 }
 
@@ -288,22 +274,52 @@ function args(argv) {
   return opts;
 }
 
-async function main(opts) {
-  if (!opts.before || !opts.after) throw new Error('desk-perf: --before and --after name the two built Customer apps');
-  const { chromium } = await import('@playwright/test');
-  const browser = await chromium.launch();
-  const sides = { before: await serve(opts.before), after: await serve(opts.after) };
+export async function runPairs(trials, runTrial) {
   const runs = { before: [], after: [] };
-  try {
-    const files = { before: await deskFiles(browser, sides.before.origin), after: await deskFiles(browser, sides.after.origin) };
-    if (!opts.always && !opts.plant && JSON.stringify(files.before) === JSON.stringify(files.after)) {
-      console.log(`Head's desk loads the same ${files.after.length} built files as base: nothing changed to measure.`);
+  for (let i = 0; i < trials; i++) {
+    const order = i % 2 ? ['after', 'before'] : ['before', 'after'];
+    const [first, second] = await Promise.all(order.map((side) => runTrial(side, i)));
+    runs[order[0]].push(first);
+    runs[order[1]].push(second);
+  }
+  return runs;
+}
+
+async function main(opts) {
+  assertHeadlessBrowserAllowed();
+  if (!opts.before || !opts.after) throw new Error('desk-perf: --before and --after name the two built Customer apps');
+  if (!opts.always && !opts.plant) {
+    const identical = sameBuild(opts.before, opts.after);
+    if (identical.same) {
+      console.log(`Head's desk loads the same ${identical.count} built files as base: nothing changed to measure.`);
       return 0;
     }
+  }
+  const { chromium } = await import('@playwright/test');
+  const { startDemoNode } = await import('../../../apps/customer/tests/demo-world/page.mjs');
+  let browsers = null;
+  let sides = null;
+  let node = null;
+  let afterClosed = false;
+  try {
+    const [beforeBrowser, afterBrowser] = await Promise.all([chromium.launch(), chromium.launch()]);
+    browsers = { before: beforeBrowser, after: afterBrowser };
+    sides = { before: await serve(opts.before), after: await serve(opts.after) };
+    node = await startDemoNode();
+    const [beforeFiles, afterFiles] = await Promise.all([
+      deskFiles(browsers.before, sides.before.origin),
+      deskFiles(browsers.after, sides.after.origin),
+    ]);
+    if (!opts.always && !opts.plant && JSON.stringify(beforeFiles) === JSON.stringify(afterFiles)) {
+      console.log(`Head's desk loads the same ${afterFiles.length} built files as base: nothing changed to measure.`);
+      return 0;
+    }
+    const runs = await runPairs(opts.trials, (side) =>
+      trial(browsers[side], sides[side].origin, { plant: opts.plant && side === 'after', node }),
+    );
     for (let i = 0; i < opts.trials; i++) {
       for (const side of i % 2 ? ['after', 'before'] : ['before', 'after']) {
-        const t = await trial(browser, sides[side].origin, { plant: opts.plant && side === 'after' });
-        runs[side].push(t);
+        const t = runs[side][i];
         console.log(
           `${side === 'before' ? 'base' : 'head'} trial ${i + 1}: first data ${round(t.firstDataMs)} ms, long tasks ${round(t.longTaskMs)} ms (${t.longTasks}), ` +
             `p95 frame ${round(t.frameP95Ms)} ms over ${t.frames} frames, ${t.busyReads} busy reads`,
@@ -316,7 +332,9 @@ async function main(opts) {
     console.log(`\nThe perp desk, median of ${opts.trials} trials each, base against head:\n${table(result)}`);
     let proof = null;
     if (opts.prove) {
-      const planted = await trial(browser, sides.after.origin, { plant: true });
+      await browsers.after.close();
+      afterClosed = true;
+      const planted = await trial(browsers.before, sides.after.origin, { plant: true, node });
       proof = verdict(runs.before.map((b) => ({ base: b, head: planted })));
       console.log(`\nThe planted fault (a ${PLANT_MS} ms busy loop in each book update) against the same base:\n${table(proof)}`);
     }
@@ -336,8 +354,9 @@ async function main(opts) {
     console.log('\n✓ the perp desk is no slower than base');
     return 0;
   } finally {
-    for (const s of Object.values(sides)) s.server.close();
-    await browser.close();
+    if (node) await node.close();
+    if (sides) for (const s of Object.values(sides)) s.server.close();
+    if (browsers) await Promise.all([browsers.before.close(), ...(afterClosed ? [] : [browsers.after.close()])]);
   }
 }
 

@@ -1,12 +1,3 @@
-//! `bankAccount.*` (`onboarding/bank-account.router.ts`, `bank-account-terms.ts`, `personal-pay/payee-controls.ts`
-//! `parseProofLimits`): the person's bank account at the partner bank (J-bank-17). Onboarding, the partner's information
-//! requests and periodic reviews, closing and reopening the account, and data-rights requests. Every answer is the
-//! partner's, read from slice `partner`'s TEST compliance record; our ledger posts nothing for any of it.
-//!
-//! A person whose bank money the partner does not hold (the custodial layer, or no partner) is refused
-//! `bank.no_partner_bank`. The owner's values (`BANK_ONBOARDING_REQUIREMENTS_JSON`, `BANK_INFO_REQUEST_UPLOAD_JSON`,
-//! `BANK_REOPEN_WINDOW_DAYS`) have no default: each blank one reads as unset and refuses where it is needed.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::{self, Json};
@@ -23,14 +14,12 @@ use crate::partner::compliance::{
 };
 use crate::spaces::home::personal_only;
 
-/// `ProofLimits`: the file types (lower case) and the size cap of an uploaded answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProofLimits {
     pub allowed_types: Vec<String>,
     pub max_bytes: i64,
 }
 
-/// `BankAccountTerms`: each owner value, or `None` when it is not published.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Wiring {
     pub owner_requirements: Option<Vec<String>>,
@@ -42,7 +31,6 @@ fn utf16_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `parseJson`: a blank value is none, unreadable JSON is none.
 fn parse_json(raw: Option<&String>) -> Option<Json> {
     let raw = raw?;
     if js_trim(raw).is_empty() {
@@ -51,7 +39,6 @@ fn parse_json(raw: Option<&String>) -> Option<Json> {
     json::parse(raw).ok()
 }
 
-/// A JSON number that is a whole number (zod's `int()`), as an integer.
 fn whole(v: Option<&Json>) -> Option<i64> {
     let Some(Json::Number(n)) = v else {
         return None;
@@ -59,7 +46,6 @@ fn whole(v: Option<&Json>) -> Option<i64> {
     json::js_number_string(*n).parse().ok()
 }
 
-/// `requirementsShape`: 1 to 30 strings, each trimmed to 1 to 300 characters.
 fn parse_requirements(raw: Option<&String>) -> Option<Vec<String>> {
     let Some(Json::Array(rows)) = parse_json(raw) else {
         return None;
@@ -78,7 +64,6 @@ fn parse_requirements(raw: Option<&String>) -> Option<Vec<String>> {
         .collect()
 }
 
-/// A media type as `limitsShape` takes it: `/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i`.
 fn media_type(s: &str) -> bool {
     let ok = |p: &str| {
         !p.is_empty()
@@ -88,7 +73,6 @@ fn media_type(s: &str) -> bool {
     s.split_once('/').is_some_and(|(a, b)| ok(a) && ok(b))
 }
 
-/// `parseProofLimits`: `{ "allowedTypes": [...], "maxBytes": n }`, strict; blank or unreadable is none.
 pub fn parse_proof_limits(raw: Option<&String>) -> Option<ProofLimits> {
     let v = parse_json(raw)?;
     let Json::Object(fields) = &v else {
@@ -121,7 +105,6 @@ pub fn parse_proof_limits(raw: Option<&String>) -> Option<ProofLimits> {
 }
 
 impl Wiring {
-    /// `parseBankAccountTerms` over the environment.
     pub fn from_env(env: &BTreeMap<String, String>) -> Result<Wiring, String> {
         let days = env
             .get("BANK_REOPEN_WINDOW_DAYS")
@@ -243,7 +226,6 @@ fn data_wire(r: &DataRequest) -> Json {
     ])
 }
 
-/// `partnerFor`: the partner's record for the person, once the profile in view is proved theirs and personal.
 fn partner_for<'a>(
     d: &'a Deps<'_>,
     user: &str,
@@ -260,7 +242,6 @@ fn partner_for<'a>(
     }
 }
 
-/// `Buffer.from(text, 'base64')` for a text already held to `/^[A-Za-z0-9+/]+={0,2}$/` and a length a multiple of four.
 fn base64(text: &str) -> Vec<u8> {
     let value = |c: u8| match c {
         b'A'..=b'Z' => Some(c - b'A'),
@@ -295,7 +276,6 @@ fn is_base64(text: &str) -> bool {
         && text.len().is_multiple_of(4)
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let path = ctx.call.path.strip_prefix("bankAccount.")?;
     let principal = ctx.principal?;

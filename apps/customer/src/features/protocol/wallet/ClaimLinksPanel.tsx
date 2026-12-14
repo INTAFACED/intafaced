@@ -17,7 +17,7 @@ import { tokenAmount, tokenLabel, toBaseUnits, toHexValue } from './transfer';
 import { transfersCopy } from './transfers-copy';
 import { usePolled } from './use-polled';
 import { useWallet, waitMined } from './WalletProvider';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 
 export const CLAIM_ESCROW_CALLS = parseAbi([
   'function approve(address spender, uint256 amount) returns (bool)',
@@ -26,10 +26,8 @@ export const CLAIM_ESCROW_CALLS = parseAbi([
   'function clawback(address id)',
 ]);
 
-/** The claim link: the link key's address in the path, the key itself in the fragment, which browsers never send. */
 const claimLinkUrl = (origin: string, id: string, key: string) => `${origin}/wallet/claim/${id}#${key}`;
 
-/** An amount in a token's own decimals, or its base units said as base units when the token did not say. No float. */
 export function linkAmount(link: Pick<ProtocolClaimLink, 'amount' | 'token'>, rawUnits: (amount: string) => string): string {
   const name = link.token.name ?? link.token.symbol ?? shortAddress(link.token.address);
   const amount = tokenAmount(link.amount, link.token.decimals, rawUnits);
@@ -38,15 +36,10 @@ export function linkAmount(link: Pick<ProtocolClaimLink, 'amount' | 'token'>, ra
 
 type Created = { url: string; amount: string; token: string; minutes: number };
 
-/**
- * Send by link (D-swap-12): the person locks tokens in the claim-link escrow under a one-time key made here, in this
- * browser, and shares the link. The key never leaves the link: no service is sent it, and it is shown once. Their links
- * are listed from the escrow with each one's state; an expired, unclaimed one can be clawed back by its sender only.
- */
 export function ClaimLinksPanel() {
-  const { language } = usePreferences();
+  const { language, timeZone } = usePreferences();
   const { t: tw } = walletCopy.forLocale(language);
-  const { t, renderedLocale } = transfersCopy.forLocale(language);
+  const { t } = transfersCopy.forLocale(language);
   const wallet = useWallet();
   const transport = useApi();
   const api = useMemo(() => createProtocolApi(transport), [transport]);
@@ -68,13 +61,12 @@ export function ClaimLinksPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const [gate, setGate] = useState<{ needed: Extract<SigningGate, { kind: 'needed' }>; resume: () => void } | null>(null);
 
-  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
+  const when = (seconds: number) => stamp(seconds * 1000, timeZone);
   const bounds = config.resource.status === 'ready' ? config.resource.data : null;
   const minMinutes = bounds ? Math.ceil(bounds.minExpirySeconds / 60) : null;
   const maxMinutes = bounds ? Math.floor(bounds.maxExpirySeconds / 60) : null;
   const ready = wallet.status === 'connected' && address !== null && wallet.guard?.ok === true && bounds !== null;
 
-  /** Runs `action` once the representation gate allows signing; shows the panel or the refusal otherwise. */
   const gated = async (action: () => Promise<void>) => {
     if (!address) return;
     const outcome = await signingGate(api, address);
@@ -98,7 +90,6 @@ export function ClaimLinksPanel() {
     await gated(async () => {
       setBusy(true);
       setCreated(null);
-      // The one-time link key: made here, kept only in this function and the link shown below.
       const key = generatePrivateKey();
       const id = privateKeyToAccount(key).address;
       const name = tokenLabel(chosen, listed);
@@ -135,13 +126,10 @@ export function ClaimLinksPanel() {
       if (result.status !== 'sent') {
         setBusy(false);
         const failed = t('linksFailed', { message: result.status === 'rejected' ? tw('sendRejected') : result.message });
-        // The exact approval went out but the lock did not: say so, so the person can revoke it.
         return setProblem(result.sent.length > 0 ? `${failed} ${t('linksAllowanceLeft', { amount: amount.trim(), token: name })}` : failed);
       }
       for (const hash of result.hashes) recordSent(APP_CHAIN_ID, address, { hash, sentAt: Date.now(), kind: 'other', label: name });
-      // The link is shown only once the escrow holds exactly what was asked, for this sender, under this id: a lock that
-      // reverted (or an id someone else took first) never produces a link.
-      const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hashes.at(-1)!, 120_000);
+      const mined = await waitMined(wallet.receipt, result.hashes.at(-1)!, 120_000);
       const held = mined.status === 'success' ? await api.claimLinkGet(id) : null;
       setBusy(false);
       links.reload();
@@ -179,7 +167,7 @@ export function ClaimLinksPanel() {
         return;
       }
       recordSent(APP_CHAIN_ID, address, { hash: result.hash, sentAt: Date.now(), kind: 'other', label: t('linksClawBack') });
-      const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hash, 120_000);
+      const mined = await waitMined(wallet.receipt, result.hash, 120_000);
       if (mined.status === 'success') setNotice(t('linksClawedBack'));
       else setProblem(t('linksFailed', { message: mined.status === 'reverted' ? tw('seqReverted') : tw('seqNotMined') }));
       links.reload();
@@ -269,7 +257,7 @@ export function ClaimLinksPanel() {
           {list.length === 0 ? (
             <tr>
               <td colSpan={headers.length}>
-                <EmptyState title={t('linksNone')} />
+                <EmptyState title={links.data || !address ? t('linksNone') : links.failure ? t('linksUnread') : t('linksReading')} />
               </td>
             </tr>
           ) : (

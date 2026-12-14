@@ -256,11 +256,11 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   expect((await lockRecord()).setting).toBeNull();
 
   // A mistyped address (one letter's case changed, so its checksum fails) is refused naming why; nothing is saved.
-  const flip = cold.search(/[a-fA-F]/);
-  const mistyped =
-    cold.slice(0, flip) +
-    (cold[flip] === cold[flip].toUpperCase() ? cold[flip].toLowerCase() : cold[flip].toUpperCase()) +
-    cold.slice(flip + 1);
+  const flipAt = (i) =>
+    cold.slice(0, i) + (cold[i] === cold[i].toUpperCase() ? cold[i].toLowerCase() : cold[i].toUpperCase()) + cold.slice(i + 1);
+  const mixedCase = (a) => a.slice(2) !== a.slice(2).toLowerCase() && a.slice(2) !== a.slice(2).toUpperCase();
+  const mistyped = [...cold].flatMap((c, i) => (i >= 2 && /[a-fA-F]/.test(c) ? [flipAt(i)] : [])).find(mixedCase);
+  expect(mistyped, 'one letter of the cold wallet flips case and leaves the address in mixed case').toBeTruthy();
   expect(mistyped.toLowerCase()).toBe(cold.toLowerCase());
   await fill(TARGET, SHARE, mistyped);
   await expect(
@@ -436,6 +436,11 @@ test(`${J} #4 signs with their main wallet: one venue withdrawal, sent once; pen
   // The venue account's balance falls by the venue's figure: the withdrawal and its fee.
   const after = await venueBalance(owner, 'USDC');
   expect(fromUnits(toUnits(before.total) - toUnits(after.total))).toBe(fromUnits(toUnits(venueSays.amount) + toUnits(venueSays.fee.value)));
+  // The room shows that fall too, without a reload: its venue figure is the venue's free balance after the withdrawal.
+  expect(toUnits(after.free) < toUnits(before.free), `free ${before.free} -> ${after.free}`).toBe(true);
+  await expect(page.locator('[data-panel="venue-balance"] dd').first()).toHaveText(`${fromUnits(toUnits(after.free))} TEST USDC`, {
+    timeout: 30_000,
+  });
 
   // Signed once: the offer now shows signed, with no way to sign it again, even after a reload.
   await page.reload();

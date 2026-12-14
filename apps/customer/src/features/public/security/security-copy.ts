@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** English source only. Each protection's line is its agreed wording; the page never says more than its live check proves. */
 export const securityCopy = defineCopy('public-security', {
   title: 'Security',
   lead: 'The post-quantum protections INTAFACED has. Each one is listed only while a live check proves it, and is taken off the moment its check stops passing.',

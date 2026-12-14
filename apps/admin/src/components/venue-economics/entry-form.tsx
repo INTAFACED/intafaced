@@ -6,11 +6,6 @@ import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import { COST_CATEGORIES, CATEGORY_LABEL, entryProblem, isCategory, normaliseCostAmount } from '@/lib/venue-economics/model';
 import '../desk.css';
 
-/**
- * Enter one cost for the month. It is a two-founder request like a freeze: the form makes a packet, a different founder approves it
- * at identity, and svc-ops stores it once. A new figure for a line that already has one is the next version; the old one stays in the
- * history. The source note is signed by the approver along with the figure.
- */
 export function VenueCostEntry({ period, userId }: { period: string; userId: string }) {
   const router = useRouter();
   const [category, setCategory] = useState<string>(COST_CATEGORIES[0]);

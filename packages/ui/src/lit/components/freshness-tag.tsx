@@ -1,9 +1,3 @@
-/**
- * FreshnessTag: how fresh the figures on screen are, as a kit tag with a word (Live, Stale, Unknown, Refused) and,
- * when live or stale, the time they are as of. It turns Stale by itself when a feed stops (`useFreshnessClock`).
- * Announced politely as a status; a reason (why unknown or refused) is in its title and read to assistive tech.
- * Words arrive as props.
- */
 import * as React from 'react';
 import { type AsOf, asOfIso, formatAsOf, freshnessOf, type Freshness } from '../../components/freshness.js';
 import { useFreshnessClock } from '../../components/use-freshness-clock.js';
@@ -15,7 +9,6 @@ export interface FreshnessTagProps {
   staleAfterMs: number;
   refused?: boolean;
   words: Record<Freshness, string>;
-  /** "as of", before the time. */
   asOfLabel: string;
   timeZone?: string;
   locale?: string;

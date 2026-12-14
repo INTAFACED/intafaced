@@ -1,23 +1,6 @@
 import { compare, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { PolicyRule } from './schemas.js';
 
-/**
- * The custody transaction policy engine (W-custody-ops-07). Pure: no database, no clock, no I/O except the
- * `usedInWindow` callback a caller supplies for cumulative rules.
- *
- * ORDER. Rules are read top to bottom. Every rule whose match holds is collected; if any of them is `block`, the
- * first such block decides (a reject beats an accept wherever it sits). Otherwise the FIRST matching rule decides.
- * A transaction no rule matches is `no_match`, which callers treat as a refusal: the policy is a default-deny list.
- *
- * BLANK IS INVALID. An empty list, a blank or non-positive amount, a non-positive window, an approval group without
- * members or with a threshold it cannot reach, all make the rule invalid and the draft unpublishable. A missing match
- * field means "any"; an empty one is a mistake and is refused, never read as "any" or "none".
- *
- * UNITS. Amounts are in the asset's own units (`native`), as scaled bigint. A rule priced in USD or EUR needs a price
- * source, and none is wired here, so such a rule does not validate rather than being compared against a guessed price.
- * A native amount means nothing across assets, so an amount rule must name exactly one asset.
- */
-
 export type PolicyOutcome = PolicyRule['action'] | 'no_match';
 
 export interface PolicyTx {
@@ -30,7 +13,6 @@ export interface PolicyTx {
   readonly txType: NonNullable<PolicyRule['match']['txTypes']>[number];
 }
 
-/** What the initiator already moved of `assetId` in the last `windowSeconds`, excluding this transaction. */
 export type UsedInWindow = (q: { initiator: string; assetId: string; windowSeconds: number }) => Promise<Amount>;
 
 export interface PolicyDecision {
@@ -56,7 +38,6 @@ function positiveAmount(raw: string): Amount | null {
   }
 }
 
-/** Every problem in a rule set; an empty array means it may be saved and published. */
 export function validateRules(rules: readonly PolicyRule[]): PolicyProblem[] {
   const problems: PolicyProblem[] = [];
   if (rules.length === 0) problems.push({ ruleId: null, problem: 'a policy needs at least one rule' });
@@ -112,10 +93,6 @@ async function matches(rule: PolicyRule, tx: PolicyTx, used: UsedInWindow): Prom
   return true;
 }
 
-/**
- * Decide one transaction. The rules must have passed `validateRules`; an invalid set throws rather than being read
- * leniently, because a published version was validated and anything else is a bug.
- */
 export async function evaluatePolicy(rules: readonly PolicyRule[], tx: PolicyTx, used: UsedInWindow): Promise<PolicyDecision> {
   const problems = validateRules(rules);
   if (problems.length > 0) throw new Error(`custody policy is invalid: ${problems.map((p) => p.problem).join('; ')}`);

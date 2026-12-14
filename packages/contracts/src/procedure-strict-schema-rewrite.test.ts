@@ -45,17 +45,17 @@ describe('a check after a rewrite is said over the text as sent', () => {
       z
         .string()
         .trim()
-        .regex(/^[A-Za-z ]{3,5}$/), // can match a space at its ends
-      z.string().trim().url(), // a format with no pattern
-      z.string().trim().regex(/^a|b$/), // a top-level |
+        .regex(/^[A-Za-z ]{3,5}$/),
+      z.string().trim().url(),
+      z.string().trim().regex(/^a|b$/),
       z
         .string()
         .toLowerCase()
-        .regex(/^[a-z]+$/), // reads differently in upper case
+        .regex(/^[a-z]+$/),
       z
         .string()
         .overwrite((v) => v.replace(/-/g, ''))
-        .max(3), // a rewrite the export cannot know
+        .max(3),
     ];
     for (const schema of unsaid) expect(portabilityFindings(schema, 'input')).toEqual([{ at: 'input', construct: REWRITTEN_CHECK }]);
   });

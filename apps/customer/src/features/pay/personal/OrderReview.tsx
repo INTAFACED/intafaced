@@ -7,10 +7,6 @@ import type { PersonalPayApi } from '../pay-api';
 import type { OrderReview as Review, Trade } from '../schemas';
 import { orderReviewCopy } from './order-review-copy';
 
-/**
- * One good or bad review per party of a completed order (svc-p2p `reviews.*`). The page shows the viewer's own review
- * once it exists, never a second form; the other party's review of them shows while it is visible.
- */
 export function OrderReview({ pay, trade }: { pay: PersonalPayApi; trade: Trade }) {
   const { t } = orderReviewCopy.useCopy();
   const completed = trade.status === 'released';
@@ -78,7 +74,6 @@ function ReviewView({ review, heading }: { review: Review; heading: string }) {
   );
 }
 
-/** The viewer's own review, and its edit while the owner's window lasts; one with a reply or a hide stays as it is. */
 function MyReview({ pay, trade, review, onChanged }: { pay: PersonalPayApi; trade: Trade; review: Review; onChanged: () => void }) {
   const { t } = orderReviewCopy.useCopy();
   const [editing, setEditing] = useState(false);
@@ -99,7 +94,6 @@ function MyReview({ pay, trade, review, onChanged }: { pay: PersonalPayApi; trad
   );
 }
 
-/** One reply from the person a review is about. */
 function ReplyForm({ pay, trade, onDone }: { pay: PersonalPayApi; trade: Trade; onDone: () => void }) {
   const { t } = orderReviewCopy.useCopy();
   const [text, setText] = useState('');

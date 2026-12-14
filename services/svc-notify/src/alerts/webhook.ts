@@ -1,30 +1,3 @@
-/**
- * Alert webhooks (J-charts-desk-10 #3 #4; C-alerts-scan-04): one HTTP POST to the person's own endpoint each time an alert fires,
- * retried on the owner's schedule, with every attempt kept so the alerts page can say what happened.
- *
- * This is our own adapter: no vendor stands behind it. The endpoint is the person's, so the server that posts to it must never be
- * turned against our own network. A URL is checked when it is saved and again, on the address it resolves to, when it is sent to:
- *
- *   - https only;
- *   - a port the owner allows (`NOTIFY_ALERT_WEBHOOK_PORTS`, 443 when the URL names none); blank refuses every save;
- *   - no loopback, private, link-local, shared, documentation, multicast or reserved address, IPv4 or IPv6;
- *   - the connection goes to the address that was checked (the lookup is pinned), so a name that answers differently a second
- *     time (DNS rebinding) cannot slip a private address in between the check and the send;
- *   - redirects are not followed.
- *
- * A LOCAL TEST stack has no public endpoint to post to, so `NOTIFY_ALERT_WEBHOOK_TEST_LOOPBACK=on`, refused at boot unless APP_ENV is
- * exactly dev or test, lets a loopback address through, over http as well as https. Nothing else changes.
- *
- * RETRIES. The owner's schedule (`NOTIFY_ALERT_WEBHOOK_RETRY_SECONDS`, e.g. `5,5,5`) says how long to wait before each resend. Only an
- * answer that says the endpoint could not take it right now is resent: a 5xx other than 504, or no connection at all. A 504 or a
- * timeout is not resent, because the endpoint may have acted on it; a 2xx is delivered; a 3xx or 4xx is the endpoint refusing,
- * and resending the same body would be refused the same way. A blank schedule resends nothing, and the attempt says so.
- *
- * DURABILITY. A firing writes its delivery row in the database before anything is sent, keyed by (alert, firing number), so a
- * firing replayed after a crash posts nothing new. A worker claims due rows with a lease and posts; a crash mid-post leaves the
- * lease to expire and the row is tried again, which is why every request carries `idempotency-key: alert:<alertId>:<n>`.
- */
-
 import { lookup as dnsLookup } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
@@ -41,7 +14,6 @@ export type AlertWebhookRefusal =
   | 'alert.webhook_private_address'
   | 'alert.webhook_unresolvable';
 
-/** A webhook URL refused when it is saved. Nothing is stored. */
 export class AlertWebhookError extends Error {
   readonly code: AlertWebhookRefusal;
   constructor(code: AlertWebhookRefusal, detail: string) {
@@ -52,19 +24,14 @@ export class AlertWebhookError extends Error {
 }
 
 export type AlertWebhookPolicy = {
-  /** Ports an endpoint may use. `null` (blank) refuses every save. */
   readonly ports: readonly number[] | null;
-  /** Seconds to wait before each resend. `null` (blank): nothing is resent. */
   readonly retrySeconds: readonly number[] | null;
-  /** LOCAL TEST only: a loopback endpoint is allowed, over http too. */
   readonly testLoopback: boolean;
-  /** How long one attempt may take before it is given up as a timeout. */
   readonly timeoutMs: number;
 };
 
 export const NO_WEBHOOK_POLICY: AlertWebhookPolicy = { ports: null, retrySeconds: null, testLoopback: false, timeoutMs: 5_000 };
 
-/** Parse a comma list of whole numbers; blank is `null`, never a default. A bad entry refuses at boot. */
 export function parseNumberList(raw: string | undefined, name: string, min: number, max: number): number[] | null {
   const text = raw?.trim() ?? '';
   if (text === '') return null;
@@ -76,7 +43,6 @@ export function parseNumberList(raw: string | undefined, name: string, min: numb
   });
 }
 
-/** The TEST loopback switch is honoured only on a dev or test stack; anywhere else it stops the boot. */
 export function webhookTestLoopback(raw: string | undefined, appEnv: string | undefined): boolean {
   const on = (raw?.trim() ?? '') === 'on';
   if (on && appEnv !== 'dev' && appEnv !== 'test') {
@@ -122,10 +88,6 @@ for (const [net, prefix] of [
   blocked.addSubnet(net, prefix, 'ipv6');
 }
 
-/**
- * IPv4 carried in IPv6 (compatible, mapped, translated). Kept apart from `blocked`, because a BlockList also matches a plain IPv4
- * address against these: it is checked only for an IPv6 address embeddedIpv4 could not unwrap, which is refused.
- */
 const carriesIpv4 = new BlockList();
 carriesIpv4.addSubnet('::', 96, 'ipv6');
 carriesIpv4.addSubnet('::ffff:0:0', 96, 'ipv6');
@@ -135,7 +97,6 @@ const loopback = new BlockList();
 loopback.addSubnet('127.0.0.0', 8, 'ipv4');
 loopback.addAddress('::1', 'ipv6');
 
-/** An IPv4 address carried inside IPv6 (`::ffff:10.0.0.1`, `::ffff:0:10.0.0.1`, `::10.0.0.1`), or null. */
 function embeddedIpv4(address: string): string | null {
   const m = /^::(?:ffff:(?:0:)?)?(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
   if (m) return m[1]!;
@@ -146,7 +107,6 @@ function embeddedIpv4(address: string): string | null {
   return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
 }
 
-/** Whether an endpoint may be posted to at this address. */
 export function addressAllowed(address: string, testLoopback: boolean): boolean {
   const v4 = isIP(address) === 6 ? embeddedIpv4(address) : null;
   const ip = v4 ?? address;
@@ -169,10 +129,6 @@ function hostOf(url: URL): string {
   return url.hostname.replace(/^\[(.*)\]$/, '$1');
 }
 
-/**
- * The address this endpoint is posted to: every address its name resolves to must be allowed, so a name that answers with one
- * public and one private address is refused rather than raced. Throws `alert.webhook_private_address` or `.._unresolvable`.
- */
 async function resolveAllowed(url: URL, policy: AlertWebhookPolicy, resolve: Resolve): Promise<{ address: string; family: 4 | 6 }> {
   const host = hostOf(url);
   const literal = isIP(host);
@@ -195,10 +151,6 @@ async function resolveAllowed(url: URL, policy: AlertWebhookPolicy, resolve: Res
   return { address: first.address, family: first.family === 6 ? 6 : 4 };
 }
 
-/**
- * Check a webhook URL before it is saved. Returns the URL as it will be stored. Blank (`null`, `''`) is no webhook and is returned
- * as `null`.
- */
 export async function checkWebhookUrl(
   raw: string | null | undefined,
   policy: AlertWebhookPolicy,
@@ -233,32 +185,18 @@ function isLoopbackHost(host: string): boolean {
   return family !== 0 && loopback.check(host, family === 4 ? 'ipv4' : 'ipv6');
 }
 
-/**
- * Why an attempt ended as it did. The page explains each one in words; the code is what is stored.
- *
- *   ok             2xx: the endpoint took it.
- *   redirect       3xx: redirects are not followed; the URL should name the final address.
- *   refused        4xx: the endpoint refused the request (its path, method or credentials). Not resent.
- *   unavailable    5xx other than 504: the endpoint could not take it now. Resent on the schedule.
- *   gateway_timeout 504: something in front of the endpoint gave up; it may still have acted, so it is not resent.
- *   timeout        no answer in time; it may still have acted, so it is not resent.
- *   unreachable    no connection was made. Resent on the schedule.
- *   private_address the name resolved to an address that is not public when it was sent to. Not resent.
- */
 export type WebhookCause =
   'ok' | 'redirect' | 'refused' | 'unavailable' | 'gateway_timeout' | 'timeout' | 'unreachable' | 'private_address';
 
 export type WebhookAttempt = {
   readonly n: number;
-  /** ISO time the attempt started. */
   readonly at: string;
-  /** The HTTP status, or null when no answer came. */
   readonly status: number | null;
   readonly cause: WebhookCause;
   readonly durationMs: number;
 };
 
-export function causeOfStatus(status: number): WebhookCause {
+function causeOfStatus(status: number): WebhookCause {
   if (status >= 200 && status < 300) return 'ok';
   if (status >= 300 && status < 400) return 'redirect';
   if (status === 504) return 'gateway_timeout';
@@ -270,7 +208,6 @@ const isResendable = (cause: WebhookCause): boolean => cause === 'unavailable' |
 
 export type PostWebhook = (url: string, body: string, idempotencyKey: string) => Promise<{ status: number | null; cause: WebhookCause }>;
 
-/** The real sender: node http(s), the lookup pinned to the checked address, no redirects, a hard timeout, the answer discarded. */
 export function httpPostWebhook(policy: AlertWebhookPolicy, resolve: Resolve = systemResolve): PostWebhook {
   return async (raw, body, idempotencyKey) => {
     const url = new URL(raw);
@@ -300,7 +237,6 @@ export function httpPostWebhook(policy: AlertWebhookPolicy, resolve: Resolve = s
             'user-agent': 'INTAFACED-alerts/1',
             'idempotency-key': idempotencyKey,
           },
-          // Connect to the address that was checked, never to whatever the name answers next.
           lookup: (_host, options, cb) => {
             if (options.all) cb(null, [target]);
             else cb(null, target.address, target.family);
@@ -309,7 +245,6 @@ export function httpPostWebhook(policy: AlertWebhookPolicy, resolve: Resolve = s
         },
         (res) => {
           const status = res.statusCode ?? 0;
-          // The answer's body is not read into memory or stored: only the status is evidence.
           res.resume();
           done({ status, cause: causeOfStatus(status) });
         },
@@ -339,13 +274,9 @@ export type WebhookDelivery = {
 };
 
 export interface AlertWebhookStore {
-  /** Write the delivery for one firing, due now. A firing that already has its row keeps it: nothing new is sent. */
   enqueue(input: { alertId: string; seq: number; userId: string; url: string; body: Record<string, unknown>; at: Date }): Promise<void>;
-  /** Due rows, each leased until `leaseUntil` so no other worker takes it meanwhile. */
   claimDue(at: Date, limit: number, leaseUntil: Date): Promise<readonly WebhookDelivery[]>;
-  /** Record one attempt and what follows: due again at `nextAttemptAt`, or finished. Clears the lease. */
   settle(alertId: string, seq: number, attempt: WebhookAttempt, status: WebhookDeliveryStatus, nextAttemptAt: Date | null): Promise<void>;
-  /** The person's deliveries for these firings. */
   listFor(userId: string, firings: readonly { alertId: string; seq: number }[]): Promise<readonly WebhookDelivery[]>;
 }
 
@@ -478,7 +409,6 @@ export class PostgresAlertWebhookStore implements AlertWebhookStore {
     status: WebhookDeliveryStatus,
     nextAttemptAt: Date | null,
   ): Promise<void> {
-    // An attempt number already on the row (a lease that ran out while this one was posting) is not written twice.
     await this.sql`
       UPDATE notify.alert_webhook_deliveries
       SET attempts = attempts || ${this.sql.json([attempt] as never)}::jsonb, status = ${status}, next_attempt_at = ${nextAttemptAt},
@@ -500,17 +430,10 @@ export class PostgresAlertWebhookStore implements AlertWebhookStore {
   }
 }
 
-/** How often the worker looks for due deliveries. A constant: the owner sets the schedule, not the polling. */
 export const ALERT_WEBHOOK_TICK_MS = 1_000;
 const LEASE_MS = 60_000;
 const BATCH = 20;
 
-/**
- * One pass: claim what is due, post each, write the attempt. What follows an attempt:
- *   ok                       delivered.
- *   resendable, schedule left due again after the next delay of the schedule.
- *   anything else            failed: not resendable, the schedule is used up, or there is no schedule.
- */
 export async function runWebhookTick(
   store: AlertWebhookStore,
   post: PostWebhook,
@@ -535,7 +458,6 @@ export async function runWebhookTick(
       await store.settle(row.alertId, row.seq, attempt, 'delivered', null);
       continue;
     }
-    // Attempt n is followed by resend n, which waits the n-th delay of the schedule.
     const delay = policy.retrySeconds?.[n - 1];
     if (isResendable(out.cause) && delay !== undefined) {
       await store.settle(row.alertId, row.seq, attempt, 'pending', new Date(end.getTime() + delay * 1000));

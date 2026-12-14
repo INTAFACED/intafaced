@@ -1,10 +1,9 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { currentReturnLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
-import { Button } from '@intafaced/ui/lit';
-import { Loading } from './kit-parts';
+import { Button, Loading } from './security-parts';
 import { uiCopy, uiMessage } from '../../shared/ui-copy';
 import { useSession } from '../session';
 import { currentRoute as currentReadRoute } from '../../shared/route-watch';
@@ -14,7 +13,8 @@ import { readApiKeyRecords, type ApiKeyReadWindow, type ApiKeyRecord } from './a
 import { copy } from './copy';
 import { ApiKeyRevocation, useApiKeyRevocation } from './ApiKeyRevocation';
 import { canReviewApiKeyRevoke } from './api-key-revoke-contract';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp, stampLanguage } from '../../shared/time';
 
 type Lease = Readonly<{
   api: ApiClient;
@@ -33,10 +33,7 @@ type View =
 export function ApiKeyRecords() {
   const { api, userId: owner, session } = useSession();
   const { t, Copy, requestedLocale, languageFor } = copy.useCopy();
-  const dateTime = useMemo(() => {
-    const formatter = dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale);
-    return { formatter, language: formatter.resolvedOptions().locale };
-  }, [requestedLocale]);
+  const { timeZone } = usePreferences();
   const heading = useId();
   const [limit, setLimit] = useState<ApiKeyReadWindow>(50);
   const [view, setView] = useState<View>({ status: 'idle' });
@@ -66,7 +63,6 @@ export function ApiKeyRecords() {
     leaseRef.current = Object.freeze({ api, owner, session, route, limit });
   }
   const lease = leaseRef.current;
-  // canWrite is the immediate client/session identity guard, not a key grant.
   const admits = () =>
     mounted.current &&
     leaseRef.current === lease &&
@@ -82,8 +78,6 @@ export function ApiKeyRecords() {
     () => {
       discard();
       leaseRef.current = null;
-      // Retire private DOM and retained callbacks at the observed departure,
-      // even when a same-task URL A→B→A would leave the final href unchanged.
       flushSync(() => {
         show({ status: 'idle' });
         refresh((value) => value + 1);
@@ -101,7 +95,6 @@ export function ApiKeyRecords() {
     discard();
     const request: Request = Object.freeze({ lease, controller: new AbortController() });
     requestRef.current = request;
-    // No previous private rows survive admission or a failed refresh.
     show({ status: 'loading', request });
     let result: ApiResult<ApiKeyRecord[]>;
     try {
@@ -137,7 +130,7 @@ export function ApiKeyRecords() {
         <h2 id={heading}>
           <Copy k="api.records.title" />
         </h2>
-        <p className="lt-hint">
+        <p className="app-label app-t2">
           <Copy k="api.records.intro" />
         </p>
       </header>
@@ -156,7 +149,7 @@ export function ApiKeyRecords() {
               }
             />
           </h3>
-          <p className="lt-hint">
+          <p className="app-label app-t2">
             <Copy k="api.records.failed.body" />
           </p>
           <p lang={failure.messageCopy ? uiCopy.forLocale(requestedLocale).languageFor(failure.messageCopy.key) : 'und'}>
@@ -164,7 +157,7 @@ export function ApiKeyRecords() {
           </p>
           {failure.reason === 'unauthorized' && (
             <a
-              className="lt-link"
+              className="app-safe__link"
               href={`/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`}
               onClick={(event) => {
                 if (!actionCurrent()) {
@@ -203,7 +196,7 @@ export function ApiKeyRecords() {
               <li key={record.id} data-testid="api-key-records__row">
                 <div>
                   <h3>{record.name ? <bdi lang="und">{record.name}</bdi> : <Copy k="api.records.unnamed" />}</h3>
-                  <p className="lt-hint">
+                  <p className="app-label app-t2">
                     <Copy k={record.revoked ? 'api.records.revoked' : 'api.records.not.revoked'} />
                   </p>
                 </div>
@@ -249,7 +242,7 @@ export function ApiKeyRecords() {
                   </div>
                   <div>
                     {record.lastUsedAt === null ? (
-                      <dd className="lt-hint">
+                      <dd className="app-label app-t2">
                         <Copy k="api.records.no.last.use" />
                       </dd>
                     ) : (
@@ -258,8 +251,8 @@ export function ApiKeyRecords() {
                           <Copy k="api.records.last.used" />
                         </dt>
                         <dd>
-                          <time dateTime={record.lastUsedAt} lang={dateTime.language} dir="auto">
-                            {dateTime.formatter.format(new Date(record.lastUsedAt))} UTC
+                          <time dateTime={record.lastUsedAt} lang={stampLanguage()} dir="auto">
+                            {stamp(record.lastUsedAt, timeZone)}
                           </time>
                         </dd>
                       </>
@@ -281,7 +274,7 @@ export function ApiKeyRecords() {
           </ul>
         ))}
       {rendered.status === 'ready' && rendered.rows.length >= limit && (
-        <p className="lt-hint">
+        <p className="app-label app-t2">
           <Copy k="api.records.window.scope" params={{ count: limit }} />
         </p>
       )}

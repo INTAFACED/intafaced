@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private-rest.js';
@@ -23,12 +23,14 @@ import { bindBracket } from './bracket-place.js';
 import { bindOco } from './oco-place.js';
 import { carryPlacementBody } from './placement-extras.js';
 import type { PlaceOrderInput } from './trade-service.js';
-
-/**
- * A placement option reaches an order only from the request that carries it and only for the caller who sent it.
- * A request that never reaches placement (no sign-in, a refused body) leaves nothing behind for a later order that
- * reuses the same client order id. Bots reuse and guess client ids, and a retry reuses the id of a refused request.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-trade-placement-extras-edge-secret-long-enough';
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -42,7 +44,7 @@ function principal(userId: string): Principal {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 
@@ -75,7 +77,6 @@ const BINDERS: Array<(input: PlaceOrderInput) => PlaceOrderInput> = [
   bindCollar,
 ];
 
-/** The service wiring, as `index.ts` mounts it: the bind chain in front of `placeOrder`. */
 async function build(seen: PlaceOrderInput[]) {
   const app = Fastify();
   const deps = {

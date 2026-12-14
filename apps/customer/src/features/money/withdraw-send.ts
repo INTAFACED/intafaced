@@ -10,14 +10,10 @@ import { parseAmount } from '../../shared/money';
 import { INTERNAL_RAIL } from './withdraw-destination';
 import type { WithdrawalRecord } from './withdrawal-reads';
 
-// svc-pay `withdrawal.limits`, `withdrawal.quote`, `withdrawal.networkRules` and `withdrawal.create` (W-withdraw-02), each by
-// its record (`@intafaced/contracts/pay-withdrawal-procedures`). Amounts are decimal strings, kept as strings and compared as
-// scaled bigints.
 export type WithdrawLimits = ProcedureOutput<typeof PAY_WITHDRAWAL_LIMITS>;
 export type WithdrawQuote = ProcedureOutput<typeof PAY_WITHDRAWAL_QUOTE>;
 export type WithdrawNetworkRules = ProcedureOutput<typeof PAY_WITHDRAWAL_NETWORK_RULES>;
 
-/** Where an amount stands against a network's rules: inside them, or the rule it breaks. A malformed amount is the field's to say. */
 export function rulesProblem(value: string, rules: WithdrawNetworkRules): 'nrBelow' | 'nrAbove' | 'nrOffStep' | null {
   let sent: bigint;
   try {
@@ -31,13 +27,8 @@ export function rulesProblem(value: string, rules: WithdrawNetworkRules): 'nrBel
   return null;
 }
 
-/**
- * One send: the asset, its network, a saved address and the amount, with the client reference fixed when it was reviewed and
- * the quote it was reviewed under. svc-pay accepts that quote inside the claim and holds its fee with the amount.
- */
 export type WithdrawSend = { assetId: string; networkId: string; address: string; amount: string; clientRef: string; quoteRef: string };
 
-/** The svc-pay rail that pays out to a wallet address. */
 const WALLET_RAIL = 'crypto-native';
 
 export function createWithdrawSend(api: ApiClient) {
@@ -48,15 +39,9 @@ export function createWithdrawSend(api: ApiClient) {
     networkRules(assetId: string, networkId: string, signal?: AbortSignal): Promise<ApiResult<WithdrawNetworkRules>> {
       return api.call(PAY_WITHDRAWAL_NETWORK_RULES, { assetId, networkId }, { signal });
     },
-    /** Stores a quote under `quoteRef` and moves nothing. The same reference and terms read the same quote back. */
     quote(input: { quoteRef: string; assetId: string; networkId: string; amount: string }): Promise<ApiResult<WithdrawQuote>> {
       return api.call(PAY_WITHDRAWAL_QUOTE, input);
     },
-    /**
-     * The send itself, with the short step-up token as this one call's bearer. The network and the accepted quote go with it
-     * (J-wallet-05 #6): svc-pay refuses a send whose address is not saved and ready on that network, and holds the quote's
-     * fee with the amount, so what leaves the balance is the quote's total debit.
-     */
     send(input: WithdrawSend, token: string): Promise<ApiResult<WithdrawalRecord>> {
       return api.call(
         PAY_WITHDRAWAL_CREATE,
@@ -72,7 +57,6 @@ export function createWithdrawSend(api: ApiClient) {
         { bearer: token },
       );
     },
-    /** A send to another account on the platform (W-withdraw-14): no network and no quote, settled inside at once. */
     sendInside(
       input: { assetId: string; amount: string; ref: string; clientRef: string },
       token: string,
@@ -92,7 +76,6 @@ export function createWithdrawSend(api: ApiClient) {
   };
 }
 
-/** Whether the quote in hand still covers this exact send: same asset, network and amount, and not past its expiry. */
 export function quoteCovers(quote: WithdrawQuote, send: { assetId: string; networkId: string; amount: string }, now: number): boolean {
   if (quote.expired || Date.parse(quote.expiresAt) <= now) return false;
   if (quote.assetId !== send.assetId || quote.networkId !== send.networkId) return false;
@@ -103,7 +86,6 @@ export function quoteCovers(quote: WithdrawQuote, send: { assetId: string; netwo
   }
 }
 
-/** True when `value` is above `limit`, both exact decimal strings. An unreadable value is never under a limit. */
 export function above(value: string, limit: string): boolean {
   try {
     return parseAmount(value.trim()) > parseAmount(limit);
@@ -112,11 +94,6 @@ export function above(value: string, limit: string): boolean {
   }
 }
 
-/**
- * The refusals of a send, a quote or the limit line that have their own words. svc-pay's typed code is the key; any
- * other refusal keeps the service's own message. `wallet_withdraw_unavailable` is the door that is shut while no custody
- * signer is connected: every rail refuses it before anything is claimed or held.
- */
 const SEND_REFUSAL_KEYS = {
   'pay.wallet_withdraw_unavailable': 'sNoSigner',
   'pay.withdraw_confirmations_unset': 'sDepthUnset',

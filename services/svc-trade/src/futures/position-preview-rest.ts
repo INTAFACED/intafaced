@@ -42,7 +42,6 @@ export interface PositionPreviewRefusal {
     | 'tier'
     | 'openInterest';
   message: string;
-  /** The venue whose rule refused it, where the refusal is the venue's own rule (a margin class it does not take). */
   venue?: string;
 }
 
@@ -59,12 +58,7 @@ export interface PositionPreviewWire {
   initialMargin: string | null;
   estimatedFee: string | null;
   liquidationPrice: string | null;
-  /** What the ticket would send: a market open, or a limit at `limitPrice`. */
   type: 'market' | 'limit';
-  /**
-   * The band around the mark this order must stay inside, and why it is that wide: the owner's static band, or wider
-   * while the operator's dynamic range has widened it (D-instruments-08). Null while the band is unset or there is no mark.
-   */
   band: {
     fraction: string;
     low: string;
@@ -72,28 +66,15 @@ export interface PositionPreviewWire {
     staticFraction: string;
     source: 'static' | 'dynamic';
     reason: BandReason;
-    /** The widest the range may go; null while the range is unset. */
     max: string | null;
-    /** The futures book's premium over the mark at the last working; null when none was read. */
     premium: string | null;
-    /** When the band last changed value; null before the first working. */
     changedAt: string | null;
   } | null;
-  /** A market open's slippage cap in bps; null is unset, and a market open refuses. */
   slippageCapBps: number | null;
-  /** The price the order would be held and sent at: the protective limit of a market open, or the limit itself. */
   orderPrice: string | null;
-  /** A limit moved to the band edge under `priceCorrection: 'adjust'`: the price asked and the one applied. */
   priceCorrection: { asked: string; applied: string } | null;
-  /** The owner's max-order notional (TRADE_MAX_ORDER) in the quote asset; null is unset. */
   maxOrderNotional: string | null;
-  /** Above the max-order: the children `POST /api/v1/futures/orders/split` would place, largest first. */
   split: { parts: number; sizes: string[] } | null;
-  /**
-   * The margin tier this side sits in now and would sit in with this order (`risk-tier-confirm.ts`). When
-   * `confirmRequired`, the order goes through only with `confirmTier` naming `projected`. Null while the ladder, the
-   * depth or the mark is unreadable (named in `refusals`); absent where the deployment does not wire it.
-   */
   riskTier?: {
     current: number | null;
     projected: number;
@@ -102,11 +83,6 @@ export interface PositionPreviewWire {
     notional: string;
     confirmRequired: boolean;
   } | null;
-  /**
-   * The market's open-interest limits and the room this account has left before this order
-   * (`open-interest-limits.ts`), in the base asset. Null while a limit is blank or the room unreadable (named in
-   * `refusals`); absent where the deployment does not wire it.
-   */
   openInterest?: {
     limit: string;
     shareBps: number;
@@ -126,26 +102,12 @@ export interface PositionPreviewRestDeps {
   serviceName: string;
   marketBySymbol(symbol: string): Promise<Market | null>;
   markForMarket(marketId: string, symbol: string): Promise<{ price: string; source: FuturesMarkProvenance } | null>;
-  /** Explicit owner/listing cap. Null remains a typed refusal. */
   leverageCap: Amount | null;
-  /**
-   * The perpetual taker rate this account's opening order would keep (`perpetualFeeRates`: the owner's schedule less
-   * its rank discount). The listing row's `takerBps` is not a schedule. Null, or a schedule that is not published, is a
-   * typed refusal on the fee line: the preview never shows a fee the order would not pay.
-   */
   takerFeeBps: ((userId: string) => Promise<number>) | null;
-  /** The owner's band as a fraction of the mark (`TRADE_FUTURES_PRICE_BAND`); null or absent is unset. */
   priceBand?: Amount | null;
-  /** The band a new order on the market is held to now, as the order path reads it; absent is the static band. */
   priceBandInForce?: (marketId: string) => Promise<BandInForce>;
-  /** The slippage cap a market open on this market answers to, as the order path reads it; absent is unset. */
   slippageCapBps?: (marketId: string) => Promise<number | null>;
-  /** The owner's max-order in whole quote units (TRADE_MAX_ORDER), as the order path reads it; null or absent is unset. */
   maxOrder?: () => number | null;
-  /**
-   * Optional execution-policy calculator. Production leaves this absent until
-   * a named maintenance/depth policy exists; preview must not invent one.
-   */
   liquidationPriceFor?(input: {
     market: Market;
     side: 'long' | 'short';
@@ -154,10 +116,6 @@ export interface PositionPreviewRestDeps {
     markPrice: Amount;
     initialMargin: Amount;
   }): Promise<Amount | null>;
-  /**
-   * The margin tier the caller's side sits in now and with this order, as the order path rates it
-   * (`PositionService.riskTierCrossing`). A FuturesError (ladder unset, depth unknown) is named in the refusals.
-   */
   riskTierFor?(input: {
     userId: string;
     market: Market;
@@ -165,10 +123,6 @@ export interface PositionPreviewRestDeps {
     size: Amount;
     markPrice: Amount;
   }): Promise<RiskTierCrossing>;
-  /**
-   * The open-interest room the caller has on this market, as the order path reads it
-   * (`PositionService.openInterestRoom`). A FuturesError (a blank limit) is named in the refusals.
-   */
   openInterestFor?(input: { userId: string; market: Market }): Promise<OpenInterestRoom>;
 }
 
@@ -185,7 +139,6 @@ function parsePositive(value: string): Amount | null {
   }
 }
 
-/** Read-only futures risk preview. This route never receives a ledger port. */
 export function registerPositionPreviewRest(app: FastifyInstance, deps: PositionPreviewRestDeps): void {
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 
@@ -257,7 +210,6 @@ export function registerPositionPreviewRest(app: FastifyInstance, deps: Position
     }
 
     const refusals: PositionPreviewRefusal[] = [];
-    // The margin is posted from cash; the order path refuses any other class on the same code.
     const classCheck = checkCollateralClassForMargin(body.collateralClass);
     if (!classCheck.ok) {
       refusals.push({
@@ -329,7 +281,6 @@ export function registerPositionPreviewRest(app: FastifyInstance, deps: Position
         liquidationPrice = await deps.liquidationPriceFor({ market, side, size, leverage, markPrice: markAmount, initialMargin: margin });
       }
     }
-    // The price the order path would hold and send at, and the limits on it, from the same functions it uses.
     let band: PositionPreviewWire['band'] = null;
     let orderPrice: Amount | null = null;
     let priceCorrection: PositionPreviewWire['priceCorrection'] = null;
@@ -380,16 +331,13 @@ export function registerPositionPreviewRest(app: FastifyInstance, deps: Position
       }
     }
 
-    // The owner's max-order on the order's value at the mark; above it, the split the order path would place.
     const maxOrder = deps.maxOrder ? deps.maxOrder() : null;
     let split: PositionPreviewWire['split'] = null;
     if (maxOrder === null) {
       refusals.push({ code: MAX_ORDER_UNSET, field: 'size', message: 'the owner has not published the max-order limit' });
     } else if (markAmount !== null && notionalCeil(markAmount, size) > limitAmount(maxOrder)) {
-      // Compared as the order path compares it (`checkMaxOrder`: price x qty rounded up), so the boundary agrees.
       const plan = splitPlan({
         qty: size,
-        // As the order path sizes children: at the band's high edge, or at the mark while the band is unset (refused above).
         sizedAt: band === null ? markAmount : parseAmount(band.high),
         maxOrderNotional: limitAmount(maxOrder),
         lotSize: market.lotSize,
@@ -419,7 +367,6 @@ export function registerPositionPreviewRest(app: FastifyInstance, deps: Position
           confirmRequired: crossing.confirmRequired,
         };
       } catch (err) {
-        // The ladder's own refusals (unset, depth unknown) by their code; anything else is named, never a failed preview.
         if (err instanceof FuturesError) refusals.push({ code: err.code, field: 'tier', message: err.message });
         else refusals.push({ code: RISK_TIER_UNAVAILABLE, field: 'tier', message: 'the margin tier could not be rated' });
       }

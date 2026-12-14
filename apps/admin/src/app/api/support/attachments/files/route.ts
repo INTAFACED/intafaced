@@ -3,8 +3,6 @@ import { moduleDisabledResponse } from '@/lib/modules';
 import { isTicketId } from '@/lib/support/model';
 import { loadTicketFiles } from '@/lib/support/files-server';
 
-/** The files on one ticket with their scan state (SP-tickets-02). Read as the signed-in founder; the store key never leaves svc-support. */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

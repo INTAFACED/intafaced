@@ -1,14 +1,3 @@
-/**
- * Compose trust-proxy pin.
- *
- * vendor-shell (nginx) is the sole public entry point in docker-compose.apps.yml
- * and proxies /api/ to svc-edge and /ws/ to svc-ws. Without a fixed proxy IP
- * passed via EDGE_TRUST_PROXY and WS_TRUST_PROXY, every caller behind nginx
- * shares one rate-limit / per-IP bucket.
- *
- * EDGE_GEO_COUNTRY_HEADER stays unset in compose until nginx strips caller
- * headers and stamps a country from a trusted source.
- */
 import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { resolve } from 'node:path';
@@ -38,8 +27,6 @@ describe('compose trust-proxy wiring for vendor-shell -> svc-edge & svc-ws', () 
     expect(isIP(ip!)).toBe(4);
     expect(shellBlock).toMatch(/^\s{4}networks:\s*$/m);
     expect(shellBlock).toMatch(/^\s{6}front:\s*$/m);
-    // Keeping vendor-shell off `default` guarantees its TCP peer to svc-edge and
-    // svc-ws is always its fixed `front` address, never a dynamic `default` IP.
     expect(shellBlock).not.toMatch(/^\s{6}(?:-\s*)?default(?::|\s*$)/m);
     expect(infra).toMatch(/^networks:\s*$/m);
     expect(infra).toMatch(/^\s{2}front:\s*$/m);

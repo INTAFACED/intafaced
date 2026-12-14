@@ -35,7 +35,6 @@ const row = (extra = {}) => ({
   ...extra,
 });
 const reply = (r, data) => r.fulfill({ status: 200, json: { result: { data } } });
-// The ladder below the records (I-kyc-compliance-04/05): nothing published, every feature open from basic.
 const LEVELS = ['none', 'basic', 'full', 'institutional'];
 const ladder = (held) => ({
   held,
@@ -208,7 +207,6 @@ test('50 full rows increment 100/150/200 and narrow form/selected record remain 
   const s = await network(context, { rows });
   await page.setViewportSize({ width: 320, height: 760 });
   await login(page);
-  // The request form sits directly under the level, so there is no jump button; it is reachable as it is.
   await expect(page.getByRole('textbox', { name: 'Country code', exact: true })).toBeVisible();
   for (const limit of [100, 150, 200]) {
     await page.getByRole('button', { name: `Load up to ${limit} records`, exact: true }).click();

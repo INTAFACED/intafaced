@@ -1,15 +1,3 @@
-/**
- * The finance reads behind the console's Fees and convert room (J-cex-spot-17 #4, #7, #8). Read only: nothing here
- * writes a row or moves money. Fee versions themselves are `admin.fees.get` / `.set` (service.ts).
- *
- *   snapshotRuns    every finished fee tier snapshot run, newest first, with the figures it used (#4)
- *   convertSettings Convert's state and its owner values: spread, quote hold time, the per-asset maximum and the desk-price
- *                   size ranges; a blank value is null, never a default (#7)
- *   convertQuotes   the convert quotes customers were given on one side, newest first, with their exact amounts (#8)
- *   venueSellQuotes the sell quotes the venue priced on customers' own venue accounts, newest first, exactly as given (#8)
- *
- * Amounts leave as decimal strings from `formatAmount`, the same strings the customer's own reads give.
- */
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
@@ -20,34 +8,25 @@ import { REGULAR_FEE_TIER } from '../spot/fee-schedule.js';
 import { presentVenueSellQuote, SqlVenueSellQuoteStore } from '../venue/venue-sell-quotes.js';
 import { requireOperator, TradeOpsError } from './common.js';
 
-/** At most this many rows in one read: the room shows recent history, not an export. */
-export const FEES_DESK_LIST_MAX = 100;
+const FEES_DESK_LIST_MAX = 100;
 
 export interface SnapshotRunRow {
   readonly instant: string;
   readonly scheduleVersion: string;
-  /** Accounts the run wrote a row for. */
   readonly accounts: number;
-  /** Of those, the accounts the run put above the regular tier. */
   readonly aboveRegular: number;
-  /** The sum of the counted 30-day volume over those rows, a decimal string. */
   readonly countedVolume: string;
   readonly completedAt: string;
 }
 
 export interface ConvertSettingsView {
-  /** The Convert kill-switch is off: every quote and accept refuses `trade.convert_disabled`. */
   readonly paused: boolean;
   readonly assets: ConvertPairs['assets'];
   readonly restricted: readonly string[];
-  /** TRADE_CONVERT_SPREAD_BPS as Convert uses it, or null when blank or refused. */
   readonly spreadBps: string | null;
-  /** Set but not a value Convert takes: the code every quote refuses with (`trade.convert_bad_spread`). */
   readonly spreadRefusal: string | null;
-  /** TRADE_CONVERT_QUOTE_TTL_MS as Convert uses it, or null when blank or refused. */
   readonly quoteTtlMs: string | null;
   readonly quoteTtlRefusal: string | null;
-  /** TRADE_OTC_CONVERT_BOUNDS per flow, or null for a flow with none published. */
   readonly deskBounds: Readonly<Record<OtcConvertFlow, { readonly minQty: string; readonly maxQty: string } | null>>;
 }
 
@@ -63,11 +42,6 @@ export interface ConvertQuoteRow {
   readonly avgPrice: string;
   readonly bookNotional: string;
   readonly userNotional: string;
-  /**
-   * The spread in the quote as it was given, in the quote asset: |book notional − customer notional|, exact. It is what
-   * the quote priced in, not what was earned: an open or expired quote earned nothing, and a settled one filled at its own
-   * fill price.
-   */
   readonly spreadAmount: string;
   readonly spreadAsset: string;
   readonly spreadBps: number;
@@ -77,7 +51,6 @@ export interface ConvertQuoteRow {
 }
 
 export interface ConvertOwnerValues {
-  /** What Convert offers now (TradeService.convertPairs), with the per-asset maximum or null where blank. */
   readonly pairs: () => Promise<ConvertPairs>;
   readonly spreadBps: number | null;
   readonly quoteTtlMs: number | null;
@@ -86,7 +59,6 @@ export interface ConvertOwnerValues {
 
 export interface FeesConvertDeskDeps {
   readonly sql: Sql;
-  /** Absent: the convert read refuses `trade.convert_settings_unwired` rather than show blanks it never read. */
   readonly convert?: ConvertOwnerValues;
 }
 
@@ -99,10 +71,6 @@ function limitOf(limit: number): number {
 
 const iso = (value: Date | string): string => (value instanceof Date ? value : new Date(value)).toISOString();
 const decimal = (value: string): string => formatAmount(parseAmount(value));
-/**
- * An owner value as Convert itself reads it: blank is null with no refusal ("not set"); a set value Convert refuses is null
- * with the code every quote refuses with, so the room never shows a number Convert would not use.
- */
 function ownerValue(raw: number | null, check: (value: number) => number): { value: string | null; refusal: string | null } {
   if (raw === null) return { value: null, refusal: null };
   try {
@@ -118,7 +86,6 @@ export class FeesConvertDesk {
 
   async snapshotRuns(principal: Principal, limit: number): Promise<SnapshotRunRow[]> {
     requireOperator(principal);
-    // The runs are cut to the page first, then each one's rows are summed through the index on `instant`.
     const rows = await this.deps.sql<
       Array<{ instant: Date; schedule_version: string; accounts: number; above: number; volume: string; completed_at: Date }>
     >`
@@ -165,7 +132,6 @@ export class FeesConvertDesk {
     };
   }
 
-  /** The venue's sell prices customers were given on their own venue accounts, newest first (J-cex-spot-17 #8). */
   async venueSellQuotes(principal: Principal, limit: number): Promise<Array<ReturnType<typeof presentVenueSellQuote>>> {
     requireOperator(principal);
     return (await new SqlVenueSellQuoteStore(this.deps.sql).latest(limitOf(limit))).map(presentVenueSellQuote);

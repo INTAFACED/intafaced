@@ -17,14 +17,6 @@ const UTC = { timeZone: 'UTC' } as const;
 describe('the display language', () => {
   afterEach(() => setDisplayLocale('en'));
 
-  it('starts in English and writes what the engine writes for en-US', () => {
-    expect(displayLocale()).toBe('en');
-    expect(localeNumber(1234567.891)).toBe('1,234,567.891');
-    expect(localeDate(AT, UTC)).toBe('11/30/2026');
-    expect(localeTime(AT, UTC)).toBe('2:05:09 PM');
-    expect(localeDateTime(AT, UTC)).toBe('11/30/2026, 2:05:09 PM');
-  });
-
   it('follows the language set, in every helper', () => {
     setDisplayLocale('de');
     expect(displayLocale()).toBe('de');

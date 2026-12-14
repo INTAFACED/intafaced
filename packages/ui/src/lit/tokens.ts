@@ -1,19 +1,3 @@
-/**
- * Role token values: Lime A in the desk redesign's measures. Names and meanings are in `./contracts.ts`; this file holds the values.
- *
- * Emitted into `lit.css` by `renderLitCss()` (run `pnpm exec tsx src/lit/generate.ts` in packages/ui and commit both
- * files; `lit.test.ts` fails if they drift):
- *
- * - `flat`: no `data-look` on the root (the kit gallery's flat view). Every role resolves to today's `--if-*` tokens.
- *   Hex values never appear here.
- * - `lit`: Volt, dark: the kit's first values (`litBase`) with Volt's own (`voltDark`) over them. The beta is dark only.
- * - `litLight`: Volt's light values for the same roles, behind the scheme switch; written now so contrast tests run on
- *   both schemes.
- * - `solid` and `pro`: the Solid surfaces mode (no translucency, no blur) and Pro density.
- *
- * Budgets the values keep: money and text sit on opaque content panels (`solid-bg`), glass
- * and blur are only on the nav and sheet layers, and text roles meet 4.5:1 on every solid surface.
- */
 import { cssValue } from '../theme/tokens.js';
 import { LIT_LOOK, roleNames, roleVar, type Role, type TypeRole } from './contracts.js';
 
@@ -21,7 +5,6 @@ type RoleMap = Record<Role, string>;
 
 const v = (name: string) => `var(--if-${name})`;
 
-/** The look switched off: today's skin, flat. */
 export const flat: RoleMap = {
   page: v('bg'),
   'page-2': v('bg'),
@@ -106,9 +89,9 @@ export const flat: RoleMap = {
   'font-ui': v('font-ui'),
   'font-mono': v('font-mono'),
   'font-figure': v('font-ui'),
-  'cents-size': '1em',
+  'cents-size': '0.6em',
   'cents-shift': '0',
-  'cents-tone': 'currentColor',
+  'cents-tone': 'var(--lit-text-3)',
   'radius-panel': v('r-lg'),
   'radius-tile': v('r-md'),
   'radius-key': v('r-md'),
@@ -131,7 +114,6 @@ export const flat: RoleMap = {
   'dock-h': '0px',
 };
 
-/** The kit's first values, dark: the roles Volt (below) leaves as they were written. */
 const litBase: RoleMap = {
   page: '#04050A',
   'page-2': '#08090F',
@@ -168,16 +150,13 @@ const litBase: RoleMap = {
   'fill-shadow':
     'inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 3px 0 0 var(--lit-accent-fill-2), 0 0 14px color-mix(in srgb, var(--lit-accent) 40%, transparent), 0 0 40px color-mix(in srgb, var(--lit-accent) 16%, transparent)',
   'corner-glow': 'color-mix(in srgb, var(--lit-accent) 30%, transparent)',
-  // Volt draws no glow along a desk's top and no tint on a panel head; Lime A (below) does.
   'top-glow': 'transparent',
   'header-tint': 'var(--lit-solid-bg)',
   'grid-line': 'var(--lit-line)',
-  // A chart's study lines keep the hues they drew with as --if-ma-1..3 (theme/tokens.ts), so moving them is no change.
   'study-1': '#FFA726',
   'study-2': '#EC407A',
   'study-3': '#27C6DA',
-  // The four link-group hues the owner picked with Lime A (29 Nov); no Volt room draws a link group yet.
-  'link-1': '#A6D94E',
+  'link-1': '#3CE0A0',
   'link-2': '#D99BFF',
   'link-3': '#F2C14E',
   'link-4': '#FF94B0',
@@ -232,8 +211,7 @@ const litBase: RoleMap = {
   'radius-tile': '18px',
   'radius-key': '18px',
   'radius-control': '14px',
-  // In rem, as the desk draws its corners (14px to the rem).
-  'radius-mark': '0.142857143rem',
+  'radius-mark': '0.125rem',
   'radius-chip': '4px',
   ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
   'ease-spring': 'cubic-bezier(0.34, 1.4, 0.64, 1)',
@@ -248,10 +226,9 @@ const litBase: RoleMap = {
   'control-h': '48px',
   'legal-band-min-h': '44px',
   'topbar-h': '56px',
-  'dock-h': '5.5rem',
+  'dock-h': '4.8125rem',
 };
 
-/** The kit's first light values for the same roles, under Volt's light set below. */
 const litBaseLight: Partial<RoleMap> = {
   page: '#ECEEF3',
   'page-2': '#E2E5EC',
@@ -302,14 +279,6 @@ const litBaseLight: Partial<RoleMap> = {
   'status-stale': '#8A5A00',
 };
 
-/**
- * Volt's material, as the owner picked it from the premium spec (25 Nov, "1A, 2B, 3A"). Each pick is one line:
- * - `FIGURE_FACE` (1): type and figures in Manrope, round, light, tabular; Inter is the other face on offer.
- * - `CENTS` (2): a big figure's cents smaller and dimmed on its line; `raise` lifts them small instead. Tables keep
- *   full cents.
- * - Panels (3): the desk's own since 3 Dec (issue 12740): a painted panel inside a 1px line. The markets board and Pro
- *   mode draw them as tiles with no line (`TILES`), a board by `data-panels="tiles"` (PageGrid's `panels`).
- */
 const FIGURE_FACE: 'manrope' | 'inter' = 'manrope';
 const CENTS: 'raise' | 'dim' = 'dim';
 
@@ -321,49 +290,39 @@ const CENTS_LOOK = {
   raise: { 'cents-size': '0.42em', 'cents-shift': '0.95em', 'cents-tone': 'currentColor' },
   dim: { 'cents-size': '0.6em', 'cents-shift': '0', 'cents-tone': 'var(--lit-text-3)' },
 } as const;
-/** Flat tiles with no rim, set tighter than a page's cards: Pro's panels and the markets board's. */
 const TILES: Partial<RoleMap> = {
   'radius-panel': '6px',
   'radius-tile': '6px',
-  'solid-rim': 'rgba(237, 240, 247, 0)',
-  'solid-rim-dim': 'rgba(237, 240, 247, 0)',
+  'solid-rim': 'rgba(239, 245, 242, 0)',
+  'solid-rim-dim': 'rgba(239, 245, 242, 0)',
 };
 
-/**
- * Lime A: the owner's palette, chosen for the perp desk (29 Nov) and the whole app's since 3 Dec (intafaced issue
- * 12740). Lime is the key (the one main action) and the gain; the accent family a link, a current step or a chart line
- * reads is ink, so colour stays on prices. `renderLitCss` also emits it under `[data-palette='lime-a']`, which keeps the
- * perp desk in it behind the light scheme switch.
- * Its contrast floors on panel and raised (text 1 16.5 / 14.8, text 2 8.8 / 7.8, text 3 6.3 / 5.6, up 11.4 / 10.1,
- * down 5.9 / 5.2, text on key 11.4) are held in lit.test.ts.
- */
 export const limeA: Partial<RoleMap> = {
-  page: '#07080C',
-  'page-2': '#07080C',
-  'solid-bg': '#0F1117',
-  'solid-bg-raised': '#1A1D26',
-  'solid-bg-sunken': '#07080C',
-  line: '#232734',
-  'line-strong': '#323848',
-  'grid-line': '#171A22',
-  'text-1': '#EDF0F7',
-  'text-2': '#AAB1C2',
-  'text-3': '#8D95A8',
-  // The palette names no disabled tone: it takes text 3, which still meets 4.5:1 on every surface.
-  'text-disabled': '#8D95A8',
-  accent: '#EDF0F7',
-  'accent-pair': '#EDF0F7',
-  'accent-text': '#EDF0F7',
-  'accent-fill': '#A6D94E',
-  'accent-fill-2': '#A6D94E',
-  'on-accent': '#0E1206',
-  'on-market': '#07080C',
-  'primary-bg': '#A6D94E',
-  'primary-fg': '#0E1206',
-  'secondary-bg': '#1A1D26',
-  'secondary-fg': '#EDF0F7',
-  up: '#A6D94E',
-  'up-text': '#A6D94E',
+  page: '#050708',
+  'page-2': '#050708',
+  'solid-bg': '#0B0F10',
+  'solid-bg-raised': '#111819',
+  'solid-bg-sunken': '#050708',
+  line: '#16211E',
+  'line-strong': '#22322D',
+  'grid-line': '#0E1614',
+  'text-1': '#EFF5F2',
+  'text-2': '#A0B5AC',
+  'text-3': '#859D93',
+  'text-disabled': '#859D93',
+  accent: '#EFF5F2',
+  'accent-pair': '#EFF5F2',
+  'accent-text': '#EFF5F2',
+  'accent-fill': '#3CE0A0',
+  'accent-fill-2': '#3CE0A0',
+  'on-accent': '#04110B',
+  'on-market': '#050708',
+  'primary-bg': '#3CE0A0',
+  'primary-fg': '#04110B',
+  'secondary-bg': '#111819',
+  'secondary-fg': '#EFF5F2',
+  up: '#3CE0A0',
+  'up-text': '#3CE0A0',
   down: '#FF4D6A',
   'down-text': '#FF4D6A',
   'error-text': '#FF4D6A',
@@ -371,71 +330,62 @@ export const limeA: Partial<RoleMap> = {
   'status-pending': '#F2C14E',
   'status-stale': '#F2C14E',
   'status-failed': '#FF4D6A',
-  'status-done': '#A6D94E',
-  'status-unknown': '#AAB1C2',
-  'test-tag-fg': '#AAB1C2',
-  'object-fg': '#EDF0F7',
-  'top-glow': '#1C2410',
-  'header-tint': '#171B10',
-  'link-1': '#A6D94E',
+  'status-done': '#3CE0A0',
+  'status-unknown': '#A0B5AC',
+  'test-tag-fg': '#A0B5AC',
+  'object-fg': '#EFF5F2',
+  'top-glow': '#0F2A1F',
+  'header-tint': '#0A1612',
+  'link-1': '#3CE0A0',
   'link-2': '#D99BFF',
   'link-3': '#F2C14E',
   'link-4': '#FF94B0',
 };
 
-/**
- * The look: Lime A in the measures of the owner's redesign of the trading desk, so every screen built from the kit reads
- * as one product with it (issue 12740). Panels are painted, 12px at the corner inside one 1px line; keys and fields are
- * 6px and 32px tall (44px on a phone); words are 13px, quiet words 12px, column heads 11px; titles are 17px and a total
- * 28px, both at 500. The focus ring stays white (ink in light): never the key's lime, which it must stand out against
- * (contracts.ts). Type and figures are Manrope in tabular digits.
- */
 const voltDark: Partial<RoleMap> = {
   ...limeA,
-  // The redesign draws no glow along the top and no tint on a head; only the perp desk's own scope keeps Lime A's.
   'top-glow': 'transparent',
   'header-tint': 'var(--lit-solid-bg)',
   field: 'none',
   'accent-hot': '#FFFFFF',
-  'accent-deep': '#1A1D26',
+  'accent-deep': '#111819',
   'solid-lip': 'none',
-  'solid-rim': '#232734',
-  'solid-rim-dim': '#232734',
-  'solid-wall': '#07080C',
+  'solid-rim': '#16211E',
+  'solid-rim-dim': '#16211E',
+  'solid-wall': '#050708',
   'solid-shadow': 'none',
   sheen: 'linear-gradient(transparent, transparent)',
   'fill-shadow': 'none',
   'corner-glow': 'color-mix(in srgb, var(--lit-accent) 10%, transparent)',
   'glass-bg': 'linear-gradient(transparent, transparent), rgba(15, 17, 23, 0.92)',
   'glass-blur': 'blur(20px) saturate(120%)',
-  'glass-rim': '#323848',
-  'glass-rim-dim': '#323848',
+  'glass-rim': '#22322D',
+  'glass-rim-dim': '#22322D',
   'glass-shadow': '0 32px 80px rgba(0, 0, 0, 0.68), 0 4px 16px rgba(0, 0, 0, 0.42)',
-  scrim: 'rgba(7, 8, 12, 0.72)',
-  veil: 'rgba(7, 8, 12, 0.6)',
+  scrim: 'rgba(5, 7, 8, 0.72)',
+  veil: 'rgba(5, 7, 8, 0.6)',
   'primary-shadow': 'none',
   'secondary-shadow': 'none',
   'object-bg':
-    'radial-gradient(120% 90% at 0% 0%, rgba(237, 240, 247, 0.09), transparent 55%), linear-gradient(160deg, #1A1D26, #07080C 72%)',
-  'object-shadow': 'inset 0 0 0 1px #323848, 0 30px 50px -24px rgba(0, 0, 0, 1)',
-  'object-spark-bg': 'linear-gradient(180deg, #B4E35F, #A6D94E 45%, #9ACD42)',
-  'object-spark-fg': '#0E1206',
-  'control-bg': '#1A1D26',
-  'control-rim': 'rgba(237, 240, 247, 0.42)',
-  'control-rim-active': 'rgba(237, 240, 247, 0.6)',
+    'radial-gradient(120% 90% at 0% 0%, rgba(239, 245, 242, 0.09), transparent 55%), linear-gradient(160deg, #111819, #050708 72%)',
+  'object-shadow': 'inset 0 0 0 1px #22322D, 0 30px 50px -24px rgba(0, 0, 0, 1)',
+  'object-spark-bg': 'linear-gradient(180deg, #5AEBB3, #3CE0A0 45%, #2AC88C)',
+  'object-spark-fg': '#04110B',
+  'control-bg': '#111819',
+  'control-rim': 'rgba(239, 245, 242, 0.42)',
+  'control-rim-active': 'rgba(239, 245, 242, 0.6)',
   focus: '#FFFFFF',
-  'legal-bg': '#1A1D26',
-  'legal-border': '#AAB1C2',
-  'refusal-bg': '#0F1117',
-  'refusal-fg': '#E6E9F1',
-  'refusal-border': '#323848',
-  'test-tag-bg': 'rgba(237, 240, 247, 0.08)',
+  'legal-bg': '#111819',
+  'legal-border': '#A0B5AC',
+  'refusal-bg': '#0B0F10',
+  'refusal-fg': '#E6EEEA',
+  'refusal-border': '#22322D',
+  'test-tag-bg': 'rgba(239, 245, 242, 0.08)',
   'font-ui': FACES[FIGURE_FACE],
   'font-figure': FACES[FIGURE_FACE],
   ...CENTS_LOOK[CENTS],
   'radius-panel': '12px',
   'radius-tile': '8px',
-  // Tags and the phone's doors are pills; a key takes the control's corner (components.css).
   'radius-key': '999px',
   'radius-control': '6px',
   ease: 'ease-out',
@@ -444,12 +394,10 @@ const voltDark: Partial<RoleMap> = {
   'gap-item': '10px',
   'pad-panel': '14px',
   'row-h': '41px',
-  // A phone's touch height; `renderLitCss` sets the desk's 32px from a tablet's width up.
   'control-h': '44px',
 };
 
 const volt = {
-  // Light keeps the dark set wherever the light set says nothing (measures, faces, the key's lime).
   light: {
     ...voltDark,
     page: '#E7E5DF',
@@ -482,7 +430,7 @@ const volt = {
     scrim: 'rgba(13, 13, 12, 0.4)',
     veil: 'rgba(231, 229, 223, 0.7)',
     'primary-bg': 'linear-gradient(180deg, #2A2A27, #0D0D0C)',
-    'primary-fg': '#A6D94E',
+    'primary-fg': '#3CE0A0',
     'primary-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 22px -10px rgba(13, 13, 12, 0.6)',
     'secondary-bg': 'linear-gradient(180deg, #FBFAF7, #EFEEE9)',
     'secondary-fg': '#0D0D0C',
@@ -512,7 +460,6 @@ const volt = {
     'status-unknown': '#44433E',
     'status-stale': '#734000',
   },
-  // Today's lime is drawn in ink: the spark is placed by Volt's own sheets, once per screen.
   today: {
     '--if-lime': 'var(--lit-text-1)',
     '--if-lime-hover': 'color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-page))',
@@ -536,7 +483,6 @@ const volt = {
   },
 };
 
-/** Solid surfaces: no translucency and no blur anywhere; glass layers become opaque panels. */
 export const solid: Partial<RoleMap> = {
   field: 'none',
   'glass-bg': 'var(--lit-solid-bg)',
@@ -546,7 +492,6 @@ export const solid: Partial<RoleMap> = {
   'corner-glow': 'transparent',
 };
 
-/** Pro density: more on screen, never smaller than legible. */
 export const pro: Partial<RoleMap> = {
   ...TILES,
   'gap-section': '12px',
@@ -555,7 +500,6 @@ export const pro: Partial<RoleMap> = {
   'row-h': '36px',
 };
 
-/** Type roles. `flatType` maps to today's text styles. */
 const litBaseType: Record<TypeRole, { size: string; line: string; weight: string; tracking: string }> = {
   hero: { size: '48px', line: '52px', weight: '400', tracking: '-0.035em' },
   figure: { size: '24px', line: '30px', weight: '500', tracking: '-0.02em' },
@@ -564,19 +508,15 @@ const litBaseType: Record<TypeRole, { size: string; line: string; weight: string
   body: { size: '15px', line: '22px', weight: '400', tracking: '0' },
   label: { size: '13px', line: '18px', weight: '500', tracking: '0' },
   micro: { size: '11px', line: '14px', weight: '500', tracking: '0.08em' },
-  // The desk's own steps, in rem as the desk draws them (14px to the rem), so they grow with the reader's text size.
-  pane: { size: '1.5rem', line: '1.928571429rem', weight: '400', tracking: '-0.007142857rem' },
-  caption: { size: '0.75rem', line: '1rem', weight: '600', tracking: '0.035714286rem' },
-  readout: { size: '0.821428571rem', line: '1.5rem', weight: '400', tracking: '0' },
-  notice: { size: '1.071428571rem', line: '1.428571429rem', weight: '400', tracking: '0' },
-  menu: { size: '1rem', line: '1.428571429rem', weight: '400', tracking: '0' },
+  pane: { size: '1.3125rem', line: '1.6875rem', weight: '400', tracking: '-0.00625rem' },
+  caption: { size: '0.65625rem', line: '0.875rem', weight: '600', tracking: '0.03125rem' },
+  readout: { size: '0.71875rem', line: '1.3125rem', weight: '400', tracking: '0' },
+  notice: { size: '0.9375rem', line: '1.25rem', weight: '400', tracking: '0' },
+  menu: { size: '0.875rem', line: '1.25rem', weight: '400', tracking: '0' },
 };
 
-/** Volt, the look (owner's pick, 2026-11-21): dark, the one the beta ships. */
 export const lit: RoleMap = { ...litBase, ...voltDark };
-/** Volt's light values: written and contrast-tested, behind the scheme switch; the beta is dark only. */
 export const litLight: Partial<RoleMap> = { ...litBaseLight, ...volt.light };
-/** Type roles, in Volt's sizes and weights. */
 export const litType: Record<TypeRole, { size: string; line: string; weight: string; tracking: string }> = { ...litBaseType, ...volt.type };
 export const flatTypeMap: Record<TypeRole, string> = {
   hero: 'hero',
@@ -619,13 +559,6 @@ const todayText = (styles: Record<string, readonly [size: string, line: string, 
     ]),
   );
 
-/**
- * Today's names drawn in the look's roles. A room not yet on a template reads `--if-*` and the older `--color-*` names,
- * so with only the roles above it kept today's skin under the look (intafaced issue 9188: Home, the desk and Money showed
- * almost nothing of it). Each entry points at a role, never a value, so the accent, light and Solid surfaces blocks
- * reach those rooms too. Up and down stay today's, and their tints are mixed from them, so the red-for-up preference keeps working. Emitted on
- * `:root[data-look]`, above the app's own light-theme overrides of the same names.
- */
 const todayInLookRoles: Record<string, string> = {
   '--if-bg': 'var(--lit-page)',
   '--if-panel': 'var(--lit-solid-bg)',
@@ -659,12 +592,10 @@ const todayInLookRoles: Record<string, string> = {
   '--if-warn-text': 'var(--lit-warn-text)',
   '--if-error-text': 'var(--lit-error-text)',
   '--if-scrim': 'var(--lit-scrim)',
-  // Tints of today's up and down, so the red-for-up swap still reaches them; light enough that a loss reads 4.5:1 on one.
   '--if-up-bg': 'color-mix(in srgb, var(--if-up) 16%, transparent)',
   '--if-down-bg': 'color-mix(in srgb, var(--if-down) 16%, transparent)',
   '--if-up-bg-soft': 'color-mix(in srgb, var(--if-up) 12%, transparent)',
   '--if-font-ui': 'var(--lit-font-ui)',
-  // Today's text styles at the look's sizes, so a room not yet on a template reads as the rest of the app.
   ...todayText({
     '2xs': ['11px', '15px', '500'],
     xs: ['11px', '15px', '400'],
@@ -697,7 +628,6 @@ const todayInLookRoles: Record<string, string> = {
 
 const L = `:root:where([data-look='${LIT_LOOK}'])`;
 
-/** The exact text of lit.css. */
 export function renderLitCss(): string {
   const missing = roleNames.filter((r) => !(r in flat) || !(r in lit));
   if (missing.length > 0) throw new Error(`roles without a value: ${missing.join(', ')}`);

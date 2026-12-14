@@ -1,17 +1,10 @@
-/**
- * The trusted-device read for other services (`GET /internal/trusted-devices/:userId/:deviceId`, `trustedDeviceStateSchema`).
- * An access token's `dev` claim names the device it was minted on and says nothing about whether that device is still
- * trusted, so a service that lets one device approve another's request (svc-bank, a new withdrawal address approved
- * from a second device; J-wallet-04 #5) asks here at the moment it acts. Only the services listed may ask.
- */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ServiceBodyBindMode, TrustedDeviceState } from '@intafaced/contracts';
 import { TRUSTED_DEVICE_READ_PATH } from '@intafaced/contracts/identity';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 
-/** The services allowed to read a customer's trusted devices. */
-export const TRUSTED_DEVICE_READERS: ReadonlySet<string> = new Set(['svc-bank']);
+const TRUSTED_DEVICE_READERS: ReadonlySet<string> = new Set(['svc-bank']);
 
 const paramsSchema = z.object({ userId: z.string().guid(), deviceId: z.string().guid() }).strict();
 

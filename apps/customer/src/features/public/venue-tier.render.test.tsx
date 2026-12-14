@@ -1,10 +1,9 @@
 import { renderToString } from 'react-dom/server';
 import type { VenueFeeTier, VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
 import { describe, expect, it } from 'vitest';
-import { VenueFeesView, VenueTierView } from './VenueFees';
+import { OtherFees, TierHero, type PaidRead } from './FeesPanels';
+import { VenueTierView } from './VenueFees';
 
-// J-cex-spot-21 #4: My tier reads our builder fee from a second request. Until it answers, the builder-fee cell
-// carries no value, so a reader never takes "loading" for "not set"; once it answers, the cell holds our fee. TEST rates only.
 const rate = (value: string) => ({ known: true as const, value });
 const tier = {
   asOf: '2026-11-23T00:00:00.000Z',
@@ -55,7 +54,9 @@ describe('My tier: our builder fee beside the staking discount', () => {
   });
 
   it('once they answer, the cell holds our fee', () => {
-    expect(builderCell(renderToString(<VenueTierView tier={tier} builder={builder} />))).toContain('data-value="3"');
+    const html = renderToString(<VenueTierView tier={tier} builder={builder} />);
+    expect(builderCell(html)).toContain('data-value="3"');
+    expect(html).toContain('tier TEST Bronze, 10% off the venue’s own fee.');
   });
 
   it('a venue market we do not list reads "not offered here", never loading', () => {
@@ -66,8 +67,6 @@ describe('My tier: our builder fee beside the staking discount', () => {
   });
 });
 
-// The public fee page lists what a withdrawal to the wallet costs, as the venue publishes it; a figure it gives
-// none of reads "not published", never zero, and a venue that publishes no terms says each withdrawal shows its fee.
 describe("/fees: a withdrawal's cost beside the trading fees", () => {
   const fees = (withdrawal: VenuePublicFees['value']['withdrawal']) =>
     ({
@@ -81,29 +80,38 @@ describe("/fees: a withdrawal's cost beside the trading fees", () => {
         test: true,
       },
     }) as VenuePublicFees;
-  const page = (data: VenuePublicFees) => renderToString(<VenueFeesView load={{ status: 'ready', data, asOf: 0 }} />);
+  const page = (data: VenuePublicFees) => renderToString(<OtherFees fees={data} opened />);
 
   it("the venue's fee, the network fee and the arrival time, as published", () => {
     const html = page(fees({ asset: 'USDC', fee: rate('1'), networkFee: { known: false }, arrivalSeconds: 240 }));
-    expect(html).toContain('Taking USDC out to your wallet');
-    expect(html).toContain('The venue’s withdrawal fee: 1 USDC');
-    expect(html).toContain('Network fee: not published by the venue.');
-    expect(html).toContain('Arrives in about 4 min, as the venue says.');
-    expect(html).toContain('No trading fee and no fee of ours is taken on a withdrawal.');
+    expect(html).toContain('The venue’s withdrawal fee');
+    expect(html).toContain('>1 USDC<');
+    expect(html).toMatch(/data-cell="withdrawal-network-fee" data-value="".*?Not published/);
+    expect(html).toContain('Arrives in about 4 min');
+    expect(html).toMatch(/data-cell="withdrawal-ours".*?None/);
   });
 
   it('a fee the venue does not publish reads "not published", never zero', () => {
     const html = page(fees({ asset: 'USDC', fee: { known: false }, networkFee: { known: false }, arrivalSeconds: null }));
-    expect(html).toContain('not published before you send');
-    expect(html).toContain('Arrival time: not published by the venue.');
+    expect(html).toMatch(/data-cell="withdrawal-fee" data-value="".*?Not published/);
+    expect(html).toContain('Arrival time not published by the venue');
     expect(html).not.toContain('0 USDC');
   });
+});
 
-  it('a venue that publishes no terms says each withdrawal shows its fee', () => {
-    expect(page(fees(null))).toContain('The venue publishes no withdrawal fee before you send.');
-  });
+describe('My tier: what you paid carries its unit (#15595)', () => {
+  const owner = '0x00000000000000000000000000000000000000aa';
+  const paidCell = (paid: PaidRead) => {
+    const html = renderToString(
+      <TierHero read={{ state: 'ready', owner, made: false, tier }} paid={paid} fees={null} onVip={() => undefined} />,
+    );
+    return html.match(/Paid, 30 days[\s\S]*?<span class="[^"]*\bapp-mask\b[^"]*">([^<]*)<\/span>/)?.[1];
+  };
 
-  it('every market row names the rate a new account pays, and where your own is', () => {
-    expect(page(fees(null))).toContain('the ones a new account pays; your own, by your tier, are on My fee tier');
+  // Catches: "Paid, 30 days: 0.00" with no unit, so no one can tell 0.00 of what; both are text, so types pass it.
+  it('writes the 30 days’ fees with the asset they were paid in, none paid included', () => {
+    expect(paidCell({ state: 'none', asset: 'USDC' })).toBe('0.00 USDC');
+    const paid = { total: '12.5', venue: '12.5', ours: '0', rebates: '0', others: [], days: [] };
+    expect(paidCell({ state: 'ready', asset: 'USDC', paid })).toBe('12.50 USDC');
   });
 });

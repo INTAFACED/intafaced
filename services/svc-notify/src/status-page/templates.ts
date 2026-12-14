@@ -1,15 +1,7 @@
-/**
- * Incident templates (SP-status-02): wording the founders keep for incidents they expect, grouped, picked when declaring
- * one. Nothing is seeded: with no template defined the picker is empty and no sample text appears anywhere.
- *
- * A template is keyed by an id the founder chooses. Defining an id again replaces its wording (and brings back a retired
- * one); defining the same wording again is a no-op. A template may name status page components, and then an impact, as an
- * incident must. The cap on how many active templates exist is a hard limit of the store, not an owner value.
- */
 import { INCIDENT_IMPACTS, STATUS_COMPONENTS, STATUS_COMPONENT_PATTERN, type IncidentImpact } from '../notices/board.js';
 import { TEMPLATE_ID_PATTERN } from '@intafaced/contracts/notify-status-page-procedures';
 
-export const TEMPLATES_MAX = 100;
+const TEMPLATES_MAX = 100;
 
 export type TemplateCode =
   | 'status.template_invalid'
@@ -48,16 +40,12 @@ export type TemplateInput = {
 };
 
 export interface TemplateStore {
-  /** Active templates, by group then name. */
   list(): Promise<readonly IncidentTemplate[]>;
   find(id: string): Promise<IncidentTemplate | null>;
-  /** Insert or replace one id, active again. Refuses (returns false) when it would take the active count above `max`. */
   put(template: IncidentTemplate, max: number): Promise<boolean>;
-  /** Returns false when no active template has this id. */
   retire(id: string, by: string, at: Date): Promise<boolean>;
 }
 
-/** Trimmed text, null when blank, false when longer than `max`. */
 const text = (value: string | null | undefined, max: number): string | null | false => {
   const trimmed = value?.trim() ?? '';
   return trimmed === '' ? null : trimmed.length > max ? false : trimmed;
@@ -74,7 +62,6 @@ const sameWording = (a: IncidentTemplate, b: Omit<IncidentTemplate, 'definedBy' 
 export class IncidentTemplates {
   constructor(
     private readonly store: TemplateStore,
-    /** The status page's own component ids; a template may name these or the built-in ones. */
     private readonly pageComponents: () => Promise<readonly string[]>,
     private readonly now: () => Date = () => new Date(),
   ) {}
@@ -99,7 +86,6 @@ export class IncidentTemplates {
       if (components.some((c) => !(STATUS_COMPONENTS as readonly string[]).includes(c) && !defined.has(c)))
         throw new TemplateError('status.template_component_unknown');
     }
-    // As on an incident: a component never reads as affected by an unnamed severity.
     if (components.length > 0 && impact === null) throw new TemplateError('status.template_impact_unset');
     const wording = { id, name, group, title, body, impact: impact as IncidentImpact | null, components };
     const existing = await this.store.find(id);
@@ -111,29 +97,5 @@ export class IncidentTemplates {
 
   async retire(by: string, id: string): Promise<void> {
     if (!(await this.store.retire(id, by, this.now()))) throw new TemplateError('status.template_not_found');
-  }
-}
-
-export class MemoryTemplateStore implements TemplateStore {
-  private readonly rows = new Map<string, IncidentTemplate>();
-
-  async list(): Promise<readonly IncidentTemplate[]> {
-    return [...this.rows.values()].sort(
-      (a, b) => (a.group ?? '').localeCompare(b.group ?? '') || a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
-    );
-  }
-
-  async find(id: string): Promise<IncidentTemplate | null> {
-    return this.rows.get(id) ?? null;
-  }
-
-  async put(template: IncidentTemplate, max: number): Promise<boolean> {
-    if (!this.rows.has(template.id) && this.rows.size >= max) return false;
-    this.rows.set(template.id, template);
-    return true;
-  }
-
-  async retire(id: string): Promise<boolean> {
-    return this.rows.delete(id);
   }
 }

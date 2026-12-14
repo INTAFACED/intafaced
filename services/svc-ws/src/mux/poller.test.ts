@@ -116,7 +116,6 @@ describe('MuxPoller — candles', () => {
     const sink = new FakeSink();
     candles.attach('id-btc', '1m', sink, 10 * 60_000 + 20_000);
     await poller.tickCandles();
-    // now = 10m20s → current bucket starts 10m; previous 9m.
     expect(candleSource.latest).toHaveBeenCalledWith('BTC/USDT', '1m', 9 * 60_000, 3);
     expect(sink.frames.map((f) => [f.t, f.closed])).toEqual([[9 * 60_000, true]]);
   });
@@ -163,10 +162,9 @@ describe('MuxPoller — candles', () => {
   });
 
   it('a read sent just before a bucket boundary and answered just after it is still served (#9929)', async () => {
-    // svc-trade's rule: refuse when since→now, by its own clock, covers more buckets than `limit`.
     const span = 60_000;
-    const sent = 10 * span - 5; // svc-ws reads its clock 5 ms before 10m…
-    const answered = 10 * span + 3; // …and svc-trade reads its own 3 ms after it.
+    const sent = 10 * span - 5;
+    const answered = 10 * span + 3;
     const { poller, candles, candleSource } = build({ now: () => sent });
     candleSource.latest.mockImplementation(async (_symbol: string, _interval: string, since: number, limit: number) => {
       if (Math.ceil((answered - since) / span) > limit) throw new Error('upstream answered 400');

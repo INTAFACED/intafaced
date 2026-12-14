@@ -11,7 +11,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const numOrNull = (v: unknown): v is number | null => v === null || num(v);
 const setting = (v: unknown): v is 'unset' | 'published' => v === 'unset' || v === 'published';
 
-export type HoldState = 'requested' | 'under_review' | 'released';
+type HoldState = 'requested' | 'under_review' | 'released';
 export interface HoldRow {
   readonly id: string;
   readonly sendId: string;
@@ -87,13 +87,13 @@ function parseRow(raw: unknown): HoldRow | null {
   };
 }
 
-export function parseQueue(raw: unknown): HoldRow[] | null {
+function parseQueue(raw: unknown): HoldRow[] | null {
   if (!Array.isArray(raw)) return null;
   const rows = raw.map(parseRow);
   return rows.every((r): r is HoldRow => r !== null) ? rows : null;
 }
 
-export function parseControls(raw: unknown): HoldControls | null {
+function parseControls(raw: unknown): HoldControls | null {
   const r = rec(raw);
   const payee = rec(r?.payeeControls);
   const allow = rec(r?.exchangeAllowance);
@@ -110,8 +110,7 @@ export function parseControls(raw: unknown): HoldControls | null {
   };
 }
 
-/** The most the service lists in one read; the desk asks for all of it and never sums or pages on its own. */
-export const QUEUE_LIMIT = 100;
+const QUEUE_LIMIT = 100;
 
 export interface HoldDesk {
   readonly asOf: string;
@@ -125,7 +124,6 @@ const labels = {
   refusedMessage: refusalWords,
 } as const;
 
-/** Both parts are read on their own, so a refused queue never hides the controls and the other way round. */
 export async function readHoldDesk(ctx: FounderCallContext): Promise<HoldDesk> {
   const [queue, controls] = await Promise.all([
     founderRecordRead(ctx, BANK_GLOBAL_OPS_HOLDS, { limit: QUEUE_LIMIT }, parseQueue),

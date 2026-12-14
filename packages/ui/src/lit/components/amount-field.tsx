@@ -1,12 +1,3 @@
-/**
- * AmountField: the box someone types an amount of money into. A text input with `inputMode="decimal"` (never
- * `type="number"`, which holds a float), its unit beside the figure, what is available and a Max key under it, and a
- * refusal that marks it invalid and is announced. The value is a canonical decimal string ("1234.5", "" when empty):
- * typing, pasting and Max are string work, never a number. Either mark types the decimal point; text that is not an
- * amount it takes (a second mark, decimals past `precision`, a letter) stays as typed, marks the box invalid and says
- * why, and the value is "" until it is fixed, never a different number; a pasted amount drops group separators and currency words and is cut (down) to `precision`;
- * an unfinished trailing mark is dropped on leaving. Words arrive as props.
- */
 import * as React from 'react';
 import { clsx } from 'clsx';
 import { parsePasted, toDisplay, type DecimalSeparator } from '../../components/amount-input-logic.js';
@@ -14,28 +5,18 @@ import { decimalRefusalWords, readTypedDecimal, type DecimalRefusal } from '../.
 import { draftAfterTyping, keepCaretAfterRefusedKey, useDecimalDraft } from '../../components/decimal-draft.js';
 
 export type AmountFieldProps = {
-  /** The field's name, shown above it (or only to a screen reader with `hideLabel`, as on a hero amount). */
   label: string;
   hideLabel?: boolean;
-  /** Canonical decimal string with "." and no group separators; "" when empty. Never a number. */
   value: string;
   onChange: (value: string) => void;
-  /** Most decimals the asset takes: typing more is refused, pasting more is cut down. */
   precision: number;
-  /** The unit beside the figure: an asset code, or the asset's mark with its code. */
   unit?: React.ReactNode;
-  /** `hero`: the one large amount a flow is about, centred. */
   size?: 'md' | 'hero';
-  /** What can be spent, in words ("Available 9,218.50 USDT"), under the box. */
   available?: React.ReactNode;
-  /** A key that fills in the whole available amount; the caller sets the value. */
   max?: { label: string; onSelect: () => void };
   hint?: React.ReactNode;
-  /** Why the amount is refused: takes the hint's place, is announced, and marks the box invalid. */
   error?: React.ReactNode;
-  /** The person's decimal mark while typing; the value stays canonical. Default ".". */
   decimalSeparator?: DecimalSeparator;
-  /** The words for typed text the box does not take, when `error` gives none; English by default. */
   refusalWords?: (refused: DecimalRefusal, precision: number) => string;
   placeholder?: string;
   disabled?: boolean;
@@ -82,7 +63,6 @@ export function AmountField({
   const note = error || hint;
   const describedBy = [available ? `${inputId}-available` : null, note ? `${inputId}-note` : null].filter(Boolean).join(' ') || undefined;
 
-  // Put the caret back where the person was typing after a refused or cleaned keystroke.
   React.useLayoutEffect(() => {
     const input = inputRef.current;
     if (caret.current === null || !input) return;

@@ -1,8 +1,3 @@
-/**
- * Academy's staged action, without its drawing: the review it admits, the one send under its grant journal, the original
- * outcome checked again, and what the room shows. `useAcademyAction` (academy-action.tsx) draws it with the old parts;
- * `useKitAcademyAction` (academy-reader/academy-action-kit.tsx) draws the same states with the kit's. The logic is one.
- */
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ApiResult } from '../../shared/api';
@@ -18,7 +13,6 @@ import { academyGrantCopy as copy } from './academy-grant-copy';
 export type Stage = Parameters<ReturnType<typeof useAction>['stage']>[0] & { grant?: GrantOperation };
 export type Review = Stage & { epoch: number; journalTitle: string };
 const present = <T>(value: T | (() => T)): T => (typeof value === 'function' ? (value as () => T)() : value);
-/** One compatible action interface supplies every Academy writer. */
 export function useAcademyActionState() {
   const { userId, api } = useSession();
   const { language } = usePreferences();
@@ -187,7 +181,6 @@ export function useAcademyActionState() {
       readContext: context,
       noMatch: missing?.context === context && missing.raw === raw,
     },
-    /** What the drawing shows: the send in flight, its failure and success, a journal left behind, and the review open. */
     view: {
       language,
       running: Boolean(operation.current),

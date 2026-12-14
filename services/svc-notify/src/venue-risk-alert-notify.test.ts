@@ -1,7 +1,3 @@
-/**
- * J-derivatives-06 #6: a margin alert, margin call or liquidation alert on the person's own venue position puts one row
- * in their inbox per crossing, however often svc-trade publishes it, in words naming every figure, and never the venue.
- */
 import { en } from '@intafaced/i18n';
 import { MemoryEventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';

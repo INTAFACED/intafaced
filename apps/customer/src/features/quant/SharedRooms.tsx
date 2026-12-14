@@ -1,4 +1,3 @@
-// volt-room: /quant/shared
 import { QUANT_TEAM_SHARED } from '@intafaced/contracts/quant-team-procedures';
 import { Button } from '@intafaced/ui/lit';
 import { useRef, useState } from 'react';
@@ -12,7 +11,6 @@ import { useApi } from '../session';
 import { QuantRooms } from './QuantRooms';
 import { teamCopy } from './team-copy';
 
-/** Strategies other people shared with the caller (AL-team-01), and the caller's own sharing ID (their account id) to be added by, shown short with a Copy button that copies the whole id. */
 export function SharedRoom({ paper }: { paper: boolean }) {
   const api = useApi();
   const { t } = teamCopy.useCopy();
@@ -73,7 +71,6 @@ export function SharedRoom({ paper }: { paper: boolean }) {
   );
 }
 
-/** Copies the whole sharing ID and says so for two seconds; the room shows only its short reference. */
 function CopyId({ value }: { value: string }) {
   const { t } = teamCopy.useCopy();
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');

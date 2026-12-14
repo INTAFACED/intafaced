@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { roleNames, roleVar, templateSlots, templates, typeRoles, type Role } from './contracts.js';
 import { formattedLitCss } from './format.js';
 import { looks } from '../theme/tokens.js';
-import { flat, flatTypeMap, limeA, lit, litLight, litType, pro } from './tokens.js';
-import { contrastRatio, deltaE2000, hue, toHex } from './colour.js';
+import { flat, flatTypeMap, limeA, lit, litLight, litType, pro, solid } from './tokens.js';
+import { contrastRatio, deltaE2000, hue, parseColour, toHex } from './colour.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -30,7 +30,6 @@ const contrast = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-/** An rgba() role laid over an opaque hex surface, as the hex the eye sees. */
 const over = (rgba: string, base: string) => {
   const m = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(rgba);
   if (!m) throw new Error(`not an rgba: ${rgba}`);
@@ -59,8 +58,6 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     expect(css).toBe(await formattedLitCss(join(here, 'lit.css')));
   });
 
-  // The phone dock is drawn in rem, so at 200% text it is twice as tall; a dock height in px leaves a bar
-  // inset by dock-h under the dock at 200% text.
   it('the phone dock height grows with text size, as the dock does', () => {
     expect(lit['dock-h']).toMatch(/^\d+(\.\d+)?rem$/);
     expect(css).toContain(`--lit-dock-h: ${lit['dock-h']};`);
@@ -114,13 +111,13 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     for (const k of Object.keys(litLight)) expect(known.has(k), k).toBe(true);
   });
 
-  it('draws Lime A on the root with no switch: no direction or accent selector is left in lit.css', () => {
+  // Catches: re-introducing a data-direction or data-accent switch or drifting root V2 Bioluminescent Solid tokens in lit.css; types and lint do not inspect generated CSS selectors.
+  it('draws V2 Bioluminescent Solid on the root with no switch: no direction or accent selector is left in lit.css', () => {
     expect(css).not.toMatch(/data-direction|data-accent/);
     expect(css.toLowerCase()).toContain(`--lit-accent: ${lit.accent.toLowerCase()};`);
-    // Lime is the main action's (primary-bg) and the older rooms' primary fill; the accent family is ink.
-    expect(lit['primary-bg']).toBe('#A6D94E');
-    expect(lit['accent-fill']).toBe('#A6D94E');
-    expect(lit.accent).toBe('#EDF0F7');
+    expect(lit['primary-bg']).toBe('#3CE0A0');
+    expect(lit['accent-fill']).toBe('#3CE0A0');
+    expect(lit.accent).toBe('#EFF5F2');
   });
 
   it("today's medium and large radii are box radii, never the control's pill (a tall box drawn with a pill clips into an ellipse)", () => {
@@ -223,15 +220,36 @@ describe('the one lime key (intafaced issues 9302, 12740)', () => {
     expect(deltaE2000('#FAF33E', '#FFC452')).toBeCloseTo(17.5, 1);
   });
 
-  it('is lime, not lemon: its hue sits on the green side of yellow, as the owner picked it', () => {
-    expect(hue(dark['primary-bg'])).toBeGreaterThanOrEqual(64);
-    expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(90);
-    expect(hue('#FAF33E')).toBeLessThan(64);
+  it('is Bioluminescent Jade (#3CE0A0) (project-state decision PR #4930): AAA on dark surfaces, distinct from bright retail greens (ΔE2000 >= 15) and CVD-safe vs #FF4D6A', () => {
+    expect(hue(dark['primary-bg'])).toBeGreaterThanOrEqual(145);
+    expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(170);
+    expect(contrastRatio(dark['primary-bg'], dark.page)).toBeGreaterThanOrEqual(11.8);
+    expect(contrastRatio(dark['primary-bg'], dark['solid-bg'])).toBeGreaterThanOrEqual(11.3);
+    for (const competitor of ['#00C805', '#CDF44F', '#CEFF01']) {
+      expect(deltaE2000(dark['primary-bg'], competitor), competitor).toBeGreaterThanOrEqual(15);
+    }
+    const lin = (c: number) => {
+      const s = c / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    };
+    const enc = (c: number) => {
+      const cl = Math.max(0, Math.min(1, c));
+      return Math.round((cl <= 0.0031308 ? cl * 12.92 : 1.055 * cl ** (1 / 2.4) - 0.055) * 255);
+    };
+    const simCvd = (value: string, m: readonly number[]) => {
+      const [r, g, b] = parseColour(value).map(lin) as [number, number, number];
+      const out = [m[0]! * r + m[1]! * g + m[2]! * b, m[3]! * r + m[4]! * g + m[5]! * b, m[6]! * r + m[7]! * g + m[8]! * b].map(enc);
+      return `#${out.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+    };
+    const machadoDeut = [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881];
+    const machadoProt = [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998];
+    expect(deltaE2000(simCvd(dark.up, machadoDeut), simCvd(dark.down, machadoDeut)), 'Deuteranopia up vs down').toBeGreaterThanOrEqual(12);
+    expect(deltaE2000(simCvd(dark.up, machadoProt), simCvd(dark.down, machadoProt)), 'Protanopia up vs down').toBeGreaterThanOrEqual(12);
   });
 
-  it('keeps lime on the one main action: in dark, a link, a current step, a checked box and a chart line are ink', () => {
+  it('keeps Bioluminescent Jade on the one main action: in dark, a link, a current step, a checked box and a chart line are ink', () => {
     for (const role of ['accent', 'accent-text', 'accent-pair'] as const) expect(dark[role], role).toBe(dark['text-1']);
-    expect(dark['primary-bg']).toBe('#A6D94E');
+    expect(dark['primary-bg']).toBe('#3CE0A0');
   });
 
   it('reads as another colour than the warning and the gain, in both schemes (CIEDE2000 at least 20)', () => {
@@ -319,8 +337,7 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
     for (const family of ['Manrope Variable', 'Inter Variable', 'Geist Variable', 'Geist Mono Variable']) {
       const own = faces.filter((f) => f.includes(`font-family: '${family}'`));
       const ranges = own.map((f) => /unicode-range:\s*([^;]+);/.exec(f)?.[1] ?? '').join(',');
-      // → ↗ ← ↔ ↙ ↘ ↕ ↻ ▲ ▼ ▾ ▸ ○ ● ✓ ✕: every symbol the Customer app types today.
-      for (const ch of '→↗←↔↙↘↕↻▲▼▾▸○●✓✕') {
+      for (const ch of '→↗←↔↙↘↕↻≈≤≥▲▼▾▸○●✓✕') {
         const cp = ch.codePointAt(0)!;
         const covered = ranges.split(',').some((r) => {
           const [a = '', b = a] = r.trim().replace(/^U\+/, '').split('-');
@@ -337,12 +354,6 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
 });
 
 describe('one part per role', () => {
-  /**
-   * Names main's kit exports that are defined in two files under src/lit: RefusalBox twice on main. Folding a name
-   * main exports changes every layer that imports it, so these are the kit owner's to fold. The list only shrinks: a
-   * folded name fails the second test until it comes off (Segmented and Checkbox folded, issue 12117; the listbox
-   * Select, a different control from the native one that journeys drive its own way, renamed ListSelect, issue 12091).
-   */
   const mainOwned = ['RefusalBox'];
 
   const files = (dir: string): string[] =>
@@ -372,9 +383,6 @@ describe('one part per role', () => {
 });
 
 describe('the kit draws the arrows its faces lack', () => {
-  // Manrope and Geist carry no ▲ ▼ → ← ↗ (look gate run 45061471946: ▲ in WenQuanYi Zen Hei); fonts.css now gives each
-  // family symbol faces for typed text, and the kit's own parts still draw theirs: lt-arrow-up, lt-arrow-down,
-  // lt-arrow-go, lt-arrow-back, lt-arrow-out.
   it('no kit component types one outside a comment', () => {
     const typed = walk(here)
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
@@ -391,14 +399,15 @@ describe('the kit draws the arrows its faces lack', () => {
 });
 
 describe("the look's material: the owner's faces and cents, on the desk redesign's panels", () => {
-  it('sets type and figures in Manrope, cents dimmed on the line, a flat lime primary and painted panels inside one line', () => {
+  it('sets type and figures in Manrope, cents dimmed on the line, a flat Bioluminescent Jade primary and painted panels inside one line', () => {
     expect(lit['font-figure'].startsWith("'Manrope Variable'")).toBe(true);
     expect(lit['cents-size']).toBe('0.6em');
     expect(lit['cents-shift']).toBe('0');
     expect(lit['cents-tone']).toBe('var(--lit-text-3)');
-    expect(lit.page).toBe('#07080C');
-    expect(lit['primary-bg']).toBe('#A6D94E');
-    expect(lit['solid-bg']).toBe('#0F1117');
+    expect(lit['glass-blur']).toBe('blur(20px) saturate(120%)');
+    expect(lit.page).toBe('#050708');
+    expect(lit['primary-bg']).toBe('#3CE0A0');
+    expect(lit['solid-bg']).toBe('#0B0F10');
     expect(lit['solid-rim']).toBe(lit.line);
     expect(lit['solid-rim']).toBe(lit['solid-rim-dim']);
   });
@@ -407,14 +416,13 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     expect(css).toMatch(/@media \(min-width: 48rem\) \{\n {2}:root:where\(\[data-look='lit'\]\) \{\n {4}--lit-control-h: 32px;/);
     expect([lit['radius-panel'], lit['radius-control'], lit['pad-panel'], lit['row-h']]).toEqual(['12px', '6px', '14px', '41px']);
     expect([litType.body.size, litType.heading.size, litType.hero.size]).toEqual(['13px', '17px', '28px']);
-    // Today's text styles follow, so a room not yet on a template reads at the same sizes.
     expect(css).toContain('--if-text-base: 13px;');
   });
-  it("names the desk's own corners and type steps, in rem as the desk draws them: 2px and 4px corners, 21, 10.5, 11.5 and 15px type", () => {
+  it("names the desk's own corners and type steps, in rem of the 16px root as the desk draws them: 2px and 4px corners, 21, 10.5, 11.5 and 15px type", () => {
     const shape = Object.fromEntries(Object.entries(lit));
-    expect([shape['radius-mark'], shape['radius-chip']]).toEqual(['0.142857143rem', '4px']);
+    expect([shape['radius-mark'], shape['radius-chip']]).toEqual(['0.125rem', '4px']);
     const type = Object.fromEntries(Object.entries(litType).map(([k, t]) => [k, t.size]));
-    expect(['pane', 'caption', 'readout', 'notice'].map((r) => type[r])).toEqual(['1.5rem', '0.75rem', '0.821428571rem', '1.071428571rem']);
+    expect(['pane', 'caption', 'readout', 'notice'].map((r) => type[r])).toEqual(['1.3125rem', '0.65625rem', '0.71875rem', '0.9375rem']);
   });
   it("draws every big figure at the figure weight (the owner's pick: Manrope 300), never a fixed bold", () => {
     const css = readFileSync(join(here, 'components/components.css'), 'utf8');
@@ -429,6 +437,21 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     expect(pro['radius-panel']).toBe('6px');
     expect(pro['solid-rim']).toMatch(/,\s*0\)$/);
   });
+  // Catches: solid-surfaces or prefers-reduced-transparency falling back to translucent blurred glass; TypeScript types allow any CSS string for solid.glass-bg and solid.glass-blur.
+  it('honours solid surfaces and reduced transparency by turning glass opaque with no blur', () => {
+    expect(solid['glass-bg']).toBe('var(--lit-solid-bg)');
+    expect(solid['glass-blur']).toBe('none');
+    const solidStart = css.indexOf("[data-surfaces='solid']) {");
+    expect(solidStart).toBeGreaterThan(-1);
+    const solidRule = css.slice(solidStart, css.indexOf('}', solidStart));
+    expect(solidRule).toContain('--lit-glass-bg: var(--lit-solid-bg);');
+    expect(solidRule).toContain('--lit-glass-blur: none;');
+    const mediaStart = css.indexOf('@media (prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce) {');
+    expect(mediaStart).toBeGreaterThan(-1);
+    const mediaRule = css.slice(mediaStart, css.indexOf('\n}', mediaStart));
+    expect(mediaRule).toContain('--lit-glass-bg: var(--lit-solid-bg);');
+    expect(mediaRule).toContain('--lit-glass-blur: none;');
+  });
 });
 
 describe("Lime A: the app's palette, kept by the perp desk in its own scope (intafaced issues 11365, 12740)", () => {
@@ -439,15 +462,15 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
     return css.slice(start, css.indexOf('}', start));
   })();
 
-  it("holds the owner's palette table exactly", () => {
-    expect([m.page, m['solid-bg'], m['solid-bg-raised']]).toEqual(['#07080C', '#0F1117', '#1A1D26']);
-    expect([m.line, m['line-strong'], m['grid-line']]).toEqual(['#232734', '#323848', '#171A22']);
-    expect([m['text-1'], m['text-2'], m['text-3']]).toEqual(['#EDF0F7', '#AAB1C2', '#8D95A8']);
-    expect([m['primary-bg'], m['accent-fill'], m.up, m['up-text']]).toEqual(['#A6D94E', '#A6D94E', '#A6D94E', '#A6D94E']);
-    expect([m['primary-fg'], m['on-accent']]).toEqual(['#0E1206', '#0E1206']);
+  it('holds the V2 Bioluminescent Solid palette table exactly (project-state decision PR #4930)', () => {
+    expect([m.page, m['solid-bg'], m['solid-bg-raised']]).toEqual(['#050708', '#0B0F10', '#111819']);
+    expect([m.line, m['line-strong'], m['grid-line']]).toEqual(['#16211E', '#22322D', '#0E1614']);
+    expect([m['text-1'], m['text-2'], m['text-3']]).toEqual(['#EFF5F2', '#A0B5AC', '#859D93']);
+    expect([m['primary-bg'], m['accent-fill'], m.up, m['up-text']]).toEqual(['#3CE0A0', '#3CE0A0', '#3CE0A0', '#3CE0A0']);
+    expect([m['primary-fg'], m['on-accent']]).toEqual(['#04110B', '#04110B']);
     expect([m.down, m['down-text'], m['warn-text']]).toEqual(['#FF4D6A', '#FF4D6A', '#F2C14E']);
-    expect([m['link-1'], m['link-2'], m['link-3'], m['link-4']]).toEqual(['#A6D94E', '#D99BFF', '#F2C14E', '#FF94B0']);
-    expect([m['top-glow'], m['header-tint']]).toEqual(['#1C2410', '#171B10']);
+    expect([m['link-1'], m['link-2'], m['link-3'], m['link-4']]).toEqual(['#3CE0A0', '#D99BFF', '#F2C14E', '#FF94B0']);
+    expect([m['top-glow'], m['header-tint']]).toEqual(['#0F2A1F', '#0A1612']);
   });
 
   it('meets its contrast floors on panel and raised, and text on the key', () => {
@@ -455,16 +478,15 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
       ['text-1', 16.5, 14.8],
       ['text-2', 8.8, 7.8],
       ['text-3', 6.3, 5.6],
-      ['up-text', 11.4, 10.1],
+      ['up-text', 11.3, 10.5],
       ['down-text', 5.9, 5.2],
     ];
-    // The table rounds to one decimal: a value within 0.05 under its printed floor rounds to it.
     for (const [t, panel, raised] of floors) {
       expect(contrast(m[t], m['solid-bg']), `${t} on panel`).toBeGreaterThanOrEqual(panel - 0.05);
       expect(contrast(m[t], m['solid-bg-raised']), `${t} on raised`).toBeGreaterThanOrEqual(raised - 0.05);
     }
-    expect(contrast(m['primary-fg'], m['primary-bg'])).toBeGreaterThanOrEqual(11.4 - 0.05);
-    expect(contrast(m['on-accent'], m['accent-fill'])).toBeGreaterThanOrEqual(11.4 - 0.05);
+    expect(contrast(m['primary-fg'], m['primary-bg'])).toBeGreaterThanOrEqual(11.3 - 0.05);
+    expect(contrast(m['on-accent'], m['accent-fill'])).toBeGreaterThanOrEqual(11.3 - 0.05);
   });
 
   it('keeps every text role at 4.5:1 on every solid surface it re-values', () => {
@@ -492,8 +514,7 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
       const value = limeA[role];
       if (value) expect(scope, role).toContain(`${roleVar(role)}: ${value.toLowerCase()};`);
     }
-    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\) \{\n {2}--lit-page: #07080c;/);
-    // The redesign tints no head and glows along no edge: only the desk's scope keeps those two.
+    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\) \{\n {2}--lit-page: #050708;/);
     for (const role of roleNames)
       if (limeA[role] && role !== 'top-glow' && role !== 'header-tint') expect(lit[role], role).toBe(limeA[role]);
   });
@@ -506,7 +527,6 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
 
 describe("the desk's Buy and Sell labels hold 4.5:1 on their fills in every scheme (intafaced issues 12164, 12300)", () => {
   const components = readFileSync(join(here, 'components/components.css'), 'utf8');
-  /** The one role token a desk button's rule sets for a property. */
   const role = (selector: string, prop: string) => {
     const body = new RegExp(`\\n${selector.replace(/[[\]().:]/g, '\\$&')} \\{([^}]*)\\}`).exec(components)?.[1];
     if (body === undefined) throw new Error(`no rule ${selector}`);
@@ -514,7 +534,6 @@ describe("the desk's Buy and Sell labels hold 4.5:1 on their fills in every sche
     if (!r) throw new Error(`${selector} ${prop} is not one role token`);
     return r[1] as Role;
   };
-  /** color-mix(in srgb, a p%, b) on two opaque hexes, as the hover draws it. */
   const mix = (a: string, p: number, b: string) =>
     '#' +
     [1, 3, 5]

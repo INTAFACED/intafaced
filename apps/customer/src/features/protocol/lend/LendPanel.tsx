@@ -10,11 +10,6 @@ import { useWallet } from '../wallet/WalletProvider';
 type Translate = ReturnType<typeof protocolCopy.forLocale>['t'];
 type Api = ReturnType<typeof createProtocolApi>;
 
-/**
- * The Lend room (D-portfolio-wallet-04, J-dex-protocol-06 #4): the connected wallet's position in the isolated lending
- * market, its collateral and debt, read from the market contract at one block. With no market set the room says so by
- * code (`protocol.lending_market_unset`) and shows no zero in its place. Nothing here signs or sends.
- */
 export function LendPanel({ api, t }: { api: Api; t: Translate }) {
   const wallet = useWallet();
   const account = wallet.status === 'connected' && wallet.address ? wallet.address : null;

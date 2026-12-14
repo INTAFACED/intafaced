@@ -34,14 +34,12 @@ test('Home-style default, accordion keyboard control, chart table and reviewed p
   await expect(page.getByTestId('plo-heading')).toHaveCount(0);
   await expect(page.locator('.pay-business-nav')).toHaveCount(0);
   const trigger = page.getByRole('button', { name: 'Payment volume', exact: true });
-  // the daily chart is open when the page opens, so the wide screen has no empty area under the figures
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await trigger.focus();
   await page.keyboard.press('Enter');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await page.keyboard.press('Enter');
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-  // two assets are paid in, so the chart offers both; this check follows USDT
   await page.getByTestId('plo-volume').getByRole('group', { name: 'Asset' }).getByRole('button', { name: 'USDT', exact: true }).click();
   await page.getByRole('button', { name: 'View data table', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Payment volume USDT', exact: true })).toBeVisible();
@@ -94,7 +92,6 @@ for (const width of [1440, 390])
     }
   });
 
-// The shared filter bar draws the search box and the status/date/asset selects at the same height, so they share a baseline.
 test('payout filter controls share a baseline', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await setup(page);

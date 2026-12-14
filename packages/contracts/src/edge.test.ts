@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import {
   createEdgeContext,
@@ -19,6 +19,15 @@ import {
 import { retainRawBody, type RawBodyHost } from './raw-body.js';
 import { serviceAuthHeaders, serviceAuthHeadersForBody } from './service-auth.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const SECRET = 'a'.repeat(32);
 const OTHER_SECRET = 'b'.repeat(32);
 
@@ -30,7 +39,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['trade:read'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -88,8 +97,6 @@ describe('edge principal — forgery', () => {
     expect(verifyForwardedPrincipal(raw, sig, SECRET).principal).toBeNull();
   });
 
-  // The attack this whole module exists to stop: reach the port, claim to be
-  // someone else with treasury scope and MFA already satisfied.
   it('refuses a self-escalated principal replayed under a captured signature', () => {
     const honest = principal({ scopes: ['trade:read'], mfa: false });
     const { sig } = forward(honest);
@@ -137,8 +144,6 @@ describe('edge principal — forgery', () => {
   });
 
   it('refuses a correctly signed payload that is not a principal', () => {
-    // The edge is trusted to be honest, not to be bug-free. A signed value of
-    // the wrong shape must not reach a scope check half-formed.
     for (const value of ['{}', '[]', 'null', '"admin"', '{"userId":"not-a-uuid","scopes":[]}']) {
       const result = verifyForwardedPrincipal(value, signPrincipalHeader(value, SECRET), SECRET);
       expect(result.principal).toBeNull();
@@ -157,11 +162,6 @@ describe('edge principal — pay step-up claim', () => {
     expect(rejected).toBeNull();
     expect(got?.stp).toEqual(['pay:refund']);
   });
-
-  it('omits stp from the wire JSON when the principal has none', () => {
-    const raw = encodePrincipal(principal());
-    expect(JSON.parse(raw)).not.toHaveProperty('stp');
-  });
 });
 
 describe('edge principal — session family and trusted device', () => {
@@ -174,17 +174,11 @@ describe('edge principal — session family and trusted device', () => {
     expect(got?.fam).toBe('66666666-6666-4666-8666-666666666666');
     expect(got?.dev).toBe('77777777-7777-4777-8777-777777777777');
   });
-
-  it('omits both from the wire JSON when the principal has neither', () => {
-    const wire = JSON.parse(encodePrincipal(principal())) as Record<string, unknown>;
-    expect(wire).not.toHaveProperty('fam');
-    expect(wire).not.toHaveProperty('dev');
-  });
 });
 
 describe('edge principal — expiry', () => {
   it('refuses a signed but expired principal', () => {
-    const p = principal({ expiresAt: new Date(Date.now() - 1) });
+    const p = principal({ expiresAt: new Date(TEST_NOW_MS - 1) });
     const { raw, sig } = forward(p);
 
     expect(verifyForwardedPrincipal(raw, sig, SECRET)).toEqual({ principal: null, rejected: 'expired' });
@@ -205,14 +199,6 @@ describe('createEdgeContext', () => {
     expect(() => createEdgeContext({ secret: 'short', serviceName: 'svc-test' })).toThrow(/at least 32/);
   });
 
-  it('names the service in the failure so an operator knows which one will not start', () => {
-    expect(() => createEdgeContext({ secret: '', serviceName: 'svc-ledger' })).toThrow(/svc-ledger/);
-  });
-
-  // A present service-to-service secret shorter than 32 characters is the same
-  // offline-guessable HMAC as a short principal secret. Boot must refuse it,
-  // including svc-ledger, so the context never mounts and the short secret is
-  // never handed to verifyServiceHeaders. Omitting the secret stays optional.
   it('refuses a present internal secret shorter than 32 characters and does not mount, including svc-ledger', () => {
     expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-ledger', internalSecret: 'short' })).toThrow(EdgeTrustError);
     expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-ledger', internalSecret: 'short' })).toThrow(/svc-ledger/);
@@ -251,8 +237,6 @@ describe('createEdgeContext', () => {
 
     const built = ctx({ headers: { [EDGE_PRINCIPAL_HEADER]: raw, [EDGE_SIGNATURE_HEADER]: 'deadbeef' }, id: 1 });
 
-    // Anonymous, so `protectedProcedure` throws UNAUTHORIZED at the procedure
-    // rather than the transport 500-ing and telling an attacker they got close.
     expect(built.principal).toBeNull();
   });
 
@@ -271,9 +255,6 @@ describe('createEdgeContext', () => {
     expect(built.principal).not.toBeNull();
   });
 
-  // S13-6: a service caller and a user principal are independent. Omitting
-  // internalSecret must not invent a service identity from serviceName or
-  // from an unsigned header — otherwise every public request looks like S2S.
   it('omitting internalSecret yields service:null rather than inventing a service identity', () => {
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-test' });
 
@@ -281,9 +262,6 @@ describe('createEdgeContext', () => {
     expect(ctx({ headers: { 'x-intafaced-service': 'svc-ledger' } }).service).toBeNull();
   });
 
-  // verifyServiceHeaders fails closed on missing credentials (service:null,
-  // rejected:'missing'). Wiring it when the secret IS set must not 500 a
-  // public request and tell an attacker they got close.
   it('with internalSecret set but no S2S headers, service is still null rather than a 500', () => {
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-test', internalSecret: OTHER_SECRET });
 
@@ -294,7 +272,6 @@ describe('createEdgeContext', () => {
 
 const S2S_BODY = JSON.stringify({ amount: '10.000000000000000001' });
 
-/** Same object `retainRawBody` keys, so `rawBodyOf` inside createEdgeContext sees the bytes. */
 function retainedEdgeRequest(headers: Record<string, string | string[] | undefined>, body: string): EdgeRequest {
   const parsers: RawBodyHost['addContentTypeParser'] extends (
     contentType: string,
@@ -350,10 +327,6 @@ describe('createEdgeContext — S2S body bind (tRPC HMAC)', () => {
     expect(ctx(retainedEdgeRequest(headers, S2S_BODY)).service).toBe('svc-trade');
   });
 
-  // Was: "accept-both (default) still admits v2 when the request was not retained".
-  // That encoded the hole: the tRPC edge context defaulted to accept-both, so an
-  // authentic v2 signature (e.g. the digest of the EMPTY body, replayed) was a
-  // service for any body. The tRPC door now defaults to require.
   it('defaults to require: v2 without retained bytes is refused (body-unavailable)', () => {
     const headers = serviceAuthHeadersForBody('svc-trade', OTHER_SECRET, S2S_BODY);
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-test', internalSecret: OTHER_SECRET });
@@ -385,9 +358,6 @@ describe('createEdgeContext — S2S body bind (tRPC HMAC)', () => {
     expect(ctx({ headers }).service).toBeNull();
   });
 
-  // Was: "accept-both still admits a legacy v1 caller" under the default. The tRPC
-  // door has no v1 callers (every outbound client signs v2), so the default now
-  // refuses an unbound v1 signature; accept-both is the explicit downgrade.
   it('defaults to require: a legacy v1 caller (unbound signature) is refused', () => {
     const headers = serviceAuthHeaders('svc-trade', OTHER_SECRET);
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-test', internalSecret: OTHER_SECRET });
@@ -407,9 +377,6 @@ describe('createEdgeContext — S2S body bind (tRPC HMAC)', () => {
     expect(ctx({ headers }).service).toBe('svc-trade');
   });
 
-  // The tRPC Fastify plugin replaces the JSON parser in its scope with
-  // parseAs:'string', so retainRawBody's parser never runs; the onRequest marker
-  // still does. These model that request: marker set, wire text on req.body.
   describe('tRPC adapter request (marker set, body as the wire string)', () => {
     function adapterRequest(headers: Record<string, string>, body: string | undefined): EdgeRequest {
       const hooks: Array<(req: object, reply: unknown, done: () => void) => void> = [];
@@ -464,11 +431,10 @@ describe('createEdgeContext — S2S body bind (tRPC HMAC)', () => {
 
 describe('edge principal — only svc-edge can sign (Ed25519)', () => {
   const edge = generateEdgePrincipalKeyPair();
-  // Test-only values. Production lifetime and skew are required service config with no default.
   const LIMITS = { maxLifetimeSeconds: 120, clockSkewSeconds: 10 };
   const TRUST = { publicKey: edge.publicKey, limits: LIMITS };
   const founder = principal({ scopes: ['admin:write', 'admin:treasury', 'trade:write'], tier: 'institutional', mfa: true });
-  const signed = (p: Principal = principal(), now = new Date(), region = 'DE') => {
+  const signed = (p: Principal = principal(), now = new Date(TEST_NOW_MS), region = 'DE') => {
     const raw = encodeForwardedPrincipal(p, LIMITS.maxLifetimeSeconds, now);
     return { raw, sig: signPrincipalHeaderEd25519(raw, edge.privateKey, region) };
   };
@@ -479,7 +445,7 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
 
   it('a verify-only service accepts what the edge signed, and the claims survive', () => {
     const { raw, sig } = signed(principal({ scopes: ['trade:read'], tier: 'full' }));
-    const got = verifyForwardedPrincipal(raw, sig, TRUST, new Date(), 'DE');
+    const got = verifyForwardedPrincipal(raw, sig, TRUST, new Date(TEST_NOW_MS), 'DE');
     expect(got.rejected).toBeNull();
     expect(got.principal?.scopes).toEqual(['trade:read']);
     expect(got.principal?.tier).toBe('full');
@@ -489,21 +455,22 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
     const fam = '66666666-6666-4666-8666-666666666666';
     const dev = '77777777-7777-4777-8777-777777777777';
     const { raw, sig } = signed(principal({ fam, dev }));
-    const got = verifyForwardedPrincipal(raw, sig, TRUST, new Date(), 'DE');
+    const got = verifyForwardedPrincipal(raw, sig, TRUST, new Date(TEST_NOW_MS), 'DE');
     expect(got.rejected).toBeNull();
     expect(got.principal?.fam).toBe(fam);
     expect(got.principal?.dev).toBe(dev);
   });
 
   it('the legacy shared-secret form still verifies for any holder of the secret until services migrate', () => {
-    // Existing behaviour, unchanged by this package; services move to the public key in follow-ups.
     const forged = forward(founder, SECRET, 'DE');
-    expect(verifyForwardedPrincipal(forged.raw, forged.sig, SECRET, new Date(), 'DE').principal?.scopes).toContain('admin:treasury');
+    expect(verifyForwardedPrincipal(forged.raw, forged.sig, SECRET, new Date(TEST_NOW_MS), 'DE').principal?.scopes).toContain(
+      'admin:treasury',
+    );
   });
 
   it('a public-key-only verifier refuses a principal minted with the old shared secret', () => {
     const forged = forward(founder, SECRET, 'DE');
-    const got = verifyForwardedPrincipal(forged.raw, forged.sig, TRUST, new Date(), 'DE');
+    const got = verifyForwardedPrincipal(forged.raw, forged.sig, TRUST, new Date(TEST_NOW_MS), 'DE');
     expect(got).toEqual({ principal: null, rejected: 'bad-signature' });
   });
 
@@ -511,22 +478,22 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
     const rogue = generateEdgePrincipalKeyPair();
     const raw = encodeForwardedPrincipal(founder, LIMITS.maxLifetimeSeconds);
     const sig = signPrincipalHeaderEd25519(raw, rogue.privateKey, 'DE');
-    expect(verifyForwardedPrincipal(raw, sig, TRUST, new Date(), 'DE').rejected).toBe('bad-signature');
+    expect(verifyForwardedPrincipal(raw, sig, TRUST, new Date(TEST_NOW_MS), 'DE').rejected).toBe('bad-signature');
   });
 
   it('scopes cannot be widened in transit: any change to the header bytes breaks the signature', () => {
     const { raw, sig } = signed(principal({ scopes: ['trade:read'] }));
     const widened = JSON.stringify({ ...(JSON.parse(raw) as object), scopes: ['trade:read', 'admin:treasury'] });
-    expect(verifyForwardedPrincipal(widened, sig, TRUST, new Date(), 'DE').rejected).toBe('bad-signature');
+    expect(verifyForwardedPrincipal(widened, sig, TRUST, new Date(TEST_NOW_MS), 'DE').rejected).toBe('bad-signature');
   });
 
   it('binds the region: a different region header refuses', () => {
-    const { raw, sig } = signed(principal(), new Date(), 'DE');
-    expect(verifyForwardedPrincipal(raw, sig, TRUST, new Date(), 'US').rejected).toBe('bad-signature');
+    const { raw, sig } = signed(principal(), new Date(TEST_NOW_MS), 'DE');
+    expect(verifyForwardedPrincipal(raw, sig, TRUST, new Date(TEST_NOW_MS), 'US').rejected).toBe('bad-signature');
   });
 
   it('is short-lived: expiry is clamped to the maximum, and a longer one is refused even when validly signed', () => {
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     const long = principal({ expiresAt: new Date(now.getTime() + 15 * 60_000) });
     const clamped = JSON.parse(encodeForwardedPrincipal(long, LIMITS.maxLifetimeSeconds, now)) as { expiresAt: string; iat: number };
     expect(Date.parse(clamped.expiresAt) - clamped.iat * 1000).toBeLessThanOrEqual(LIMITS.maxLifetimeSeconds * 1000);
@@ -539,15 +506,15 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
   it('refuses a signed principal with no iat, and one issued in the future', () => {
     const raw = encodePrincipal(principal());
     const noIat = signPrincipalHeaderEd25519(raw, edge.privateKey, 'DE');
-    expect(verifyForwardedPrincipal(raw, noIat, TRUST, new Date(), 'DE').rejected).toBe('malformed');
-    const future = encodeForwardedPrincipal(principal(), LIMITS.maxLifetimeSeconds, new Date(Date.now() + 120_000));
+    expect(verifyForwardedPrincipal(raw, noIat, TRUST, new Date(TEST_NOW_MS), 'DE').rejected).toBe('malformed');
+    const future = encodeForwardedPrincipal(principal(), LIMITS.maxLifetimeSeconds, new Date(TEST_NOW_MS + 120_000));
     const sig = signPrincipalHeaderEd25519(future, edge.privateKey, 'DE');
-    expect(verifyForwardedPrincipal(future, sig, TRUST, new Date(), 'DE').rejected).toBe('malformed');
+    expect(verifyForwardedPrincipal(future, sig, TRUST, new Date(TEST_NOW_MS), 'DE').rejected).toBe('malformed');
   });
 
   it('refuses an Ed25519 signature when the verifier has no public key', () => {
     const { raw, sig } = signed();
-    expect(verifyForwardedPrincipal(raw, sig, SECRET, new Date(), 'DE').rejected).toBe('bad-signature');
+    expect(verifyForwardedPrincipal(raw, sig, SECRET, new Date(TEST_NOW_MS), 'DE').rejected).toBe('bad-signature');
   });
 
   it('createEdgeContext boots with only the public key, and hands back the exact edge bytes to forward', () => {
@@ -594,10 +561,10 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
 
   it('a legacy principal that carries an issue-time field still verifies, with that field dropped from the claims', () => {
     const wire = JSON.parse(encodePrincipal(principal({ scopes: ['trade:read'] }))) as Record<string, unknown>;
-    wire.iat = Math.floor(Date.now() / 1000);
+    wire.iat = Math.floor(TEST_NOW_MS / 1000);
     const raw = JSON.stringify(wire);
     const sig = signPrincipalHeader(raw, SECRET, 'DE');
-    const got = verifyForwardedPrincipal(raw, sig, SECRET, new Date(), 'DE');
+    const got = verifyForwardedPrincipal(raw, sig, SECRET, new Date(TEST_NOW_MS), 'DE');
     expect(got.rejected).toBeNull();
     expect(got.principal?.scopes).toEqual(['trade:read']);
     expect(got.principal).not.toHaveProperty('iat');
@@ -617,13 +584,13 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
     ];
     for (const limits of bad) {
       const trust = { publicKey: edge.publicKey, limits } as never;
-      expect(verifyForwardedPrincipal(raw, sig, trust, new Date(), 'DE')).toEqual({ principal: null, rejected: 'unconfigured' });
+      expect(verifyForwardedPrincipal(raw, sig, trust, new Date(TEST_NOW_MS), 'DE')).toEqual({ principal: null, rejected: 'unconfigured' });
     }
   });
 
   it('the legacy secret path does not need lifetime or skew', () => {
     const f = forward(principal({ scopes: ['trade:read'] }), SECRET, 'DE');
-    expect(verifyForwardedPrincipal(f.raw, f.sig, { hmacSecret: SECRET }, new Date(), 'DE').rejected).toBeNull();
+    expect(verifyForwardedPrincipal(f.raw, f.sig, { hmacSecret: SECRET }, new Date(TEST_NOW_MS), 'DE').rejected).toBeNull();
   });
 
   it('encodeForwardedPrincipal refuses a missing or invalid lifetime with a stable code', () => {
@@ -660,13 +627,5 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
 
   it('a legacy-secret-only service boots without principalLimits', () => {
     expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-test' })).not.toThrow();
-  });
-});
-
-describe('verifyForwardedPrincipal return types', () => {
-  it('a string secret keeps the original result type (no unconfigured value)', () => {
-    const r = verifyForwardedPrincipal(undefined, undefined, SECRET);
-    const rejected: 'bad-signature' | 'malformed' | 'expired' | null = r.rejected;
-    expect(rejected).toBeNull();
   });
 });

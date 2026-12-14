@@ -1,16 +1,3 @@
-//! J-academy-14: the staff desk for one learner (`learners/learner-desk.ts`).
-//!
-//! Staff read the learner's enrolments, access records with their events, internal notes, tags, every item of their
-//! courses with its completion history, quiz attempts with any void, due dates, and one audit of every staff change. Staff
-//! change here, each with a reason and an event, a note and a tag. Reading the page settles an ended access record
-//! (`curriculum::gates::settle_expiries`). The desk's other changes are their own slices' calls, each written once: the
-//! progress view, granting and reinstating access (`learner::desk`), marking an item complete
-//! (`learner::service::staff_mark_complete`) and voiding a quiz attempt (`assessment::extensions::void_attempt`).
-//! Internal notes and staff ids never reach a learner read. No money moves here.
-//!
-//! The curriculum spine (item titles and each course's items) belongs to the curriculum slice; this module reads it
-//! through `curriculum::spine` and never holds a copy.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::time::Instant;
@@ -24,12 +11,10 @@ use crate::curriculum::spine;
 use crate::db::with_client;
 use crate::errors::Refusal;
 
-/// `getCurriculumItem(slug)?.title ?? slug`.
 fn title_of(slug: &str) -> String {
     spine::get(slug).map_or_else(|| slug.to_owned(), |i| i.title.clone())
 }
 
-/// `PATH_TITLES`: the titles the desk writes, in `CURRICULUM_PATHS` order.
 pub const PATHS: [(&str, &str); 4] = [
     ("foundations", "Foundations"),
     ("markets", "Markets"),
@@ -48,7 +33,6 @@ fn path_title(slug: &str) -> &str {
         .map_or(slug, |(_, t)| *t)
 }
 
-/// Blank after trim is not a reason, and none is ever invented.
 pub fn require_reason(reason: &str) -> Result<String, Refusal> {
     let trimmed = js_trim(reason);
     if trimmed.is_empty() {
@@ -60,7 +44,6 @@ pub fn require_reason(reason: &str) -> Result<String, Refusal> {
     Ok(trimmed.to_owned())
 }
 
-/// `at.toISOString().replace('T', ' ').slice(0, 16) + ' UTC'`.
 fn day(at: Instant) -> String {
     let iso = at.iso().replacen('T', " ", 1);
     format!("{} UTC", iso.get(..16).unwrap_or(&iso))
@@ -126,7 +109,6 @@ fn grant_json(g: &Grant) -> Json {
     ])
 }
 
-/// Every access record of the learner: the stored ones with their events, and a free one per enrolment without one.
 fn access<C: GenericClient>(db: &mut C, user_id: &str) -> Result<Vec<Grant>, Refusal> {
     let grants = rows(
         db,
@@ -213,7 +195,6 @@ struct AuditRow {
     detail: String,
 }
 
-/// The learner page. Reading it settles any access record whose end has passed.
 pub fn page(pool: &Db<'_>, user_id: &str, can_change: bool, now: Instant) -> Result<Json, Refusal> {
     crate::curriculum::gates::settle_expiries(pool.get()?, user_id, now.0)?;
     with_client(pool.get()?, |db| {
@@ -318,8 +299,6 @@ pub fn page(pool: &Db<'_>, user_id: &str, can_change: bool, now: Instant) -> Res
                 });
             }
         }
-        // Newest first; on the same instant, by kind. The kinds are lower-case ASCII words that first differ at a letter,
-        // so a byte comparison orders them as `localeCompare` does.
         audit.sort_by(|a, b| {
             if a.at == b.at {
                 a.kind.cmp(&b.kind)
@@ -386,7 +365,6 @@ pub fn page(pool: &Db<'_>, user_id: &str, can_change: bool, now: Instant) -> Res
     })
 }
 
-/// One row of `academy.learner_events`.
 pub struct LearnerEvent<'a> {
     pub user_id: &'a str,
     pub kind: &'a str,
@@ -409,7 +387,6 @@ fn event<C: GenericClient>(tx: &mut C, e: &LearnerEvent<'_>) -> Result<(), Refus
     Ok(())
 }
 
-/// An internal note, keyed by the console's request. Never returned to the learner.
 pub fn add_note(
     pool: &Db<'_>,
     user_id: &str,
@@ -436,7 +413,6 @@ pub fn add_note(
             "SELECT n, body FROM academy.learner_notes WHERE user_id = $1::text::uuid AND key = $2::text",
             &[&user_id, &key],
         )?;
-        // The same note again is a replay; another note under the key means someone wrote one meanwhile.
         if let Some(r) = replay {
             if col::<String>(&r, 1)? == body {
                 return col(&r, 0);
@@ -476,7 +452,6 @@ pub fn add_note(
     })
 }
 
-/// Adds a tag to each learner named. A learner who already carries it is left as they are.
 pub fn tag(
     pool: &Db<'_>,
     user_ids: &[String],
@@ -524,7 +499,6 @@ pub fn tag(
     })
 }
 
-/// Takes a tag off one learner; `false` when they did not carry it.
 pub fn untag(
     pool: &Db<'_>,
     user_id: &str,
@@ -560,7 +534,6 @@ pub fn untag(
     })
 }
 
-/// Every tag with how many learners carry it.
 pub fn tags(pool: &Db<'_>) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let list = rows(
@@ -579,7 +552,6 @@ pub fn tags(pool: &Db<'_>) -> Result<Json, Refusal> {
     })
 }
 
-/// The learners report: everyone with an enrolment, an access record or a tag; with `tag`, only those who carry it.
 pub fn learners(pool: &Db<'_>, tag: Option<&str>, limit: i64) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let ids = rows(

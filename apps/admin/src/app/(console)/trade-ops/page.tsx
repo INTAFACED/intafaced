@@ -15,11 +15,6 @@ import { sweepLeftOpen, sweepLine } from '@/lib/trade-ops/order-read';
 import { venueLines } from '@/components/trade-ops/venue-metrics';
 import Link from 'next/link';
 
-/**
- * Health: is the book safe to trade right now, in one glance. Six tiles, each read on its own and each with its
- * own state. Venue health is read from svc-matching through svc-edge, with each figure the engine gave; the reconcile tile reads
- * svc-trade's last sweep (J-cex-spot-20 #1 #2).
- */
 export const dynamic = 'force-dynamic';
 
 type Problem = Exclude<Outcome<unknown>, { kind: 'ok' }>;

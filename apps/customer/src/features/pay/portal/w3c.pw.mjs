@@ -39,7 +39,6 @@ async function snap(page, name) {
     badge.style.cssText = 'margin:0;background:#c8f64a;color:#111;padding:6px 24px;font:12px system-ui';
     document.body.prepend(badge);
   });
-  // Start at the top so sticky shell elements are not captured halfway down a long form.
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     window.scrollTo(0, 0);

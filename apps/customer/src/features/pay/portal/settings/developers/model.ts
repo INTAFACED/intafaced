@@ -9,8 +9,7 @@ const v4 = (host: string): number[] | null => {
   return parts.every((n) => n >= 0 && n <= 255) ? parts : null;
 };
 
-/** Hosts INTAFACED will never post to. The service checks again (and resolves the name); this keeps the obvious mistakes off the wire. */
-export function isPrivateHost(rawHost: string): boolean {
+function isPrivateHost(rawHost: string): boolean {
   const host = rawHost
     .toLowerCase()
     .replace(/^\[|\]$/g, '')
@@ -60,7 +59,6 @@ export function webhookUrlProblem(raw: string): WebhookUrlProblem | null {
   return null;
 }
 
-/** The address with any query string and fragment removed: a secret in a query must never be printed in a list. */
 export function shownEndpointUrl(raw: string): string {
   try {
     const url = new URL(raw);
@@ -71,7 +69,6 @@ export function shownEndpointUrl(raw: string): string {
 }
 
 export type IpProblem = 'empty' | 'invalid';
-/** One exact address, v4 or v6. The service takes exact addresses only; ranges are refused. */
 export function ipProblem(raw: string): IpProblem | null {
   const ip = raw.trim();
   if (!ip) return 'empty';
@@ -87,7 +84,6 @@ export function ipProblem(raw: string): IpProblem | null {
   return 'invalid';
 }
 
-/** Split a pasted list (commas, spaces, new lines) into unique addresses. */
 export function splitIps(text: string): string[] {
   return [
     ...new Set(
@@ -102,25 +98,18 @@ export function splitIps(text: string): string[] {
 export const keyScopes = ['pay:read', 'pay:write', 'pay:refund'] as const;
 export const isPayKey = (scopes: readonly string[]) => scopes.some((scope) => scope.startsWith('pay:'));
 
-/** Who may change webhooks: owner, admin and developer (services/svc-pay roles.ts: webhooks.manage). Everyone with a role may read. */
 export const canManageWebhooks = (role: string | null) => role === 'owner' || role === 'admin' || role === 'developer';
 
 export function endpointNeedsAttention(endpoint: Endpoint): boolean {
   return endpoint.status === 'active' && endpoint.consecutiveFailures > 0;
 }
 
-/** Only a failed or dead delivery can be sent again. */
-/**
- * Whether a delivery can be sent again: any one that is not already waiting to be sent. An `unknown` one is waiting
- * while its lease lasts (the service refuses a resend then, so no second copy can be in flight).
- */
 export const canRetry = (delivery: Delivery, now = Date.now()) =>
   delivery.status !== 'pending' &&
   !(delivery.status === 'unknown' && delivery.nextAttemptAt != null && Date.parse(delivery.nextAttemptAt) > now);
 
 export type SnippetLanguage = 'typescript' | 'python';
 
-/** The signing recipe as code. The canonical string and headers are those the edge verifies (packages/sdk-ts/src/sign.ts). */
 export const signingSnippets: Record<SnippetLanguage, string> = {
   typescript: `import { createHash, createHmac, randomBytes } from 'node:crypto';
 
@@ -151,7 +140,6 @@ def sign_request(secret: str, method: str, path: str, body: bytes = b""):
     }`,
 };
 
-/** How to check an event we send you: HMAC-SHA256 over the timestamp, a dot and the raw body. */
 export const verifySnippets: Record<SnippetLanguage, string> = {
   typescript: `import { createHmac, timingSafeEqual } from 'node:crypto';
 

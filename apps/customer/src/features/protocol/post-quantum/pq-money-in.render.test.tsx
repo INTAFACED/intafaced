@@ -8,8 +8,6 @@ import { PqMoneyIn } from './PqMoneyIn';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// A send into the post-quantum account whose outcome the venue left unknown keeps its key across the room
-// unmounting (a reload, or leaving and coming back), so pressing again is the same send under the same key.
 const OWNER = `0x${'a'.repeat(40)}`;
 const PQ = `0x${'b'.repeat(40)}`;
 const venue = vi.hoisted(() => ({
@@ -35,12 +33,13 @@ vi.mock('../embedded-wallet/embedded-wallet-api', () => ({
     status: async () => ({ ok: true, data: { provider: 'TEST', wallet: { address: OWNER, providerWalletId: 'w1' } } }),
   }),
 }));
+vi.mock('../../trade', () => ({ venueApi: () => ({ agents: async () => ({ ok: true, data: { value: [] } }) }) }));
 vi.mock('../embedded-wallet/provider-client', () => ({ embeddedWalletClient: () => ({ signTypedData: vi.fn() }) }));
 vi.mock('./post-quantum-api', async (original) => ({
   ...(await original<typeof import('./post-quantum-api')>()),
   createPqMoneyApi: () => ({
-    balances: async () => ({ ok: true, data: { value: [] } }),
-    arrivals: async () => ({ ok: true, data: { value: [] } }),
+    balances: async () => ({ ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [] } }),
+    arrivals: async () => ({ ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [] } }),
   }),
 }));
 
@@ -72,7 +71,22 @@ function unmount() {
 async function mount() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<PqMoneyIn api={{} as ApiClient} userId="u1" account={account} onRefusal={() => {}} />));
+  await act(async () =>
+    mounted.render(
+      <PqMoneyIn
+        api={{} as ApiClient}
+        userId="u1"
+        account={account}
+        limits={null}
+        moving
+        onMoveIn={() => {}}
+        onClose={() => {}}
+        onWithdraw={() => {}}
+        onMoved={() => {}}
+        onRefusal={() => {}}
+      />,
+    ),
+  );
   await act(async () => {});
 }
 
@@ -83,35 +97,46 @@ async function moveIn(amount: string) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, amount);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  const button = host.querySelector('button');
-  if (!button) throw new Error('no move button');
+  const button = [...host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === 'Move into it');
+  expect(button, 'the move-in sheet’s Move into it key').toBeDefined();
+  if (!button) return;
   await act(async () => button.click());
   await act(async () => {});
 }
 
 describe('Post-quantum money-in keeps an unknown send’s key (#13962)', () => {
   it('a press after the room remounts reuses the unknown send’s key', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
-    await mount();
-    await moveIn('5');
-    unmount();
-    now.mockReturnValue(2_000);
-    await mount();
-    await moveIn('5');
-    expect(venue.sendKeys).toHaveLength(2);
-    expect(venue.sendKeys[1]).toBe(venue.sendKeys[0]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(1_000);
+      await mount();
+      await moveIn('5');
+      unmount();
+      vi.setSystemTime(2_000);
+      await mount();
+      await moveIn('5');
+      expect(venue.sendKeys).toHaveLength(2);
+      expect(venue.sendKeys[1]).toBe(venue.sendKeys[0]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a definite answer frees the key, so the next send is a new one', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
-    venue.definite = true;
-    await mount();
-    await moveIn('5');
-    unmount();
-    now.mockReturnValue(2_000);
-    await mount();
-    await moveIn('5');
-    expect(venue.sendKeys).toHaveLength(2);
-    expect(venue.sendKeys[1]).not.toBe(venue.sendKeys[0]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(1_000);
+      venue.definite = true;
+      await mount();
+      await moveIn('5');
+      unmount();
+      vi.setSystemTime(2_000);
+      await mount();
+      await moveIn('5');
+      expect(venue.sendKeys).toHaveLength(2);
+      expect(venue.sendKeys[1]).not.toBe(venue.sendKeys[0]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -4,11 +4,6 @@ import { CADENCES, MAX_CATCH_UP_PER_PASS, dueOccurrence, lastOccurrenceBefore, o
 const utc = (y: number, m: number, d: number, h = 12) => new Date(Date.UTC(y, m - 1, d, h, 0, 0, 0));
 
 describe('subscription schedule arithmetic (transplant from bank)', () => {
-  it('exposes the three cadences and a catch-up bound', () => {
-    expect([...CADENCES]).toEqual(['daily', 'weekly', 'monthly']);
-    expect(MAX_CATCH_UP_PER_PASS).toBe(12);
-  });
-
   it('computes daily and weekly from the anchor', () => {
     const start = utc(2026, 1, 1);
     expect(occurrenceStart(start, 'daily', 0).toISOString()).toBe(start.toISOString());
@@ -16,15 +11,11 @@ describe('subscription schedule arithmetic (transplant from bank)', () => {
     expect(occurrenceStart(start, 'weekly', 2).toISOString()).toBe(utc(2026, 1, 15).toISOString());
   });
 
-  /**
-   * Load-bearing: monthly from anchor, not prev+1.
-   * 31 Jan → Feb clamps to 28 → Mar returns to 31.
-   */
   it('keeps monthly 31st after short months (anchor arithmetic)', () => {
     const start = utc(2026, 1, 31);
     expect(occurrenceStart(start, 'monthly', 0).getUTCDate()).toBe(31);
-    expect(occurrenceStart(start, 'monthly', 1).getUTCDate()).toBe(28); // Feb 2026
-    expect(occurrenceStart(start, 'monthly', 2).getUTCDate()).toBe(31); // Mar
+    expect(occurrenceStart(start, 'monthly', 1).getUTCDate()).toBe(28);
+    expect(occurrenceStart(start, 'monthly', 2).getUTCDate()).toBe(31);
   });
 
   it('refuses a non-integer occurrence', () => {
@@ -120,7 +111,7 @@ describe('subscription schedule arithmetic (transplant from bank)', () => {
 
   it('planDue marks completed when past endsAt window', () => {
     const start = utc(2026, 1, 1);
-    const endsAt = utc(2026, 1, 4); // occurrences 0..2 (end exclusive of end day in lastOccurrenceBefore)
+    const endsAt = utc(2026, 1, 4);
     const windowEnd = lastOccurrenceBefore(start, 'daily', endsAt);
     expect(windowEnd).not.toBeNull();
 

@@ -6,7 +6,6 @@ import { OPS_CAPITAL_ASSET, OPS_CAPITAL_CONTACT_MAX, OPS_CAPITAL_MINIMUM } from 
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import '../desk.css';
 
-/** Why the request cannot be made yet, or null. A blank minimum clears the threshold and then names no contact. */
 export function thresholdProblem(assetId: string, minimum: string, contact: string): string | null {
   if (!OPS_CAPITAL_ASSET.test(assetId)) return 'Enter the asset as an upper-case code, such as USDT.';
   if (minimum !== '' && !OPS_CAPITAL_MINIMUM.test(minimum))
@@ -17,10 +16,6 @@ export function thresholdProblem(assetId: string, minimum: string, contact: stri
   return null;
 }
 
-/**
- * Set or clear one asset's minimum buffer. A two-founder request: the form makes a packet, a different founder approves it at
- * identity, and svc-ops stores it once as the asset's next version. Nothing here moves money.
- */
 export function CapitalThresholdForm({ userId }: { userId: string }) {
   const router = useRouter();
   const [assetId, setAssetId] = useState('');

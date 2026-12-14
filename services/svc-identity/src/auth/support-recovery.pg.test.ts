@@ -1,8 +1,3 @@
-/**
- * Support-assisted recovery against Postgres (I-signin-sessions-24; J-identity-05 #5, J-identity-19 #1-#3): an operator
- * opens a case, a different operator approves it, the opener sends a one-time link to the proved address, and the link
- * works once. No answer carries the link; every refusal changes nothing.
- */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -91,7 +86,6 @@ if (!available) {
   });
 
   let n = 0;
-  /** A TEST account with a password, a proved address and the authenticator app with recovery codes. */
   async function customer(opts: { proved?: boolean } = {}) {
     const handle = `sr${process.pid}x${++n}`;
     const session = await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
@@ -101,7 +95,6 @@ if (!available) {
     await db.sql`UPDATE users SET recovery_code_hashes = ${db.sql.json(['h1', 'h2'] as never)} WHERE id = ${session.userId}`;
     return { userId: session.userId, handle };
   }
-  /** An operator: a live session with its second factor, and a token with the scopes asked for. */
   async function operator(scopes: string[] = ['admin:write', 'admin:compliance'], mfa = true) {
     const handle = `op${process.pid}x${++n}`;
     const session = await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
@@ -146,7 +139,6 @@ if (!available) {
         FROM users u WHERE u.id = ${userId}`
     )[0]!;
 
-  /** Opens a case for a new customer, has a second operator approve it, and sends the link. Answers the mailed token. */
   async function sentLink() {
     const who = await customer();
     const agent = await operator();
@@ -196,12 +188,10 @@ if (!available) {
       await expect(
         openSupportRecoveryCase(deps(), agent.context, { userId: who.userId, reason: 'Something else', requestId: 'open-1' }),
       ).rejects.toMatchObject({ code: 'identity.support_recovery_request_reused' });
-      // Another operator opening for the same account finds the open case.
       const other = await operator();
       const theirs = await openSupportRecoveryCase(deps(), other.context, { userId: who.userId, reason: 'Called again', requestId: 'x' });
       expect(theirs.caseId).toBe(opened.caseId);
       expect(await readSupportRecoveryCase(deps(), other.context, opened.caseId)).toMatchObject({ state: 'open' });
-      // Every read of a case lists the account's sessions, so each is in the operator read audit.
       const audited = await db.sql<Array<{ n: number }>>`
         SELECT count(*)::int AS n FROM operator_read_audit WHERE actor_id IN ${db.sql([agent.userId, other.userId])} AND kind = 'session_list'`;
       expect(audited[0]!.n).toBe(4);
@@ -247,7 +237,6 @@ if (!available) {
         });
       await refuse('apr-missing');
       await refuse(await approval({ userId: who.userId, caseId: opened.caseId, requester: agent.userId, approver: null }));
-      // One person approving their own request is refused by the approvals table itself (action_approvals_distinct_ck).
       await refuse(await approval({ userId: who.userId, caseId: opened.caseId, requester: second.userId, approver: agent.userId }));
       await refuse(await approval({ userId: who.userId, caseId: opened.caseId, requester: agent.userId, approver: who.userId }));
       await refuse(
@@ -259,12 +248,10 @@ if (!available) {
           hash: supportRecoveryPayloadHash(who.userId, randomUUID()),
         }),
       );
-      // Only the opener sends it.
       const good = await approval({ userId: who.userId, caseId: opened.caseId, requester: agent.userId, approver: second.userId });
       await expect(sendSupportRecoveryLink(deps(), second.context, { caseId: opened.caseId, approvalId: good })).rejects.toMatchObject({
         code: 'operator.denied',
       });
-      // Blank settings refuse before the approval is spent.
       await expect(
         sendSupportRecoveryLink(deps({ linkTtlSeconds: undefined }), agent.context, { caseId: opened.caseId, approvalId: good }),
       ).rejects.toMatchObject({ code: 'identity.support_recovery_unconfigured' });
@@ -292,14 +279,12 @@ if (!available) {
       expect(
         localMailLine({ email: mailed[0]!.recipient, code: mailed[0]!.code!, expiresAt: new Date(), purpose: 'support-recovery' }),
       ).toContain(`link=recover-account?token=${mailed[0]!.code}`);
-      // Sending again answers the case and mails nothing more.
       expect((await sendSupportRecoveryLink(deps(), agent.context, { caseId: opened.caseId, approvalId: good })).state).toBe('link_sent');
       expect(await links(who.userId)).toHaveLength(1);
     });
 
     it('the link works once: the app and its codes go, every session ends, and the owner is told', async () => {
       const { who, opened, token, agent } = await sentLink();
-      // The lost phone was a trusted device, and an API key was made from it.
       await db.sql`INSERT INTO trusted_devices (user_id, device_key_hash, label, trusted_by) VALUES (${who.userId}, ${'d'.repeat(64)}, 'TEST lost phone', 'sign-in')`;
       await db.sql`INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes)
         VALUES (${who.userId}, 'TEST key', ${`h${randomUUID()}`}, 'ifc_t', ARRAY['trade:read'])`;
@@ -329,7 +314,6 @@ if (!available) {
       await expect(redeemSupportRecoveryLink(deps(), { token: 'short' })).rejects.toMatchObject({
         code: 'identity.support_recovery_link_invalid',
       });
-      // The password still signs in, now with no second step.
       const back = await auth.login({ identifier: who.handle, password: 'correct horse battery staple' });
       expect(back).toMatchObject({ userId: who.userId });
     });

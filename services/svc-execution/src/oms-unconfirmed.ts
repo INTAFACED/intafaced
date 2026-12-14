@@ -1,23 +1,15 @@
-/**
- * List unconfirmed EMS child fills on a live TWAP/VWAP/POV parent.
- *
- * Desk dashboard door. EMS fill evidence must already exist — this never
- * invents a fill, never posts ledger, never touches matching, and never
- * auto-confirms. Manual prints are a separate book and stay off this list.
- * Originator/owner are copied from the parent as stored, never invented.
- */
 import type { EmsOrderStore } from './oms-ems-store.js';
 import { fillFacts, type ChildFillFacts, type FillConfirmStore } from './oms-fill-confirm.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type UnconfirmedChildFill = ChildFillFacts & {
+type UnconfirmedChildFill = ChildFillFacts & {
   readonly confirmed: false;
   readonly clientAccepted: false;
   readonly confirmerId: null;
   readonly confirmedAt: null;
 };
 
-export type OmsUnconfirmedOk = {
+type OmsUnconfirmedOk = {
   readonly ok: true;
   readonly parent: {
     readonly parentClientOrderId: string;
@@ -29,7 +21,7 @@ export type OmsUnconfirmedOk = {
   readonly fills: readonly UnconfirmedChildFill[];
 };
 
-export type OmsUnconfirmedRefuse =
+type OmsUnconfirmedRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }
@@ -131,7 +123,6 @@ export function listUnconfirmedChildFills(input: {
   };
 }
 
-/** Same EMS+confirm book as the unconfirmed list. Never invents a fill or a confirm. */
 export function refuseUnconfirmedHandoff(
   input: {
     parentClientOrderId?: string;

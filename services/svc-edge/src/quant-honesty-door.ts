@@ -1,13 +1,3 @@
-/**
- * Public §29 Quant honesty door (D26-P1-X6).
- *
- * Wires `@intafaced/quant-honesty` onto a shipped HTTP surface so incomplete
- * backtests cannot render. This module computes no return, ranks no strategy,
- * and does not scaffold svc-quant. Callers supply candidate evidence; the
- * package refuses by name or returns a renderable contract without a returns
- * field.
- */
-
 import type { FastifyInstance } from 'fastify';
 import {
   assessBacktestSurface,
@@ -70,8 +60,7 @@ function parseCostModel(value: unknown): BacktestCostModel | null | undefined {
   };
 }
 
-/** Map untyped HTTP JSON onto the contract candidate. Never copies a returns field. */
-export function candidateFromBody(body: unknown): BacktestSurfaceCandidate {
+function candidateFromBody(body: unknown): BacktestSurfaceCandidate {
   const rec = asRecord(body) ?? {};
   const variant = rec.strategyVariantCount;
   return {
@@ -87,19 +76,11 @@ export function assessBacktestFromBody(body: unknown): BacktestSurfaceAssessment
   return assessBacktestSurface(candidateFromBody(body));
 }
 
-export function assessComparisonFromBody(body: unknown): StrategyComparisonOrderAssessment {
+function assessComparisonFromBody(body: unknown): StrategyComparisonOrderAssessment {
   const rec = asRecord(body);
   return assessStrategyComparisonOrder(asString(rec?.order) ?? '');
 }
 
-export function quantHonestyHttpStatus(ok: boolean): 200 | 409 {
-  return ok ? 200 : 409;
-}
-
-/**
- * Register the public honesty doors. Not proxied to a Quant service — none exists.
- * Incomplete evidence is 409 + named refusal so a client cannot treat it as renderable.
- */
 export function registerQuantHonestyRoutes(app: FastifyInstance): void {
   app.post(QUANT_HONESTY_ASSESS_PATH, async (req, reply) => {
     const assessment = assessBacktestFromBody(req.body);

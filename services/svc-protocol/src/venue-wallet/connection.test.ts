@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseSiweMessage } from 'viem/siwe';
@@ -23,8 +23,15 @@ import {
   walletSanctionsFromSetting,
   type VenueConnectionDeps,
 } from './connection.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-/** J-wallet-09 #1 #2 #4: a signed-in person connects their own wallet, sees its expiry, and an expired one refuses. */
 const CHAIN_ID = 84532;
 const ORIGIN = 'http://127.0.0.1:3210';
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -69,7 +76,6 @@ describe('venue wallet connection owner settings', () => {
     expect(venueConnectionTtlFromSetting(undefined, 'test')).toBeNull();
     expect(venueConnectionTtlFromSetting('60', 'production')).toBe(60);
     expect(venueConnectionTtlFromSetting('TEST:60', 'test')).toBe(60);
-    // Council round 1 on #7579: a TEST value never stands in outside the local test stack (AGENTS.md floor 8).
     expect(() => venueConnectionTtlFromSetting('TEST:60', 'production')).toThrow(/TEST value .* Refusing to boot/);
     expect(() => venueConnectionTtlFromSetting('TEST:60', undefined)).toThrow(/TEST value .* Refusing to boot/);
     expect(() => venueConnectionTtlFromSetting('sixty', 'test')).toThrow(/Refusing to boot/);
@@ -106,13 +112,11 @@ describe('connect (J-wallet-09 #1, #2)', () => {
     expect(issued.expiresAt.toISOString()).toBe(later(TTL * 1000).toISOString());
     expect(parsed.statement).toMatch(/INTAFACED/);
     expect(parsed.statement).toMatch(/no key and cannot move this wallet’s funds/);
-    // A fresh nonce each time: two presses are two different messages.
     expect(issueVenueChallenge(deps(), { userId: ALICE, address: WALLET.address, origin: ORIGIN }, T0).message).not.toBe(issued.message);
   });
 
   it('a wallet on the sanctions list is refused with its reason, at the message and again at the signature', async () => {
     expect(await refusal(() => signed(deps(), LISTED))).toBe('protocol.wallet_sanctioned');
-    // Listed after the message was written: the signature does not connect it either.
     let list = walletSanctionsFromSetting('none', 'test');
     const d = deps({ sanctions: () => list });
     const s = await signed(d, OTHER);
@@ -139,7 +143,6 @@ describe('connect (J-wallet-09 #1, #2)', () => {
       expiresAt: later(TTL * 1000),
       revokedAt: null,
     });
-    // Nothing key-like is kept: the record's fields are these and only these.
     expect(Object.keys(row).sort()).toEqual(['address', 'chainId', 'connectedAt', 'expiresAt', 'revokedAt', 'userId']);
     expect(JSON.stringify([...d.store.rows.values()])).not.toMatch(/0x[0-9a-f]{64}/i);
     expect(d.store.spent.has(venueConnectKey(CHAIN_ID, parseSiweMessage(s.message).nonce!))).toBe(true);
@@ -155,19 +158,15 @@ describe('connect (J-wallet-09 #1, #2)', () => {
     expect(await refusal(() => openVenueConnection(d, { userId: ALICE, challenge: `${s.challenge}x`, signature: s.signature }, T0))).toBe(
       'protocol.wallet_challenge_invalid',
     );
-    // A message written for Alice cannot connect the wallet to Bob's account.
     expect(await refusal(() => openVenueConnection(d, { userId: BOB, ...s }, T0))).toBe('protocol.wallet_challenge_invalid');
-    // Past half the connection's lifetime (one minute here, so thirty seconds), so a connection never opens nearly spent.
     expect(await refusal(() => openVenueConnection(d, { userId: ALICE, ...s }, later((TTL * 1000) / 2)))).toBe(
       'protocol.wallet_challenge_invalid',
     );
-    // Past the five-minute bound when the connection lasts longer.
     const long = deps({ ttlSeconds: () => 3600 });
     const l = await signed(long);
     expect(await refusal(() => openVenueConnection(long, { userId: ALICE, ...l }, later(VENUE_CHALLENGE_TTL_MS)))).toBe(
       'protocol.wallet_challenge_invalid',
     );
-    // Another chain.
     expect(await refusal(() => openVenueConnection(deps({ chainId: () => 1, store: d.store }), { userId: ALICE, ...s }, T0))).toBe(
       'protocol.wallet_challenge_invalid',
     );
@@ -202,7 +201,6 @@ describe('expiry (J-wallet-09 #4)', () => {
     expect(await refusal(() => assertVenueConnectionLive(d, { userId: ALICE, address: WALLET.address }, expired))).toBe(
       'protocol.venue_connection_expired',
     );
-    // Signing again connects it again, with a new expiry.
     await openVenueConnection(d, { userId: ALICE, ...(await signed(d, WALLET, ALICE, expired)) }, expired);
     const live = await assertVenueConnectionLive(d, { userId: ALICE, address: WALLET.address }, expired);
     expect(live.expiresAt.toISOString()).toBe(later(2 * TTL * 1000).toISOString());
@@ -230,8 +228,6 @@ describe('expiry (J-wallet-09 #4)', () => {
   });
 });
 
-// ── Mounted: the procedures as the edge calls them ──────────────────────────────────────────────────────────────
-
 const EDGE_SECRET = 'a-protocol-venue-wallet-test-edge-secret';
 const INTERNAL_SECRET = 'a-protocol-venue-wallet-test-internal-secret';
 const edge = createEdgeContext({ secret: EDGE_SECRET, internalSecret: INTERNAL_SECRET, serviceName: 'svc-protocol' });
@@ -250,7 +246,7 @@ function signedIn(userId: string, region = 'DE') {
     scopes: ['protocol:read'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal);
   return edge({
     headers: {
@@ -263,7 +259,11 @@ function signedIn(userId: string, region = 'DE') {
 }
 const signedOut = () => edge({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-public' });
 
-function caller(d: Omit<VenueConnectionDeps, 'chainId'>, ctx = signedIn(ALICE), embeddedWallet?: EmbeddedWalletRouterDeps) {
+function caller(
+  d: Omit<VenueConnectionDeps, 'chainId'> & { chainId?: VenueConnectionDeps['chainId'] },
+  ctx = signedIn(ALICE),
+  embeddedWallet?: EmbeddedWalletRouterDeps,
+) {
   const routerDeps = {
     chain: { config: { chainId: CHAIN_ID, factory: ZERO, implementation: ZERO }, isDeployed: async () => false },
     registry: { accountsOf: async () => [] },
@@ -310,6 +310,25 @@ describe('venueWallet.* mounted', () => {
     expect(paid.rows.size).toBe(1);
   });
 
+  // Catches: the venue connection keyed or worded on the protocol's chain while the venue takes wallets on another, so the
+  // message names a chain the sign sheet does not; every other test here runs one chain for both and cannot tell.
+  it('#15815: a venue on another chain than the protocol’s: the message, the connection and its checks all name the venue’s chain', async () => {
+    const VENUE_CHAIN = 421614;
+    const d = deps({ chainId: () => VENUE_CHAIN });
+    const alice = caller(d);
+    const issued = await alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN });
+    expect(parseSiweMessage(issued.message).chainId).toBe(VENUE_CHAIN);
+    expect(issued.message).toContain(`Chain ID: ${VENUE_CHAIN}`);
+    expect(issued.message).not.toContain(`Chain ID: ${CHAIN_ID}`);
+    const opened = await alice.venueWallet.open({
+      challenge: issued.challenge,
+      signature: await WALLET.signMessage({ message: issued.message }),
+    });
+    expect(opened.chainId).toBe(VENUE_CHAIN);
+    expect((await alice.venueWallet.status()).connections).toEqual([expect.objectContaining({ chainId: VENUE_CHAIN, status: 'live' })]);
+    expect(await alice.venueWallet.authorize({ address: WALLET.address, action: 'deposit' })).toMatchObject({ live: true });
+  });
+
   it('connects a signed-in person’s wallet; status shows it live with its expiry and holdsKey false', async () => {
     const d = deps();
     const alice = caller(d);
@@ -320,9 +339,7 @@ describe('venueWallet.* mounted', () => {
     expect(opened.expiresAt).toBe(issued.expiresAt);
     const status = await alice.venueWallet.status();
     expect(status.connections).toHaveLength(1);
-    // Bob sees none of Alice's wallets.
     expect((await caller(d, signedIn(BOB)).venueWallet.status()).connections).toEqual([]);
-    // A live connection passes the check with its expiry: the page may now ask the wallet to sign the venue's action.
     expect(await alice.venueWallet.authorize({ address: WALLET.address, action: 'deposit' })).toEqual({
       address: WALLET.address,
       action: 'deposit',
@@ -367,7 +384,6 @@ describe('venueWallet.* mounted', () => {
         (e: unknown) => e as { code: string; message: string; cause?: { code?: string } },
       );
     expect(err).toMatchObject({ code: 'FORBIDDEN', message: 'TEST blocked at launch', cause: { code: 'denied.region_blocked' } });
-    // The same person from a region not on the switch is served.
     await expect(caller(d, signedIn(ALICE, 'DE')).venueWallet.challenge({ address: WALLET.address, origin: ORIGIN })).resolves.toBeTruthy();
   });
 
@@ -411,7 +427,6 @@ describe('venueWallet.* mounted', () => {
       paidCeiling: () => 10,
     };
 
-    // A signed-in person is refused UNAUTHORIZED; an unlisted service is refused FORBIDDEN.
     await expect(caller(d, signedIn(ALICE), embedded).venueWallet.check({ userId: ALICE, address: WALLET.address })).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
@@ -421,19 +436,16 @@ describe('venueWallet.* mounted', () => {
 
     const trade = caller(d, serviceCtx('svc-trade'), embedded);
 
-    // (a) Never connected external wallet refuses.
     await expect(trade.venueWallet.check({ userId: ALICE, address: WALLET.address })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
       message: expect.stringMatching(/^protocol\.venue_connection_none:/),
     });
 
-    // Listed wallet refuses FORBIDDEN even if never connected.
     await expect(trade.venueWallet.check({ userId: ALICE, address: LISTED.address })).rejects.toMatchObject({
       code: 'FORBIDDEN',
       message: expect.stringMatching(/^protocol\.wallet_sanctioned:/),
     });
 
-    // Connect WALLET for ALICE: check passes for ALICE, still refuses for BOB.
     const alice = caller(d, signedIn(ALICE), embedded);
     const issued = await alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN });
     await alice.venueWallet.open({ challenge: issued.challenge, signature: await WALLET.signMessage({ message: issued.message }) });
@@ -447,21 +459,18 @@ describe('venueWallet.* mounted', () => {
       message: expect.stringMatching(/^protocol\.venue_connection_none:/),
     });
 
-    // (b) Connected wallet later added to sanctions list refuses FORBIDDEN.
     list = walletSanctionsFromSetting(WALLET.address, 'test');
     await expect(trade.venueWallet.check({ userId: ALICE, address: WALLET.address })).rejects.toMatchObject({
       code: 'FORBIDDEN',
       message: expect.stringMatching(/^protocol\.wallet_sanctioned:/),
     });
 
-    // Blank sanctions list refuses PRECONDITION_FAILED.
     list = null;
     await expect(trade.venueWallet.check({ userId: ALICE, address: WALLET.address })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
       message: expect.stringMatching(/^protocol\.wallet_sanctions_unset:/),
     });
 
-    // Restore sanctions list, then (c) disconnect WALLET: refuses.
     list = walletSanctionsFromSetting(LISTED.address, 'test');
     await alice.venueWallet.disconnect({ address: WALLET.address });
     await expect(trade.venueWallet.check({ userId: ALICE, address: WALLET.address })).rejects.toMatchObject({
@@ -469,7 +478,6 @@ describe('venueWallet.* mounted', () => {
       message: expect.stringMatching(/^protocol\.venue_connection_none:/),
     });
 
-    // Alice's own embedded wallet (OTHER) passes for ALICE (expiresAt: null), refuses for BOB, refuses if sanctioned or disconnected.
     await expect(trade.venueWallet.check({ userId: ALICE, address: OTHER.address })).resolves.toEqual({
       address: OTHER.address,
       live: true,
@@ -485,7 +493,6 @@ describe('venueWallet.* mounted', () => {
       message: expect.stringMatching(/^protocol\.wallet_sanctioned:/),
     });
     list = walletSanctionsFromSetting(LISTED.address, 'test');
-    // Explicitly connected then disconnected embedded wallet refuses until reconnected.
     const embIssued = await alice.venueWallet.challenge({ address: OTHER.address, origin: ORIGIN });
     await alice.venueWallet.open({ challenge: embIssued.challenge, signature: await OTHER.signMessage({ message: embIssued.message }) });
     await alice.venueWallet.disconnect({ address: OTHER.address });
@@ -494,7 +501,6 @@ describe('venueWallet.* mounted', () => {
       message: expect.stringMatching(/^protocol\.venue_connection_none:/),
     });
 
-    // Direct checkVenueWalletLive expiry test for external wallet.
     const dExp = deps();
     await openVenueConnection(dExp, { userId: ALICE, ...(await signed(dExp)) }, T0);
     expect(await refusal(() => checkVenueWalletLive(dExp, { userId: ALICE, address: WALLET.address }, later(TTL * 1000)))).toBe(
@@ -524,15 +530,12 @@ describe('venueWallet.* mounted', () => {
     const alice = caller(d, signedIn(ALICE), embedded);
     const trade = caller(d, serviceCtx('svc-trade'), embedded);
 
-    // No account-made wallet: no verdict. Bob has none.
     expect((await caller(d, signedIn(BOB), embedded).venueWallet.status()).made).toBeNull();
     expect((await caller(d, signedIn(ALICE)).venueWallet.status()).made).toBeNull();
 
-    // Never signed for: live, as the check admits it.
     expect(await alice.venueWallet.status()).toEqual({ connections: [], made: { address: OTHER.address, status: 'live' } });
     await expect(trade.venueWallet.check({ userId: ALICE, address: OTHER.address })).resolves.toMatchObject({ live: true });
 
-    // Signed for, then disconnected: status lists no row, and the verdict is disconnected, the same answer the check gives.
     const issued = await alice.venueWallet.challenge({ address: OTHER.address, origin: ORIGIN });
     await alice.venueWallet.open({ challenge: issued.challenge, signature: await OTHER.signMessage({ message: issued.message }) });
     expect((await alice.venueWallet.status()).made).toEqual({ address: OTHER.address, status: 'live' });
@@ -542,7 +545,6 @@ describe('venueWallet.* mounted', () => {
       message: expect.stringMatching(/^protocol\.venue_connection_none:/),
     });
 
-    // Listed, or the list blank: blocked, as the check refuses it by the list.
     list = walletSanctionsFromSetting(OTHER.address, 'test');
     expect((await alice.venueWallet.status()).made).toEqual({ address: OTHER.address, status: 'blocked' });
     list = null;
@@ -556,7 +558,6 @@ describe('venueWallet.* mounted', () => {
     let list = walletSanctionsFromSetting(LISTED.address, 'test');
     const d = deps({ sanctions: () => list });
 
-    // A signed-in person is refused UNAUTHORIZED; an unlisted service is refused FORBIDDEN.
     await expect(caller(d, signedIn(ALICE)).venueWallet.screen({ address: WALLET.address })).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
@@ -566,19 +567,16 @@ describe('venueWallet.* mounted', () => {
 
     const trade = caller(d, serviceCtx('svc-trade'));
 
-    // An unconnected clean address passes screening without needing a connection row.
     await expect(trade.venueWallet.screen({ address: WALLET.address.toLowerCase() })).resolves.toEqual({
       address: WALLET.address,
       clear: true,
     });
 
-    // A listed address refuses FORBIDDEN regardless of case.
     await expect(trade.venueWallet.screen({ address: LISTED.address.toLowerCase() })).rejects.toMatchObject({
       code: 'FORBIDDEN',
       message: expect.stringMatching(/^protocol\.wallet_sanctioned:/),
     });
 
-    // A blank sanctions list refuses PRECONDITION_FAILED (fail closed).
     list = null;
     await expect(trade.venueWallet.screen({ address: WALLET.address })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',

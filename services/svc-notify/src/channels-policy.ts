@@ -1,6 +1,3 @@
-/**
- * ops.notifications channels policy — fan-out mountain vs §13 sockets (D26-P1-O5).
- */
 import {
   CHANNEL_TO_SOCKET,
   FANOUT_MOUNTAIN_ID,
@@ -13,9 +10,6 @@ import {
 } from './channels/mountain-vs-sockets.js';
 import { OUT_OF_APP_CHANNELS } from './channels/channel.js';
 
-export type ChannelsPolicySummary = ReturnType<typeof describeChannelsPolicy>;
-
-/** Public honesty board for ops.notifications channel split. */
 export function describeChannelsPolicy() {
   const card = mountainVsSocketsBoardCard();
   return {

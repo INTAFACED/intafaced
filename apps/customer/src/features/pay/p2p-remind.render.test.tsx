@@ -6,7 +6,14 @@ import { RemindSeller, SellerReminder } from './p2p-remind';
 import type { PersonalPayApi } from './pay-api';
 import type { Trade, TradeReminders } from './schemas';
 
-/** J-p2p-02 #2 (P-trade-orders-15): the buyer reminds the seller after the wait; the seller sees the reminder. */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -56,7 +63,7 @@ const button = () => [...host.querySelectorAll('button')].find((b) => b.textCont
 
 describe('Remind the seller (J-p2p-02 #2)', () => {
   it('stays off before the wait and says when it opens', async () => {
-    const later = new Date(Date.now() + 60_000).toISOString();
+    const later = new Date(TEST_NOW_MS + 60_000).toISOString();
     await render(
       <RemindSeller trade={trade({ count: 0, lastAt: null, nextAt: later, max: 3 })} pay={{} as PersonalPayApi} onSent={() => {}} />,
     );
@@ -67,10 +74,10 @@ describe('Remind the seller (J-p2p-02 #2)', () => {
   it('sends one reminder once the wait has passed', async () => {
     const remindSeller = vi.fn(async () => ({
       ok: true as const,
-      data: { count: 1, lastAt: new Date().toISOString(), nextAt: null, max: 3 },
+      data: { count: 1, lastAt: new Date(TEST_NOW_MS).toISOString(), nextAt: null, max: 3 },
     }));
     const onSent = vi.fn();
-    const past = new Date(Date.now() - 1_000).toISOString();
+    const past = new Date(TEST_NOW_MS - 1_000).toISOString();
     await render(
       <RemindSeller
         trade={trade({ count: 0, lastAt: null, nextAt: past, max: 3 })}
@@ -88,7 +95,7 @@ describe('Remind the seller (J-p2p-02 #2)', () => {
     const until = '2026-10-24T13:00:00.000Z';
     let answer!: (value: unknown) => void;
     const remindSeller = vi.fn(() => new Promise((resolve) => (answer = resolve)));
-    const past = new Date(Date.now() - 1_000).toISOString();
+    const past = new Date(TEST_NOW_MS - 1_000).toISOString();
     await render(
       <RemindSeller
         trade={trade({ count: 0, lastAt: null, nextAt: past, max: 3 })}

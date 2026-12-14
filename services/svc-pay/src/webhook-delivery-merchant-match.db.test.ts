@@ -5,26 +5,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * merchant_webhook_deliveries.endpoint_id and merchant_id are independent
- * foreign keys in 0008. endpoint_id references merchant_webhook_endpoints(id)
- * and merchant_id references merchants(id). UNIQUE (endpoint_id, event_id)
- * does not require the delivery merchant to be the endpoint merchant.
- *
- * 0025 adds UNIQUE (id, merchant_id) on merchant_webhook_endpoints, then
- * FOREIGN KEY (endpoint_id, merchant_id) referencing that pair. A stored
- * mismatch makes ADD CONSTRAINT fail and leaves the row. The down file drops
- * the foreign key, then the unique constraint.
- *
- * Prior forward files are applied first, including 0024. Pay SQL is
- * schema-qualified and rewritten onto a schema in the database
- * TEST_DATABASE_URL names. This file does not start Postgres and does not
- * create a database.
- *
- * Fixture merchants, endpoints, and deliveries live only in this test.
- * The migration does not insert them.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0025_pay_webhook_delivery_merchant_match.sql';

@@ -11,18 +11,10 @@ import {
   AGENTS_OWN_APPROVAL_EDIT,
 } from '@intafaced/contracts/agents-own-procedures';
 
-/** Rows shown at once; one more is asked for, so the page can say when older requests are left out. */
 export const SHOWN = 100;
 
 export type Done = { readonly words: string; readonly result?: unknown };
 
-/**
- * The Approvals inbox (/agents/approvals, AG-approvals-01): every call of the person's own agents that a rule held for
- * them, across all their agents, newest first, read from svc-agents with its state. A waiting request can be approved
- * (its tool runs once, as the person; approving again shows the first result), edited (a new request for the new input
- * that needs its own approval) or rejected (the agent's step ends with a typed refusal). Every answer is svc-agents':
- * a refusal shows its code, and nothing here moves value. The room that draws it is agent-approvals/AgentApprovalsRoom.tsx.
- */
 export function useApprovalsInbox() {
   const api = useApi();
   const { t } = agentApprovalsCopy.useCopy();
@@ -31,9 +23,6 @@ export function useApprovalsInbox() {
   const [done, setDone] = useState<Done | null>(null);
   const [refused, setRefused] = useState<Failed | null>(null);
   const [editing, setEditing] = useState<OwnAgentInboxRow | null>(null);
-  // After a decision the inbox is read again: the rows last read stay on screen (their buttons off) until it answers,
-  // so the page never swaps them for a loading state under the decision's own words. Only rows are kept: a failed read
-  // shows its loading state on retry.
   const lastRead = useRef<Extract<Resource<OwnAgentInboxRow[]>, { status: 'ready' }> | null>(null);
   if (inbox.resource.status === 'ready') lastRead.current = inbox.resource;
   else if (inbox.resource.status === 'failed') lastRead.current = null;

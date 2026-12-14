@@ -1,13 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
-/**
- * The device's camera, shown in the `<video>` behind `video` and read frame by frame while `on`
- * (garden/no-effect-in-product): a code scanner. When `on` turns true the camera is asked for (facing away from the
- * person, no sound) and played; then `onFrame` gets the video every `everyMs` until it answers `true` (done), `on` turns
- * false or the room goes, and the camera is let go then. `onFrame` gets `live()` to check after its own awaits. A camera
- * this browser cannot give, or a video that will not play, is `onFailure('unavailable')`; a camera the browser refused
- * is `onFailure(error)`. Nothing is reported once it has stopped. The latest callbacks run. Knows no screen.
- */
 export function useCameraFrames(
   video: RefObject<HTMLVideoElement | null>,
   on: boolean,
@@ -40,7 +32,6 @@ export function useCameraFrames(
         return fail(err);
       }
       stream = opened;
-      // Stopped while the browser was still asking: release the camera it just gave.
       if (stopped || !video.current) return opened.getTracks().forEach((track) => track.stop());
       try {
         video.current.srcObject = opened;

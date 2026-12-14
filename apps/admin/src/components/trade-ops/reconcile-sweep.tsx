@@ -6,15 +6,8 @@ import { parseSweepResult, sweepLine, type SweepResult } from '@/lib/trade-ops/o
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { ConfirmAction } from './confirm-action';
 
-/**
- * The operator reconcile sweep (J-cex-spot-18 #3). Each press is one run under its own request id; the service looks at
- * plain resting orders that hold funds, leaves every order the book still has, and releases once the hold of an order the
- * book no longer has, only when its fills prove it never filled. Each run's counts are listed as the service gave them.
- */
 export function ReconcileSweep() {
   const [runs, setRuns] = useState<SweepResult[]>([]);
-  // One press is one request id. While its answer is unknown (the connection ended), a resend carries the same id, so the
-  // service answers with the run it already made instead of starting a second sweep (as account-controls.tsx does).
   const pending = useRef<string | null>(null);
   return (
     <section aria-label="Reconcile sweep" className="flex flex-col gap-2 border border-line p-3">

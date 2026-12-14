@@ -1,9 +1,3 @@
-/**
- * Named developer sandboxes and sandbox keys (`developerSandboxes.*`, DV-sandbox-01, J-developer-02 #2 and #3) against
- * Postgres: the blank and reached sandbox cap, the name rule, the request id as the business key, the sandbox-only
- * scopes refused before a factor is spent, the maker rule (pay scopes only for a sign-in that holds them), the key's
- * environment fixed at birth, a rotated key kept in its sandbox, and the account fence.
- */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -67,7 +61,6 @@ if (!available) {
 
   let caps: ReadonlyMap<KycTier, number> | null = parseApiKeyCapByTier('none=3');
   let sandboxCaps: ReadonlyMap<KycTier, number> | null = null;
-  /** TEST rate tiers with a per-user budget: a sandbox key has a budget. */
   const TEST_RATES = parseRatePolicy(
     JSON.stringify({
       tiers: [
@@ -78,7 +71,6 @@ if (!available) {
     }),
   );
   let ratePolicy: RatePolicy | null = TEST_RATES;
-  /** The service's passkey mint rule, on only for the tests that check it (the other proofs here are TOTP). */
   let mintRule: DeveloperKeysDeps['mayMint'] = undefined;
   let n = 0;
   const unique = () => `ds${process.pid}${++n}`;
@@ -123,7 +115,6 @@ if (!available) {
     return auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
   }
 
-  /** The session's own scopes; `extra` adds the scopes a merchant grant would (the pay scopes). */
   async function caller(session: { userId: string; sessionId: string; accessToken: string }, apiKeyId?: string, extra: string[] = []) {
     const base = await verifyAccessToken(session.accessToken, tokenConfig);
     const principal =
@@ -148,7 +139,6 @@ if (!available) {
     return appRouter.createCaller({ principal, service: null, region: 'DE', requestId: 'r' });
   }
 
-  /** A create-bound proof row from a factor confirmed just now. */
   async function proof(session: { userId: string; sessionId: string }) {
     const proofId = randomUUID();
     const now = new Date();
@@ -278,7 +268,6 @@ if (!available) {
   });
 
   describe('developerSandboxes.createKey', () => {
-    /** A sandbox on an account whose sign-in holds the merchant pay scopes. */
     async function withSandbox() {
       const s = await register();
       const c = await caller(s, undefined, ['pay:read', 'pay:write']);

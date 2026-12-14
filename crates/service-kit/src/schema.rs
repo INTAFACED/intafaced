@@ -1,23 +1,7 @@
-//! zod 4 run over a schema described as data: a tree of parts (`string`, `object`, `union`, ...) each with its checks,
-//! read from the JSON a service's recorder writes from its TypeScript schemas. Same verdicts as `schema.parse` in
-//! tRPC: the same issues, with the same fields in the same order, the same paths and the same English messages, and the
-//! same output (trimmed strings, applied defaults, coerced dates, stripped keys).
-//!
-//! It follows zod's own source (`zod/v4/core/schemas.js`, `checks.js`, `util.js`, `locales/en.js`, v4.6.7): the
-//! object parser is the JIT one tRPC's synchronous parse takes, checks run in order and skip once an issue aborts (a
-//! length check only once one aborts explicitly), an array's leading size cap refuses before any element is read, and a
-//! union keeps the one option that did not abort. A refine is the service's own code, named in the tree and run
-//! through [`Refiner`]; a refine that throws stops the whole parse, as it does in zod.
-//!
-//! `zod.rs` keeps the hand-written primitives svc-tax's inputs are built from; this module is for a service whose
-//! schemas are many and are checked against a recorded tree (svc-academy: `crates/svc-academy/src/door/schemas.json`).
-
 use crate::json::{self, Json};
 use crate::jsregex::{self, Regex};
 use crate::time;
 
-/// A value as zod sees it: JSON, plus `undefined` (an absent field) and `Date` (a coerced date; `None` is
-/// `Invalid Date`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Undefined,
@@ -46,8 +30,6 @@ impl Value {
         }
     }
 
-    /// `JSON.parse(JSON.stringify(value))`: `None` for `undefined`; a date as its ISO text (`null` when invalid); an
-    /// object's undefined fields dropped and an array's written as `null`; keys in JavaScript's order.
     pub fn to_json(&self) -> Option<Json> {
         Some(match self {
             Value::Undefined => return None,
@@ -69,7 +51,6 @@ impl Value {
         })
     }
 
-    /// The field `key` of an object (`undefined` when absent or not an object).
     pub fn get(&self, key: &str) -> &Value {
         match self {
             Value::Object(o) => o
@@ -81,7 +62,6 @@ impl Value {
         }
     }
 
-    /// `key in value`.
     pub fn has(&self, key: &str) -> bool {
         matches!(self, Value::Object(o) if o.iter().any(|(k, _)| k == key))
     }
@@ -107,7 +87,13 @@ impl Value {
         }
     }
 
-    /// JavaScript truthiness.
+    pub fn as_whole(&self) -> Option<i64> {
+        match self {
+            Value::Number(n) => crate::json::whole(*n),
+            _ => None,
+        }
+    }
+
     pub fn truthy(&self) -> bool {
         match self {
             Value::Undefined | Value::Null => false,
@@ -118,7 +104,6 @@ impl Value {
         }
     }
 
-    /// `String(value)` for what an array join or a template prints.
     pub fn js_string(&self) -> String {
         match self {
             Value::Undefined => "undefined".to_owned(),
@@ -133,7 +118,6 @@ impl Value {
         }
     }
 
-    /// zod's `parsedType`, as an `invalid_type` message names what arrived.
     fn parsed_type(&self) -> String {
         match self {
             Value::Undefined => "undefined".to_owned(),
@@ -149,7 +133,6 @@ impl Value {
         }
     }
 
-    /// Equal as a `Set.has` finds it (SameValueZero) against a literal or enum value.
     fn same(&self, j: &Json) -> bool {
         match (self, j) {
             (Value::Null, Json::Null) => true,
@@ -161,7 +144,6 @@ impl Value {
     }
 }
 
-/// `Array.prototype.join(",")`: `null` and `undefined` print as nothing.
 fn join(a: &[Value]) -> String {
     a.iter()
         .map(|v| match v {
@@ -172,7 +154,6 @@ fn join(a: &[Value]) -> String {
         .join(",")
 }
 
-/// `new Date(value)` on a value read from JSON.
 fn new_date(v: &Value) -> Option<i64> {
     match v {
         Value::Undefined => None,
@@ -186,13 +167,11 @@ fn new_date(v: &Value) -> Option<i64> {
     }
 }
 
-/// `String.prototype.trim`.
 pub fn js_trim(s: &str) -> &str {
     let space = |c: char| u16::try_from(u32::from(c)).is_ok_and(jsregex::is_js_space);
     s.trim_matches(space)
 }
 
-/// `"..."` for a string, the value itself otherwise (`util.stringifyPrimitive`).
 fn primitive(j: &Json) -> String {
     match j {
         Json::String(s) => format!("\"{s}\""),
@@ -203,7 +182,6 @@ fn primitive(j: &Json) -> String {
     }
 }
 
-/// Whether an issue lets later checks run: zod's `continue`, which may be absent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cont {
     Yes,
@@ -211,15 +189,12 @@ enum Cont {
     Unset,
 }
 
-/// One zod issue: its fields in the order zod made them (without `input`, `inst` and `continue`), its path, and its
-/// English message.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Issue {
     fields: Vec<(&'static str, Json)>,
     path: Vec<Json>,
     message: String,
     cont: Cont,
-    /// `ctx.addIssue({ code, message, path })`: the message ahead of the path, in the order the call wrote them.
     message_first: bool,
 }
 
@@ -239,7 +214,6 @@ impl Issue {
         self
     }
 
-    /// The issue as zod's `error.issues` holds it.
     pub fn json(&self) -> Json {
         let mut out: Vec<(String, Json)> = self
             .fields
@@ -271,36 +245,27 @@ impl Issue {
         &self.message
     }
 
-    /// The issue's path (`issue.path`).
     pub fn path(&self) -> &[Json] {
         &self.path
     }
 }
 
-/// The message tRPC sends for a refused input: zod's `error.message`, the issues as pretty JSON.
 pub fn message(issues: &[Issue]) -> String {
     Json::Array(issues.iter().map(Issue::json).collect()).pretty()
 }
 
-/// The issues as compact JSON (`JSON.stringify(error.issues)`).
 pub fn issues_json(issues: &[Issue]) -> Json {
     Json::Array(issues.iter().map(Issue::json).collect())
 }
 
-/// The service's refines, by the name the tree gives them: `Ok(true)` passes, `Ok(false)` raises the refine's issue,
-/// `Err(message)` is a refine that threw.
 pub trait Refiner {
     fn refine(&self, id: &str, value: &Value) -> Result<bool, String>;
-    /// A `superRefine` named `id`: the issues its `ctx.addIssue` calls add (code `custom`, and the parse goes on, as zod
-    /// 3's form of `addIssue` sets it). A service without one refuses the name.
     fn super_refine(&self, id: &str, value: &Value) -> Result<Vec<Added>, String> {
         let _ = value;
         Err(format!("no superRefine named {id}"))
     }
 }
 
-/// One `ctx.addIssue({ code: 'custom', ... })`: its path and message, and which of the two the call wrote first (an
-/// absent path is written after the message).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Added {
     pub path: Vec<Json>,
@@ -309,8 +274,6 @@ pub struct Added {
 }
 
 impl Added {
-    /// `ctx.addIssue({ code, path, message })`, or `{ code, message }` when the path is empty: zod then writes the path
-    /// after the message.
     pub fn at(path: Vec<Json>, message: impl Into<String>) -> Added {
         Added {
             message_first: path.is_empty(),
@@ -319,7 +282,6 @@ impl Added {
         }
     }
 
-    /// `ctx.addIssue({ code, message, path })`, or `{ code, message }` with no path.
     pub fn saying(message: impl Into<String>, path: Vec<Json>) -> Added {
         Added {
             path,
@@ -329,7 +291,6 @@ impl Added {
     }
 }
 
-/// A refine threw: the parse stops, and tRPC answers 400 with this message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Thrown(pub String);
 
@@ -337,7 +298,6 @@ pub struct Thrown(pub String);
 enum Check {
     MinLength(usize),
     MaxLength(usize),
-    /// `.length(n)`: exactly `n` (code points for a string, as the length checks count them).
     LengthEquals(usize),
     Regex(Regex, Option<String>),
     StartsWith(String, Option<String>),
@@ -354,7 +314,6 @@ enum Check {
         msg: Option<String>,
         abort: bool,
     },
-    /// `superRefine(fn)`: the service's own code adds its issues.
     Super(String),
 }
 
@@ -370,9 +329,7 @@ enum Kind {
     String,
     Number,
     Boolean,
-    Date {
-        coerce: bool,
-    },
+    Date { coerce: bool },
     Unknown,
     Enum(Vec<Json>),
     Literal(Vec<Json>),
@@ -385,7 +342,6 @@ enum Kind {
     Dunion(String, Vec<usize>),
     Record(usize, usize),
     Lazy(usize),
-    /// `.pipe()`: the first part's output into the second; any issue but an unrecognized key stops the pipe.
     Pipe(usize, usize),
 }
 
@@ -393,12 +349,9 @@ enum Kind {
 struct Node {
     kind: Kind,
     checks: Vec<Check>,
-    /// The part's own `error` where it gives one message for any input but `undefined` (recorded as `definedMsg`):
-    /// that message on the type issue the part raises; an absent input keeps zod's own.
     defined_msg: Option<String>,
 }
 
-/// zod's `optin` and `optout`: whether an absent key is allowed in, and whether `undefined` may come out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Optin {
     None,
@@ -406,13 +359,11 @@ enum Optin {
     Defaulted,
 }
 
-/// The tree: every part once, by number; each input names its root part.
 #[derive(Debug, Clone)]
 pub struct Schema {
     nodes: Vec<Node>,
 }
 
-/// The input's verdict: its output, or zod's issues.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
     Ok(Value),
@@ -433,12 +384,10 @@ impl Payload {
     }
 }
 
-/// `util.aborted`: an issue from `from` on that does not let later checks run.
 fn aborted(issues: &[Issue], from: usize) -> bool {
     issues.iter().skip(from).any(|i| i.cont != Cont::Yes)
 }
 
-/// `util.explicitlyAborted`: an issue that stops even the length checks.
 fn explicitly_aborted(issues: &[Issue]) -> bool {
     issues.iter().any(|i| i.cont == Cont::No)
 }
@@ -609,7 +558,6 @@ fn read_node(n: &Json) -> Result<Node, String> {
             field_usize(n, "in")?,
             n.get("value").cloned().unwrap_or(Json::Null),
         ),
-        // `.readonly()` parses as its inner part does (it only freezes the output), as a lazy part does.
         "lazy" | "readonly" => Kind::Lazy(field_usize(n, "in")?),
         "union" => Kind::Union(ids(n, "options")?),
         "dunion" => Kind::Dunion(
@@ -626,7 +574,6 @@ fn read_node(n: &Json) -> Result<Node, String> {
         Some(Json::Array(c)) => c.iter().map(read_check).collect::<Result<_, _>>()?,
         _ => Vec::new(),
     };
-    // A stopped pipe marks its payload aborted, which skips its own checks; no recorded pipe carries any.
     if matches!(kind, Kind::Pipe(..)) && !checks.is_empty() {
         return Err("a pipe with its own checks".to_owned());
     }
@@ -641,7 +588,6 @@ fn read_node(n: &Json) -> Result<Node, String> {
     })
 }
 
-/// The length a length check reads (`input.length`), and whether it has one at all (`_whenHasLength`).
 enum Length {
     None,
     Str(usize, usize),
@@ -689,7 +635,6 @@ fn usize_f64(n: usize) -> f64 {
 }
 
 impl Schema {
-    /// The tree from the recorder's `{nodes, ...}`.
     pub fn from_json(doc: &Json) -> Result<Schema, String> {
         let Some(Json::Array(nodes)) = doc.get("nodes") else {
             return Err("a schema file without its parts".to_owned());
@@ -733,7 +678,6 @@ impl Schema {
             .ok_or_else(|| Thrown(format!("schema part {id} is not there")))
     }
 
-    /// `schema.parse(input)` for the part `root`: the output, zod's issues, or the message of a refine that threw.
     pub fn parse(
         &self,
         root: usize,
@@ -769,7 +713,6 @@ impl Schema {
             }
             Kind::Default(..) => (Optin::Defaulted, false),
             Kind::Nullable(inner) | Kind::Lazy(inner) => self.optin(*inner, depth + 1),
-            // `optin` is the first part's, `optout` the second's.
             Kind::Pipe(from, to) => (self.optin(*from, depth + 1).0, self.optin(*to, depth + 1).1),
             Kind::Union(options) | Kind::Dunion(_, options) => {
                 let each: Vec<_> = options.iter().map(|o| self.optin(*o, depth + 1)).collect();
@@ -786,7 +729,6 @@ impl Schema {
         }
     }
 
-    /// The values a part admits, as a discriminator reads them (`_zod.values`); `None` when it admits any.
     fn admitted(&self, id: usize, depth: u32) -> Option<Vec<Option<Json>>> {
         let n = self.nodes.get(id)?;
         if depth > 64 {
@@ -811,7 +753,6 @@ impl Schema {
         }
     }
 
-    /// The object a discriminated union's option is, through any lazy.
     fn shape_of(&self, id: usize, depth: u32) -> Option<&[(String, usize)]> {
         match &self.nodes.get(id)?.kind {
             Kind::Object(shape, _) => Some(shape),
@@ -1260,7 +1201,6 @@ impl Schema {
                     p.issues.push(Self::invalid_type("array", &p.value));
                     return Ok(p);
                 };
-                // capSize: the leading size checks with an upper bound refuse an oversized array unread.
                 let n = items.len();
                 let caps: Vec<usize> = node
                     .checks
@@ -1330,7 +1270,6 @@ impl Schema {
                 return Ok(r);
             }
             Kind::Lazy(inner) => return self.run(*inner, p, refiner, d),
-            // `handlePipeResult`: the second part runs only on what passed the first.
             Kind::Pipe(from, to) => {
                 let left = self.run(*from, p, refiner, d)?;
                 if left.issues.iter().any(|i| i.code() != "unrecognized_keys") {
@@ -1378,8 +1317,6 @@ impl Schema {
                     ));
                     return Ok(p);
                 }
-                // The discriminator map: each value once, in the options' order; a value two options claim is
-                // ambiguous (only `undefined` may be).
                 let mut map: Vec<(Option<Json>, Option<usize>)> = Vec::new();
                 for o in options {
                     let claimed = self
@@ -1670,7 +1607,6 @@ mod tests {
 
     #[test]
     fn reports_as_zod_does() {
-        // Each expected line is zod 4.6.7's own answer (node, `safeParse`).
         let s = schema(
             r#"[{"t":"object","shape":[["a","1"]]},{"t":"string","checks":[{"k":"min_length","n":2}]}]"#
                 .replace("\"1\"", "1")
@@ -1708,7 +1644,6 @@ mod tests {
         );
     }
 
-    /// `z.string({ error: (i) => (i.input === undefined ? undefined : 'M') })`, as zod 4 answers it.
     #[test]
     fn a_string_with_its_own_error_names_it_for_any_input_but_an_absent_one() {
         let s = schema(

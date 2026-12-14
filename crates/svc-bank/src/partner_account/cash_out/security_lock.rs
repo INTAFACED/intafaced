@@ -1,8 +1,3 @@
-//! The customer security lock (`security-lock.ts`), asked of svc-identity, which owns it: `GET
-//! /internal/security-lock/:userId` and `GET /internal/self-freeze/:userId`, both service-signed, on every ask. Either
-//! read failing (a transport error, a timeout, a non-2xx, an unreadable body or one about another user) is
-//! `bank.security_lock_unavailable`; no `IDENTITY_URL` is `bank.security_lock_unset`. The bank keeps no copy.
-
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::s2s::CallSigner;
@@ -11,7 +6,6 @@ use service_kit::time::zod_datetime;
 use super::super::refuse;
 use crate::errors::Refusal;
 
-/// `SecurityLockState`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LockState {
     pub locked: bool,
@@ -19,13 +13,10 @@ pub struct LockState {
     pub self_frozen: bool,
 }
 
-/// `SecurityLockPort`.
 pub trait SecurityLock: Send + Sync {
-    /// The lock as identity holds it now, or `bank.security_lock_unavailable` / `bank.security_lock_unset`.
     fn read(&self, user_id: &str) -> Result<LockState, Refusal>;
 }
 
-/// `assertHoldsOpen`: `bank.account_frozen_self` first, then `bank.security_locked`.
 pub fn assert_holds_open(state: &LockState, action: &str) -> Result<(), Refusal> {
     if state.self_frozen {
         return Err(refuse(
@@ -52,7 +43,6 @@ pub fn assert_holds_open(state: &LockState, action: &str) -> Result<(), Refusal>
     Ok(())
 }
 
-/// `unconfiguredSecurityLock()`: every ask refuses. Never "no lock".
 pub struct Unconfigured;
 
 impl SecurityLock for Unconfigured {
@@ -64,7 +54,6 @@ impl SecurityLock for Unconfigured {
     }
 }
 
-/// `createIdentitySecurityLock`: svc-identity's two reads, signed as svc-bank, three seconds each.
 pub struct Identity {
     pub base_url: String,
     pub fetch: Box<dyn Fetch>,
@@ -75,7 +64,6 @@ fn unavailable(message: &str) -> Refusal {
     refuse("bank.security_lock_unavailable", message)
 }
 
-/// `encodeURIComponent`.
 fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import { ChainSendRefusedError, MemoryChain } from './chain-port.js';
 import { CryptoNativeAdapter } from './crypto-native.js';
@@ -77,19 +77,25 @@ describe('the in-memory chain TEST pace (J-wallet-05 #8)', () => {
   });
 
   it('records a delayed send before it answers, so a status query during the wait finds it sent, and a repeat sends once', async () => {
-    const chain = new MemoryChain({ sendDelayMs: 200 });
-    let answered = false;
-    const sending = chain.send({ to: TO, assetId: 'USDT', amount: amt('25'), idempotencyKey: 'k-25' }).then((r) => {
-      answered = true;
-      return r;
-    });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(answered).toBe(false);
-    expect(await chain.lookupSend('k-25')).toMatchObject({ state: 'sent', amount: amt('25') });
-    const repeat = await chain.send({ to: TO, assetId: 'USDT', amount: amt('25'), idempotencyKey: 'k-25' });
-    const first = await sending;
-    expect(repeat).toEqual(first);
-    expect(chain.totalSent('USDT')).toBe('25');
+    vi.useFakeTimers();
+    try {
+      const chain = new MemoryChain({ sendDelayMs: 200 });
+      let answered = false;
+      const sending = chain.send({ to: TO, assetId: 'USDT', amount: amt('25'), idempotencyKey: 'k-25' }).then((r) => {
+        answered = true;
+        return r;
+      });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(answered).toBe(false);
+      expect(await chain.lookupSend('k-25')).toMatchObject({ state: 'sent', amount: amt('25') });
+      const repeat = await chain.send({ to: TO, assetId: 'USDT', amount: amt('25'), idempotencyKey: 'k-25' });
+      await vi.advanceTimersByTimeAsync(200);
+      const first = await sending;
+      expect(repeat).toEqual(first);
+      expect(chain.totalSent('USDT')).toBe('25');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('crypto-native turns a refusal before broadcast into a rail.refused failure, never an unknown outcome', async () => {

@@ -8,14 +8,9 @@ import { Failure, Grid, Loading, Section } from '../volt/parts';
 import { useMayAddProducts } from './access';
 import { catalogCopy as c } from './copy';
 
-/** A service's answer: done in the kit's hint, refused in its refusal look. */
 const DONE_LOOK = 'lt-hint';
 const REFUSED_LOOK = 'lt-refusal';
 
-/**
- * Where it is sold (M-adv-payments-core-21 channel availability, J-merchant-03 step 6): one row per store, one box per
- * channel. Every box starts on; the roles that manage products turn one off or on again, except in an archived store.
- */
 export function ProductAvailabilitySection({ portal, product }: { portal: PortalApi; product: MerchantProduct }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
@@ -24,7 +19,6 @@ export function ProductAvailabilitySection({ portal, product }: { portal: Portal
     `portal:catalog:availability:${product.id}`,
   );
   const [changed, setChanged] = useState<ProductAvailability | null>(null);
-  // The box being changed shows its new state until the service answers, and goes back if it refuses.
   const [pending, setPending] = useState<{ key: string; sold: boolean } | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const busy = pending !== null;
@@ -50,7 +44,6 @@ export function ProductAvailabilitySection({ portal, product }: { portal: Portal
         });
       } else {
         setNote({ ok: false, text: result.message });
-        // A store archived or a product deleted elsewhere: show where things stand now.
         setChanged(null);
         reload();
       }

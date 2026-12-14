@@ -3,12 +3,6 @@ import { BANK_OPS_FRAUD_PREVIEW, type FraudPreviewView } from '@intafaced/contra
 import { edgeCall, parseWith, partFrom, type Part } from '@/lib/desk';
 import { treasuryReadTransport } from '@/lib/ledger';
 
-/**
- * The card fraud risk preview (BK-cops-09, J-bank-12 #5): svc-bank `ops.fraudPreview`, TEST rows only. It asks for
- * `admin:treasury`, which a founder session never carries, so it goes on the console's treasury transport, like the other
- * treasury hops (lib/recon-alerts/treasury.ts). The path, method and reply schema come from its record. No fraud engine
- * exists, so nothing here scores or decides a real authorisation.
- */
 export type FraudPreview = FraudPreviewView;
 
 export async function readFraudPreview(): Promise<Part<FraudPreview>> {

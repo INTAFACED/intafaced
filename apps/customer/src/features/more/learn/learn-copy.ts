@@ -1,7 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
 const en = {
-  eyebrow: 'Learn',
   headline: 'Learn how markets and money work',
   lead: 'Courses from the INTAFACED Academy, one lesson at a time, at your own pace.',
   coursesLabel: 'Courses',
@@ -26,7 +25,6 @@ const en = {
 } as const;
 
 const es: Record<keyof typeof en, string> = {
-  eyebrow: 'Aprender',
   headline: 'Aprende cómo funcionan los mercados y el dinero',
   lead: 'Cursos de la Academia de INTAFACED, una lección cada vez, a tu ritmo.',
   coursesLabel: 'Cursos',
@@ -51,7 +49,6 @@ const es: Record<keyof typeof en, string> = {
 };
 
 const fr: Record<keyof typeof en, string> = {
-  eyebrow: 'Apprendre',
   headline: 'Comprendre les marchés et l’argent',
   lead: 'Les cours de l’Académie INTAFACED, une leçon à la fois, à votre rythme.',
   coursesLabel: 'Cours',

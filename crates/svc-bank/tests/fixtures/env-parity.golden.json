@@ -992,7 +992,7 @@
         "BANK_MARGIN_WARNING_LTV_BPS": "8000"
       },
       "answer": {
-        "refused": "Invalid environment for process:\n  - BANK_STRANGER_HOLD_DAYS: BANK_STRANGER_HOLD_DAYS must be a whole number of days from 1 to 365, or blank\n  - BANK_MARGIN_WARNING_LTV_BPS: BANK_MARGIN_WARNING_LTV_BPS must stay blank: Home lists a loan nearing its margin call only with the custodial layer (J-home-ia-01 #7, Later)"
+        "refused": "Invalid environment for process:\n  - BANK_STRANGER_HOLD_DAYS: BANK_STRANGER_HOLD_DAYS must be a whole number of days from 1 to 365, or blank\n  - BANK_MARGIN_WARNING_LTV_BPS: BANK_MARGIN_WARNING_LTV_BPS must stay blank: Home lists a loan nearing its margin call only with the custodial layer on (LEDGER_CUSTODY_LAYER on, J-home-ia-01 #7, Later)"
       }
     },
     {

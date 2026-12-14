@@ -8,6 +8,7 @@ import { forgetSession, nextCode } from './identity-factors.mjs';
 import { scanQr } from './qr-read.mjs';
 import { businessReadyPerson, openBusiness, refusedPayCalls, signInWithCode, verifiedBusiness } from './merchant.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-merchant-04, in the running app (docs/roadmap/journeys.json): share a payment link and get paid at hosted checkout.
 // One test per step, titled "J-merchant-04 #<n>", run in order on one verified TEST business. #1 makes the owner and
@@ -139,24 +140,12 @@ const dataOf = (sent) => (Array.isArray(sent) ? sent[0] : sent)?.result?.data;
 
 /**
  * A time the room shows for `value`: its machine value is the service's own, exactly, and its words are that instant
- * written as the portal writes every time (ui/format.ts formatDateTime: short month, day, year, time and zone) in the
- * page's own language and time zone.
+ * written as the portal writes every time (ui/format.ts formatDateTime, the app's one stamp) in the page's own time zone.
  */
 async function expiryIs(time, value) {
   await expect(time).toHaveCount(1);
   await expect(time).toHaveAttribute('datetime', value);
-  const words = await time.evaluate(
-    (el, at) =>
-      new Date(at).toLocaleString(el.getAttribute('lang') ?? undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZoneName: 'short',
-      }),
-    value,
-  );
+  const words = await shownStamp(time.page(), value);
   await expect(time).toHaveText(words);
 }
 

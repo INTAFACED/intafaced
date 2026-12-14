@@ -1,9 +1,3 @@
-/**
- * CARD R-quant — live deploy HTTP door.
- *
- * No ledger port. Unpinned owner pin refuses by name. Paper cannot ledger.
- * Pin present still does not launch. Does not list a live option.
- */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, requireScope } from '@intafaced/auth';
 import type { EdgeRequest } from '@intafaced/contracts';
@@ -12,13 +6,10 @@ import { checkQuantLiveDeploy, QUANT_LIVE_DEPLOY_PATH } from './live-deploy.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { privateWrite } from '../route-inventory.js';
 
-export { QUANT_LIVE_DEPLOY_PATH };
-
 export interface QuantLiveDeployRestDeps {
   edgeSecret: string;
   edgeTrust?: EdgeTrust;
   serviceName: string;
-  /** Owner eligibility pin from boot env. Blank refuses. */
   pin?: string;
 }
 
@@ -34,7 +25,6 @@ function sendError(reply: FastifyReply, status: number, code: string, message: s
   });
 }
 
-/** Preview-only live deploy. This route never receives a ledger port. */
 export function registerQuantLiveDeployRest(app: FastifyInstance, deps: QuantLiveDeployRestDeps): void {
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 

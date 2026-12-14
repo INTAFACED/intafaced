@@ -1,26 +1,45 @@
-/**
- * InfoTip: a small (i) button that explains a figure or a label in a sentence. It opens on hover, on keyboard focus
- * and on a tap (a phone has no hover), and closes on Escape, on leaving and on a second tap. The text is also in the
- * page as the button's description, so a screen reader never depends on the bubble. Words arrive as props.
- */
 import * as React from 'react';
 import { clsx } from 'clsx';
 
 export type InfoTipProps = {
-  /** The explanation, one or two sentences. */
   text: string;
-  /** The button's name ("About this number"). */
   label: string;
-  /** Where the bubble opens: below the button (default), or at its end side so it never covers the figure beside it. */
   side?: 'below' | 'end';
   className?: string;
   'data-testid'?: string;
 };
 
+type BubbleSide = 'below' | 'end';
+type BubbleSpan = { left: number; right: number };
+type BubblePlacement = { side: BubbleSide; nudgePx: number };
+
+const SCREEN_EDGE_GAP_PX = 8;
+
+function placeBubble(side: BubbleSide, screenWidth: number, landsAt: (side: BubbleSide) => BubbleSpan): BubblePlacement {
+  const min = SCREEN_EDGE_GAP_PX;
+  const max = screenWidth - SCREEN_EDGE_GAP_PX;
+  const fits = (span: BubbleSpan) => span.left >= min && span.right <= max;
+  const placed: BubbleSide = side === 'end' && !fits(landsAt('end')) ? 'below' : side;
+  const span = landsAt(placed);
+  const nudgePx = span.left < min ? min - span.left : span.right > max ? max - span.right : 0;
+  return { side: placed, nudgePx: Math.round(nudgePx) };
+}
+
+function keepBubbleOnScreen(bubble: HTMLSpanElement | null, side: BubbleSide): void {
+  const tip = bubble?.parentElement;
+  if (!bubble || !tip) return;
+  const placed = placeBubble(side, document.documentElement.clientWidth, (tried) => {
+    tip.dataset.side = tried;
+    bubble.style.setProperty('--tip-nudge', '0px');
+    return bubble.getBoundingClientRect();
+  });
+  tip.dataset.side = placed.side;
+  bubble.style.setProperty('--tip-nudge', `${placed.nudgePx}px`);
+}
+
 export function InfoTip({ text, label, side = 'below', className, 'data-testid': testId }: InfoTipProps) {
   const id = React.useId();
   const [open, setOpen] = React.useState(false);
-  // A tap opens it and keeps it open; hover and focus open it until the pointer or focus leaves.
   const pinned = React.useRef(false);
   const close = () => {
     pinned.current = false;
@@ -64,9 +83,8 @@ export function InfoTip({ text, label, side = 'below', className, 'data-testid':
           <path d="M12 11v5M12 8h.01" />
         </svg>
       </button>
-      {/* The bubble repeats the description for sighted readers; assistive tech reads the description once. */}
       {open ? (
-        <span className="lit-tip__bubble" aria-hidden="true">
+        <span ref={(bubble) => keepBubbleOnScreen(bubble, side)} className="lit-tip__bubble" aria-hidden="true">
           {text}
         </span>
       ) : null}

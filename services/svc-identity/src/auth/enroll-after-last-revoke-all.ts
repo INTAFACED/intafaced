@@ -1,8 +1,3 @@
-/**
- * Revoke all API keys only after the newly enrolled passkey verifies following a last-unenroll.
- * Refuse if none remain. Reuses requireVerifiedPasskey and revokeAllApiKeys.
- * No invented challenge. Not a redo of one-key revoke.
- */
 import type { Sql } from 'postgres';
 import { MintApiKeyPasskeyError, requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { revokeAllApiKeys } from './revoke-all-api-keys.js';

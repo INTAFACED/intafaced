@@ -8,7 +8,6 @@ import {
 
 const KEY_MAX = 128;
 
-/** Blank is refused. A missing client id is not generated. */
 export function requireClientStrategyId(raw: string | null | undefined): string {
   const id = raw?.trim() ?? '';
   if (!id) {
@@ -20,7 +19,6 @@ export function requireClientStrategyId(raw: string | null | undefined): string 
   return id;
 }
 
-/** Blank is refused. A missing write key is not generated. */
 export function requireIdempotencyKey(raw: string | null | undefined): string {
   const key = raw?.trim() ?? '';
   if (!key) {
@@ -36,7 +34,6 @@ export function encodeListCursor(createdAt: string, id: string): string {
   return Buffer.from(`${createdAt}|${id}`, 'utf8').toString('base64url');
 }
 
-/** A cursor that is not from this list is refused. It is not treated as the first page. */
 export function decodeListCursor(cursor: string): { createdAt: string; id: string } {
   let text = '';
   try {

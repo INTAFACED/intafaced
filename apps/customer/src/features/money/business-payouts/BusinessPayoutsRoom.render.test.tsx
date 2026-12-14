@@ -3,14 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
-/** The bank as the page sees it: every read answers from `world`, and the runs read can be held back. */
 const world = vi.hoisted(() => ({
   runs: [] as unknown[],
+  contractors: [] as unknown[],
   holdRuns: null as Promise<void> | null,
   mutations: [] as { procedure: string; body: unknown }[],
   answer: (_procedure: string, _body: unknown): unknown => null,
@@ -26,7 +21,6 @@ vi.mock('../../session', async (original) => {
           data: {
             account: { id: ACCOUNT, name: 'TEST Payroll', assetId: 'USDT', status: 'active' },
             owner: true,
-            // The whole member the router declares: the room reads it through the overview's record, which checks every field.
             me: {
               userId: 'owner',
               handle: 'owner',
@@ -46,6 +40,8 @@ vi.mock('../../session', async (original) => {
         return { ok: true, data: world.runs };
       }
       if (procedure === 'businessPayouts.wallet') return { ok: true, data: null };
+      if (procedure === 'factorStatus') return { ok: true, data: { authenticator: { on: true }, passkeys: { count: 0 } } };
+      if (procedure === 'businessPayouts.contractors') return { ok: true, data: world.contractors };
       return { ok: true, data: [] };
     },
     mutate: async (_service: string, procedure: string, body: unknown) => {
@@ -58,7 +54,6 @@ vi.mock('../../session', async (original) => {
       input?: unknown,
       opts?: unknown,
     ) {
-      // tooling/codemod/call-records: a call by its record reaches this double's own query or mutate, as the client sends it.
       return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
         record.module,
         record.path,
@@ -115,12 +110,35 @@ beforeEach(() => {
   document.body.append(host);
   world.mutations = [];
   world.holdRuns = null;
-  // The newest run on the list is a draft whose only line was refused: it has a Confirm of its own.
+  world.contractors = [];
   world.runs = [run(EMPTY, { issues: [{ line: 1, code: 'asset_mismatch', detail: 'EUR', raw: 'TEST Cy' }] })];
-  // Each change answers the run the router declares: the room reads it through the record, which checks it whole.
   world.answer = (procedure, body) => {
     const id = (body as { runId: string }).runId;
+    if (procedure === 'stepUp.begin') return { challengeId: '55555555-5555-4555-8555-555555555555', totp: true, webauthn: null };
+    if (procedure === 'stepUp.complete') return { stepUpApprovalId: 'TEST-approval' };
     if (procedure === 'businessPayouts.importRun') return { ...fresh, id };
+    if (procedure === 'businessPayouts.payBatch') {
+      const b = body as { batchId: string };
+      return {
+        id: b.batchId,
+        accountId: ACCOUNT,
+        assetId: 'USDT',
+        total: '40',
+        status: 'sending',
+        approvalsNeeded: 0,
+        ruleId: null,
+        createdBy: 'owner',
+        approvals: [],
+        lines: [],
+        partnerKey: `bank.business.contractor-batch:${b.batchId}`,
+        partnerMoveId: null,
+        partnerPayees: null,
+        refusalCode: null,
+        partnerReasonText: null,
+        createdAt: '2026-11-22T00:00:00.000Z',
+        sentAt: null,
+      };
+    }
     if (procedure === 'businessPayouts.confirmRun') return { ...fresh, id, status: 'awaiting_approval', confirmedBy: 'owner' };
     return null;
   };
@@ -131,10 +149,15 @@ afterEach(() => {
   host.remove();
   document.body.innerHTML = '';
 });
-/** Lets every answered read and change reach the page: the fake bank answers at once, so a few microtask turns suffice. */
 const settle = () =>
   act(async () => {
     for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+  });
+const typeCode = (code: string) =>
+  act(async () => {
+    const field = host.querySelector('input[name="step-up-code"]') as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, code);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
 
@@ -146,7 +169,6 @@ describe('bulk payments: the run just imported', () => {
     await settle();
     expect(host.querySelector('[data-testid="bulk-run"]')?.getAttribute('data-id')).toBe(EMPTY);
 
-    // The list's reload after the import is slow: it has not answered when the person presses Confirm.
     let release = () => undefined as void;
     world.holdRuns = new Promise<void>((resolve) => (release = resolve));
     const input = host.querySelector('input[type="file"]') as HTMLInputElement;
@@ -164,10 +186,81 @@ describe('bulk payments: the run just imported', () => {
     expect(shown?.getAttribute('data-id')).toBe(imported.runId);
     expect(host.querySelector('[data-testid="bulk-total"]')?.getAttribute('data-amount')).toBe('500');
     await act(async () => void button('Confirm and send')!.click());
+    await settle();
+    expect(world.mutations.filter((m) => m.procedure === 'businessPayouts.confirmRun')).toEqual([]);
+    await typeCode('123456');
+    await act(async () => void host.querySelector<HTMLFormElement>('[data-testid="step-up-confirm"] form')!.requestSubmit());
+    await settle();
+    expect(world.mutations.find((m) => m.procedure === 'stepUp.begin')?.body).toEqual({
+      scope: 'bank.step_up.businessPayouts.confirmRun',
+      purpose: 'businessPayouts.confirmRun',
+      target: imported.runId,
+      fields: { runId: imported.runId },
+    });
     expect(world.mutations.filter((m) => m.procedure === 'businessPayouts.confirmRun').map((m) => m.body)).toEqual([
-      { runId: imported.runId },
+      { runId: imported.runId, stepUpApprovalId: 'TEST-approval' },
     ]);
     release();
     await settle();
+  });
+});
+
+describe('contractor batch', () => {
+  // Catches: Pay selected invoices sending payBatch with no step-up approval, which svc-bank refuses bank.step_up_required wherever step-up is required; the record's stepUpApprovalId is optional, so no type or schema sees it, and only a stack with step-up on did.
+  it('pays the picked invoices only after a fresh step-up bound to the batch, and sends its approval', async () => {
+    world.contractors = [
+      {
+        id: '66666666-6666-4666-8666-666666666666',
+        accountId: ACCOUNT,
+        name: 'TEST Dee',
+        email: null,
+        ibanLast4: '3000',
+        walletAddress: null,
+        onboarded: 'business',
+        invoices: [
+          {
+            id: '77777777-7777-4777-8777-777777777777',
+            contractorId: '66666666-6666-4666-8666-666666666666',
+            number: 'TEST-1',
+            amount: '40',
+            assetId: 'USDT',
+            dueDate: null,
+            status: 'open',
+            createdAt: '2026-11-22T00:00:00.000Z',
+          },
+        ],
+        createdAt: '2026-11-22T00:00:00.000Z',
+      },
+    ];
+    root = createRoot(host);
+    const mounted = root;
+    await act(async () => mounted.render(<BusinessPayoutsRoom />));
+    await settle();
+    await act(
+      async () =>
+        void host.querySelector('[role="checkbox"], input[type="checkbox"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })),
+    );
+    await act(async () => void button('Pay selected invoices')!.click());
+    await settle();
+    expect(world.mutations.filter((m) => m.procedure === 'businessPayouts.payBatch')).toEqual([]);
+    await typeCode('123456');
+    await act(async () => void host.querySelector<HTMLFormElement>('[data-testid="step-up-confirm"] form')!.requestSubmit());
+    await settle();
+    expect(host.textContent).toContain('Batch recorded.');
+    const begun = world.mutations.find((m) => m.procedure === 'stepUp.begin')?.body as { fields: { batchId: string } };
+    expect(begun).toMatchObject({
+      scope: 'bank.step_up.businessPayouts.payBatch',
+      purpose: 'businessPayouts.payBatch',
+      target: begun.fields.batchId,
+      fields: { accountId: ACCOUNT },
+    });
+    expect(world.mutations.filter((m) => m.procedure === 'businessPayouts.payBatch').map((m) => m.body)).toEqual([
+      {
+        accountId: ACCOUNT,
+        batchId: begun.fields.batchId,
+        invoiceIds: ['77777777-7777-4777-8777-777777777777'],
+        stepUpApprovalId: 'TEST-approval',
+      },
+    ]);
   });
 });

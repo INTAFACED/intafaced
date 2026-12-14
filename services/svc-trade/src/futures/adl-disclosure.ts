@@ -1,25 +1,7 @@
-/**
- * ADL in-product disclosure (D26-P1-T1g / DIRECTION:34).
- *
- * "ADL is last resort and must be disclosed in-product before a user opens a
- * position. A user auto-deleveraged without prior disclosure has been treated
- * dishonestly, whatever the docs say."
- *
- * WHAT THIS IS / IS NOT
- *
- * IS: a versioned disclosure the desk shows as product information, and a
- * durable, voluntary acknowledgement. No open waits on it (owner decision
- * 2026-10-27, until launch prep). The ADL last-resort pass still only reduces
- * a candidate who acknowledged (`adl-last-resort.ts`).
- *
- * IS NOT: ADL thresholds, ranking, or reduce magnitudes (D5 / owner packet).
- * Those live in `adl-last-resort.ts` and refuse-closed when unset — this file
- * invents no numbers.
- */
 import type { Sql } from 'postgres';
 import { ADL_DISCLOSURE_COPY, ADL_DISCLOSURE_VERSION } from './futures-policy.js';
 
-export { ADL_DISCLOSURE_COPY, ADL_DISCLOSURE_VERSION } from './futures-policy.js';
+export { ADL_DISCLOSURE_VERSION } from './futures-policy.js';
 
 export interface AdlDisclosureAck {
   readonly userId: string;
@@ -48,7 +30,6 @@ export function presentAdlDisclosureWire(ack: AdlDisclosureAck | null): AdlDiscl
   };
 }
 
-/** In-memory store for hermetic / public-door tests. */
 export function memoryAdlDisclosureStore(): AdlDisclosureStore {
   const byUser = new Map<string, AdlDisclosureAck>();
 
@@ -66,7 +47,6 @@ export function memoryAdlDisclosureStore(): AdlDisclosureStore {
   };
 }
 
-/** Durable ack store — one row per user (latest version wins). */
 export function sqlAdlDisclosureStore(sql: Sql): AdlDisclosureStore {
   return {
     async getAck(userId, version = ADL_DISCLOSURE_VERSION) {

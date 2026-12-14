@@ -34,14 +34,6 @@ import {
 import { ConfirmAction } from './confirm-action';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * Compliance decides VIP applications (SP-fees-vip-04): read the list, open one, open its proof for a stated reason
- * (audited), then decide with a second founder: (1) ask for the approval, bound to the decision, the reason and the
- * trial the owner publishes now; (2) a different founder approves it in the Freezes & approvals room; (3) apply it with
- * the approval id. An application approved while no trial is published reads "approved, no trial period set", and its
- * trial is granted the same way once the owner publishes one. Nothing here invents a tier or a length.
- */
-
 type Filter = VipStatus | 'all';
 const FILTERS: Record<Filter, string> = {
   pending: 'Waiting for review',
@@ -64,7 +56,6 @@ export function VipApplications({ initial, initialFilter }: { initial: Outcome<V
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [read, setRead] = useState<Outcome<VipList>>(initial);
   const [busy, setBusy] = useState(false);
-  // The opened application is kept by itself, so one decided here stays open after the view re-reads without it.
   const [opened, setOpened] = useState<VipApplication | null>(null);
   const reads = useRef(0);
 
@@ -76,7 +67,6 @@ export function VipApplications({ initial, initialFilter }: { initial: Outcome<V
     const n = ++reads.current;
     setBusy(true);
     const out = await tradeOpsAction<VipList>('vip-applications', { action: 'read', status: next === 'all' ? null : next });
-    // A read overtaken by a newer one (another filter, Read again) is dropped.
     if (n !== reads.current) return;
     setRead(out);
     setBusy(false);
@@ -207,7 +197,6 @@ function VipApplicationPanel({
   const [reason, setReason] = useState('');
   const [decision, setDecision] = useState<VipDecision>('approve');
   const [busy, setBusy] = useState(false);
-  // Only the outcome's words are kept: the file's bytes go to the download and are dropped here.
   const [proof, setProof] = useState<Outcome<{ fileName: string }> | null>(null);
   const [check, setCheck] = useState<Outcome<{ payloadHash: string; trial: VipTrialRules | null }> | null>(null);
   const [proposed, setProposed] = useState<Outcome<Proposed> | null>(null);
@@ -265,8 +254,6 @@ function VipApplicationPanel({
     { id: 'reason', header: 'Reason', value: (e) => e.reason ?? '—' },
   ];
 
-  // The trial a decision grants is the one published when it is applied: the one this room just filed against when it
-  // filed one, otherwise the one it last read. svc-trade applies the trial published at that moment either way.
   const trialNow = proposed?.kind === 'ok' ? proposed.data.trial : list.trialRules;
   const consequence =
     kind === 'review'
@@ -460,7 +447,6 @@ function VipApplicationPanel({
   );
 }
 
-/** What a decision or grant just did, in words, from svc-trade's answer. */
 function appliedText(result: VipReviewResult): string {
   const { application, trialRefusal } = result;
   if (application.status === 'rejected') return 'Applied: the application is marked not approved.';
@@ -470,10 +456,8 @@ function appliedText(result: VipReviewResult): string {
     : `Applied: ${VIP_STATUS_TEXT[application.status]}.`;
 }
 
-/** The extension the checked type gets: the saved name never claims a type the bytes were not checked as. */
 const EXTENSION: Record<string, string> = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg' };
 
-/** Hand the file to the browser as a download: never opened or rendered in the console. Returns the name it was saved as. */
 function save(file: VipProofFile): string {
   const ext = EXTENSION[file.contentType] ?? '.bin';
   const base = file.fileName.replace(/\.[^.]*$/, '') || 'proof';
@@ -487,7 +471,6 @@ function save(file: VipProofFile): string {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // Long enough for every browser to start the download from the URL; revoking at once cancels it in some.
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return name;
 }

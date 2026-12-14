@@ -7,6 +7,7 @@ import { ORIGIN, ROOT, mailedLines, signUpInBrowser, stackFile } from './stack.m
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { askCode, openSignUp, usePassword } from './way-in.mjs';
+import { askAddPasskey, askAuthenticatorSetup, openSecurity } from './security-room.mjs';
 
 // J-identity-04, in the running app (docs/roadmap/journeys.json): I turn on two-factor sign-in and check my Security
 // centre. Tests titled "J-identity-04 #<n>" prove a whole step; the others prove part of one and say which.
@@ -44,12 +45,12 @@ test(`${J}, part of #2 and #3: with an authenticator on, adding a passkey asks t
 
   // This browser's sign-in has not passed the new second factor, so the service refuses before any change.
   await page.goto('/uc/safe');
-  await page.getByRole('button', { name: 'Add passkey', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Add passkey', exact: true }).click();
+  await askAddPasskey(page);
   const refusal = page.getByTestId('failure');
   await expect(refusal).toContainText('Confirm it is you');
   await expect(refusal).toContainText('Confirm it is you with your authenticator code or a passkey');
   await expect(refusal).not.toContainText('Outcome not confirmed');
+  await openSecurity(page, 'passkeys');
   await expect(page.getByTestId('security__passkeys')).toContainText('No passkeys yet');
 
   // Its link signs in again with the code and comes back to Security, where adding the passkey still requires a fresh step-up.
@@ -75,8 +76,7 @@ test(`${J}, part of #2: the refused passkey add goes ahead after the authenticat
   const { secret, step } = await addAuthenticator(page, totp);
 
   await page.goto('/uc/safe');
-  await page.getByRole('button', { name: 'Add passkey', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Add passkey', exact: true }).click();
+  await askAddPasskey(page);
   const refusal = page.getByTestId('failure');
   await expect(refusal).toContainText('Confirm it is you');
 
@@ -89,6 +89,7 @@ test(`${J}, part of #2: the refused passkey add goes ahead after the authenticat
   await sheet.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(page).toHaveURL(/\/uc\/safe$/);
+  await openSecurity(page, 'passkeys');
   await expect(page.getByTestId('security__passkeys')).not.toContainText('No passkeys yet');
   await expect(page.getByTestId('failure')).toHaveCount(0);
 });
@@ -211,6 +212,7 @@ test(`${J} #2 a security change opens the step-up sheet; its approval is single 
   // A refresh carries nothing. The page is reloaded while a confirmed approval it minted was never spent: after the
   // reload no approval is anywhere in the page, and the next change asks for a fresh factor and sends a new one.
   await page.reload();
+  await openSecurity(page, 'passkeys');
   await expect(names).toContainText('Work laptop');
   const kept = await pageKeeps(page);
   for (const id of [approval, spent, unspent]) expect(kept).not.toContain(id);
@@ -228,8 +230,7 @@ test(`${J} #2 a security change opens the step-up sheet; its approval is single 
   // The step-up sheet: adding a second passkey on this password sign-in is a security change, so the page opens
   // "Confirm it's you" before anything changes, and the passkey answers it.
   await virtualAuthenticator(page, 'usb');
-  await page.getByRole('button', { name: 'Add passkey', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Add passkey', exact: true }).click();
+  await askAddPasskey(page);
   const refusal = page.getByTestId('failure');
   await expect(refusal).toContainText('Confirm it is you');
   await refusal.getByRole('button', { name: 'Confirm it is you', exact: true }).click();
@@ -237,14 +238,16 @@ test(`${J} #2 a security change opens the step-up sheet; its approval is single 
   await expect(sheet).toContainText('This changes how you sign in');
   await sheet.getByRole('button', { name: 'Use a passkey', exact: true }).click();
   await expect(sheet).toBeHidden();
+  await openSecurity(page, 'passkeys');
   await expect(names.getByTestId('security__row')).toHaveCount(2);
 
   // After a refresh the confirmation is gone: starting the same kind of change asks to confirm again, before any change.
   await page.reload();
+  await openSecurity(page, 'passkeys');
   await expect(names.getByTestId('security__row')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Add passkey', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Add passkey', exact: true }).click();
+  await askAddPasskey(page);
   await expect(page.getByTestId('failure')).toContainText('Confirm it is you');
+  await openSecurity(page, 'passkeys');
   await expect(names.getByTestId('security__row')).toHaveCount(2);
 });
 
@@ -281,6 +284,7 @@ test(`${J} #3 adds a passkey, names it, adds a second; each shows its type and l
   // identity's own list also says no per-account limit is set (null), as the page does.
   const listed = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith('/api/identity/trpc/listPasskeys'));
   await page.reload();
+  await openSecurity(page, 'passkeys');
   const listRequest = await listed;
   const authorization = listRequest.headers().authorization;
   expect(authorization).toMatch(/^Bearer \S+$/);
@@ -305,8 +309,7 @@ test(`${J} #3 adds a passkey, names it, adds a second; each shows its type and l
   // A second passkey from another authenticator. This sign-in has not passed a second factor, so the add asks
   // "Confirm it is you" first; the first passkey answers it.
   await virtualAuthenticator(page, 'usb');
-  await page.getByRole('button', { name: 'Add passkey', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Add passkey', exact: true }).click();
+  await askAddPasskey(page);
   const refusal = page.getByTestId('failure');
   await expect(refusal).toContainText('Confirm it is you');
   await refusal.getByRole('button', { name: 'Confirm it is you', exact: true }).click();
@@ -314,6 +317,7 @@ test(`${J} #3 adds a passkey, names it, adds a second; each shows its type and l
   await sheet.getByRole('button', { name: 'Use a passkey', exact: true }).click();
   await expect(sheet).toBeHidden();
   // The names list follows the add on its own, with no refresh.
+  await openSecurity(page, 'passkeys');
   await expect(names.getByTestId('security__row')).toHaveCount(2);
   await expect(names.locator('[data-testid="security__row"]', { hasText: 'Work laptop' })).toContainText('This device');
   await expect(names.locator('[data-testid="security__row"]', { hasText: 'Unnamed passkey' })).toContainText('Security key');
@@ -338,6 +342,7 @@ test(`${J} #1 Security opens on a checklist: each method, its status and why an 
   await signUpInBrowser(page, who);
 
   await page.goto('/uc/safe');
+  await openSecurity(page, 'checklist');
   const checklist = page.getByTestId('security__checklist');
   const item = (name) => checklist.getByTestId('security__row').filter({ has: page.getByText(name, { exact: true }) });
   await expect(item('A second step at sign-in')).toContainText('To do');
@@ -358,6 +363,7 @@ test(`${J} #1 Security opens on a checklist: each method, its status and why an 
 
   // Turning on an authenticator ticks it, the second step and its recovery codes, on the same page.
   const { secret, step } = await addAuthenticator(page, totp);
+  await openSecurity(page, 'checklist');
   await expect(item('An authenticator app')).toContainText('Done');
   await expect(item('A second step at sign-in')).toContainText('Done');
   await expect(item('Recovery codes saved')).toContainText('Done');
@@ -369,14 +375,14 @@ test(`${J} #1 Security opens on a checklist: each method, its status and why an 
   await expect(checklist).toContainText('Always needs a second step');
 
   // A passkey after "Confirm it is you" with the code ticks the last one.
-  await page.getByRole('button', { name: 'Add passkey', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Add passkey', exact: true }).click();
+  await askAddPasskey(page);
   await page.getByTestId('failure').getByRole('button', { name: 'Confirm it is you', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: /confirm it’s you/i });
   const { code } = await nextCode(totp, secret, step);
   await sheet.getByLabel('Authenticator code or recovery code', { exact: true }).fill(code);
   await sheet.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(sheet).toBeHidden();
+  await openSecurity(page, 'checklist');
   await expect(item('A passkey')).toContainText('Done');
   await expect(item('A passkey')).toContainText('1 on this account');
   await expect(checklist.getByText('To do', { exact: true })).toHaveCount(0);
@@ -397,13 +403,16 @@ test(`${J} #5 the first authenticator code turns it on; recovery codes show once
   const codes = await recovery.getByTestId('recovery-codes').locator('li').allInnerTexts();
   expect(codes).toHaveLength(10);
   for (const code of codes) expect(code).toMatch(/^[0-9A-Fa-f]{5}-[0-9A-Fa-f]{5}$/);
+  await openSecurity(page, 'checklist');
   await expect(
     page.locator('[data-testid="security__checklist"] [data-testid="security__row"]', { hasText: 'Recovery codes saved' }),
   ).toContainText(`${codes.length} left`);
+  await openSecurity(page, 'authenticator');
 
   // "I saved them" takes the codes and the setup key off the page; neither was ever written to storage.
   const saved = recovery.getByRole('button', { name: 'I saved them', exact: true });
-  await expect(saved).toBeDisabled();
+  // It is offered only once the person says they kept them: a key that can't go yet is not shown.
+  await expect(saved, 'the drawn look shows no key that cannot be pressed, project-state decision PR #4839').toHaveCount(0);
   await recovery.getByLabel('I wrote these codes down or stored them somewhere safe', { exact: true }).check();
   await saved.click();
   await expect(recovery).toHaveCount(0);
@@ -413,10 +422,11 @@ test(`${J} #5 the first authenticator code turns it on; recovery codes show once
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
   for (const code of codes) expect(stored).not.toContain(code);
   expect(stored).not.toContain(secret);
-  await expect(page.getByTestId('security__authenticator')).toContainText('Start authenticator setup');
+  await expect(page.getByTestId('security__authenticator')).toContainText('Recovery codes left');
 
   // After a reload the authenticator is still on, and the codes are never shown again: only how many are left.
   await page.reload();
+  await openSecurity(page, 'checklist');
   const checklist = page.getByTestId('security__checklist');
   await expect(
     checklist.getByTestId('security__row').filter({ has: page.getByText('An authenticator app', { exact: true }) }),
@@ -434,8 +444,7 @@ test(`${J}, part of #5: when the confirmation's answer is lost, the recovery cod
   const who = person('ru');
   await signUpInBrowser(page, who);
   await page.goto('/uc/safe');
-  await page.getByRole('button', { name: 'Start authenticator setup', exact: true }).click();
-  await page.getByRole('button', { name: 'Start authenticator setup', exact: true }).last().click();
+  await askAuthenticatorSetup(page);
   await page.getByRole('button', { name: 'Show setup key', exact: true }).click();
   const secret = await page.getByLabel(/Authenticator setup key/i).inputValue();
 
@@ -454,11 +463,13 @@ test(`${J}, part of #5: when the confirmation's answer is lost, the recovery cod
   await expect(page.getByRole('button', { name: /Confirm authenticator/i })).toHaveCount(0);
   await expect(page.getByTestId('security__authenticator')).not.toContainText('Confirmation is still required');
   // It was on: the checklist says so.
+  await openSecurity(page, 'checklist');
   const authenticatorRow = page
     .getByTestId('security__checklist')
     .getByTestId('security__row')
     .filter({ has: page.getByText('An authenticator app', { exact: true }) });
   await expect(authenticatorRow).toContainText('Done');
+  await openSecurity(page, 'authenticator');
   await recovery.getByLabel('I wrote these codes down or stored them somewhere safe', { exact: true }).check();
   await recovery.getByRole('button', { name: 'I saved them', exact: true }).click();
   await expect(recovery).toHaveCount(0);
@@ -474,6 +485,7 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   let { secret, step } = await addAuthenticator(page, totp);
 
   await page.goto('/uc/safe');
+  await openSecurity(page, 'phishing');
   const card = page.getByTestId('security__anti-phishing');
   await expect(card).toContainText('No anti-phishing code is set');
   // The card says which emails carry the code.
@@ -510,6 +522,7 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
 
   // After a reload the page reads it back from the service.
   await page.reload();
+  await openSecurity(page, 'phishing');
   await expect(card).toContainText(`Your code: ${code}`);
 
   // Someone typing this address on the sign-in sheet (signed out) sends the owner a code; the mail carries it.
@@ -551,7 +564,8 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   const signedIn = await read();
   expect(signedIn.status()).toBe(200);
   expect(await signedIn.text()).toContain(code);
-  await page.goto('/home');
+  // Signed out from this same page: any full page load before it refreshes the session, which retires this token by
+  // itself, and the refusal below would then hold even if signing out ended nothing.
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/futures/);
@@ -560,6 +574,8 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   await expect(card).toHaveCount(0);
   expect(await page.content()).not.toContain(code);
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))).not.toContain(code);
+  // The edge may keep identity's yes for up to a second (EDGE_AUTHORITY_POSITIVE_CACHE_MS).
+  await expect.poll(async () => (await read()).status(), { timeout: 10_000 }).toBe(401);
   const afterSignOut = await read();
   expect(afterSignOut.status()).toBe(401);
   expect(await afterSignOut.text()).not.toContain(code);
@@ -575,6 +591,7 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   await page.fill('input[name=password]', who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page).toHaveURL(/\/uc\/safe$/);
+  await openSecurity(page, 'phishing');
   await expect(card).toContainText(`Your code: ${code}`);
 
   const changed = `Heron${randomBytes(3).toString('hex')}`;
@@ -608,6 +625,7 @@ test(`${J} #6 "my codes do not work" names a clock that is out by seconds, or sa
   await page.goto('/uc/safe');
   // Still the session that signed in with the password alone: no sign-in was asked for.
   await expect(page).not.toHaveURL(/\/login/);
+  await openSecurity(page, 'authenticator');
   const real = page.locator('[data-testid="security__authenticator"][aria-label="Authenticator app"]');
   await real.getByRole('button', { name: 'My codes do not work', exact: true }).click();
   const ok = real.getByRole('region', { name: /When codes do not work/i });
@@ -640,6 +658,7 @@ test(`${J} #6 "my codes do not work" names a clock that is out by seconds, or sa
   await page.context().clock.resume();
   const skewed = await page.context().newPage();
   await skewed.goto('/uc/safe');
+  await openSecurity(skewed, 'authenticator');
   const card = skewed.locator('[data-testid="security__authenticator"][aria-label="Authenticator app"]');
   await card.getByRole('button', { name: 'My codes do not work', exact: true }).click();
   const help = card.getByRole('region', { name: /When codes do not work/i });
@@ -683,13 +702,13 @@ test(`${J} #4 sets a passkey as the second step and keeps one for signing in: an
 
   // A second passkey, a security key, kept for signing in only.
   const key = await virtualAuthenticator(page, 'usb');
-  await page.getByRole('button', { name: 'Add passkey', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Add passkey', exact: true }).click();
+  await askAddPasskey(page);
   await page.getByTestId('failure').getByRole('button', { name: 'Confirm it is you', exact: true }).click();
   await page
     .getByRole('dialog', { name: /confirm it’s you/i })
     .getByRole('button', { name: 'Use a passkey', exact: true })
     .click();
+  await openSecurity(page, 'passkeys');
   await expect(names.getByTestId('security__row')).toHaveCount(2);
   const [kept] = await heldPasskeys(key);
   const securityKey = names.locator('[data-testid="security__row"]', { hasText: 'Security key' });
@@ -783,6 +802,7 @@ test(`${J} #4 sets a passkey as the second step and keeps one for signing in: an
   await page.getByRole('button', { name: 'Use your passkey', exact: true }).click();
   await page.waitForURL((url) => url.pathname !== '/login');
   await page.goto('/uc/safe');
+  await openSecurity(page, 'passkeys');
   await expect(page.getByTestId('security__passkey-names')).toContainText(
     'On: signing in with your password also asks for one of your passkeys.',
   );
@@ -798,6 +818,7 @@ test(`${J} #7 links a phone with its texted code and a wallet with its own signa
   const who = person('sm');
   await signUpInBrowser(page, who);
   await addPasskey(page);
+  await openSecurity(page, 'methods');
   const card = page.getByTestId('security__signin-methods');
   const row = (name) => card.getByRole('listitem', { name, exact: true });
   await expect(row('Password')).toContainText('On: you can sign in with your password.');
@@ -876,12 +897,14 @@ test(`${J} #7 links a phone with its texted code and a wallet with its own signa
   await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
   await page.waitForURL((url) => url.pathname !== '/login');
   await page.goto('/uc/safe');
+  await openSecurity(page, 'passkeys');
   await page.getByRole('button', { name: /^Remove passkey / }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove passkey', exact: true }).click();
   await page.getByTestId('failure').getByRole('button', { name: 'Confirm it is you', exact: true }).click();
   const removeSheet = page.getByRole('dialog', { name: /confirm it’s you/i });
   await removeSheet.getByRole('button', { name: 'Use a passkey', exact: true }).click();
   await expect(removeSheet).toBeHidden();
+  await openSecurity(page, 'methods');
   await expect(row('Passkeys')).toContainText('None on this account.');
   await expect(card).toContainText('This is your only way to sign in, so it cannot be removed. Add another first.');
 
@@ -899,6 +922,7 @@ test(`${J} #7 links a phone with its texted code and a wallet with its own signa
   await page.getByRole('button', { name: 'Continue with a wallet', exact: true }).click();
   await page.waitForURL((url) => url.pathname !== '/login');
   await page.goto('/uc/safe');
+  await openSecurity(page, 'methods');
   await expect(row('Wallets').getByTitle(wallet.address)).toBeVisible();
   await expect(row('Password')).toContainText('Off: your old password no longer signs in.');
 });

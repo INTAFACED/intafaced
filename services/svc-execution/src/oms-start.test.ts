@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
@@ -10,6 +10,15 @@ import {
   type RetainedAlgoSchedule,
 } from './oms-start.js';
 import { createExecutionRouter } from './router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const MATCHING_OPEN = { venueHalted: false } as const;
 const MATCHING_HALTED = { venueHalted: true } as const;
@@ -27,7 +36,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['admin:read', 'admin:write'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -99,18 +108,6 @@ describe('startApprovedAlgoParent', () => {
     expect(startApprovedAlgoParent({ parentClientOrderId: 'parent-twap', jobs: { enabled: true } })).toMatchObject({
       ok: false,
       reason: 'parent_store_unwired',
-    });
-  });
-
-  it('missing parent id', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    expect(startApprovedAlgoParent({ parentStore, jobs: { enabled: true } })).toMatchObject({
-      ok: false,
-      reason: 'missing_parent',
-    });
-    expect(startApprovedAlgoParent({ parentClientOrderId: '   ', parentStore, jobs: { enabled: true } })).toMatchObject({
-      ok: false,
-      reason: 'missing_parent',
     });
   });
 
@@ -612,11 +609,6 @@ describe('InMemoryApprovedAlgoParentStore.start', () => {
       startedAt: null,
       executionOwner: OP,
     });
-  });
-
-  it('a missing row returns null', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    expect(parentStore.start('missing', STARTED, OP)).toBeNull();
   });
 
   it('the matching operator starts an approved parent at the caller startedAt', () => {

@@ -1,12 +1,6 @@
 import 'server-only';
 import { readOperatorEnv } from '@/lib/operator-env';
 
-/**
- * Anything other than `APP_ENV=prod` is not real money: local previews, tests
- * and staging. The badge says so on every Merchants page so a screenshot is
- * never mistaken for live figures. If the environment cannot be read the badge
- * is shown, because the wrong answer to "is this real?" must be "no".
- */
 export function isTestData(): boolean {
   try {
     return readOperatorEnv().appEnv !== 'prod';

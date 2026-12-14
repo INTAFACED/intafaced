@@ -13,11 +13,6 @@ import { readOrder, readVenueOrder } from '@/lib/trade-ops/desk-reads';
 import { VENUE_ORDER_ID } from '@/lib/trade-ops/order-read';
 import { VenueOrderReadView } from '@/components/trade-ops/venue-order-read-view';
 
-/**
- * One order, in any state, from svc-trade's operator read (admin.orders.get, J-cex-spot-18 #1): status, fills and the
- * reject reason, each read written to the audit. When that read cannot be had, the page says why and falls back to the
- * open-orders list, where an id that is not in it is said to be outside the open projection, never "not found".
- */
 export const dynamic = 'force-dynamic';
 
 export default async function OrderPage({
@@ -149,12 +144,6 @@ function Detail({ order }: { order: NonNullable<ReturnType<typeof findOrder>> })
   );
 }
 
-/**
- * A customer's routed order (J-cex-spot-18 #1 #2): read from the venue by the customer's own address through svc-trade's
- * operator read, which writes the audit row the customer sees. The support desk's link names the customer
- * (`?account=`); without it the page says so rather than guessing whose order it is. While the read is unwired the
- * service's own blocker is shown.
- */
 async function RoutedOrder({ ctx, id, accountId }: { ctx: Parameters<typeof readVenueOrder>[0]; id: string; accountId: string }) {
   const back = (
     <a className="text-sm underline" href="/trade-ops/orders">

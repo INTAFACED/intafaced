@@ -1,29 +1,15 @@
 import { SCREENS } from './founder-ops/screens';
 import { MODULE_ROUTES, moduleForPage, type ModuleId } from './modules';
 
-/**
- * The command palette (Ctrl or Cmd K, OPS-admin-access-08, admin-access-036): every console page and the actions an operator
- * reaches for, searched by name. It lists only pages this console lets anyone open: an entry whose page belongs to a module
- * that is switched off (`ADMIN_MODULES`) is left out, exactly as the nav and the middleware leave it out. Finer permissions
- * (treasury, compliance) are each page's and service's to check, and a page says in words when it refuses the session.
- *
- * An action here opens the page where the action is done; it never runs a control itself. Every control keeps its own
- * two-founder flow on its page.
- */
-
 export interface PaletteEntry {
   readonly id: string;
   readonly kind: 'page' | 'action';
   readonly label: string;
-  /** Where Enter goes. A page path, or for the one browser action, null. */
   readonly href: string | null;
-  /** Shown under the label: the area it belongs to, or what the action does. */
   readonly hint: string;
-  /** Extra words it is found by. */
   readonly keywords: readonly string[];
 }
 
-/** Pages below a module's top page, in nav order. Each must be a real page of this app (checked by the test). */
 const SUB_PAGES: readonly { readonly href: string; readonly label: string; readonly keywords?: readonly string[] }[] = [
   { href: '/restore', label: 'Ledger restore proof', keywords: ['backup', 'integrity'] },
   { href: '/merchants/overview', label: 'Merchants: overview' },
@@ -75,7 +61,6 @@ const SUB_PAGES: readonly { readonly href: string; readonly label: string; reado
   { href: '/identity-ops/limits', label: 'Identity: API limits' },
 ];
 
-/** Things an operator does, each opening the page where it is done. */
 const ACTIONS: readonly {
   readonly id: string;
   readonly label: string;
@@ -129,7 +114,6 @@ const ACTIONS: readonly {
 
 export const COPY_LINK_ID = 'copy-link';
 
-/** Every entry the person may open, given the enabled console modules (null: no gate, everything on). */
 export function paletteEntries(enabled: readonly ModuleId[] | null): PaletteEntry[] {
   const allowed = (href: string) => {
     const module = moduleForPage(href.split('#')[0]!);
@@ -138,7 +122,6 @@ export function paletteEntries(enabled: readonly ModuleId[] | null): PaletteEntr
   const pages: PaletteEntry[] = [
     ...MODULE_ROUTES.map((r) => ({ href: r.href, label: r.label, keywords: [r.id] as readonly string[] })),
     ...SUB_PAGES.map((p) => ({ href: p.href, label: p.label, keywords: p.keywords ?? [] })),
-    // The founder merchant-ops screens (served by the catch-all route); one with an id in its path needs an id, so it is not listed.
     ...SCREENS.filter((s) => !s.route.includes(':')).map((s) => ({ href: s.route, label: s.title, keywords: [] as readonly string[] })),
   ]
     .filter((p, i, list) => list.findIndex((q) => q.href === p.href) === i)
@@ -167,10 +150,6 @@ export function paletteEntries(enabled: readonly ModuleId[] | null): PaletteEntr
   return [...pages, ...actions, copy];
 }
 
-/**
- * Entries matching every word of the query, best first: a label that starts with the query, then a label that contains it,
- * then a match on keywords or the hint only. Pages come before actions at the same rank. An empty query lists every page.
- */
 export function searchPalette(entries: readonly PaletteEntry[], query: string): PaletteEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return entries.filter((e) => e.kind === 'page');

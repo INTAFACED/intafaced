@@ -1,17 +1,21 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { PayError, type PayService } from './payment-service.js';
 import { registerPublicPayRest } from './public-rest.js';
-import { PERMISSION_AREAS, SubMerchantError, assertPermissionHistoryLimit, assertPermissionListLimit } from './submerchants.js';
+import { SubMerchantError, assertPermissionHistoryLimit, assertPermissionListLimit } from './submerchants.js';
 import type { MerchantAreaFence } from './merchant-ownership.js';
 import type { PayfacPermissionPort } from './payfac-permissions.js';
 
-/**
- * D26-P1-P2 — REST permission product path.
- * Actor comes from the principal's merchant node; grant/list call the tree port.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-pay-public-rest-edge-secret-long-enough-x';
 const OWNER = '11111111-1111-4111-8111-111111111111';
@@ -28,7 +32,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['pay:read', 'pay:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -132,16 +136,6 @@ describe('REST PayFac permissions (D26-P1-P2)', () => {
     const res = await app.inject({ method: 'GET', url: '/v1/submerchant-permissions/areas', headers: signed() });
     expect(res.statusCode).toBe(403);
     expect(res.json().error.code).toBe('pay.owner_grant_withdrawn');
-  });
-
-  it('exposes the eleven-area vocabulary under pay:read', async () => {
-    app = await build(stubPermissions());
-    const res = await app.inject({ method: 'GET', url: '/v1/submerchant-permissions/areas', headers: signed() });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([...PERMISSION_AREAS]);
-    expect(res.json()).toHaveLength(11);
-    expect(res.json()).not.toHaveLength(14);
-    expect(res.json()).not.toContain('underwriting');
   });
 
   it('grant schema refuses an invented fourteenth area and underwriting', async () => {

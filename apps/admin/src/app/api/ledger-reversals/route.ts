@@ -7,15 +7,6 @@ import { LOOKUP_TX_ID } from '@/lib/ledger-lookup';
 import { readReversals, requestReversal, reversalWritesParked } from '@/lib/ledger-reversals';
 import { reversalAsk } from '@/lib/ledger-reversals/model';
 
-/**
- * Operator reversals of one posted ledger transaction (J-ops-console-05 #1-#3, OPS-ledger-desk-02).
- *
- * GET `?txId=` reads svc-ops' reversal requests for that transaction as the signed-in founder, with whether this founder can ask
- * or run one here. POST `{ txId, reason, caseRef }` asks svc-ops to reverse it: svc-ops writes the intent row and nothing posts
- * until a different founder approves (`/api/ledger-reversals/approve`). A refusal as already reversed comes back with the first
- * reversal.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

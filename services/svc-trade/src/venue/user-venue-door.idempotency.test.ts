@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, beforeEach } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -13,9 +13,24 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, orderKeyOfIdempotencyKey, parseOrdersPageMax } from './user-venue-door.js';
 
-// J-developer-05 (DV-auth-03, DV-rest-01): an order placed over the API with an Idempotency-Key is placed on the venue
-// once per key, however it is retried, and the person's orders list a page at a time with each order once. Against the
-// TEST venue simulator over loopback HTTP, with its per-account switches.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+let testNowMs = TEST_NOW_MS;
+const nextNow = () => {
+  testNowMs += 1_000;
+  vi.setSystemTime(testNowMs);
+  return new Date(testNowMs);
+};
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(testNowMs);
+});
+beforeEach(() => {
+  testNowMs += 60_000;
+  vi.setSystemTime(testNowMs);
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111d5';
@@ -26,7 +41,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 24 * 3_600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade J-developer-05')));
@@ -44,7 +59,6 @@ const noStepUp: StepUpCheck = {
   },
 };
 
-/** A limit buy resting under the TEST ladder, so it stays open. The header supplies its key. */
 const buy = (amount = '0.01'): PlaceUserOrderIntent =>
   ({
     kind: 'place_order',
@@ -92,7 +106,7 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
         store,
         stepUp: noStepUp,
         builder: null,
-        now: () => new Date(),
+        now: nextNow,
         listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
         ordersPageMax,
         slippageCapBps: null,
@@ -150,7 +164,6 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
     } finally {
       await switches({ submitDelayMs: 0 });
     }
-    // Once the first answered, the claim is given back: a retry is the stored answer.
     expect((await d.submit(principal, prepared.actionKey, signature)).replayed).toBe(true);
     expect(await openWithId(prepared.prepared.venueClientOrderId!)).toHaveLength(1);
   });
@@ -172,7 +185,6 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
         reason: 'venue_down',
         order: null,
       });
-      // A retry while the venue is away keeps the answer not definite: never failed, never a new order.
       const retry = await d.submit(principal, prepared.actionKey, signature);
       expect(retry.outcome).toEqual({ definite: false, reason: 'timeout' });
     } finally {
@@ -245,7 +257,7 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
       store,
       stepUp: noStepUp,
       builder: null,
-      now: () => new Date(),
+      now: nextNow,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,
@@ -274,7 +286,6 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
     ]);
     expect(sent() - before).toBe(2);
     const second = await d.orders(viewer, owner, undefined, undefined);
-    // Only the open order is asked again: a filled order's record never changes.
     expect(sent() - before).toBe(3);
     expect(second.orders.map((o) => [o.actionKey, o.order?.status])).toEqual(first.orders.map((o) => [o.actionKey, o.order?.status]));
     expect(second.orders[0]).toEqual(first.orders[0]);

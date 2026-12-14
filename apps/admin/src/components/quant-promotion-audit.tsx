@@ -3,13 +3,6 @@ import type { QuantPromotionAudit, QuantStage } from '@intafaced/contracts/quant
 import { formatAsOf } from '@/lib/as-of';
 import type { Part } from '@/lib/part';
 
-/**
- * PROMOTION AUDIT (AL-lifecycle-01, J-algo-dev-13 #3), on the quant desk. Every gate decision svc-quant stores, newest
- * first. Each row is one press of Promote that reached the gate: its audit row (the decision, who pressed, the runs the
- * gate read and the owner criteria it judged by) and the one stage row an approval wrote; a rejection wrote none. A read
- * only: nothing here writes.
- */
-
 const STAGE_WORDS: Record<QuantStage, string> = {
   draft: 'Draft',
   backtested: 'Backtested',

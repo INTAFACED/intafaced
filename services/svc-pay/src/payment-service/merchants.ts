@@ -1,9 +1,3 @@
-/**
- * Merchants and KYB: create, read, submit and decide.
- *
- * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import { kybBindingMatches, loadKybDecisionBinding } from '../kyb-decision-binding.js';
 import { transaction, type Queryable } from '@intafaced/db';
 import { cleanMerchantName, MERCHANT_NAME_MAX, resolveMerchantNames } from '../merchant-names.js';
@@ -19,16 +13,13 @@ export async function createMerchant(
     tier?: number;
     kybStatus?: MerchantRecord['kybStatus'];
     status?: MerchantRecord['status'];
-    /** A rate is required at onboarding. There is no implicit free processing. */
     pricing: { feeBps: number };
     settlementPrefs?: Record<string, unknown>;
-    /** Optional trading name and registered name (0071). Stored on first creation only. */
     displayName?: string | null;
     legalName?: string | null;
   },
 ): Promise<MerchantRecord> {
   assertFeeBps(input.pricing.feeBps);
-  // The router already refuses a bad explicit name; this guards every other caller of the service.
   for (const [field, value] of [
     ['displayName', input.displayName],
     ['legalName', input.legalName],
@@ -39,9 +30,6 @@ export async function createMerchant(
   }
   const names = resolveMerchantNames(input);
 
-  // Keyed on the user: onboarding is retried more than almost anything else
-  // in a payments product, and a second merchant row for one account makes
-  // "settle this account's takings" ambiguous forever after.
   await svc.sql`
     INSERT INTO pay.merchants (user_id, mode, tier, kyb_status, status, pricing, settlement_prefs, display_name, legal_name)
     VALUES (
@@ -78,7 +66,6 @@ export async function getMerchant(svc: PayServiceInternal, merchantId: string, c
   return toMerchant(row);
 }
 
-/** Serialize eligibility reads with KYB/status writers in the money-door transaction. */
 export async function lockMerchantEligibility(svc: PayServiceInternal, sql: Queryable, merchantId: string): Promise<MerchantRecord> {
   const rows = await sql<MerchantRow[]>`
     SELECT id, user_id, mode, tier, kyb_status, kyb_ref, status, pricing, settlement_prefs
@@ -98,12 +85,6 @@ export async function getMerchantByUserId(svc: PayServiceInternal, userId: strin
   return row ? toMerchant(row) : null;
 }
 
-/**
- * KYB stub — merchant submits a dossier reference. Moves `none|rejected → pending`.
- * Does NOT invent a partner decision. Digital KYB / KYB vendors are `pay.psp`.
- * Records the change in `merchant_kyb_events` in the same transaction, so the portal's
- * verification history shows it.
- */
 export async function submitKyb(
   svc: PayServiceInternal,
   input: { merchantId: string; kybRef: string; actor: KybActor },
@@ -149,22 +130,12 @@ export async function submitKyb(
   });
 }
 
-/**
- * Operator digital-KYB decide (`pay.psp`). Works under live-only.
- * Writes `merchants.kyb_status` pending → approved|rejected.
- * Does not invent a vendor webhook, fee bps, or `pay:*` scopes (Layer A).
- */
 export async function decideKyb(
   svc: PayServiceInternal,
   input: {
     merchantId: string;
     decision: 'approved' | 'rejected';
     identityHash: string;
-    /**
-     * Runs under the merchant row lock after the live identity matches
-     * `identityHash`, and before the status write. The KYB routers consume
-     * the founder approval here so a mismatch refuses without consuming it.
-     */
     beforeWrite?: () => Promise<void>;
     actor: KybActor;
   },
@@ -175,11 +146,6 @@ export async function decideKyb(
   });
 }
 
-/**
- * KYB stub decide — sandbox/dev path only under `allow-sandbox` valueMovement.
- * Under live-only this refuses: use `merchant.decideKyb` (operator `admin:compliance`).
- * Never invents an external KYB vendor response.
- */
 export async function decideKybStub(
   svc: PayServiceInternal,
   input: { merchantId: string; decision: 'approved' | 'rejected'; actor: KybActor },
@@ -190,7 +156,6 @@ export async function decideKybStub(
       'pay.kyb_operator_required',
     );
   }
-  // Says what it was: the merchant's own sandbox decision, not a review, so the history never reads it as one.
   const reason = input.decision === 'approved' ? 'Approved through the sandbox stub, not reviewed' : 'Rejected through the sandbox stub';
   return svc.writeKybDecision(input.merchantId, input.decision, input.actor, reason);
 }
@@ -216,7 +181,6 @@ export async function writeKybDecision(
         kybStatus: merchant.kybStatus,
       });
     }
-    // RC-merchant-08: refused before the founder approval is consumed, so a fixed choice can be approved again.
     if (decision === 'approved') await assertCategoryApprovable(tx, merchantId);
     if (binding) {
       const live = await loadKybDecisionBinding(tx, merchantId);

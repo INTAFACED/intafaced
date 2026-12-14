@@ -3,18 +3,22 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../venue-api';
 import type { RunAction } from './VenueKit';
+import { TestSessionProvider } from '../../session';
+import { TestVenueProvider } from './venue.testkit';
 
-// Read-only venue screens take the trading wallet from `useTradingAddress()` (connected wallet, else the signed-in
-// person's made INTAFACED wallet), so a made wallet is read without asking to connect a browser wallet first. The journal
-// and the daily loss limit are parts of the desk, which connects the made wallet itself (own-wallet.render.test.tsx).
 const MADE = '0x00000000000000000000000000000000000000aa';
 const walletState = vi.hoisted(() => ({
   connected: null as string | null,
-  /** The connected wallet is on another network than the venue signs on (the WalletBar offers Switch network). */
   wrongNetwork: false,
   made: null as string | null,
   polledKeys: [] as string[],
+  loaders: {} as Record<string, (signal: AbortSignal) => Promise<unknown>>,
 }));
+
+const positionsAsked = vi.hoisted(() => (at: { venueId?: string } = {}) => {
+  const venueId = at.venueId ?? 'venue-a';
+  return { ok: true, data: { venueId, value: [{ symbol: `${venueId}:BTC-PERP` }], asOf: '2026-12-01T00:00:00.000Z' } };
+});
 
 vi.mock('../../protocol', async (original) => {
   const real = await original<typeof import('../../protocol')>();
@@ -50,8 +54,9 @@ vi.mock('../../protocol', async (original) => {
             switchNetwork: async () => undefined,
           },
     useEmbeddedWalletAddress: () => walletState.made,
-    usePolled: (_fn: unknown, key: string) => {
+    usePolled: (fn: (signal: AbortSignal) => Promise<unknown>, key: string) => {
       walletState.polledKeys.push(key);
+      walletState.loaders[key] = fn;
       return { data: null, failure: null, loading: true, reload: () => undefined };
     },
   };
@@ -73,11 +78,6 @@ vi.mock('../use-venue-mode', () => ({
   }),
 }));
 
-vi.mock('../../session/session', () => ({
-  useSession: () => ({ userId: 'u-1', api: { call: () => new Promise(() => undefined) } }),
-  useApi: () => ({ call: () => new Promise(() => undefined) }),
-}));
-
 vi.mock('../../../data/hooks', async (original) => ({
   ...(await original<typeof import('../../../data/hooks')>()),
   useDataEnv: () => ({
@@ -95,7 +95,6 @@ vi.mock('../../../data/hooks', async (original) => ({
 }));
 
 const { AllVenuesPositions } = await import('../positions/AllVenuesPositions');
-// The venue status the desk hands its Positions panel (the same venue as the mocked venue door's).
 const STATUS: VenueUp = {
   enabled: true,
   available: true,
@@ -105,11 +104,25 @@ const STATUS: VenueUp = {
   builder: null,
 };
 const run: RunAction = () => new Promise(() => undefined);
-const positionsPanel = () => <AllVenuesPositions status={STATUS} run={run} />;
+const positionsPanel = () => (
+  <TestVenueProvider
+    api={{
+      positions: async (_owner: string, _signal: AbortSignal, at?: { venueId?: string }) => positionsAsked(at),
+      fills: async () => ({ ok: true, data: { venueId: '', value: [], asOf: '2026-12-01T00:00:00.000Z' } }),
+    }}
+  >
+    <TestSessionProvider
+      value={{
+        userId: 'u-1',
+        api: { call: () => new Promise(() => undefined) },
+      }}
+    >
+      <AllVenuesPositions status={STATUS} run={run} />
+    </TestSessionProvider>
+  </TestVenueProvider>
+);
 
 describe('read-only venue rooms: one trading wallet hook (connected, else made INTAFACED wallet)', () => {
-  // A made wallet connected on another network than the venue signs on: reading signs nothing, so the desk's Positions
-  // panel still draws the positions table (a panic flatten starts there), and only its actions wait for Switch network.
   it('the Positions panel (All venues) reads positions for a made wallet connected on another network', () => {
     walletState.connected = MADE;
     walletState.wrongNetwork = true;
@@ -136,5 +149,45 @@ describe('read-only venue rooms: one trading wallet hook (connected, else made I
     walletState.made = null;
     const html = renderToString(positionsPanel());
     expect(html).toContain('Connect the wallet that owns your venue accounts to see their positions.');
+  });
+
+  // Catches: each venue's positions read without naming that venue, so one venue position shows under every venue; the venueId is optional in the call's type and no test listed two venues.
+  it('the Positions panel (All venues) reads each venue’s positions from that venue alone', async () => {
+    walletState.connected = null;
+    walletState.made = MADE;
+    walletState.loaders = {};
+    const health = { state: 'up' };
+    const two: VenueUp = {
+      ...STATUS,
+      venues: [
+        { venueId: 'venue-a', displayName: 'TEST venue A', test: true, health },
+        { venueId: 'venue-b', displayName: 'TEST venue B', test: true, health },
+      ],
+    };
+    renderToString(
+      <TestVenueProvider
+        api={{
+          positions: async (_owner: string, _signal: AbortSignal, at?: { venueId?: string }) => positionsAsked(at),
+          fills: async () => ({ ok: true, data: { venueId: '', value: [], asOf: '2026-12-01T00:00:00.000Z' } }),
+        }}
+      >
+        <TestSessionProvider
+          value={{
+            userId: 'u-1',
+            api: { call: () => new Promise(() => undefined) },
+          }}
+        >
+          <AllVenuesPositions status={two} run={run} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
+    );
+    const load = walletState.loaders[`positions:${MADE}:venue-a,venue-b`]!;
+    const read = (await load(new AbortController().signal)) as {
+      data: Array<{ venue: { id: string }; positions: { value: Array<{ symbol: string }> } }>;
+    };
+    expect(read.data.map((r) => [r.venue.id, r.positions.value.map((p) => p.symbol)])).toEqual([
+      ['venue-a', ['venue-a:BTC-PERP']],
+      ['venue-b', ['venue-b:BTC-PERP']],
+    ]);
   });
 });

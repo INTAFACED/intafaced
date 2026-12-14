@@ -1,6 +1,5 @@
 import { type SupportChatMessage } from '@intafaced/contracts/support-chat';
 
-/** A 256-bit key as 43 base64url characters: one per chat, or one per message. */
 export function newChatKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let text = '';
@@ -8,19 +7,16 @@ export function newChatKey(): string {
   return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** Messages merged by sequence: a re-read never shows one twice, and they stay in the order they were stored. */
 export function mergeMessages(held: readonly SupportChatMessage[], read: readonly SupportChatMessage[]): SupportChatMessage[] {
   const bySeq = new Map(held.map((m) => [m.seq, m]));
   for (const m of read) bySeq.set(m.seq, m);
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
 }
 
-/** The code a refusal names: the service's dotted code, or `vendor.email`. */
 export function chatRefusalCode(message: string, code?: string): string | null {
   return /\bsupport(?:\.[a-z0-9_]+)+|\bvendor\.email\b/.exec(message)?.[0] ?? code ?? null;
 }
 
-/** Where the open chat is kept in this tab, so a reload comes back to it (best effort). */
 const CHAT_SLOT = 'intafaced.support.chat.v1';
 export type KeptChat = { clientKey: string; sessionId: string; accessToken: string };
 export function readKeptChat(): KeptChat | null {
@@ -39,7 +35,5 @@ export function keepChat(chat: KeptChat | null): void {
   try {
     if (chat) sessionStorage.setItem(CHAT_SLOT, JSON.stringify(chat));
     else sessionStorage.removeItem(CHAT_SLOT);
-  } catch {
-    // Storage may be off; the chat still works until the tab reloads.
-  }
+  } catch {}
 }

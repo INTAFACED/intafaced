@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * Builds the Real Logic SBE codec jar once and prints, as one JSON line, a JDK and the jar:
- *   {"JAVA_HOME": "...", "JAR": "..."}
- *
- * Run as `pnpm --filter @intafaced/sbe-codec run build:jar`, which turbo runs ONCE before the tests of every
- * package that links the codec (turbo.json), so no test process builds anything. java-bridge.ts also calls it as
- * a fallback when someone runs vitest directly and the jar is missing.
- *
- * The jar is content-addressed: `.tools/jars/<sha256 of the inputs>.jar`. It exists only after `mvn package`
- * exited cleanly, the jar was checked to hold the shaded agrona classes, and it was copied aside and renamed into
- * place, so a reader never sees a partial one (a build killed mid-shade used to leave a thin jar that then looked
- * fresh, #4710). The hash covers pom.xml, schema/, the hand-written Java and the toolchain pins. It skips
- * src/main/java/io/intafaced/sbe/md/: the SBE generator rewrites that tracked directory on every Maven run.
- *
- * If the jar exists: no lock, no Maven. Otherwise the build takes a plain `mkdir` lock. The lock is never stolen:
- * a waiter waits up to LOCK_WAIT_MS and then fails loudly, naming the directory.
- */
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -62,7 +45,6 @@ function readyEnv() {
   }
 }
 
-/** The running mvn, so an interrupt can stop it. The build is async so the signal handler can run while it works. */
 let child = null;
 
 function pidIsAlive(pid) {
@@ -74,22 +56,15 @@ function pidIsAlive(pid) {
   }
 }
 
-/** Why a waiter gave up, from the pid the holder wrote into the lock. */
 function describeHolder() {
   let pid = NaN;
   try {
     pid = Number(readFileSync(join(LOCK_DIR, 'pid'), 'utf8').trim());
-  } catch {
-    /* no pid file: the holder died between mkdir and writing it, or is about to write it */
-  }
+  } catch {}
   if (!Number.isInteger(pid) || pid <= 0) return `held by an unknown process (no pid file); if no build is running, delete ${LOCK_DIR}`;
   return pidIsAlive(pid) ? `held by live pid ${pid}; wait for it to finish` : `held by dead pid ${pid}: delete ${LOCK_DIR}`;
 }
 
-/**
- * Plain mkdir lock with the owner's pid inside it. Never stolen: a waiter reports who holds it, and a human removes
- * a dead holder's directory. The owner removes the lock on exit and on Ctrl-C / SIGTERM, so a normal interrupt leaves none.
- */
 async function withBuildLock(fn) {
   mkdirSync(TOOLS_DIR, { recursive: true });
   const deadline = Date.now() + LOCK_WAIT_MS;
@@ -107,10 +82,10 @@ async function withBuildLock(fn) {
   writeFileSync(join(LOCK_DIR, 'pid'), String(process.pid));
   const release = () => rmSync(LOCK_DIR, { recursive: true, force: true });
   const onSignal = (signal) => {
-    child?.kill('SIGKILL'); // do not orphan a running mvn
+    child?.kill('SIGKILL');
     release();
     process.removeListener(signal, onSignal);
-    process.kill(process.pid, signal); // re-raise with the default action
+    process.kill(process.pid, signal);
   };
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
@@ -123,7 +98,6 @@ async function withBuildLock(fn) {
   }
 }
 
-/** One `mvn package`. Maven writes its [ERROR] lines to stdout, so both streams are kept for the failure message. */
 function mvnPackage(env, mvnEnv, extra) {
   return new Promise((resolve) => {
     let output = '';
@@ -149,12 +123,9 @@ function mvnPackage(env, mvnEnv, extra) {
 
 async function build(env, jar) {
   const mvnEnv = { ...process.env, JAVA_HOME: env.JAVA_HOME, PATH: `${join(env.JAVA_HOME, 'bin')}:${process.env.PATH ?? ''}` };
-  // Start the shade step from a freshly packaged jar, never from an earlier (maybe truncated) output.
   for (const name of ['sbe-codec-0.0.0.jar', 'original-sbe-codec-0.0.0.jar', 'sbe-codec-0.0.0-shaded.jar']) {
     rmSync(join(ROOT, 'target', name), { force: true });
   }
-  // A resolution failure (Maven Central missing a plugin for a moment, #8121) is tried once more with -U, which asks
-  // Central again instead of trusting the miss Maven cached in the local repository; anything else fails at once.
   let r = await mvnPackage(env, mvnEnv, []);
   if (r.status !== 0 && isResolutionFailure(r.output)) {
     process.stderr.write(

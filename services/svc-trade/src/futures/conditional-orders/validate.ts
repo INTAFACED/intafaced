@@ -1,19 +1,11 @@
-/**
- * Field law for a futures conditional order.
- *
- * A kind the service cannot honour, or a field that kind does not use, refuses
- * before a row is written. Prices are decimal strings. A number is not accepted
- * and nothing here turns one into a price.
- */
 import { createHash } from 'node:crypto';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { FuturesError } from '../position-service.js';
 
-export const CONDITIONAL_KINDS = ['stop_market', 'stop_limit', 'take_profit', 'trailing_stop'] as const;
+const CONDITIONAL_KINDS = ['stop_market', 'stop_limit', 'take_profit', 'trailing_stop'] as const;
 export type ConditionalKind = (typeof CONDITIONAL_KINDS)[number];
 export type ConditionalSide = 'buy' | 'sell';
 export type ConditionalStatus = 'armed' | 'triggered' | 'filled' | 'cancelled' | 'failed';
-/** Whether each conditional order status is final: it will neither trigger nor fill again. */
 export const CONDITIONAL_FINAL = {
   armed: false,
   triggered: false,
@@ -22,7 +14,6 @@ export const CONDITIONAL_FINAL = {
   failed: true,
 } as const satisfies Record<ConditionalStatus, boolean>;
 export type AttachmentLeg = 'take_profit' | 'stop_loss';
-/** The price a trigger is judged on: the published mark, or the futures book's last trade. */
 export type TriggerSource = 'mark' | 'last';
 
 export interface ParsedConditional {
@@ -83,7 +74,6 @@ function decimalField(field: string, raw: unknown, mode: 'required' | 'forbidden
   return parseDecimal(field, raw);
 }
 
-/** The client-id prefix of a pre-liquidation stop's close orders; no trader order may use it. */
 export const RISK_STOP_CLIENT_PREFIX = 'risk-stop:';
 
 export function requireClientKey(raw: unknown, field: string, code: string): string {
@@ -93,7 +83,6 @@ export function requireClientKey(raw: unknown, field: string, code: string): str
   return id;
 }
 
-/** Refuse a kind or a field this service cannot store. Does not read a position. */
 export function validateConditional(input: CreateConditionalInput): ParsedConditional {
   if (typeof input.market !== 'string' || input.market.trim() === '') {
     throw new FuturesError('market is required', FIELD_REQUIRED, 400);
@@ -107,8 +96,6 @@ export function validateConditional(input: CreateConditionalInput): ParsedCondit
   const quantity = decimalField('quantity', input.quantity, 'required');
   const clientOrderId = requireClientKey(input.clientOrderId, 'clientOrderId', 'trade.client_order_id_required');
   if (clientOrderId.startsWith(RISK_STOP_CLIENT_PREFIX)) {
-    // The pre-liquidation stop's close orders are named `risk-stop:<position>:<generation>` (../risk-stop.ts); a trader's
-    // order under that name would be taken for the stop's own close order and moved or fired by its tick.
     throw new FuturesError(`clientOrderId may not start with ${RISK_STOP_CLIENT_PREFIX}`, 'trade.client_order_id_reserved', 400);
   }
   if (input.reduceOnly === false) {
@@ -136,15 +123,10 @@ export function validateConditional(input: CreateConditionalInput): ParsedCondit
   };
 }
 
-/**
- * Absent is the mark. The index is a source this deployment does not publish (an outside feed), so a trigger judged on
- * it would never fire: it is refused by name rather than stored.
- */
 function parseTriggerSource(raw: unknown): TriggerSource {
   if (raw === undefined || raw === null || raw === 'mark') return 'mark';
   if (raw === 'last') return 'last';
   if (raw === 'index') {
-    // The same code spot answers for a trigger source with no published feed (placement-options.ts).
     throw new FuturesError(
       'the index price is not published on this deployment, so a trigger cannot be judged on it',
       'trade.trigger_source_unset',
@@ -172,15 +154,10 @@ export function conditionalHash(order: ParsedConditional): string {
     limitPrice: order.limitPrice == null ? '' : formatAmount(order.limitPrice),
     trailingDistance: order.trailingDistance == null ? '' : formatAmount(order.trailingDistance),
     reduceOnly: 'true',
-    // A mark-judged order hashes as it always has, so a retry sent before trigger sources existed still replays.
     ...(order.triggerSource !== 'mark' ? { triggerSource: order.triggerSource } : {}),
   });
 }
 
-/**
- * Take-profit fires through the favourable side of the trigger.
- * A stop, a stop-limit, and a trailing stop fire through the adverse side.
- */
 export function triggerCrossed(input: {
   readonly kind: ConditionalKind;
   readonly side: ConditionalSide;
@@ -192,10 +169,6 @@ export function triggerCrossed(input: {
   return takeProfit ? input.mark <= input.trigger : input.mark >= input.trigger;
 }
 
-/**
- * A sell trail's extreme only rises. A buy trail's extreme only falls.
- * The trigger is recomputed from that extreme. A mark the other way does not move it.
- */
 export function nextTrail(input: {
   readonly side: ConditionalSide;
   readonly extreme: Amount;
@@ -219,7 +192,6 @@ export function closingSide(positionSide: 'long' | 'short'): ConditionalSide {
   return positionSide === 'long' ? 'sell' : 'buy';
 }
 
-/** Strict. A price sitting on the mark is the wrong side — it is not a protective distance. */
 export function priceOnProtectionSide(input: {
   readonly positionSide: 'long' | 'short';
   readonly leg: AttachmentLeg;

@@ -11,16 +11,10 @@ import type { ChainRef } from '../NetworkPanels';
 import { Actions, toSource } from './answer';
 import { Tabs } from './parts';
 
-/**
- * The frame the Web3 record-list rooms share, drawn only from the Volt kit: the parked line with its pill (never
- * INTACHAIN mainnet, never audited), and for a /chain, /dex or /protocol tab its sections and the actions it waits on.
- */
-
 type Translate = ReturnType<typeof copy.forLocale>['t'];
 type ProtocolApi = ReturnType<typeof createProtocolApi>;
 
-/** What a tab's own parts read: the room's words, the protocol client, the network and the indexer's and DEX's answers. */
-export interface TabRoomData {
+interface TabRoomData {
   t: Translate;
   api: ProtocolApi;
   transport: ReturnType<typeof useApi>;
@@ -29,7 +23,6 @@ export interface TabRoomData {
   dex: ReturnType<typeof useReads>['dex'];
 }
 
-/** The room's status reads, keyed as ParkedProtocolRoom keys them, so a tab moved here and one still there share them. */
 function useReads(api: ProtocolApi, slug: Slug) {
   const key = `protocol-room:${slug}`;
   const chain = useResource((signal) => api.chainStatus(signal), `${key}:chain`),
@@ -40,7 +33,6 @@ function useReads(api: ProtocolApi, slug: Slug) {
   return { chain, audit, indexer, dex, health };
 }
 
-/** The line every Web3 room carries: what the network is, and its "not launched" pill. */
 export function Banner() {
   const { language } = usePreferences();
   const { t } = copy.forLocale(language);
@@ -51,11 +43,6 @@ export function Banner() {
   );
 }
 
-/**
- * One tab of /chain, /dex or /protocol on the record-list template: what the room passes its template. The room's sections
- * go in the filters, the parked line heads the summary, and the tab's actions, each disabled with its first blocker, close
- * the list.
- */
 export function useProtocolTab(slug: Slug, tab: string) {
   const { language } = usePreferences();
   const { t, renderedLocale } = copy.forLocale(language);
@@ -80,7 +67,6 @@ export function useProtocolTab(slug: Slug, tab: string) {
   const actions = tabs.find((entry) => entry.id === tab)?.actions ?? [];
   return {
     room,
-    /** The room's status reads themselves, for a tab that shows an answer whole (the chain status, the Protocol health). */
     reads: { chain, health },
     lang: renderedLocale,
     title: slug === 'chain' ? t('titleChain') : slug === 'dex' ? t('titleDex') : t('titleProtocol'),

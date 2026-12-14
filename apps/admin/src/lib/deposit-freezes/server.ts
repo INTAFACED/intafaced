@@ -6,12 +6,6 @@ import {
   PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
-/**
- * svc-pay deposit address freezes (`founderAdmin.depositFreezes.*`), written as the signed-in founder. svc-pay checks the caller is
- * a live founder and records which one; a lift spends the second founder's identity approval and refuses its approver as the one
- * who runs it. This console adds no authority.
- */
-
 export async function freezeDepositAddress(ctx: FounderCallContext, request: DepositFreezeRequest): Promise<ExecuteReply> {
   const result = await founderRecordRead(ctx, PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_FREEZE, request, readFreezeAnswer);
   if (result.kind !== 'ok') return failureRefusal('svc-pay', 'pay', result);

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The strategy list (AL-editor-01, J-algo-dev-03 #1, #2 and #5). Names, folders, counts and times enter through parameters.
 const en = {
   title: 'Strategies',
   description: 'Your saved strategies: open, rename, file in folders, delete and restore. Every strategy is simulated only.',

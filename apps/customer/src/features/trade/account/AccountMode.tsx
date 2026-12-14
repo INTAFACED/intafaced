@@ -7,26 +7,18 @@ import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeR
 import { VENUE_POLL_MS } from '../venue/poll';
 import { keepsDraft, useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { accountModeCopy } from './account-mode-copy';
-import { useBalance, useDeskView } from '../../../screens/trade/futures/desk-view';
-import { accountSheetHref } from '../../../screens/trade/perps/account-sheet-address';
-import { localeNumber, localeTime } from '@intafaced/i18n/display';
-
-/**
- * The venue account's mode (J-derivatives-29): the venue's own setting on the person's account, read from the venue and
- * changed only by the person's signed venue action, never by us. Standard keeps spot and perps apart, and USDC moves
- * between them by one signed transfer, sent once under its own key; unified and portfolio margin hold one balance for
- * each asset and the venue caps their actions a day. A mode the venue doesn't report reads "not known", and every action
- * that depends on it is refused before anything is signed. The ledger posts nothing for any of it.
- */
+import { useBalance, useDeskView } from '../screen/futures/desk-view';
+import { accountSheetHref } from '../screen/perps/account-sheet-address';
+import { localeNumber } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
 
 type T = ReturnType<typeof accountModeCopy.useCopy>['t'];
 type Direction = 'perps_to_spot' | 'spot_to_perps';
 const MODES: readonly VenueAccountMode[] = ['standard', 'unified', 'portfolio_margin'];
 const USDC = 'USDC';
-/** The share of the venue's daily action limit at which the order ticket warns: 90% (our choice; the venue sets the limit). */
 const NEAR_LIMIT_SHARE = 0.9;
 
-/** The account's mode as the venue reports it: `unknown` where it reports none, or the read is refused (not offered). */
 export type AccountModeState =
   | { state: 'loading' }
   | { state: 'unknown'; asOf: string | null }
@@ -56,8 +48,9 @@ const freeOf = (rows: readonly VenueBalance[] | null, asset: string) => rows?.fi
 const units = (value: string) => parseAmount(value);
 
 function AsOfLine({ iso, t }: { iso: string | null; t: T }) {
+  const { timeZone } = usePreferences();
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: clockTime(iso, timeZone, { seconds: true }) })}</span>;
 }
 
 function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[]; title: string; name: string; t: T }) {
@@ -90,7 +83,6 @@ function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[]; tit
   );
 }
 
-/** What a signed venue action came to, in this panel's words. */
 function resultLine(t: T, result: ActionResult, venue: string): string {
   switch (result.kind) {
     case 'rejected':
@@ -135,10 +127,6 @@ const moveIntent = (move: { key: string; amount: string; direction: Direction })
   moveKey: move.key,
 });
 
-/**
- * The mode panel in the trading account (J-derivatives-29 #1, #3, #4, #6, #7, #8, #11): the mode and what it means, the
- * balances as the venue reports them, the day's action count, the move between spot and perps and the mode switch.
- */
 export function AccountModePanel({
   owner,
   venue,
@@ -147,7 +135,6 @@ export function AccountModePanel({
 }: {
   owner: string;
   venue: { id: string | undefined; name: string };
-  /** The venue account's balances as the trading group read them: in a one-balance mode, the one balance per asset. */
   balances: readonly VenueBalance[] | null;
   onChanged: () => void;
 }) {
@@ -231,12 +218,7 @@ function Actions({ read, venue, t }: { read: VenueAccountModeRead & { mode: Venu
   );
 }
 
-/**
- * Portfolio margin on this account (J-derivatives-25 #13 #14): the venue's own rule in its words, the account value it
- * asks for and the account's value as it counts it, and whether it offers the mode here now, each the venue's own; where
- * it reports no rule we hard-code none. The switch itself is the one signed venue action in `SwitchForm`.
- */
-export function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & { mode: VenueAccountMode }; venue: string }) {
+function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & { mode: VenueAccountMode }; venue: string }) {
   const { t } = accountModeCopy.useCopy();
   const pm = read.portfolioMargin ?? null;
   if (read.mode === 'portfolio_margin')
@@ -279,7 +261,6 @@ export function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & {
   );
 }
 
-/** Refused before anything is signed, by the account's mode as the venue reports it; null where the action may go. */
 function modeRefusal(t: T, mode: AccountModeState, venue: string, kind: 'move' | 'switch'): string | null {
   if (mode.state === 'loading') return null;
   if (mode.state === 'unknown') return kind === 'move' ? t('moveModeUnknown', { venue }) : t('switchModeUnknown', { venue });
@@ -302,7 +283,6 @@ type MoveStage =
       again: boolean;
     };
 
-/** The venue's own spot and perps USDC, read now (the figures a move is shown with, before and after). */
 function useFigures(owner: string, venueId: string | undefined) {
   const api = useVenueApi();
   return async (): Promise<{ spot: string; perps: string } | null> => {
@@ -346,7 +326,6 @@ function MoveForm({
       return setProblem(t('refused', { detail: amount }));
     }
     if (value <= 0n) return setProblem(t('refused', { detail: amount }));
-    // The venue's own figure for the source balance, as it last reported it: a move above it is refused, nothing signed.
     const free = freeOf(direction === 'perps_to_spot' ? mode.read.perps : mode.read.spot, USDC);
     if (value > units(free))
       return setProblem(t('moveTooMuch', { venue: venue.name, free, from: from(direction), amount: formatAmount(value) }));
@@ -411,7 +390,7 @@ function MoveForm({
           setStage({ at: 'idle' });
         }}
       />
-      <Button tone="primary" data-testid="mode-move-review" disabled={unknown} onClick={review}>
+      <Button tone="primary" data-testid="mode-move-review" disabled={unknown || mode.state === 'loading'} onClick={review}>
         {t('moveReview')}
       </Button>
       {problem ? (
@@ -502,7 +481,6 @@ function SwitchForm({
   const sign = async (s: { mode: VenueAccountMode; key: string }) => {
     setStage({ at: 'sending', ...s });
     const result = await run({ kind: 'set_account_mode', mode: s.mode, changeKey: s.key }, venue.id ? { venueId: venue.id } : {});
-    // The mode after, as the venue reports it: never our own idea of it.
     const read = await api.accountMode(owner, undefined, venue.id);
     setStage({ at: 'done', mode: s.mode, result, after: read.ok ? read.data.value.mode : null });
     onSwitched();
@@ -564,10 +542,6 @@ function SwitchForm({
   );
 }
 
-/**
- * The order ticket's warning (J-derivatives-29 #9): in a mode the venue caps, once the day's actions reach 90% of the
- * venue's limit, the limit, what the venue reports used today, and that standard mode has no such limit.
- */
 export function ActionLimitWarning({ venueName, venueId }: { venueName: string; venueId?: string }) {
   const { t } = accountModeCopy.useCopy();
   const owner = useTradingAddress();
@@ -587,13 +561,6 @@ export function ActionLimitWarning({ venueName, venueId }: { venueName: string; 
   );
 }
 
-/**
- * A spot buy in standard mode that spot can't pay for (J-derivatives-29 #2 #3 #4 #11): spot's figure and what the buy
- * locks, as the venue reports them, and one signed move of the amount needed from perps; nothing is bought until it
- * lands. Once it lands, the venue's spot and perps figures before and after, and the same move may be sent again, which
- * moves nothing and shows the first result; a later buy that spot is short of is offered its own move. With the mode not
- * known, it is refused naming the unknown mode, and nothing is signed.
- */
 export function SpotShortOffer({
   owner,
   venueName,
@@ -604,7 +571,6 @@ export function SpotShortOffer({
   owner: string;
   venueName: string;
   mode: AccountModeState;
-  /** What the buy locks in USDC, as the venue's preview says, while spot is short of it; null while it is not. */
   lock: string | null;
   onLanded: () => void;
 }) {

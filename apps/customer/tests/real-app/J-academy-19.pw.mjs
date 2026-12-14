@@ -172,7 +172,15 @@ test(`${J} #4 a specialist room page shows its pinned lessons in the host's orde
   await expect(days).toHaveCount(2);
   // The day headings are the browser's own day for each start; the stack's browser runs in UTC.
   const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const heading = (iso) => new Intl.DateTimeFormat('en', { dateStyle: 'full', timeZone: zone }).format(new Date(iso));
+  const heading = (iso) => {
+    const part = Object.fromEntries(
+      new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long', year: 'numeric', timeZone: zone })
+        .formatToParts(new Date(iso))
+        .map((p) => [p.type, p.value]),
+    );
+    const thisYear = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: zone }).format(new Date());
+    return part.year === thisYear ? `${part.day} ${part.month}` : `${part.day} ${part.month} ${part.year}`;
+  };
   await expect(days.nth(0).locator('h4')).toHaveText(heading(sooner.startsAt));
   await expect(days.nth(1).locator('h4')).toHaveText(heading(later.startsAt));
   const soonerRow = days.nth(0).locator(`[data-room-calendar-session="${sooner.id}"]`);

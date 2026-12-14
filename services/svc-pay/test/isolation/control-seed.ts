@@ -1,11 +1,3 @@
-/**
- * W1 CONTROL-ROOM ROWS FOR THE ISOLATION WORLD.
- *
- * Every number here is a TEST VALUE (control.testkit.ts), not a proposal for a real tier. The seed gives
- * each of the eight merchants a tier, a payout destination and ONE pending payout approval made by its
- * own owner (the maker), so an id-taking `merchantControl.*` procedure has a real row to aim at. It also
- * leaves the founder side a real, one-shot target for each founder procedure that takes an id.
- */
 import { founderChangeHash } from '@intafaced/contracts/founder-change-hash';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -16,7 +8,6 @@ import { teamAccessPorts } from '../../src/control/access.js';
 import { MerchantPayoutDestinationStore } from '../../src/merchant-payout-destination.js';
 import { applyChange, FOUNDER_1, TEST_GLOBAL_RULE, TEST_TIER } from '../../src/control/control.testkit.js';
 
-/** Approval needed from 50, two founders from 1000: the seeded settlements (net 97.5) need a checker and no founder. */
 export const ISOLATION_TIER = {
   ...TEST_TIER,
   id: 'iso-tier',
@@ -33,22 +24,15 @@ export interface ControlSeedEntity {
 }
 
 export interface ControlSeed {
-  /** tag -> the pending approval its owner (the maker) requested on `settlementId`. */
   readonly approvalIds: Readonly<Record<string, string>>;
-  /** A pending approval that needs founders and already has its merchant-side checker: the founder positive control signs it. */
   readonly founderApprovalId: string;
   readonly founderApprovalHash: string;
-  /** Pending requests opened by a DIFFERENT founder, for the founder positive controls of the two `confirm` procedures. */
   readonly pendingMerchantChangeId: string;
   readonly pendingConfigureId: string;
-  /** The hash each pending request was stored under; a confirm must carry it. */
   readonly pendingMerchantChangeHash: string;
   readonly pendingConfigureHash: string;
-  /** The merchant the pending merchant change names, and the one the founder positive control submits against. */
   readonly changeMerchantId: string;
-  /** The profile version the founder `changes.submit` positive control expects. */
   readonly changeMerchantVersion: string;
-  /** One pending limit ask, closed by the founder positive control. */
   readonly pendingLimitRequestId: string;
 }
 
@@ -84,7 +68,6 @@ export async function seedControl(
     approvalIds[e.tag] = approval.approvalId;
   }
 
-  // The founder-side payout approval: needs founders, merchant-side checker already done (by someone who is nobody's maker).
   const target = entities[entities.length - 1]!;
   const rows = await sql<Array<{ id: string; payload_hash: string }>>`
     UPDATE pay.control_payout_approvals
@@ -92,7 +75,6 @@ export async function seedControl(
      WHERE id = ${approvalIds[target.tag]!}
      RETURNING id, payload_hash`;
 
-  // A merchant change another founder has already submitted, and a tier change likewise.
   const changeMerchant = entities[entities.length - 2]!;
   const versionRows = await sql<Array<{ version: string }>>`
     SELECT version FROM pay.control_merchant_profiles WHERE merchant_id = ${changeMerchant.merchantId}`;

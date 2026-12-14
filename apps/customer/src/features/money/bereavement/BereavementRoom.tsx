@@ -1,4 +1,3 @@
-// volt-room: /bank/safety/bereavement
 import { useState, type FormEvent } from 'react';
 import { Button, DateInput } from '@intafaced/ui/lit';
 import { FlowTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';
@@ -13,12 +12,7 @@ import {
   useSafetySend,
   sendBereavement,
 } from '../safety-ack';
-
-/**
- * Report a death (BK-safe-03, J-bank-18 #6), on the flow template. A family member, an executor or a law firm reports that
- * a customer has died; `support.safety.reportBereavement` opens one bereavement request on the support desk and
- * acknowledges it once with a reference. The acknowledgement is the same whether or not the named person had an account.
- */
+import { utcDay } from '../../../shared/time';
 
 const RELATIONS: readonly [SupportBereavementRelation, Extract<SafetyCopyKey, `relation${string}`>][] = [
   ['spouse_or_partner', 'relationSpouse'],
@@ -46,7 +40,7 @@ export function BereavementRoom() {
     /^\d{4}-\d{2}-\d{2}$/.test(form.dateOfDeath) &&
     form.reporterName.trim().length >= 2 &&
     form.reporterContact.trim().length >= 3;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = utcDay(Date.now());
 
   async function submit(e: FormEvent) {
     e.preventDefault();

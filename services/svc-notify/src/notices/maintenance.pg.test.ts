@@ -11,8 +11,6 @@ import { PostgresNoticeStore } from './board.pg.js';
 import { MaintenanceLifecycle, moveVerdict, maintenanceState } from './maintenance.js';
 import { SqlMaintenanceStore } from './maintenance.pg.js';
 
-/** The maintenance lifecycle on the real tables: offsets stored, moves decided one at a time, reminders taken once. */
-
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? process.env.TEST_DATABASE_URL;
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const AUTHOR = 'de5c0000-3333-4333-8333-333333333333';
@@ -135,8 +133,6 @@ if (!available) {
       });
       const [row] = await client!<{ components: string[] }[]>`SELECT components FROM notify.notices WHERE id = ${published.id}`;
       expect(row?.components).toEqual(['market-btc-usdc']);
-      // The database trigger widens only market names on a maintenance row; any other name the page lacks is refused there
-      // too (an unpublished draft, so only that trigger can answer).
       const unpublished = await b.draft(AUTHOR, {
         kind: 'maintenance',
         title: `TEST pg market maintenance draft ${run}-${n}`,
@@ -163,7 +159,6 @@ if (!available) {
     it('stores the offsets with the notice, and lists moves and a closed window', async () => {
       const window = await publish(-5, [15, 5]);
       expect((await board().maintenanceNotice(window.id))?.reminderOffsets).toEqual([15, 5]);
-      // What the approval bound stays as published: the offsets are held by the published-row trigger too.
       await expect(client!`UPDATE notify.notices SET reminder_offsets = '{1}' WHERE id = ${window.id}`).rejects.toThrow(
         /notice_published_immutable/,
       );

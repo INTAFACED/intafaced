@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 
 /**
@@ -89,9 +90,11 @@ function threadsOf(pid, proc) {
 
 const TICKS_PER_SECOND = 100;
 
-const kept = (list) => list.filter((p) => p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
+const kept = (list) =>
+  list.filter((p) => p.type === 'browser' || p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
+const kindOf = (p) => (p.type === 'GPU' ? 'gpu' : /NetworkService/.test(p.type) ? 'network' : p.type);
 
-/** The browser's renderers, GPU process and network service, with their threads, as `processesWhileStuck` compares them. */
+/** The browser process, its renderers, GPU process and network service, with their threads, as `processesWhileStuck` compares them. */
 export async function processSample(browserCdp, { proc = '/proc', within = 5_000 } = {}) {
   const signal = AbortSignal.timeout(within);
   const late = new Promise((_, reject) => {
@@ -125,11 +128,163 @@ export async function processesWhileStuck(browserCdp, before, { proc = '/proc', 
       .slice(0, BUSIEST_THREADS)
       .map((t) => `${t.name} ${(t.used / TICKS_PER_SECOND / seconds).toFixed(2)}`);
     return [
-      `${p.type === 'renderer' ? 'renderer' : p.type === 'GPU' ? 'gpu' : 'network'} ${p.id}`,
+      `${kindOf(p)} ${p.id}`,
       was ? `cpu ${((p.cpuTime - was.cpuTime) / seconds).toFixed(2)} s/s` : 'cpu not read',
       main ? `main ${main.state}${main.wait ? ` ${main.wait}` : ''}` : 'main not read',
       ...(busiest.length ? [`busiest ${busiest.join(', ')}`] : []),
     ].join(', ');
   });
   return `over ${seconds.toFixed(1)} s: ${words.length ? words.join('; ') : 'no renderer named'}`;
+}
+
+/** How many frames of a frozen process's main thread are named. */
+const STACK_FRAMES = 16;
+
+/** Runs a command, killed after `within` ms; resolves its exit code and output, never rejects. */
+function runBounded(cmd, args, within) {
+  return new Promise((resolve) => {
+    execFile(
+      cmd,
+      args,
+      { timeout: within, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, env: { ...process.env, DEBIAN_FRONTEND: 'noninteractive' } },
+      (error, stdout, stderr) =>
+        resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: `${stdout}${stderr}` }),
+    );
+  });
+}
+
+const asRoot = (cmd, args) => (process.getuid?.() === 0 ? [cmd, args] : ['sudo', ['-n', cmd, ...args]]);
+
+const debuggers = new WeakMap(); // run -> its debugger, found once
+/**
+ * A debugger that may attach to the browser's processes: gdb, run as root (a renderer is not the test's child, so Yama's
+ * ptrace scope refuses it otherwise). A GitHub-hosted runner has passwordless sudo but no gdb, so there it is installed
+ * the first time a page freezes, never on a run where none does. Resolves `{ gdb }` or `{ why }`.
+ */
+function debuggerFor(run) {
+  if (!debuggers.has(run)) debuggers.set(run, findDebugger(run));
+  return debuggers.get(run);
+}
+async function findDebugger(run) {
+  {
+    if (process.platform !== 'linux') return { why: 'reads Linux processes' };
+    if (process.getuid?.() !== 0 && (await run('sudo', ['-n', 'true'], 5_000)).code !== 0)
+      return { why: 'no root: sudo asks for a password' };
+    if ((await run(...asRoot('gdb', ['--version']), 10_000)).code === 0) return { gdb: true };
+    if (process.env.GITHUB_ACTIONS !== 'true') return { why: 'no gdb on this machine' };
+    const install = asRoot('apt-get', ['install', '-y', '-q', '--no-install-recommends', 'gdb']);
+    if ((await run(...install, 120_000)).code !== 0) {
+      await run(...asRoot('apt-get', ['update', '-q']), 120_000);
+      if ((await run(...install, 120_000)).code !== 0) return { why: 'gdb not installed' };
+    }
+    return { gdb: true };
+  }
+}
+
+/** A process's mapped files as [start, end, file offset, file name], for naming a stripped frame by its library and offset. */
+function parseMaps(text) {
+  return text
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/))
+    .filter((f) => f.length >= 6 && f[5].startsWith('/'))
+    .map(([range, , offset, , , file]) => {
+      const [start, end] = range.split('-').map((h) => BigInt(`0x${h}`));
+      return { start, end, offset: BigInt(`0x${offset}`), name: file.split('/').pop() };
+    });
+}
+
+/** gdb's backtrace of one thread (the attached process's main thread) in words: each frame's function where it has a name, and its library and offset. */
+export function framesInWords(backtrace, mapsText = '') {
+  const maps = parseMaps(mapsText);
+  const frames = [];
+  for (const line of backtrace.split('\n')) {
+    const m = /^#\d+\s+(?:(0x[0-9a-f]+) in )?(\S+)(?:.*? from (\S+))?/.exec(line.trim());
+    if (!m) continue;
+    const [, address, name, from] = m;
+    if (address && BigInt(address) === 0n) continue; // the unwinder's end, no frame
+    let place = from ? from.split('/').pop() : '';
+    if (address) {
+      const at = BigInt(address);
+      const map = maps.find((r) => at >= r.start && at < r.end);
+      if (map) place = `${map.name}+0x${(at - map.start + map.offset).toString(16)}`;
+      else if (!place) place = address;
+    }
+    frames.push([name === '??' ? '' : name, place].filter(Boolean).join(' '));
+    if (frames.length === STACK_FRAMES) break;
+  }
+  return frames;
+}
+
+/**
+ * Where each of the browser's processes (`list`, a processSample's) was waiting while a page was frozen outside its own
+ * script, in words for the run's log: its main thread's user-space stack, read with gdb as root. `futex_do_wait` says only
+ * that a thread waits; the stack says on what (a synchronous IPC to the GPU or the browser, a lock, a task). Each process is
+ * given up after `within` ms, and finding (or, on CI, installing) gdb after `findWithin` ms, so a frozen page's close
+ * stays bounded. `run(cmd, args, within)` is the command runner.
+ */
+export async function stacksWhileStuck(list, { run = runBounded, within = 30_000, findWithin = 180_000 } = {}) {
+  const signal = AbortSignal.timeout(findWithin);
+  const late = new Promise((resolve) =>
+    signal.addEventListener('abort', () => resolve({ why: `no debugger in ${findWithin} ms` }), { once: true }),
+  );
+  const ready = await Promise.race([debuggerFor(run), late]);
+  if (!ready?.gdb) return `stacks not read: ${ready?.why ?? 'no debugger'}`;
+  const words = await Promise.all(
+    list.map(async (p) => {
+      const pid = String(p.id);
+      const [maps, bt] = await Promise.all([
+        run(...asRoot('cat', [`/proc/${pid}/maps`]), within),
+        run(
+          ...asRoot('gdb', [
+            '-p',
+            pid,
+            '-batch',
+            '-nx',
+            '-q',
+            '-ex',
+            'set pagination off',
+            '-ex',
+            'set print frame-arguments none',
+            '-ex',
+            `bt ${STACK_FRAMES}`,
+          ]),
+          within,
+        ),
+      ]);
+      const frames = framesInWords(bt.out, maps.code === 0 ? maps.out : '');
+      return `${kindOf(p)} ${pid} main: ${frames.length ? frames.join(' < ') : `not read (gdb exit ${bt.code})`}`;
+    }),
+  );
+  return `stacks: ${words.length ? words.join('; ') : 'no process named'}`;
+}
+
+/**
+ * Which side of a page frozen outside its own script stopped answering, in words for the run's log. A new DevTools session
+ * (`openSession()`) asks the browser for the page's history, which the browser process answers itself, and asks the page
+ * to evaluate `1`, which its renderer's main thread answers. The browser answering and the page not means the renderer's
+ * main thread is held in a wait of its own (a synchronous call another process never answers); both answering means the
+ * page's earlier sessions stopped being answered while the page itself still runs; neither means the browser is stuck.
+ * Each ask is given up after `within` ms, so a frozen page's close stays bounded.
+ */
+export async function sidesAnswering(openSession, { within = 5_000 } = {}) {
+  const bounded = (asked) => {
+    const started = Date.now();
+    const signal = AbortSignal.timeout(within);
+    return Promise.race([
+      Promise.resolve(asked).then(
+        (value) => ({ value, words: `answered in ${Date.now() - started} ms` }),
+        (e) => ({ words: `refused: ${e?.message ?? e}` }),
+      ),
+      new Promise((resolve) => signal.addEventListener('abort', () => resolve({ words: `no answer in ${within} ms` }), { once: true })),
+    ]);
+  };
+  const opened = await bounded(openSession());
+  if (!opened.value) return `a new session: ${opened.words}`;
+  const session = opened.value;
+  const [browser, page] = await Promise.all([
+    bounded(session.send('Page.getNavigationHistory')),
+    bounded(session.send('Runtime.evaluate', { expression: '1', returnByValue: true })),
+  ]);
+  session.detach?.().catch(() => {});
+  return `a new session: the browser ${browser.words}, the page ${page.words}`;
 }

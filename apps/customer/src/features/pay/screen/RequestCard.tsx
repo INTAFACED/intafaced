@@ -26,19 +26,18 @@ import { absoluteLink, canShare, copyText, shareLink } from './share';
 import { QrCode } from './QrCode';
 import type { IdentityState } from './identity-state';
 import { AskAPerson, RequestLists } from './ServerRequests';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { keyOf } from '../../../shared/object-key';
 import { useReadFor } from '../../../shared/read-for';
 
 const DOLLAR_COINS = ['USDT', 'USDC', 'USD'];
 
-/** Assets the customer can be paid in: the main space of each asset. Dollar coins first, then by ticker. */
 export function receivableAssets(spaces: readonly { assetId: string; kind: 'primary' | 'named' }[]): string[] {
   const codes = [...new Set(spaces.filter((space) => space.kind === 'primary').map((space) => space.assetId))];
   return codes.sort((a, b) => Number(DOLLAR_COINS.includes(b)) - Number(DOLLAR_COINS.includes(a)) || a.localeCompare(b));
 }
 
-/** Request money (/pay/request): make a payment link, list the links made here, and pay a link someone sent. */
 export function RequestCard({ identity }: { identity: IdentityState }) {
   const { api, userId } = useSession();
   const pay = useMemo(() => createPersonalPayApi(api, userId), [api, userId]);
@@ -48,7 +47,6 @@ export function RequestCard({ identity }: { identity: IdentityState }) {
   const assets = useReadFor(`${userId}:${attempt}`, keyOf(pay), async (signal) => {
     const result = await pay.spaces(signal);
     if (result.ok) return receivableAssets(result.data);
-    // A refusal (a person not yet verified) is said in its own words; only a read that broke is a failure.
     const failure = classifyFailure(result);
     return failure.kind === 'refused' ? { refused: failure.code } : ('error' as const);
   });
@@ -95,7 +93,8 @@ export function RequestCard({ identity }: { identity: IdentityState }) {
 }
 
 function CreateRequest({ userId, payeeId, assets }: { userId: string; payeeId: string; assets: string[] }) {
-  const { t, requestedLocale } = personalCopy.useCopy();
+  const { t } = personalCopy.useCopy();
+  const { timeZone } = usePreferences();
   const toast = useToast();
   const [asset, setAsset] = useState(assets[0] ?? '');
   const [amount, setAmount] = useState('');
@@ -134,7 +133,7 @@ function CreateRequest({ userId, payeeId, assets }: { userId: string; payeeId: s
     const result = await shareLink(absoluteLink(entry.path), t('shareTitle'));
     if (result === 'failed') await copy(entry);
   }
-  const when = (iso: string) => localeDateTime(new Date(iso), undefined, requestedLocale);
+  const when = (iso: string) => stamp(iso, timeZone);
 
   return (
     <>
@@ -258,7 +257,6 @@ function CreateRequest({ userId, payeeId, assets }: { userId: string; payeeId: s
   );
 }
 
-/** Pay a request: check a link someone sent, show what it asks, then hand it to Send, which still reviews everything. */
 function PayARequest() {
   const { t } = personalCopy.useCopy();
   const [raw, setRaw] = useState('');

@@ -1,38 +1,21 @@
-/**
- * Futures executions (J-derivatives-04 step 1, D-orders-03): every change to the caller's futures positions that a
- * trade or the venue made, newest first. Read only, from stored rows:
- *
- *   · a fill of one of their orders through the book (`trade.futures_order_fills`, applied): `open` when it opened or
- *     grew a position, `close` when it reduced one, `liquidation` when the order was a liquidation order;
- *   · an auto-deleverage pair they were on either side of (`trade.futures_adl_pairs`, applied): `adl`, at the
- *     bankruptcy price the pair was struck at.
- *
- * A dated contract's settlement closes positions at the fixing without a fill; it is read from the closed positions,
- * not repeated here. Nothing here holds or moves money, and no figure is computed that a row does not store.
- */
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { FUTURES_ORDER_ORIGINS, type FuturesOrderOrigin } from './matched-orders.js';
 
 export const FUTURES_EXECUTION_KINDS = ['open', 'close', 'liquidation', 'adl'] as const;
 export type FuturesExecutionKind = (typeof FUTURES_EXECUTION_KINDS)[number];
-/** The largest page one read may ask for; a blank or larger limit refuses rather than picking one. */
 export const FUTURES_EXECUTIONS_LIMIT_MAX = 200;
-export const FUTURES_EXECUTIONS_CURSOR_INVALID = 'trade.invalid_cursor';
+const FUTURES_EXECUTIONS_CURSOR_INVALID = 'trade.invalid_cursor';
 
 export interface FuturesExecution {
-  /** Stable per execution: the fill's key, or `adl:<pair>`. */
   readonly id: string;
   readonly kind: FuturesExecutionKind;
   readonly symbol: string;
   readonly side: 'buy' | 'sell';
   readonly qty: string;
   readonly price: string;
-  /** The trading fee this execution paid; null for an ADL pair, which charges none. */
   readonly fee: string | null;
-  /** Maker or taker on the book; null for an ADL pair, which is not a match. */
   readonly feeRole: 'maker' | 'taker' | null;
-  /** The profit or loss this execution realised; null for an opening fill, which realises none. */
   readonly realizedPnl: string | null;
   readonly orderId: string | null;
   readonly origin: FuturesOrderOrigin | null;
@@ -45,9 +28,7 @@ export interface FuturesExecutionQuery {
   readonly limit: number;
   readonly symbol?: string | null;
   readonly kind?: FuturesExecutionKind | null;
-  /** Only the fills of this one order. */
   readonly orderId?: string | null;
-  /** The `next` of the previous page. */
   readonly before?: string | null;
 }
 
@@ -76,16 +57,14 @@ interface Row {
   order_label: string | null;
   position_id: string;
   at: Date;
-  /** The time as the database holds it, to the microsecond, for the cursor. */
   at_key: string;
 }
 
-/** The cursor is the last row's time and id, so a page never repeats or skips a row that shares a timestamp. */
-export function encodeExecutionCursor(atMicros: string, id: string): string {
+function encodeExecutionCursor(atMicros: string, id: string): string {
   return Buffer.from(JSON.stringify([atMicros, id]), 'utf8').toString('base64url');
 }
 
-export function decodeExecutionCursor(cursor: string): { atMicros: string; id: string } | null {
+function decodeExecutionCursor(cursor: string): { atMicros: string; id: string } | null {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
     if (!Array.isArray(parsed) || parsed.length !== 2 || typeof parsed[0] !== 'string' || typeof parsed[1] !== 'string') return null;

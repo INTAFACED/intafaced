@@ -19,19 +19,13 @@ use crate::book::order_book::OrderBook;
 use crate::journal::record::JournalRecord;
 use crate::journal::replay::{ENGINE_CONTROL_KINDS, js_sort_cmp};
 
-/// The snapshot's format. A snapshot of another refuses the start rather than be misread.
 pub const SNAPSHOT_FORMAT: i64 = 1;
 
-/// The records a cold start reads beside the books, kept as they are journalled.
 #[derive(Debug, Default, Clone)]
 pub(super) struct Carry {
-    /// Every mode, switch, dead session, listing, evidence and rulebook record, in journal order.
     control: Vec<JournalRecord>,
-    /// The `in_flight` records whose order no later amend or cancel named, in journal order.
     in_flight: Vec<JournalRecord>,
-    /// The orders with an `inFlight: true` record (`hydrateFromJournal`'s test), kept for the orders still carried.
     in_flight_true: HashSet<String>,
-    /// Every journalled submit's client order id claim.
     claims: ClientIds,
 }
 
@@ -43,7 +37,6 @@ fn order_id(record: &JournalRecord) -> Option<&str> {
 }
 
 impl Carry {
-    /// Take one record, as the journal admitted it.
     pub(super) fn observe(&mut self, record: &JournalRecord) {
         let kind = record.kind().unwrap_or("");
         match kind {
@@ -70,8 +63,6 @@ impl Carry {
         }
     }
 
-    /// The carried records, for the rebuilders that read records: the control records, then the open `in_flight`
-    /// ones. No rebuilder reads one kind against the other's order.
     pub(super) fn records(&self) -> Vec<JournalRecord> {
         self.control
             .iter()
@@ -80,7 +71,6 @@ impl Carry {
             .collect()
     }
 
-    /// The sessions reported dead, as replay's walk collects them.
     pub(super) fn dead_sessions(&self) -> Vec<String> {
         self.control
             .iter()
@@ -92,7 +82,6 @@ impl Carry {
             .collect()
     }
 
-    /// Whether an order had an `inFlight: true` record.
     pub(super) fn in_flight_true(&self, id: &str) -> bool {
         self.in_flight_true.contains(id)
     }
@@ -103,8 +92,6 @@ impl Carry {
 
     fn to_json(&self) -> Json {
         let carried: HashSet<&str> = self.in_flight.iter().filter_map(order_id).collect();
-        // An order no carried record names is not open: a later `in_flight` for it is journalled `inFlight: true`, so
-        // its mark is not needed again.
         let mut marked: Vec<&String> = self
             .in_flight_true
             .iter()
@@ -173,7 +160,6 @@ impl Carry {
     }
 }
 
-/// The snapshot a cold start can start after: the engine's books and carry at `journal_seq` records.
 pub(super) fn write(journal_seq: usize, books: &HashMap<String, OrderBook>, carry: &Carry) -> Json {
     let mut ids: Vec<&String> = books.keys().collect();
     ids.sort_by(|a, b| js_sort_cmp(a, b));
@@ -196,7 +182,6 @@ pub(super) fn write(journal_seq: usize, books: &HashMap<String, OrderBook>, carr
     ])
 }
 
-/// What a snapshot restores.
 pub(super) struct Restored {
     pub journal_seq: usize,
     pub books: HashMap<String, OrderBook>,

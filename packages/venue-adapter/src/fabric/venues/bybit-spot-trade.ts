@@ -27,7 +27,6 @@ import { assertTradeBookPayoutGradeBeforePlace } from '../trade-payout-gate.js';
 
 const REST_BASE = 'https://api.bybit.com';
 const RECV_WINDOW = '5000';
-/** Same numbers as `BYBIT_SPOT_RATE_LIMIT` / `BYBIT_IP_BACKOFF_MS` — do not import (cycle). */
 const RATE_LIMIT = { venueId: 'bybit-spot', capacity: 600, windowMs: 5_000 } as const;
 const IP_BACKOFF_MS = 600_000;
 const RATE_LIMIT_RET_CODES = new Set([10_006, 10_018]);
@@ -43,8 +42,7 @@ function unavailable(reason: VenueUnavailableReason, message: string, sent: bool
   throw new VenueUnavailableError(VENUE.id, reason, message, sent);
 }
 
-/** Taker fee as a fraction of notional. Null when the venue does not publish one rate. */
-export function bybitTakerCommissionRate(body: unknown): Amount | null {
+function bybitTakerCommissionRate(body: unknown): Amount | null {
   if (!body || typeof body !== 'object') return null;
   const list = (body as { result?: { list?: unknown } }).result?.list;
   if (!Array.isArray(list) || list.length !== 1) return null;
@@ -61,8 +59,7 @@ export function bybitTakerCommissionRate(body: unknown): Amount | null {
   }
 }
 
-/** Tick, step and min notional. A missing filter is unknown. */
-export function bybitSymbolFilters(raw: Record<string, unknown>): {
+function bybitSymbolFilters(raw: Record<string, unknown>): {
   tickSize: Amount;
   stepSize: Amount;
   minNotional: Amount;
@@ -91,12 +88,6 @@ function venueSymbolOf(unified: string): string {
   return unified.replace(/[/:]/g, '').toUpperCase();
 }
 
-/**
- * Bybit reports `cumExecFee` on the order row. Nothing filled is not a fee:
- * `feePaid` stays null so a zero is not invented. A missing fee on a fill stays
- * unknown (null) so the book refuses it. A single `cumFeeDetail` key names the
- * asset; more than one key leaves the asset unknown rather than summing them.
- */
 function bybitReportedFee(row: Record<string, unknown>, executed: bigint): { feePaid: VenueOrder['feePaid']; feeAsset: string | null } {
   if (executed === 0n) return { feePaid: null, feeAsset: null };
   const raw = row.cumExecFee;
@@ -171,8 +162,6 @@ export function mapBybitSpotOrder(row: Record<string, unknown>, unified: string,
   if (sideRaw !== 'buy' && sideRaw !== 'sell') {
     unavailable('malformed', `side ${sideRaw || '(empty)'} is not a known Bybit side`, sent);
   }
-  // cumExecQty is always base. Market qty may be quote value (Bybit's market-buy default), so
-  // never derive remaining from it unless the unit is base; sells default to base when absent.
   const quantityUnit = row.marketUnit ?? '';
   if (typeRaw === 'market' && quantityUnit !== 'baseCoin' && !(sideRaw === 'sell' && quantityUnit === '')) {
     fail('spot market quantity unit must be baseCoin');
@@ -208,7 +197,6 @@ export interface BybitSpotTradeOptions {
   readonly restBase?: string;
   readonly clock?: () => number;
   readonly governor?: RateLimitGovernor;
-  /** Depth for the payout-grade snapshot. Unset refuses — never invent 200. */
   readonly snapshotLimit?: number;
 }
 
@@ -274,7 +262,6 @@ export class BybitSpotTrade implements TradeAdapter {
       payload.price = formatAmount(request.price!);
       payload.timeInForce = request.postOnly ? 'PostOnly' : (request.timeInForce ?? 'GTC');
     } else {
-      // Unified amounts are base quantity; Bybit market buys default to quote value.
       payload.marketUnit = 'baseCoin';
     }
     await this.#signed('POST', '/v5/order/create', payload, keys, 'placeOrder', false);
@@ -323,12 +310,6 @@ export class BybitSpotTrade implements TradeAdapter {
     return mapBybitSpotOrder(row as Record<string, unknown>, symbol, new Date(this.#clock()), false);
   }
 
-  /**
-   * Closed spot orders leave the realtime list. An empty history is a confirmed
-   * miss (`null`). An empty realtime list is not — the caller has to ask here.
-   * Without `window`, Bybit returns the last 7 days only. `startTime`/`endTime`
-   * are the claim window, so an order older than that default is still found.
-   */
   async fetchClosedOrder(symbol: string, clientOrderId: string, window?: ClosedOrderWindow): Promise<VenueOrder | null> {
     const keys = requireCredentials(VENUE.id, 'fetchClosedOrder', this.#credentials);
     const params: Record<string, string> = {
@@ -378,7 +359,6 @@ export class BybitSpotTrade implements TradeAdapter {
     });
   }
 
-  /** Taker fee fraction. Null when the account endpoint does not publish one rate. */
   async commissionRate(symbol: string): Promise<Amount | null> {
     const keys = requireCredentials(VENUE.id, 'commissionRate', this.#credentials);
     const body = await this.#signed(
@@ -391,7 +371,6 @@ export class BybitSpotTrade implements TradeAdapter {
     return bybitTakerCommissionRate(body);
   }
 
-  /** Instrument filters. Null when the symbol is absent or a filter is missing. */
   async symbolFilters(symbol: string): Promise<{ tickSize: Amount; stepSize: Amount; minNotional: Amount } | null> {
     const native = venueSymbolOf(symbol);
     const url = `${this.#restBase}/v5/market/instruments-info?category=spot&symbol=${encodeURIComponent(native)}`;
@@ -413,10 +392,6 @@ export class BybitSpotTrade implements TradeAdapter {
     return bybitSymbolFilters(match as Record<string, unknown>);
   }
 
-  /**
-   * `sent` is true when a place POST was already dispatched. The place POST
-   * itself flips to sent at the moment it is handed to the transport.
-   */
   async #signed(
     method: 'GET' | 'POST',
     path: string,

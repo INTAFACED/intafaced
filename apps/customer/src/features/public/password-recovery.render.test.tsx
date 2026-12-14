@@ -1,21 +1,11 @@
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
-// Server rendering runs no effects, so the support service never answers. This stands in for "it answered, and holds no
-// address": the build address (VITE_SUPPORT_EMAIL, read at call time) is then the only source, as these tests expect. The
-// hook's first answer already holds that address and nothing else, so only its status changes.
 vi.mock('../more', async (original) => {
   const real = await original<typeof import('../more')>();
   return { ...real, useSupportContact: () => ({ ...real.useSupportContact(), status: 'ready' as const }) };
 });
 
-// Same for the outreach desk: by default it answered and holds no join address or terms; a test may set what it holds.
 const partnerDesk = vi.hoisted(() => ({ read: { ok: true, joinUrl: null, partnerTerms: null, revision: 0 } as const as unknown }));
 vi.mock('./partner-settings', async (original) => {
   const real = await original<typeof import('./partner-settings')>();
@@ -28,9 +18,8 @@ vi.mock('./partner-settings', async (original) => {
 
 import { SessionProvider } from '../session';
 import { PasswordRecovery } from './PasswordRecovery';
-import { NoticeRoom as NoticePage } from './notices/NoticeRoom';
-import { AppPage } from './AppPage';
 import { PartnerPage } from './PartnerPage';
+import { PublicRoutes } from './PublicRoutes';
 
 const html = (node: React.ReactNode) => renderToString(<SessionProvider>{node}</SessionProvider>);
 const TEST_ADDRESS = 'support@example.test';
@@ -39,61 +28,46 @@ afterEach(() => {
   partnerDesk.read = { ok: true, joinUrl: null, partnerTerms: null, revision: 0 };
 });
 
-describe('/findPwd', () => {
-  vi.stubEnv('VITE_SUPPORT_EMAIL', TEST_ADDRESS);
-  const page = html(<PasswordRecovery />);
-  vi.unstubAllEnvs();
+const text = (markup: string) => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
-  it('shows the three steps in order and opens on the request step', () => {
-    const first = page.indexOf('Ask for a reset code');
-    const second = page.indexOf('Enter the code and a new password');
-    const third = page.indexOf('Sign in</h2>');
-    expect(first).toBeGreaterThan(-1);
-    expect(second).toBeGreaterThan(first);
-    expect(third).toBeGreaterThan(second);
-    expect(page).not.toContain('not switched on');
-    expect(page).not.toContain('Nothing you see on this page is sent anywhere');
+describe('/findPwd on the app design system (#15110)', () => {
+  // Catches: /findPwd falling back to the old kit, or its fields losing their form names so the reset posts empty; the journeys read labels, not the scope or the name attribute FormData needs.
+  it('draws the reset as an app panel with its three-step track, one lime key, and fields that keep their form names', () => {
+    const page = html(<PasswordRecovery />);
+    expect(page).toContain('data-system="app"');
+    expect(page).toContain('aria-label="Reset steps"');
+    expect(page).toContain('Step 1 of 3');
+    expect(page.match(/app-key--lime/g)).toHaveLength(1);
+    expect(page).toContain('name="email"');
+    expect(page).toContain('Other ways back in');
+    expect(page).not.toContain('lt-button');
   });
 
-  it('has one live email field, a send button and the forgot-handle button, with nothing switched off', () => {
-    const controls = page.match(/<(input|button)\b[^>]*>/g) ?? [];
-    expect(controls.length).toBe(3);
-    expect(page).toContain('I forgot my handle');
-    for (const control of controls) expect(control).not.toContain('disabled');
-    expect(page).toContain('type="email"');
-    expect(page).toMatch(/autocomplete="email"/i);
-    expect(page).not.toContain('type="password"');
-  });
-
-  it('gives a signed-out visitor a way to reach a person that is not the sign-in-only support desk', () => {
-    expect(page).toContain(`href="mailto:${TEST_ADDRESS}`);
-    expect(page).not.toContain('href="/support"');
-  });
-
-  it('says the support email is not set, with no mailto link and no address, when none is published', () => {
-    for (const blank of [undefined, '', '   ', 'not an address']) {
-      vi.stubEnv('VITE_SUPPORT_EMAIL', blank);
-      const unset = html(<PasswordRecovery />);
-      expect(unset).toContain('Support email is not set.');
-      expect(unset).not.toContain('mailto:');
-      expect(unset).not.toContain('@');
-    }
+  // Catches: anything not in the drawing coming back onto /findPwd, a drawn row leaving it, or a link with no token still offering Recover.
+  it('holds the drawn panels and rows and nothing else, and says a link with nothing in it does not work', () => {
+    const page = text(html(<PublicRoutes path="/findPwd" SharedResult={() => null} />));
+    for (const drawn of [
+      'Use a passkey',
+      'Sign in with a code',
+      'I lost my authenticator',
+      'I forgot my handle',
+      'I cannot sign in',
+      'Someone else got in?',
+      'My account is compromised',
+      'Official channels',
+      'What a reset does',
+    ])
+      expect(page).toContain(drawn);
+    for (const undrawn of ['Locked out? A person can help', 'How it works', 'Support email', 'Your money. Your decisions.'])
+      expect(page).not.toContain(undrawn);
+    const dead = text(html(<PasswordRecovery search="?at=recovery-link" />));
+    expect(dead).toContain('This link doesn’t work');
+    expect(dead).toContain('Send a new link');
+    expect(dead).not.toContain('Other ways back in');
   });
 });
 
 describe('other public pages', () => {
-  it('points at the inbox and help; the feed itself is read live and covered in notice-feed.render.test.tsx', () => {
-    const page = html(<NoticePage />);
-    expect(page).toContain('Notices');
-    expect(page).toContain('/help');
-  });
-
-  it('says there is no store app and shows how to keep the web app on the home screen', () => {
-    const page = html(<AppPage />);
-    expect(page).toContain('There is no store app');
-    expect(page).toContain('Add to Home Screen');
-  });
-
   it('points a partner enquiry at an email draft when no invitation address is configured, and never at a fake form', () => {
     vi.stubEnv('VITE_SUPPORT_EMAIL', TEST_ADDRESS);
     const page = html(<PartnerPage />);

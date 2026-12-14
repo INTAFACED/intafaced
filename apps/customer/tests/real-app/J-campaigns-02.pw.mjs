@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { connectBrowserWallet } from './wallet-page.mjs';
 import { signIn, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain, walletSection } from './dex.mjs';
 import { api, fund, journeyState, signOutBrowser, signUpInBrowser, STACK_PORTS, stackUrl, tool } from './stack.mjs';
@@ -126,6 +127,11 @@ const person = (handle) => ({
 async function verifyAs(page, who, level, tier) {
   await signIn(page, who);
   await page.goto('/verification');
+  // The request form is one tap away, in the level's own rung.
+  await page
+    .locator(`[data-testid="verification__rung"][data-level="${level.toLowerCase()}"]`)
+    .getByRole('button', { name: 'Verify to unlock', exact: true })
+    .click();
   await page.getByLabel('Level to request').selectOption({ label: level });
   await page.getByLabel('Country code').fill('DE');
   await page.getByRole('button', { name: 'Review request' }).click();
@@ -236,7 +242,7 @@ async function openVenue(page, who, privateKey) {
   const wallet = await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: testChain().gateUrl });
   await signIn(page, who);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   return wallet;
@@ -421,6 +427,7 @@ test(`${J} #1 does the first step by its real event, a deposit of TEST USDC from
 
 test(`${J} #2 finishes the last step and presses Claim before the identity check is done: a typed refusal naming the KYC gate; nothing about my documents is stored in the campaign`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(180_000);
   const { me, campaignId } = state('me', 'campaignId');
@@ -442,6 +449,8 @@ test(`${J} #2 finishes the last step and presses Claim before the identity check
   await expect(refusal).toHaveAttribute('data-code', 'campaigns.kyc_required');
   await expect(refusal).toContainText('This reward needs Full verification before it can be claimed');
   await expect(refusal).toContainText('Nothing about your documents is kept by this campaign.');
+  // The step's picture is the refusal on screen, before the reload below leaves it.
+  await stepPicture();
   // Nothing was written: no reward, and nothing from the identity check (tier, country, documents) is in the record.
   const after = await progressOf(me, campaignId);
   expect(after.reward).toBeNull();
@@ -660,9 +669,7 @@ test(`${J} #6 opens My Rewards and the connected wallet's activity: the reward o
 
   // The wallet's own activity, read from the chain's index: one incoming TEST USD transfer under the same transaction.
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey, rpcUrl: testChain().gateUrl });
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
-  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+  await connectBrowserWallet(page);
   await walletSection(page, 'Activity');
   const table = page.getByRole('region', { name: 'Activity' }).getByRole('table');
   const activity = table.locator(`tr[data-activity-row="${chainTx.toLowerCase()}"]`);
@@ -739,7 +746,7 @@ test(`${J} #7 opens the redemption log of the reward: the outcome, failure reaso
   await expect(page.getByRole('region', { name: 'Redemption log' }).locator('[data-outcome="paid"]')).toHaveCount(0);
 });
 
-test(`${J} #8 misses a day in a streak task: the streak resets at the zone boundary`, async ({ page }) => {
+test(`${J} #8 misses a day in a streak task: the streak resets at the zone boundary`, async ({ page, stepPicture }) => {
   test.setTimeout(240_000);
   const { me } = state('me');
   // A streak step: trade on three days in a row, days read in the platform time zone (the stack's TEST zone is UTC).
@@ -790,6 +797,8 @@ test(`${J} #8 misses a day in a streak task: the streak resets at the zone bound
   await expect(reset).toContainText('Streak reset');
   await expect(reset).toContainText('the run ended at midnight in the platform time zone (days in it: 1)');
   await expect(page.getByTestId('task-step').first()).toContainText('0 of 3 days in a row');
+  // The step's picture is the reset streak on screen, before the trade below starts a new run.
+  await stepPicture();
   const p = await progressOf(me, streak.id);
   expect(p.steps[0]).toMatchObject({ done: 0, complete: false, streak: { days: 0, best: 1, lastRun: 1, reset: true, resetsAt: null } });
 

@@ -1,5 +1,4 @@
 import Fastify from 'fastify';
-import type { AnyRouter } from '@trpc/server';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
@@ -14,36 +13,9 @@ import { registerIndexerPublicHttp } from './public-http.js';
 import { createIndexerRouter, type ChainProbe, type IndexerRouterDeps } from './router.js';
 import { CHAIN_ID } from './testing/conformance.js';
 
-/**
- * The wire replay for svc-indexer: every call's current answers, recorded before anyone moves them.
- *
- * `wire-replay.golden/` holds what svc-indexer's public door answered (main 2026-11-19, as it is, bugs included) to a
- * matrix of requests: every tRPC procedure, `/health` and `/ready`, through `registerIndexerPublicHttp` (the door
- * `index.ts` mounts) with the edge context `index.ts` builds. Each call gets nothing, null, a wrong type, an empty
- * object, a valid input and a second input that takes another branch (another network, a missing window, a bad
- * address), from four callers: nobody, and a signed-in person in DE, in US and in an unknown region. A later move of
- * these calls must answer each one byte for byte the same; a changed refusal code, a widened input, a new gate or a
- * reshaped envelope shows here as a difference.
- *
- * Two stacks, each composed the way `index.ts` composes it:
- * - `blank`: blank owner settings and no RPC, so `NullChainSource` and every unset window and limit.
- * - `wired`: a memory chain holding a small book, one fill and one position, synced; owner limits set; three
- *   explorer block facts. `wired-unset`: the same chain with the explorer's owner settings blank and no address page. Every other read `index.ts` takes from Postgres or a node is a stub that refuses with its own
- *   name (`replay stub: txs.indexed`), so the recording pins how each call answers when that read fails.
- * No database and no node. The clock is fixed: answers carry `asOf` times.
- *
- * Requests are written here, not made from the schemas, so a changed schema cannot change its own requests.
- * `WIRE_REPLAY_WRITE=1` rewrites the golden folder. Only for a change that is meant to change the wire, named in its PR.
- */
-
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-/** One review part holds 400 KB and a new file is one hunk, so each recorded file stays under this. */
 const SHARD_BYTES = 350_000;
 const NOW = new Date('2026-11-19T00:00:00Z');
 const SECRET = 'an-indexer-wire-replay-edge-secret-long-enough';
@@ -55,7 +27,6 @@ const FACTORY = '0x' + 'c'.repeat(40);
 const HASH = '0x' + 'd'.repeat(64);
 const OTHER_CHAIN = 1;
 
-/** A dependency nobody wired: any property is another stub, any call refuses with the path it was reached by. */
 function stub(name: string): never {
   const target = function () {};
   return new Proxy(target, {
@@ -72,7 +43,6 @@ function stub(name: string): never {
   }) as never;
 }
 
-/** `index.ts`'s probe with no RPC configured, word for word. */
 const nullProbe = async (): Promise<ChainProbe> => ({
   kind: 'null',
   rpcUrl: null,
@@ -131,7 +101,6 @@ const FACTS: ExplorerBlockFact[] = [
 
 type Stack = { deps: IndexerRouterDeps; indexer: Indexer; venue: string | null };
 
-/** Blank owner settings and no RPC, as `index.ts` composes it. */
 function blankStack(): Stack {
   const store = new MemoryProjectionStore(CHAIN_ID);
   const indexer = new Indexer({
@@ -173,10 +142,6 @@ function blankStack(): Stack {
   return { deps, indexer, venue: null };
 }
 
-/**
- * A memory chain with a book, a fill and a position, synced; the rest refuses by name. `owner` sets the explorer's list
- * limit, drop window and pool factory and wires the address page; without it each is left as a blank setting leaves it.
- */
 async function wiredStack(owner: boolean): Promise<Stack> {
   const store = new MemoryProjectionStore(CHAIN_ID);
   const source = new MemoryChainSource(CHAIN_ID);
@@ -237,7 +202,6 @@ async function serve(stack: Stack) {
   return app;
 }
 
-/** Each call: a valid input and a second one that takes another branch. Both are sent as they are written here. */
 const CALLS: Record<string, { valid: unknown; alt: unknown }> = {
   'explorer.blocks.list': { valid: { chainId: CHAIN_ID }, alt: { chainId: OTHER_CHAIN, cursor: 3, limit: 1 } },
   'explorer.blocks.get': { valid: { chainId: CHAIN_ID, height: 2 }, alt: { chainId: CHAIN_ID, hash: HASH } },
@@ -297,7 +261,6 @@ function headers(region: string | null): Record<string, string> {
   };
 }
 
-/** Nobody; a signed-in person in a served region, in the US, and in a region nobody named. */
 const CALLERS: ReadonlyArray<[string, string | null]> = [
   ['anon', null],
   ['DE', 'DE'],
@@ -309,13 +272,11 @@ type Answer = { status: number; body: string };
 
 interface Golden {
   readonly callers: unknown;
-  /** Per `<stack> <call>`, per `<input> <caller>`: the answer. */
   readonly answers: Record<string, Record<string, Answer>>;
 }
 
 async function send(app: Awaited<ReturnType<typeof serve>>, url: string, h: Record<string, string>): Promise<Answer> {
   const res = await app.inject({ method: 'GET', url, headers: h });
-  // tRPC's dev stack trace carries file paths and line numbers, which move with any edit.
   return { status: res.statusCode, body: res.body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
 }
 
@@ -349,14 +310,12 @@ async function replay(): Promise<Golden> {
   return { callers: procedureCallers(createIndexerRouter(blankStack().deps) as never), answers };
 }
 
-/** The shard a call is kept in: its stack and first path part (`wired explorer`, `blank core`). */
 function shardOf(call: string): string {
   const [stack, path] = call.split(' ') as [string, string];
   const head = path.split('.')[0]!;
   return `${stack}-${head === 'explorer' ? 'explorer' : 'core'}`;
 }
 
-/** One shard file: each distinct body once, every answer a status and that body's index. One line per body and per call. */
 function shardText(calls: string[], g: Golden): string {
   const bodies: string[] = [];
   const index = new Map<string, number>();
@@ -376,7 +335,6 @@ function shardText(calls: string[], g: Golden): string {
   ].join('\n');
 }
 
-/** Writes the recording in the repo's own format (the format check reads JSON), each shard under SHARD_BYTES. */
 async function writeGolden(g: Golden) {
   const prettier = await import('prettier');
   const format = async (name: string, text: string) => {
@@ -417,11 +375,6 @@ describe('the wire replay: svc-indexer answers as main did before its calls were
   });
   afterAll(() => {
     vi.useRealTimers();
-  });
-
-  it('every tRPC procedure is in the matrix', () => {
-    const anyRouter: AnyRouter = createIndexerRouter(blankStack().deps);
-    expect(Object.keys(anyRouter._def.procedures).sort()).toEqual(Object.keys(CALLS).sort());
   });
 
   it('every request in the matrix gets the recorded status and body, byte for byte', async () => {

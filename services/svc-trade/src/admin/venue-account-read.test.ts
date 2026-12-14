@@ -18,17 +18,12 @@ import {
   venueOrdersReadWire,
 } from './venue-account-read.js';
 
-// J-derivatives-26 #8: a founder reads one person's venue account, its margin now and its ratio history, every figure
-// the venue's own with its as-of time; the read is audited before the venue is asked, and changes nothing. Every figure
-// is TEST.
-
 const a = parseAmount;
 const XCRS = TEST_VENUE_MARKETS.find((m) => m.symbol === 'XCRS-PERP')!;
 const PERSON = '33333333-3333-4333-8333-3333333333a1';
 const FOUNDER = { userId: 'founder-a', sid: 's-f', scopes: ['admin:read'] } as Principal;
 const CUSTOMER = { userId: PERSON, sid: 's-c', scopes: ['trade:read'] } as Principal;
 
-/** The readings kept in memory, as the SQL store keeps them: a reading equal to the latest is not kept again. */
 class MemorySamples implements MarginSampleStore {
   readonly rows = new Map<string, VenueMarginSample[]>();
   private key = (x: UserVenueAccount) => `${x.venueId}:${x.owner}:${x.subAccount ?? ''}`;
@@ -85,7 +80,6 @@ async function world() {
   };
   await onVenue(maker, cross);
   await onVenue(maker, order('sell', 'maker:ask'));
-  // The person's own actions, signed through our door: the store names their venue account.
   for (const [key, intent] of [
     ['cross:me', cross],
     ['order:me:open', order('buy', 'order:me:open')],
@@ -117,10 +111,9 @@ async function world() {
 describe('readVenueAccounts (J-derivatives-26 #8)', () => {
   it("reads the person's venue account, its margin now and its ratio history as the venue reported them, audited first", async () => {
     const w = await world();
-    // The person's own reads kept the venue's readings: healthy at 100, then a margin call at 96.50.
     await w.samples.record(w.me.account, await w.sim.accountSummary(w.me.account));
     w.tick(5000);
-    await w.samples.record(w.me.account, await w.sim.accountSummary(w.me.account)); // the same reading: not kept again
+    await w.samples.record(w.me.account, await w.sim.accountSummary(w.me.account));
     w.sim.setMark('XCRS-PERP', a('96.5'));
     w.tick(5000);
     const call = await w.sim.accountSummary(w.me.account);
@@ -137,13 +130,10 @@ describe('readVenueAccounts (J-derivatives-26 #8)', () => {
     expect(read).toMatchObject({ userId: PERSON, venueId: w.sim.venue.id, source: w.sim.venue.displayName, auditId: 'audit-1' });
     expect(read.accounts.map((x) => x.owner)).toEqual([w.me.owner]);
     const [account] = read.accounts;
-    // Now: the venue's cross margin, exact.
     expect(account!.now).toEqual(sampleOf(await w.sim.accountSummary(w.me.account)));
     expect(account!.now?.crossState).toBe('margin_call');
-    // History, newest first: the margin call, then healthy; the repeated healthy reading was kept once.
     expect(account!.history.map((h) => h.crossState)).toEqual(['margin_call', 'healthy']);
     expect(account!.history[0]!.marginRatio).toEqual(call.value.cross!.marginRatio);
-    // On the wire: decimal strings and ISO times.
     const wire = TRADE_ADMIN_VENUE_ACCOUNTS_GET.output.parse(venueAccountsReadWire(read));
     expect(wire.accounts[0]!.history[0]).toMatchObject({ equity: formatAmount(call.value.cross!.equity), asOf: call.asOf.toISOString() });
   });
@@ -208,7 +198,6 @@ describe('readVenueOrders (J-ops-console-02 #3)', () => {
         placedAt,
       },
     ]);
-    // The maker's order is on another person's account: never this person's.
     expect(read.orders.every((o) => o.owner === w.me.owner)).toBe(true);
     const wire = TRADE_ADMIN_VENUE_ACCOUNTS_ORDERS.output.parse(venueOrdersReadWire(read));
     expect(wire.orders[0]).toMatchObject({ amount: '50', price: '100', placedAt: placedAt.toISOString() });

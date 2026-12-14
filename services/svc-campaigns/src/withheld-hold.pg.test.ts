@@ -90,7 +90,6 @@ describe.skipIf(!available)('a reward withheld at payout keeps the hold it has n
     );
     balances.set(OURS, unitsOf(seedAmt, 6)!);
 
-    // Account is active during claimOnce(), then freezes before risk.judge() inside saga.attempt(), then unfreezes.
     const statuses: CampaignParticipant['status'][] = ['active', 'frozen', 'active', 'active'];
     let reads = 0;
     const participants = {
@@ -171,11 +170,9 @@ describe.skipIf(!available)('a reward withheld at payout keeps the hold it has n
     await campaigns.join({ campaignId: c.id, accountId: ME });
     await db!.sql`INSERT INTO campaigns.task_completions (campaign_id, account_id, completed_at) VALUES (${c.id}, ${ME}, ${now()})`;
 
-    // First claim: written qualified with hold_until = t0 + 1h, then risk.judge sees 'frozen' -> 'withheld' with hold_until intact.
     const first = await tasks.claim({ campaignId: c.id, accountId: ME, forwarded: { 'x-intafaced-principal': ME } });
     expect(first.reward.state).toBe('withheld');
 
-    // Account unfreezes 1 second later and re-claims: still 59m59s before hold_until.
     clock = t0 + 1000;
     await tasks.claim({ campaignId: c.id, accountId: ME, forwarded: { 'x-intafaced-principal': ME } });
 
@@ -185,7 +182,6 @@ describe.skipIf(!available)('a reward withheld at payout keeps the hold it has n
     expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
     expect(transfers).toEqual([]);
 
-    // The hold it has left ends with the account active: the check at hold end releases it, and it is paid once.
     clock = t0 + HOUR + 1000;
     await tasks.releaseHolds();
     expect((await payer.pass()).sent).toBe(1);

@@ -9,7 +9,6 @@ const MISSING: Record<'market-unset' | 'lawyer' | 'value-unset', string> = {
   'value-unset': 'A figure this notice must state isn’t set yet.',
 };
 
-/** Moments drawn as the risk band at the top of the room. */
 export const BAND_MOMENTS: ReadonlySet<LegalMomentId> = new Set(
   Object.values(LEGAL_MOMENTS)
     .filter((m) => m.placement === 'frame-top')
@@ -19,18 +18,11 @@ export const BAND_MOMENTS: ReadonlySet<LegalMomentId> = new Set(
 export interface RegistryLegalSlotProps {
   moment: LegalMomentId;
   market: Market;
-  /** ISO date the screen is shown on; dated wording switches on it. Defaults to today. */
   on?: string;
   values?: Readonly<Record<string, string | undefined>>;
-  /** Opens the risk summary ("Take 2 mins to learn more"). */
   onLink?: () => void;
 }
 
-/**
- * One legal moment in the market in force, drawn by the kit's LegalSlot. This wrapper alone reads the registry:
- * fixed text goes in exactly as the rule gives it (the rule's link becomes the kit's learn-more button), and
- * anything else becomes the designed "wording missing" refusal in the same slot, so nothing is invented.
- */
 export function RegistryLegalSlot({ moment, market, on, values, onLink }: RegistryLegalSlotProps) {
   const today = on ?? new Date().toISOString().slice(0, 10);
   const r = resolveLegal(moment, market, today, values);
@@ -48,7 +40,6 @@ export function RegistryLegalSlot({ moment, market, on, values, onLink }: Regist
     return <LegalSlot {...common} className={band ? 'lt-legal-band' : undefined} text={null} missing={`${MISSING[r.reason]}${ref}`} />;
   }
   const link = r.runs.find((run) => run.link);
-  // Without a handler the link's words stay in the text, so the fixed wording is never cut short.
   const body = r.runs
     .filter((run) => !run.link || !onLink)
     .map((run) => run.text)

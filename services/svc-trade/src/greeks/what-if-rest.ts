@@ -1,8 +1,3 @@
-/**
- * CARD H7 — what-if/greeks HTTP door.
- *
- * No ledger port. Unlinked native refuses numbers. Decimal strings when linked.
- */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, requireScope } from '@intafaced/auth';
 import type { EdgeRequest } from '@intafaced/contracts';
@@ -12,13 +7,10 @@ import { GREEKS_WHAT_IF_PATH, whatIfVanillaGreeks } from './what-if.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { privateWrite } from '../route-inventory.js';
 
-export { GREEKS_WHAT_IF_PATH };
-
 export interface GreeksWhatIfRestDeps {
   edgeSecret: string;
   edgeTrust?: EdgeTrust;
   serviceName: string;
-  /** Injected in tests. Production uses createGreeksAdapter() (env-linked). */
   adapter?: GreeksAdapter;
 }
 
@@ -26,7 +18,6 @@ function sendError(reply: FastifyReply, status: number, code: string, message: s
   return reply.code(status).send({ error: code, message });
 }
 
-/** Read-only QuantLib what-if. This route never receives a ledger port. */
 export function registerGreeksWhatIfRest(app: FastifyInstance, deps: GreeksWhatIfRestDeps): void {
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 

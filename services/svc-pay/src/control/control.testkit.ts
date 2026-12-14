@@ -8,7 +8,6 @@ import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { ChangeService, type ChangeTarget } from './changes.js';
 
-/** Shared setup for the control-room database tests. Every number here is a TEST VALUE, not a business number. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 export const migrations = readdirSync(drizzle)
@@ -52,7 +51,6 @@ export function principal(userId: string, over: Partial<Principal> = {}): Princi
   } as Principal;
 }
 
-/** TEST VALUE tier: not a proposal for a real one. */
 export const TEST_TIER = {
   id: 'test-tier',
   name: 'TEST VALUE tier',
@@ -70,7 +68,6 @@ export const TEST_TIER = {
   approvalTtlSeconds: 3600,
 };
 
-/** TEST VALUE global rule: 250 bps + 0.30 flat, 40 bps spread, platform keeps the fraction. */
 export const TEST_GLOBAL_RULE = {
   assetCode: 'USDT',
   bands: [{ fromAmount: '0', feeBps: 250, flatFee: '0.3' }],
@@ -95,7 +92,6 @@ async function currentVersion(sql: postgres.Sql, target: ChangeTarget): Promise<
   return r[0]!.v;
 }
 
-/** Submit as founder 1 and confirm as founder 2, the way a real change goes. Throws unless it ends `changed` or `noop`. */
 export async function applyChange(changes: ChangeService, sql: postgres.Sql, target: ChangeTarget) {
   const requestId = randomUUID();
   const expectedVersion = await currentVersion(sql, target);

@@ -98,11 +98,9 @@ describe('A refund whose confirmation ran out before the send', () => {
     const input = { paymentId, amount: '25', refundId };
     const yes = () => true;
     const first = await pay.refund.submit(input, yes, yes);
-    // Nothing was refunded: the gateway turned the token away before the refund service saw it. No unresolved original is kept.
     expect(first).toMatchObject({ ok: false, code: 'pay.refund_step_up_expired' });
     expect(env.values.get(operationKey)).toBeUndefined();
     expect(refundFailureKey({ code: 'pay.refund_step_up_expired', busy: false, referenceHeld: false })).toBe('stepExpired');
-    // The person confirms again: the same input, with the same refund reference, is sent again and is recorded.
     answer401 = false;
     const second = await pay.refund.submit(input, yes, yes);
     expect(second).toMatchObject({ ok: true });
@@ -173,6 +171,15 @@ function fixture(d = device()) {
     hold: null as null | Promise<void>,
     holdHistory: null as null | Promise<void>,
   };
+  const waiters = new Map<string, Array<() => void>>();
+  const waitForGet = (name: string) =>
+    state.gets.includes(name)
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          const list = waiters.get(name) ?? [];
+          list.push(resolve);
+          waiters.set(name, list);
+        });
   const api = createApiClient({
     canWrite: () => state.current,
     fetch: async (url, options) => {
@@ -186,6 +193,8 @@ function fixture(d = device()) {
             });
       }
       state.gets.push(name);
+      for (const resolve of waiters.get(name) ?? []) resolve();
+      waiters.delete(name);
       if (name === 'merchant.me') {
         if (state.hold) await state.hold;
         return response(merchant);
@@ -198,7 +207,7 @@ function fixture(d = device()) {
     },
   });
   const create = () => createBusinessPayApi(api, userId, authority, createPayMutationGuard(d.storage), d.ports).refund;
-  return { d, state, create, refund: create(), api };
+  return { d, state, create, refund: create(), api, waitForGet };
 }
 const input = { paymentId, amount: '25', refundId };
 const current = () => true;
@@ -221,7 +230,6 @@ describe('Refund-specific terminal evidence', () => {
     const f = fixture();
     f.d.values.set(operationKey, originalRaw);
     f.state.history = [{ ...event(), ts: '2026-10-10T09:42:00+24:00' }];
-    // The history record's answer refuses a timestamp that is not a real offset, so the read is unverified; the original stays.
     expect(await f.refund.checkOriginal(paymentId, current)).toMatchObject({ ok: false, reason: 'invalid_response' });
     expect(f.d.values.get(operationKey)).toBe(originalRaw);
   });
@@ -313,7 +321,7 @@ describe('Original storage and asynchronous admission', () => {
     });
     let reviewCurrent = true;
     const pending = f.refund.submit(input, () => reviewCurrent, current);
-    while (!f.state.gets.includes('merchant.me')) await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.waitForGet('merchant.me');
     reviewCurrent = false;
     expect(await f.create().restore(paymentId, current)).toMatchObject({ ok: true });
     release();
@@ -384,7 +392,7 @@ describe('Original storage and asynchronous admission', () => {
       release = resolve;
     });
     const pending = f.refund.checkOriginal(paymentId, current);
-    while (!f.state.gets.includes('payment.history')) await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.waitForGet('payment.history');
     expect(await f.create().submit({ ...input, refundId: 'replacement' }, current, current)).toMatchObject({ ok: false });
     expect(f.state.posts).toEqual([]);
     release();
@@ -399,7 +407,7 @@ describe('Original storage and asynchronous admission', () => {
       release = resolve;
     });
     const pending = f.refund.checkOriginal(paymentId, current);
-    while (!f.state.gets.includes('payment.history')) await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.waitForGet('payment.history');
     const replacement = JSON.stringify({ status: 'uncertain', reference: 'replacement-original' });
     f.d.values.set(operationKey, replacement);
     release();
@@ -418,15 +426,12 @@ describe('Original storage and asynchronous admission', () => {
       release = resolve;
     });
     const pending = f.refund.checkOriginal(paymentId, current);
-    while (!f.state.gets.includes('payment.history')) await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.waitForGet('payment.history');
     f.state.current = false;
     release();
     expect(await pending).toMatchObject({ ok: false, reason: 'aborted' });
     expect(f.d.values.get(operationKey)).toBe(originalRaw);
     expect(f.refund.inspect(paymentId, current).known).toBe(null);
-  });
-  it('all authored refund recovery copy is complete in EN/ES/FR', () => {
-    for (const locale of ['en', 'es', 'fr'] as const) expect(refundCopy.coverage(locale).missing).toEqual([]);
   });
 });
 

@@ -4,6 +4,7 @@ const en = {
   templatesTitle: 'Templates',
   templatesIntro: 'Start from a template. Choosing one makes a new draft for you; nothing runs and nothing is charged.',
   useServiceStarter: 'Use the service starter',
+  makeFromStarter: 'Make a service agent',
   startBlank: 'Start blank',
   assistantTitle: 'Draft with the assistant',
   assistantBlocked: 'Drafting with the assistant waits on the owner’s choice of model. The rest of the builder works without it.',
@@ -138,6 +139,7 @@ const en = {
   openSession: 'Open a session',
   agentStatusTitle: 'Agent status',
   status_active: 'Active',
+  status_paused: 'Paused',
   status_disabled: 'Disabled',
   disabledNote: 'An operator has switched this agent off. It opens no new session and starts no new run until two founders restore it.',
   code_agent_disabled: 'This agent is switched off by an operator, so it opens no new session or run.',
@@ -151,6 +153,8 @@ const en = {
   bg_done: 'Done in the background (TEST): {total} steps',
   bg_stopped_quarantined: 'Stopped: agent quarantined',
   bg_stopped_kind: 'Stopped: agent’s kind switched off',
+  bg_stopped_paused: 'Stopped: you paused this agent',
+  code_agent_paused: 'You paused this agent. Resume it and it runs again.',
   bg_stopped_other: 'Stopped',
   runsEmpty: 'This agent has not run.',
   runWhen: 'When',
@@ -285,6 +289,11 @@ const en = {
   fundsWalletInsufficient:
     'Wallet {address} holds {available} {token}, as {source} reported it at {asOf}. That is below this run’s worst case of {worstCase} {asset}, so it did not start. Nothing was charged.',
   fundsWalletUnread: 'The amount in wallet {address} could not be read, so this run did not start: {why} Nothing was charged.',
+  fundsPartnerInsufficient:
+    'Your payment method at {label} has {available} {asset} available, as {label} reported it at {asOf}. That is below this run’s worst case of {worstCase} {asset}, so it did not start. Nothing was charged.',
+  fundsPartnerInsufficientUndated:
+    'Your payment method at {label} has {available} {asset} available, as {label} reported it, with no time given. That is below this run’s worst case of {worstCase} {asset}, so it did not start. Nothing was charged.',
+  fundsPartnerUnnamed: 'your partner',
   fundsSourceChain: 'chain {chainId}, block {block}',
   fundsSourceTestChain: 'TEST chain {chainId}, block {block}',
   fundsWhy_payment_token_unset: 'the payment token wallets are checked in has not been set by the owner.',
@@ -300,6 +309,7 @@ const es = {
   templatesTitle: 'Plantillas',
   templatesIntro: 'Empieza desde una plantilla. Al elegir una se crea un borrador nuevo; no se ejecuta nada ni se cobra nada.',
   useServiceStarter: 'Usar el inicio de servicio',
+  makeFromStarter: 'Crear un agente de servicio',
   startBlank: 'Empezar en blanco',
   assistantTitle: 'Redactar con el asistente',
   assistantBlocked: 'Redactar con el asistente espera la elección de modelo del propietario. El resto del constructor funciona sin él.',
@@ -440,6 +450,7 @@ const es = {
   openSession: 'Abrir una sesión',
   agentStatusTitle: 'Estado del agente',
   status_active: 'Activo',
+  status_paused: 'En pausa',
   status_disabled: 'Desactivado',
   disabledNote: 'Un operador ha desactivado este agente. No abre ninguna sesión ni ejecución nueva hasta que dos fundadores lo restauren.',
   code_agent_disabled: 'Un operador ha desactivado este agente, así que no abre ninguna sesión ni ejecución nueva.',
@@ -453,6 +464,8 @@ const es = {
   bg_done: 'Terminada en segundo plano (TEST): {total} pasos',
   bg_stopped_quarantined: 'Detenida: agente en cuarentena',
   bg_stopped_kind: 'Detenida: tipo de agente desactivado',
+  bg_stopped_paused: 'Detenida: pausaste este agente',
+  code_agent_paused: 'Pausaste este agente. Reanúdalo y volverá a funcionar.',
   bg_stopped_other: 'Detenida',
   runsEmpty: 'Este agente no se ha ejecutado.',
   runWhen: 'Cuándo',
@@ -588,6 +601,11 @@ const es = {
   fundsWalletInsufficient:
     'La billetera {address} tiene {available} {token}, según {source} a las {asOf}. Es menos que el peor caso de esta ejecución, {worstCase} {asset}, así que no empezó. No se cobró nada.',
   fundsWalletUnread: 'No se pudo leer el importe de la billetera {address}, así que esta ejecución no empezó: {why} No se cobró nada.',
+  fundsPartnerInsufficient:
+    'Tu método de pago en {label} tiene {available} {asset} disponibles, según {label} a las {asOf}. Es menos que el peor caso de esta ejecución, {worstCase} {asset}, así que no empezó. No se cobró nada.',
+  fundsPartnerInsufficientUndated:
+    'Tu método de pago en {label} tiene {available} {asset} disponibles, según {label}, sin hora indicada. Es menos que el peor caso de esta ejecución, {worstCase} {asset}, así que no empezó. No se cobró nada.',
+  fundsPartnerUnnamed: 'tu socio',
   fundsSourceChain: 'la cadena {chainId}, bloque {block}',
   fundsSourceTestChain: 'la cadena TEST {chainId}, bloque {block}',
   fundsWhy_payment_token_unset: 'el propietario no ha fijado el token de pago con el que se comprueban las billeteras.',
@@ -603,6 +621,7 @@ const fr = {
   templatesTitle: 'Modèles',
   templatesIntro: 'Partez d’un modèle. En choisir un crée un nouveau brouillon ; rien ne s’exécute et rien n’est facturé.',
   useServiceStarter: 'Utiliser le modèle de service',
+  makeFromStarter: 'Créer un agent de service',
   startBlank: 'Partir de zéro',
   assistantTitle: 'Rédiger avec l’assistant',
   assistantBlocked: 'Rédiger avec l’assistant attend le choix de modèle du propriétaire. Le reste du constructeur fonctionne sans lui.',
@@ -747,6 +766,7 @@ const fr = {
   openSession: 'Ouvrir une session',
   agentStatusTitle: 'État de l’agent',
   status_active: 'Actif',
+  status_paused: 'En pause',
   status_disabled: 'Désactivé',
   disabledNote:
     'Un opérateur a désactivé cet agent. Il n’ouvre aucune nouvelle session ni exécution tant que deux fondateurs ne l’ont pas rétabli.',
@@ -761,6 +781,8 @@ const fr = {
   bg_done: 'Terminée en arrière-plan (TEST) : {total} étapes',
   bg_stopped_quarantined: 'Arrêtée : agent en quarantaine',
   bg_stopped_kind: 'Arrêtée : type d’agent désactivé',
+  bg_stopped_paused: 'Arrêtée : tu as mis cet agent en pause',
+  code_agent_paused: 'Tu as mis cet agent en pause. Reprends-le et il repart.',
   bg_stopped_other: 'Arrêtée',
   runsEmpty: 'Cet agent n’a pas tourné.',
   runWhen: 'Quand',
@@ -899,6 +921,11 @@ const fr = {
     'Le portefeuille {address} détient {available} {token}, selon {source} à {asOf}. C’est moins que le pire cas de cette exécution, {worstCase} {asset} ; elle n’a pas commencé. Rien n’a été facturé.',
   fundsWalletUnread:
     'Le montant du portefeuille {address} n’a pas pu être lu ; cette exécution n’a pas commencé : {why} Rien n’a été facturé.',
+  fundsPartnerInsufficient:
+    'Votre moyen de paiement chez {label} dispose de {available} {asset}, selon {label} à {asOf}. C’est moins que le pire cas de cette exécution, {worstCase} {asset} ; elle n’a pas commencé. Rien n’a été facturé.',
+  fundsPartnerInsufficientUndated:
+    'Votre moyen de paiement chez {label} dispose de {available} {asset}, selon {label}, sans heure indiquée. C’est moins que le pire cas de cette exécution, {worstCase} {asset} ; elle n’a pas commencé. Rien n’a été facturé.',
+  fundsPartnerUnnamed: 'votre partenaire',
   fundsSourceChain: 'la chaîne {chainId}, bloc {block}',
   fundsSourceTestChain: 'la chaîne TEST {chainId}, bloc {block}',
   fundsWhy_payment_token_unset: 'le propriétaire n’a pas fixé le jeton de paiement avec lequel les portefeuilles sont vérifiés.',

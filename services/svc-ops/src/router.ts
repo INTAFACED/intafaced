@@ -95,11 +95,6 @@ import {
 } from '@intafaced/contracts/ops-restore-procedures';
 import { OPS_VENUE_ECONOMICS } from '@intafaced/contracts/ops-venue-economics-procedures';
 
-/**
- * Page size. Optional so omit reaches the named refuse
- * (`ops.*_list_limit_unset`) instead of a Zod "Required".
- * Blank is not 50; pass 50 explicitly when that is the page you want.
- */
 const listLimitField = z.number().int().min(1).max(OPS_LIST_LIMIT_CAP).optional();
 const listLimitInput = z.object({ limit: listLimitField }).optional();
 
@@ -226,64 +221,139 @@ const guards = { module: 'core-ops' as const, plane: 'fiat' as const };
 export interface OperatorDeskConfig {
   readonly now?: () => string;
   readonly restoreArchiveUrl?: string | null;
-  /**
-   * Reads the archive manifest for `restore.backups`. Absent means a configured URL stays
-   * `ops.restore_archive_unprobed` and the list stays empty.
-   */
   readonly restoreArchiveProbe?: (url: string) => Promise<RestoreArchiveProbeResult>;
-  /** Reconciliation alerts (OPS-reconciliation-03). Absent means every call refuses `ops.alert_storage_unconfigured`. */
   readonly reconciliationAlerts?: ReconciliationAlertStore;
-  /** Whether svc-ops is attached to the event bus now, for the platform incidents list. Absent reads detached. */
   readonly reconciliationBus?: () => 'attached' | 'detached';
   readonly approvals?: ApprovalConsumer;
-  /** Durable joint-restore stamps. Absent means stamping refuses `ops.restore_storage_unconfigured`. */
   readonly restoreStamps?: RestoreStampStore;
-  /** The four services' watermark reads, so a stamp keeps the integrity read with its position. Absent keeps none. */
   readonly restoreReader?: WatermarkReader;
-  /** The joint restore saga: runs, steps, gates. Absent means every run call refuses `ops.restore_storage_unconfigured`. */
   readonly restoreDesk?: RestoreDesk;
-  /** Durable venue cost entries. Absent means the venue economics calls refuse `ops.cost_storage_unconfigured`. */
   readonly venueCosts?: VenueCostStore;
-  /** The ledger's fee revenue read. Absent means the report says `ops.fee_revenue_unconfigured` and gives no net. */
   readonly feeRevenue?: FeeRevenuePort;
-  /** Durable alert rules. Absent means every alertRules call refuses `ops.alert_storage_unconfigured`. */
   readonly alertRules?: AlertRules;
   readonly alertState?: AlertStateStore;
-  /** Heartbeats, templates and the quality policy. Absent refuses ops.alert_storage_unconfigured. */
   readonly alertDesk?: AlertDeskStore;
-  /** Blank means a heartbeat is recorded but never judged overdue. */
   readonly alertHeartbeatMaxAgeSeconds?: number | null;
-  /** Protocol pool hide and market delist (D-order-controls-04). Absent means every call refuses `ops.protocol_listing_storage_unconfigured`. */
   readonly protocolListing?: ListingDesk;
-  /** Durable compliance cases. Absent means every compliance call refuses `ops.compliance_storage_unconfigured`. */
   readonly compliance?: ComplianceStore;
-  /** The founder console's maintenance mode. Absent means every call refuses `ops.console_mode_storage_unconfigured`. */
   readonly consoleMode?: ConsoleModeStore;
-  /** The console's announcement banner. Absent means every call refuses `ops.announcement_storage_unconfigured`. */
   readonly announcements?: AnnouncementStore;
-  /** Console preferences. Absent means every call refuses `ops.preferences_storage_unconfigured`. */
   readonly preferences?: PreferenceStore;
-  /** Service records per module (owner, dependencies, runbook). Absent means every call refuses `ops.service_storage_unconfigured`. */
   readonly serviceRecords?: ServiceRecordStore;
-  /** Staff incidents. Absent means every call refuses `ops.incident_storage_unconfigured`. */
   readonly incidents?: IncidentStore;
-  /** The owner's incident severities (`OPS_INCIDENT_SEVERITIES`). Absent or null: blank. */
   readonly incidentSeverities?: readonly string[] | null;
-  /** Staff holds on funds. Absent means every call refuses `ops.hold_storage_unconfigured`. */
   readonly staffHolds?: StaffHoldDesk;
-  /** Operator reversals of posted ledger transactions. Absent means every call refuses `ops.reversal_storage_unconfigured`. */
   readonly ledgerReversals?: LedgerReversalDesk;
-  /** Home's owner values for the public `home.config` read. Absent means every value is blank. */
   readonly homeConfig?: HomeConfig;
-  /** The prices Home and Assets value holdings with (`valuation.prices`); absent is unpublished. */
   readonly valuationPrices?: ValuationPrices;
-  /** The capital monitor's thresholds and breach alerts. Absent means every capital call refuses `ops.capital.storage_unconfigured`. */
   readonly capital?: CapitalStore;
-  /** The capital monitor's ledger and bank reads. Absent reads every source as not wired ("unknown"). */
   readonly capitalSources?: CapitalSources;
-  /** The capital monitor's venue reads (`capital/venues.ts`). Absent says `ops.capital.venue_not_connected`. */
   readonly capitalVenues?: () => Promise<OpsCapitalVenues>;
 }
+
+const inlineSchema1 = z.object({ ok: z.literal(true), service: z.literal('svc-ops') });
+const inlineSchema2 = z.object({
+  contacts: z.array(contactSchema),
+  identity: sourcedMeta,
+  support: sourcedMeta,
+});
+const inlineSchema3 = z.object({ displayName: z.string(), email: z.string().optional().nullable() });
+const inlineSchema4 = z.object({
+  members: z.array(teamMemberSchema),
+  identity: sourcedMeta,
+  payroll: z.object({
+    forbidden: z.literal(true),
+    code: z.literal(OPS_PAYROLL_INVENT_FORBIDDEN),
+  }),
+});
+const inlineSchema5 = z.object({ handle: z.string().optional(), role: z.string().optional() }).passthrough();
+const inlineSchema6 = z.object({}).passthrough().optional();
+const inlineSchema7 = z.object({
+  empty: z.boolean(),
+  status: z.enum(['ok', 'empty']),
+  mayLabelLive: z.boolean(),
+  freshness: z.string(),
+  points: z.array(pointSchema),
+});
+const inlineSchema8 = z.object({ projects: z.array(projectSchema) });
+const inlineSchema9 = z.object({ title: z.string() });
+const inlineSchema10 = z.object({ raises: z.array(raiseSchema) });
+const inlineSchema11 = z
+  .object({
+    name: z.string().optional(),
+    milestoneLabels: z.union([z.array(z.string()), z.string()]).optional(),
+    targetAmount: z.string().nullable().optional(),
+  })
+  .passthrough();
+const inlineSchema12 = z.object({ raiseId: z.string().optional(), limit: listLimitField }).optional();
+const inlineSchema13 = z.object({ milestones: z.array(milestoneSchema) });
+const inlineSchema14 = z.object({}).passthrough().optional();
+const inlineSchema15 = z.object({ records: z.array(structuredSchema) });
+const inlineSchema16 = z
+  .object({
+    name: z.string().optional(),
+    legLabels: z.union([z.array(z.string()), z.string()]).optional(),
+  })
+  .passthrough();
+const inlineSchema17 = z.object({
+  wrap: custodyWrapSchema,
+  freeze: custodyFreezeSchema,
+  tiers: z.array(custodyTierSchema),
+  approvals: z.array(custodyApprovalSchema),
+});
+const inlineSchema18 = z
+  .object({
+    fromTier: z.string().optional(),
+    toTier: z.string().optional(),
+    amount: z.string().nullable().optional(),
+  })
+  .passthrough();
+const inlineSchema19 = z.object({}).passthrough().optional();
+const inlineSchema20 = z.object({}).passthrough().optional();
+const inlineSchema21 = z.object({
+  asOf: z.string(),
+  wrap: custodyWrapSchema,
+  freeze: custodyFreezeSchema,
+  tiers: z.array(
+    z.object({
+      id: custodyTierId,
+      keyCount: z.null(),
+      code: z.literal(OPS_CUSTODY_KEYS_UNPUBLISHED),
+    }),
+  ),
+  pendingApprovals: z.array(custodyApprovalSchema),
+  balances: z.object({
+    status: z.literal('unconfigured'),
+    code: z.literal(OPS_CUSTODY_LEDGER_UNWIRED),
+  }),
+});
+const inlineSchema22 = z.object({
+  fromTier: z.string(),
+  toTier: z.string(),
+  amount: z.string().nullable().optional(),
+  idempotencyKey: z.string(),
+});
+const inlineSchema23 = z.object({ id: z.string().optional(), idempotencyKey: z.string().optional() }).optional();
+const inlineSchema24 = z.object({ restoreNo: z.string().min(1).max(128), cutOff: z.string(), idempotencyKey: z.string() });
+const inlineSchema25 = z.object({
+  restoreNo: z.string().min(1).max(128),
+  step: z.enum(['restore_clean', 'validate', 'preview']),
+  idempotencyKey: z.string(),
+});
+const inlineSchema26 = z.object({
+  restoreNo: z.string().min(1).max(128),
+  idempotencyKey: z.string(),
+  approvalId: z.string(),
+  operationId: z.string(),
+});
+const inlineSchema27 = z.object({
+  service: z.string(),
+  kind: z.string(),
+  watermark: z.string(),
+  idempotencyKey: z.string(),
+  approvalId: z.string(),
+  operationId: z.string(),
+});
 
 export function createOpsRouter(
   ops: OpsService,
@@ -310,19 +380,11 @@ export function createOpsRouter(
   };
   return router({
     ...(outreach ? { outreach: createOutreachRouter(outreach.crm, outreach.authority, outreach.publicSettings) } : {}),
-    health: publicProcedure
-      .output(z.object({ ok: z.literal(true), service: z.literal('svc-ops') }))
-      .query(() => ({ ok: true as const, service: 'svc-ops' as const })),
+    health: publicProcedure.output(inlineSchema1).query(() => ({ ok: true as const, service: 'svc-ops' as const })),
 
     contacts: operatorProcedure('admin:read', guards)
       .input(listLimitInput)
-      .output(
-        z.object({
-          contacts: z.array(contactSchema),
-          identity: sourcedMeta,
-          support: sourcedMeta,
-        }),
-      )
+      .output(inlineSchema2)
       .query(async ({ input }) => {
         try {
           const limit = assertOpsListLimit(input?.limit, OPS_CONTACTS_LIST_LIMIT_UNSET);
@@ -334,7 +396,7 @@ export function createOpsRouter(
       }),
 
     createContact: operatorProcedure('admin:write', guards)
-      .input(z.object({ displayName: z.string(), email: z.string().optional().nullable() }))
+      .input(inlineSchema3)
       .output(contactSchema)
       .mutation(({ input }) => {
         try {
@@ -346,16 +408,7 @@ export function createOpsRouter(
 
     team: operatorProcedure('admin:read', guards)
       .input(listLimitInput)
-      .output(
-        z.object({
-          members: z.array(teamMemberSchema),
-          identity: sourcedMeta,
-          payroll: z.object({
-            forbidden: z.literal(true),
-            code: z.literal(OPS_PAYROLL_INVENT_FORBIDDEN),
-          }),
-        }),
-      )
+      .output(inlineSchema4)
       .query(async ({ input }) => {
         try {
           const limit = assertOpsListLimit(input?.limit, OPS_TEAM_LIST_LIMIT_UNSET);
@@ -367,7 +420,7 @@ export function createOpsRouter(
       }),
 
     createTeamMember: operatorProcedure('admin:write', guards)
-      .input(z.object({ handle: z.string().optional(), role: z.string().optional() }).passthrough())
+      .input(inlineSchema5)
       .output(teamMemberSchema)
       .mutation(({ input }) => {
         try {
@@ -378,7 +431,7 @@ export function createOpsRouter(
       }),
 
     inventPayroll: operatorProcedure('admin:write', guards)
-      .input(z.object({}).passthrough().optional())
+      .input(inlineSchema6)
       .mutation(() => {
         try {
           ops.inventPayroll({});
@@ -388,15 +441,7 @@ export function createOpsRouter(
       }),
 
     revenue: operatorProcedure('admin:read', guards)
-      .output(
-        z.object({
-          empty: z.boolean(),
-          status: z.enum(['ok', 'empty']),
-          mayLabelLive: z.boolean(),
-          freshness: z.string(),
-          points: z.array(pointSchema),
-        }),
-      )
+      .output(inlineSchema7)
       .query(async () => {
         try {
           const out = await ops.revenue();
@@ -409,7 +454,7 @@ export function createOpsRouter(
     projects: router({
       list: operatorProcedure('admin:read', guards)
         .input(listLimitInput)
-        .output(z.object({ projects: z.array(projectSchema) }))
+        .output(inlineSchema8)
         .query(({ input }) => {
           try {
             const limit = assertOpsListLimit(input?.limit, OPS_PROJECTS_LIST_LIMIT_UNSET);
@@ -420,7 +465,7 @@ export function createOpsRouter(
           }
         }),
       create: operatorProcedure('admin:write', guards)
-        .input(z.object({ title: z.string() }))
+        .input(inlineSchema9)
         .output(projectSchema)
         .mutation(({ input }) => {
           try {
@@ -434,7 +479,7 @@ export function createOpsRouter(
     fundraising: router({
       list: operatorProcedure('admin:read', guards)
         .input(listLimitInput)
-        .output(z.object({ raises: z.array(raiseSchema) }))
+        .output(inlineSchema10)
         .query(({ input }) => {
           try {
             const limit = assertOpsListLimit(input?.limit, OPS_FUNDRAISING_LIST_LIMIT_UNSET);
@@ -445,15 +490,7 @@ export function createOpsRouter(
           }
         }),
       create: operatorProcedure('admin:write', guards)
-        .input(
-          z
-            .object({
-              name: z.string().optional(),
-              milestoneLabels: z.union([z.array(z.string()), z.string()]).optional(),
-              targetAmount: z.string().nullable().optional(),
-            })
-            .passthrough(),
-        )
+        .input(inlineSchema11)
         .output(raiseSchema)
         .mutation(({ input }) => {
           try {
@@ -463,8 +500,8 @@ export function createOpsRouter(
           }
         }),
       milestones: operatorProcedure('admin:read', guards)
-        .input(z.object({ raiseId: z.string().optional(), limit: listLimitField }).optional())
-        .output(z.object({ milestones: z.array(milestoneSchema) }))
+        .input(inlineSchema12)
+        .output(inlineSchema13)
         .query(({ input }) => {
           try {
             const limit = assertOpsListLimit(input?.limit, OPS_FUNDRAISING_MILESTONES_LIST_LIMIT_UNSET);
@@ -475,7 +512,7 @@ export function createOpsRouter(
           }
         }),
       fund: operatorProcedure('admin:write', guards)
-        .input(z.object({}).passthrough().optional())
+        .input(inlineSchema14)
         .mutation(({ input }) => {
           try {
             ops.fundRaise((input ?? {}) as Record<string, unknown>);
@@ -488,7 +525,7 @@ export function createOpsRouter(
     structured: router({
       list: operatorProcedure('admin:read', guards)
         .input(listLimitInput)
-        .output(z.object({ records: z.array(structuredSchema) }))
+        .output(inlineSchema15)
         .query(({ input }) => {
           try {
             const limit = assertOpsListLimit(input?.limit, OPS_STRUCTURED_LIST_LIMIT_UNSET);
@@ -499,14 +536,7 @@ export function createOpsRouter(
           }
         }),
       create: operatorProcedure('admin:write', guards)
-        .input(
-          z
-            .object({
-              name: z.string().optional(),
-              legLabels: z.union([z.array(z.string()), z.string()]).optional(),
-            })
-            .passthrough(),
-        )
+        .input(inlineSchema16)
         .output(structuredSchema)
         .mutation(({ input }) => {
           try {
@@ -520,14 +550,7 @@ export function createOpsRouter(
     custody: router({
       list: operatorProcedure('admin:read', guards)
         .input(listLimitInput)
-        .output(
-          z.object({
-            wrap: custodyWrapSchema,
-            freeze: custodyFreezeSchema,
-            tiers: z.array(custodyTierSchema),
-            approvals: z.array(custodyApprovalSchema),
-          }),
-        )
+        .output(inlineSchema17)
         .query(({ input }) => {
           try {
             const limit = assertOpsListLimit(input?.limit, OPS_CUSTODY_LIST_LIMIT_UNSET);
@@ -543,15 +566,7 @@ export function createOpsRouter(
           }
         }),
       createApproval: operatorProcedure('admin:write', guards)
-        .input(
-          z
-            .object({
-              fromTier: z.string().optional(),
-              toTier: z.string().optional(),
-              amount: z.string().nullable().optional(),
-            })
-            .passthrough(),
-        )
+        .input(inlineSchema18)
         .output(custodyApprovalSchema)
         .mutation(({ input }) => {
           try {
@@ -561,7 +576,7 @@ export function createOpsRouter(
           }
         }),
       wrap: operatorProcedure('admin:write', guards)
-        .input(z.object({}).passthrough().optional())
+        .input(inlineSchema19)
         .mutation(({ input }) => {
           try {
             ops.wrapKeys((input ?? {}) as Record<string, unknown>);
@@ -570,7 +585,7 @@ export function createOpsRouter(
           }
         }),
       execute: operatorProcedure('admin:write', guards)
-        .input(z.object({}).passthrough().optional())
+        .input(inlineSchema20)
         .mutation(({ input }) => {
           try {
             ops.executeApproval((input ?? {}) as Record<string, unknown>);
@@ -580,35 +595,10 @@ export function createOpsRouter(
         }),
       ops: router({
         status: scopedProcedure('admin:read', guards)
-          .output(
-            z.object({
-              asOf: z.string(),
-              wrap: custodyWrapSchema,
-              freeze: custodyFreezeSchema,
-              tiers: z.array(
-                z.object({
-                  id: custodyTierId,
-                  keyCount: z.null(),
-                  code: z.literal(OPS_CUSTODY_KEYS_UNPUBLISHED),
-                }),
-              ),
-              pendingApprovals: z.array(custodyApprovalSchema),
-              balances: z.object({
-                status: z.literal('unconfigured'),
-                code: z.literal(OPS_CUSTODY_LEDGER_UNWIRED),
-              }),
-            }),
-          )
+          .output(inlineSchema21)
           .query(() => custodyOpsStatus(ops.listCustody(), now())),
         createApproval: scopedProcedure('admin:treasury', guards)
-          .input(
-            z.object({
-              fromTier: z.string(),
-              toTier: z.string(),
-              amount: z.string().nullable().optional(),
-              idempotencyKey: z.string(),
-            }),
-          )
+          .input(inlineSchema22)
           .output(custodyApprovalSchema)
           .mutation(({ input }) => {
             try {
@@ -627,7 +617,7 @@ export function createOpsRouter(
             }
           }),
         execute: scopedProcedure('admin:treasury', guards)
-          .input(z.object({ id: z.string().optional(), idempotencyKey: z.string().optional() }).optional())
+          .input(inlineSchema23)
           .mutation(({ input }) => {
             try {
               ops.executeApproval((input ?? {}) as Record<string, unknown>);
@@ -654,7 +644,6 @@ export function createOpsRouter(
         },
         opsRefusal,
       ),
-      // A blank URL is unconfigured. A probe that fails or is unwired stays unprobed. A manifest is listed as returned.
       backups: mountRecord(
         OPS_RESTORE_BACKUPS,
         async () => {
@@ -703,7 +692,7 @@ export function createOpsRouter(
         opsRefusal,
       ),
       start: scopedProcedure('admin:treasury', guards)
-        .input(z.object({ restoreNo: z.string().min(1).max(128), cutOff: z.string(), idempotencyKey: z.string() }))
+        .input(inlineSchema24)
         .mutation(async ({ ctx, input }) => {
           try {
             return await requireRestoreDesk(desks.restoreDesk).start({ ...input, actor: ctx.principal.userId });
@@ -712,13 +701,7 @@ export function createOpsRouter(
           }
         }),
       step: scopedProcedure('admin:treasury', guards)
-        .input(
-          z.object({
-            restoreNo: z.string().min(1).max(128),
-            step: z.enum(['restore_clean', 'validate', 'preview']),
-            idempotencyKey: z.string(),
-          }),
-        )
+        .input(inlineSchema25)
         .mutation(async ({ ctx, input }) => {
           try {
             return await requireRestoreDesk(desks.restoreDesk).step({ ...input, actor: ctx.principal.userId });
@@ -727,14 +710,7 @@ export function createOpsRouter(
           }
         }),
       finalize: scopedProcedure('admin:treasury', guards)
-        .input(
-          z.object({
-            restoreNo: z.string().min(1).max(128),
-            idempotencyKey: z.string(),
-            approvalId: z.string(),
-            operationId: z.string(),
-          }),
-        )
+        .input(inlineSchema26)
         .mutation(async ({ ctx, input }) => {
           try {
             return await requireRestoreDesk(desks.restoreDesk).finalize({ ...input, actor: ctx.principal.userId });
@@ -743,16 +719,7 @@ export function createOpsRouter(
           }
         }),
       record: scopedProcedure('admin:treasury', guards)
-        .input(
-          z.object({
-            service: z.string(),
-            kind: z.string(),
-            watermark: z.string(),
-            idempotencyKey: z.string(),
-            approvalId: z.string(),
-            operationId: z.string(),
-          }),
-        )
+        .input(inlineSchema27)
         .mutation(async ({ ctx, input }) => {
           try {
             const posture = archivePosture(desks.restoreArchiveUrl);
@@ -798,7 +765,6 @@ export function createOpsRouter(
         }),
     }),
 
-    // admin:read, not ops:read: the report is operator-only, and ops:read is held by ordinary sessions.
     venueEconomics: mountRecord(
       OPS_VENUE_ECONOMICS,
       async ({ input }) => {
@@ -861,7 +827,7 @@ export function createOpsRouter(
     capital: createCapitalRouter(
       new CapitalDesk({
         store: desks.capital,
-        sources: desks.capitalSources ?? createCapitalSources({}),
+        sources: desks.capitalSources ?? createCapitalSources({ s2s: undefined }),
         approvals: desks.approvals,
         ...(desks.capitalVenues ? { venues: desks.capitalVenues } : {}),
         now: () => new Date(now()),

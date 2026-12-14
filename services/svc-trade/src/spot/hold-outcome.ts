@@ -1,7 +1,3 @@
-/**
- * Idempotency key `recipes.orderHold` posts.
- * Read this key back after an unknown post. Do not invent a second key.
- */
 export function orderHoldIdempotencyKey(orderId: string): string {
   return `order.hold:${orderId}`;
 }

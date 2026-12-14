@@ -5,17 +5,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { configureStatusPage, loadStatusDesk, recordStatusReading } from '@/lib/notify/status-server';
 
-/**
- * The status page desk.
- *
- *   GET                                    the definition, the page a visitor reads now, and the read time
- *   POST { op: 'configure', ...change }    replace the components and owner values from the revision read, with a reason
- *   POST { op: 'record', componentId, state, source }   one reading of one component, entered by hand; this server stamps
- *                                                       its time, never the founder's browser
- *
- * Founder-only. svc-notify records the founder from their own token; this console never names an actor. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

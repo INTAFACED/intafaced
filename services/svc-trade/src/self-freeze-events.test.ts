@@ -7,10 +7,6 @@ import {
   type SelfFreezeConsumers,
 } from './self-freeze-events.js';
 
-// J-wallet-13 #1 at svc-trade's edge: identity's `selfFreezeApplied` reaches each of the three places svc-trade keeps an
-// agent permission (live runs, agent accounts and their assistant, own-agent allowances), once per freeze. Each part's
-// own revoke is proven in its own test (live-runs, agent-orders, own-agent-trading). TEST ids only.
-
 const USER = '11111111-1111-4111-8111-1111111111d1';
 const FREEZE = '44444444-4444-4444-8444-4444444444d1';
 const key = (freezeId: string) => `identity.self_freeze.frozen:${freezeId}`;
@@ -74,7 +70,6 @@ describe("the owner's own freeze event in svc-trade (J-wallet-13 #1)", () => {
     expect(calls.map(([name]) => name)).toEqual([...ALL_NAMES]);
     await bus.publish('selfFreezeApplied', payload, { idempotencyKey: key(FREEZE) });
     expect(calls).toHaveLength(ALL_NAMES.length * 2);
-    // Done now: a third delivery changes nothing.
     await bus.publish('selfFreezeApplied', payload, { idempotencyKey: key(FREEZE) });
     expect(calls).toHaveLength(ALL_NAMES.length * 2);
   });

@@ -12,11 +12,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 const slotOf = (v: OwnerValueView) => `${v.key}:${v.plan ?? ''}`;
 const utcSecond = (iso: string) => `${iso.slice(0, 19).replace('T', ' ')} UTC`;
 
-/**
- * The alert owner values svc-notify enforces (J-charts-desk-18 #5 #6): the price-alert quota per plan and the trigger-log
- * retention. Each row says what applies now and where it comes from; a save needs a reason and is kept in the history with
- * who and when. A blank value clears it to "Not set", and the customer action that needs it refuses.
- */
 export function AlertOwnerValuesPanel({ initial }: { initial: AlertOwnerValuesView }) {
   const [view, setView] = useState(initial);
   const [draft, setDraft] = useState<Record<string, string>>({});

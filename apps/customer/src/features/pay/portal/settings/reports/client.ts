@@ -22,7 +22,6 @@ export const reportsApi = ({ mutateRecord, queryRecord }: SettingsBTools) => ({
         {
           limit: 25,
           ...(cursor ? { cursor } : {}),
-          // The page's filter text is sent as before; the service checks it against its own list and refuses any other.
           ...(f.kind ? { kind: f.kind as ExportListInput['kind'] } : {}),
           ...(f.status ? { status: f.status as ExportListInput['status'] } : {}),
           ...(f.from ? { from: f.from } : {}),
@@ -40,6 +39,5 @@ export const reportsApi = ({ mutateRecord, queryRecord }: SettingsBTools) => ({
   }) => mutateRecord(PAY_MERCHANT_OPS_EXPORTS_CREATE, input),
   reportDownload: (jobId: string) => queryRecord(PAY_MERCHANT_OPS_EXPORTS_DOWNLOAD, { jobId }),
   reportDelete: (jobId: string) => mutateRecord(PAY_MERCHANT_OPS_EXPORTS_EXPIRE, { jobId }),
-  /** Names for "requested by": the team list gives a label per person. */
   reportPeople: async (signal?: AbortSignal) => pagedResult(await queryRecord(PAY_MERCHANT_OPS_TEAM_LIST, { limit: 100 }, signal)),
 });

@@ -1,15 +1,4 @@
-// garden/no-hand-venue-answer: the venue desks' render tests take the venue's answers (an account's balances, positions and
-// open orders) from its recorded answers played through the real adapter (`recordedVenueAccount`,
-// apps/customer/src/shared/recorded-venue.testkit.ts), never from objects written by hand. A hand-written
-// answer names what the test's author thought the venue says: the perp desk's test named the perp account's balance
-// `USDC` while Hyperliquid names it `USDC-PERP`, so the test passed while every funded tester's ticket read zero free
-// margin (INTAFACED/intafaced#12936).
-// Counted, in a render test (`.tsx`) under apps/customer/src/screens/trade/{perps,futures,desk}/: an object literal
-// with the venue's balance keys (`asset`, `free`, `total`), position keys (`side`, `entryPrice`) or order key
-// (`venueOrderId`). A recorded row varied with a spread (`{ ...venue.positions[0], size: '1' }`) keeps the venue's names
-// and is not counted. The copies on main are each file's ceiling, so they only go down; a file the change adds starts at
-// zero (tooling/ci/lint-ratchet.mjs, tooling/lint/ratchet.json failInAddedFiles).
-const DESK_TEST = /(?:^|\/)apps\/customer\/src\/screens\/trade\/(?:perps|futures|desk)\/(?:.+\/)?[^/]+\.test\.tsx$/u;
+const DESK_TEST = /(?:^|\/)apps\/customer\/src\/features\/trade\/screen\/(?:perps|futures|desk)\/(?:.+\/)?[^/]+\.test\.tsx$/u;
 
 const SHAPES = [
   { kind: 'balance', keys: ['asset', 'free', 'total'] },
@@ -22,7 +11,6 @@ const FIX =
   '(apps/customer/src/shared/recorded-venue.testkit.ts) gives the markets, balances, positions and open ' +
   "orders the real adapter reads from them; vary a recorded row with a spread, never write the venue's answer by hand";
 
-/** The names of an object literal's own plain keys (`a: 1`, `'a': 1`, `a`), spreads and computed keys left out. */
 function keysOf(node) {
   const keys = new Set();
   for (const p of node.properties ?? []) {

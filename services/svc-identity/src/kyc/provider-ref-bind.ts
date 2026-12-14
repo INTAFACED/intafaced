@@ -14,33 +14,18 @@ export class ProviderRefBindError extends Error {
 }
 
 export type BindProviderRefInput = {
-  /** Pending kyc_records row. */
   recordId: string;
-  /** Opaque id from the encrypted document vault. */
   documentId: string;
-  /** Operator performing the bind (audit only; not stored on provider_ref). */
   operatorId: string;
 };
 
 export type BindProviderRefResult = {
   recordId: string;
   userId: string;
-  /** Opaque pointer only — never document bytes. */
   providerRef: string;
   document: StoredDocumentMeta;
 };
 
-/**
- * Attach an encrypted-store document id as kyc_records.provider_ref.
- *
- * §10: the pointer is opaque. This refuses:
- * - document owned by a different user than the KYC record
- * - non-pending records (approve/reject already settled the grant)
- * - empty / non-uuid shapes at the call boundary (router zod)
- *
- * Runs under a transaction so FOR UPDATE actually serialises concurrent binds.
- * Does NOT return document bytes. Live vendor webhook remains Class X.
- */
 export async function bindProviderRefToDocument(
   sql: Sql,
   vault: KycDocumentVault,
@@ -79,7 +64,6 @@ export async function bindProviderRefToDocument(
     }
 
     if (record.provider_ref === input.documentId) {
-      // Idempotent re-bind of the same pointer.
       return {
         recordId: record.id,
         userId: record.user_id,
@@ -97,7 +81,6 @@ export async function bindProviderRefToDocument(
        RETURNING id
     `;
     if (updated.length === 0) {
-      // Race: another bind won, or status flipped inside the transaction window.
       const again = await tx<Array<{ provider_ref: string | null; status: string }>>`
         SELECT provider_ref, status FROM kyc_records WHERE id = ${input.recordId}
       `;
@@ -125,15 +108,10 @@ export async function bindProviderRefToDocument(
   });
 }
 
-/** A KYC record's review state, as one of its subject's documents shows it. An approval past its expiry reads `expired`. */
 export type DocumentReviewStatus = 'pending' | 'approved' | 'rejected' | 'expired';
 
 export type DocumentReview = { recordId: string; tier: 'none' | 'basic' | 'full' | 'institutional'; status: DocumentReviewStatus };
 
-/**
- * For each of one subject's documents, the newest KYC record of that same subject that points at it
- * (`kyc_records.provider_ref`). A document no record points at is absent from the map. Ids only: no bytes, no PII.
- */
 export async function documentReviews(sql: Sql, userId: string, documentIds: readonly string[]): Promise<Map<string, DocumentReview>> {
   if (documentIds.length === 0) return new Map();
   const rows = await sql<Array<{ id: string; provider_ref: string; tier: DocumentReview['tier']; status: DocumentReviewStatus }>>`

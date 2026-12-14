@@ -1,11 +1,3 @@
-/**
- * The public status page as a visitor reads it (SP-status-01), built from the founders' definition, the stored readings
- * and the published incident and maintenance notices.
- *
- * A component's state, in order: an open incident naming it (its newest impact), an active maintenance window naming it,
- * then its newest reading if that is inside the staleness window. Anything else is `no_data`, never operational. The top
- * level is the worst component state, so one component nobody can read keeps it from reading operational.
- */
 import type { StatusComponentBasis, StatusPage, StatusPageState, StatusReadingState } from '@intafaced/contracts';
 import { STATUS_PAGE_SEVERITY } from '@intafaced/contracts/status-page';
 import type { StatusFeed } from '../notices/status-feed.js';
@@ -16,7 +8,6 @@ const INCIDENT_STATE = { minor: 'degraded', major: 'partial_outage', critical: '
 
 const worse = (a: StatusPageState, b: StatusPageState): StatusPageState => (STATUS_PAGE_SEVERITY[b] > STATUS_PAGE_SEVERITY[a] ? b : a);
 
-/** The first day of the uptime window: midnight UTC, `days - 1` days before today. */
 export function uptimeStart(at: Date, days: number): Date {
   return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()) - (days - 1) * DAY_MS);
 }

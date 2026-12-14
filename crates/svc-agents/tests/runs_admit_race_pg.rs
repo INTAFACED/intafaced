@@ -1,11 +1,3 @@
-//! `runtime::runs::admit` under a race, against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a
-//! server whose admin database name ends in `_test`), in its own throwaway database. Without a URL it skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! `agent_runs` has two unique keys that name the same row: `run_key` and `(session_id, request_id)` (the key is made
-//! from those two columns). When the same request id is admitted twice at once, Postgres absorbs a clash only on the
-//! key an `ON CONFLICT` target names, so the loser must still get the row that won, never a 23505 on the other key
-//! (intafaced#8909).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -22,7 +14,6 @@ use svc_agents::runtime::runs;
 use crate::support;
 use support::TestDb;
 
-/// Callers admitting the same request id at once, and how many rounds of them.
 const RACERS: usize = 8;
 const ROUNDS: usize = 200;
 

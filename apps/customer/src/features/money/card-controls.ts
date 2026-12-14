@@ -1,19 +1,11 @@
 import { decimalSchema, parseAmount } from '../../shared/money';
 
-/** What the card service says its programme is. A card can only be ordered or changed on a live programme. */
 export type ProgrammeInfo = { id: string; simulated: boolean } | null;
 
-/** The channels the card service lets a customer switch on or off, card by card. */
-export const CARD_CHANNELS = ['online', 'contactless', 'atm', 'abroad'] as const;
+const CARD_CHANNELS = ['online', 'contactless', 'atm', 'abroad'] as const;
 export type CardChannel = (typeof CARD_CHANNELS)[number];
 
-/** True only for a real issuer: `none` means no issuer, `simulated` means no real card exists anywhere. */
-export function cardsLive(programme: ProgrammeInfo): boolean {
-  return programme !== null && !programme.simulated && programme.id !== 'none';
-}
-
 export type OrderBlock = 'loading' | 'none' | 'simulated' | 'noAssets' | null;
-/** Why ordering is not possible right now, or null when it is. Order of the checks is the order of what to fix. */
 export function orderBlock(programme: ProgrammeInfo | undefined, heldAssetCount: number | undefined): OrderBlock {
   if (programme === undefined || heldAssetCount === undefined) return 'loading';
   if (programme === null || programme.id === 'none') return 'none';
@@ -22,7 +14,6 @@ export function orderBlock(programme: ProgrammeInfo | undefined, heldAssetCount:
   return null;
 }
 
-/** "•••• 1234" for a four-digit tail, and nothing invented for anything else. */
 export function maskedPan(panTail: string): string {
   return /^\d{4}$/.test(panTail) ? `•••• ${panTail}` : '••••';
 }
@@ -34,7 +25,6 @@ export function limitProblem(value: string): 'invalid' | 'zero' | null {
 
 export type CardType = 'virtual' | 'physical';
 
-/** What the customer types for a delivery address. Blank optional lines are left out of the request. */
 export type AddressDraft = {
   name: string;
   line1: string;
@@ -47,7 +37,6 @@ export type AddressDraft = {
 export const EMPTY_ADDRESS: AddressDraft = { name: '', line1: '', line2: '', city: '', region: '', postalCode: '', country: '' };
 const REQUIRED_ADDRESS_LINES = ['name', 'line1', 'city', 'postalCode', 'country'] as const;
 
-/** Which delivery lines are missing or wrong. The country is a two-letter code, as the card service requires. */
 export function addressProblems(draft: AddressDraft): Partial<Record<keyof AddressDraft, 'required' | 'country'>> {
   const problems: Partial<Record<keyof AddressDraft, 'required' | 'country'>> = {};
   for (const key of REQUIRED_ADDRESS_LINES) if (draft[key].trim() === '') problems[key] = 'required';
@@ -55,7 +44,6 @@ export function addressProblems(draft: AddressDraft): Partial<Record<keyof Addre
   return problems;
 }
 
-/** The delivery address exactly as the card service stores it: trimmed, the country in capitals, blank lines left out. */
 export function wireAddress(draft: AddressDraft) {
   const line2 = draft.line2.trim();
   const region = draft.region.trim();
@@ -70,7 +58,6 @@ export function wireAddress(draft: AddressDraft) {
   };
 }
 
-/** The exact request for `cards.issue`. The request id doubles as the card id so a retry is the same card. */
 export function buildIssueInput(
   requestId: string,
   values: { assetId?: string; perAuthorizationLimit?: string; cardType?: CardType; address?: AddressDraft },
@@ -96,7 +83,6 @@ function sameAddress(returned: unknown, sent: unknown): boolean {
   );
 }
 
-/** The reply to an order must be the one card that was asked for, with the asked-for asset, limit and delivery address to the digit. */
 export function issuedMatches(data: unknown, input: Record<string, unknown>): boolean {
   if (!data || typeof data !== 'object') return false;
   const card = data as Record<string, unknown>;

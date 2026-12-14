@@ -7,12 +7,6 @@ import type { DataEnv } from './queries';
 import type { Source } from './source';
 import { venueDaysSource } from './venue-day';
 
-/**
- * Markets draws a perpetual's day the way the desk charts it, from the venue's own candles: the last 24 hourly candles'
- * closes are the line, their highest high and lowest low the 24h range. Every figure is TEST.
- */
-
-// 2026-12-02 06:30 UTC, the middle of an hour.
 const NOW = Date.UTC(2026, 11, 2, 6, 30, 0);
 const alwaysVisible: VisibilitySource = { isVisible: () => true, subscribe: () => () => undefined };
 let pollers: Poller[] = [];
@@ -46,7 +40,6 @@ async function read<T>(source: Source<T>) {
   return { snap: source.getSnapshot(), stop };
 }
 
-/** The venue's 24 hourly TEST candles for a symbol, oldest first: the candle h hours ago closes at base + 24 - h. */
 function day(symbol: string, base: number) {
   const top = Math.floor(NOW / HOUR_MS) * HOUR_MS;
   const value = Array.from({ length: 24 }, (_, i) => {
@@ -55,7 +48,6 @@ function day(symbol: string, base: number) {
     return {
       openAt: new Date(top - h * HOUR_MS).toISOString(),
       openPrice: String(close - 1),
-      // The day's top is 10 above the close two hours ago; its bottom 7 below the close twenty hours ago.
       highPrice: String(h === 2 ? close + 10 : close + 1),
       lowPrice: String(h === 20 ? close - 7 : close - 1),
       closePrice: String(close),
@@ -84,10 +76,9 @@ describe("a perpetual's day from the venue's own hourly candles (#12317)", () =>
     expect(btc.closes).toHaveLength(24);
     expect(btc.closes[0]).toBe('59701');
     expect(btc.closes[23]).toBe('59724');
-    expect(btc.high).toBe('59732'); // 59722 + 10, two hours ago
-    expect(btc.low).toBe('59697'); // 59704 − 7, twenty hours ago
+    expect(btc.high).toBe('59732');
+    expect(btc.low).toBe('59697');
     expect(snap.data['ETH-PERP']!.high).toBe('1672');
-    // One read per market, the venue's hourly candles for the last day, the very read the desk's chart makes.
     expect(calls.map((c) => c.query)).toEqual([
       { symbol: 'BTC-PERP', interval: '1h', limit: 24 },
       { symbol: 'ETH-PERP', interval: '1h', limit: 24 },

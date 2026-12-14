@@ -19,7 +19,6 @@ export const RECORDS_DIR = 'test-rail-records';
 const RECORD_LABEL = 'TEST';
 const RAIL = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ASSET = /^[A-Z0-9][A-Z0-9._-]{0,31}$/;
-// The ledger's own scale: 18 decimals, so a rail never records an amount the ledger could not post.
 const SCALE = 18;
 const DECIMAL = /^(0|[1-9]\d*)(\.\d{1,18})?$/;
 const DIRECTIONS = new Set(['in', 'out']);
@@ -60,14 +59,12 @@ function check(record) {
     throw new RailRecordError(`${rail} ${key}: amount "${amount}" is not a positive decimal string of at most ${SCALE} decimals`);
   }
   if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) throw new RailRecordError(`${rail} ${key}: time "${at}" is not a time`);
-  // The stand-in's own reference for a movement, when it gave one (svc-bank's payout stand-in: `TEST-PAYOUT-<id>`).
   if (record.ref !== undefined && (typeof record.ref !== 'string' || !/^TEST-[A-Za-z0-9-]{1,128}$/.test(record.ref)))
     throw new RailRecordError(`${rail} ${key}: reference "${record.ref}" is not a TEST reference`);
 }
 
 const facts = (record) => `${record.direction} ${record.assetId} ${formatUnits(units(record.amount))}`;
 
-/** The rail file's complete lines, and the byte length they take (a torn last line is left out of both). */
 function readRailFile(file) {
   let bytes;
   try {
@@ -99,7 +96,6 @@ function readRailFile(file) {
   return { records, complete, size: bytes.length };
 }
 
-/** One writer at a time across the stack's processes, so a check, a cut and an append are never interleaved. */
 function withLock(dir, fn) {
   const lock = path.join(dir, '.lock');
   const deadline = Date.now() + LOCK_WAIT_MS;
@@ -120,10 +116,6 @@ function withLock(dir, fn) {
   }
 }
 
-/**
- * Records one movement on its rail, unless the rail already recorded that key with the same facts. `direction` is the
- * value's way across custody: `in` to us, `out` from us. Returns the record that stands for the movement.
- */
 export function recordRailMovement(stateDir, { rail, key, direction, assetId, amount, at = new Date().toISOString() }) {
   if (!stateDir || typeof stateDir !== 'string') throw new RailRecordError('the stack state directory is missing');
   const record = { label: RECORD_LABEL, rail, key, direction, assetId, amount, at };
@@ -146,13 +138,11 @@ export function recordRailMovement(stateDir, { rail, key, direction, assetId, am
   });
 }
 
-/** One rail's complete records, each checked. */
 export function readRail(stateDir, rail) {
   if (typeof rail !== 'string' || !RAIL.test(rail)) throw new RailRecordError(`rail "${rail}" is not a rail id`);
   return readRailFile(path.join(stateDir, RECORDS_DIR, `${rail}.jsonl`)).records;
 }
 
-/** Every complete record on disk, each checked; a line that is not a TEST record refuses rather than being skipped. */
 export function readRailRecords(stateDir) {
   const dir = path.join(stateDir, RECORDS_DIR);
   let files;
@@ -165,10 +155,6 @@ export function readRailRecords(stateDir) {
   return files.sort().flatMap((name) => readRailFile(path.join(dir, name)).records);
 }
 
-/**
- * Each rail's own total per asset at `asOf`, in the ledger's signed form for its boundary `rail:<rail>`: value in to
- * custody leaves the boundary negative, value out leaves it positive. Each business key counts once.
- */
 export function railTotals(stateDir, asOf) {
   return totalsOf(signedTotals(readRailRecords(stateDir), asOf));
 }
@@ -205,11 +191,6 @@ function signedTotals(records, asOf = new Date().toISOString()) {
   return sums;
 }
 
-/**
- * One rail's statement at `asOf`, in the body svc-ledger's per-rail outside reader takes (railBalanceSnapshotSchema plus
- * `rail`; read with `GET <LEDGER_RECONCILE_RAIL_<RAIL>_URL>?rail=<rail>&asOf=<instant>`). Figures come only from that rail's
- * own records, in the ledger's signed form for its boundary.
- */
 export function railStatement(stateDir, rail, asOf) {
   if (typeof rail !== 'string' || !RAIL.test(rail)) throw new RailRecordError(`rail "${rail}" is not a rail id`);
   if (rail === MINT) throw new RailRecordError(`rail ${MINT} is the stack's TEST mint and has no outside records`);
@@ -218,7 +199,6 @@ export function railStatement(stateDir, rail, asOf) {
     source: 'rail',
     rail,
     asOf: new Date(Date.parse(asOf)).toISOString(),
-    // Only this rail's own file is read, so a bad line on another rail never takes this statement down.
     balances: totalsOf(signedTotals(readRail(stateDir, rail), asOf)).map(({ assetId, amount }) => ({ assetId, amount })),
   };
 }

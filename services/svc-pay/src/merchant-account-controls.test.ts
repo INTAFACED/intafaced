@@ -1,7 +1,7 @@
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { beforeAll, beforeEach, afterAll, describe, it, expect } from 'vitest';
+import { beforeAll, beforeEach, afterAll, describe, it, expect, afterEach, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { accountControlResultSchema, type AccountControlInput, type Context } from '@intafaced/contracts';
 import { MerchantAccountControls, MerchantControlError } from './merchant-account-controls.js';
@@ -10,10 +10,19 @@ import type { IdentityOperationDecisionPort } from '@intafaced/contracts';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { createMerchantStateRouter } from './merchant-state-router.js';
 import type { MerchantStateService } from './merchant-state-service.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 const founders: [string, string] = [randomUUID(), randomUUID()];
 function context(userId: string = founders[0]!, scopes: string[] = [...SESSION_SCOPES]): Context {
   return {
-    principal: { userId, sub: userId, sid: randomUUID(), scopes, mfa: true, tier: 'full', expiresAt: new Date(Date.now() + 60000) },
+    principal: { userId, sub: userId, sid: randomUUID(), scopes, mfa: true, tier: 'full', expiresAt: new Date(TEST_NOW_MS + 60000) },
     service: null,
     region: 'ID',
     requestId: randomUUID(),
@@ -241,7 +250,7 @@ describe('merchant founder controls real PostgreSQL', () => {
           intent: input.intent,
           grantId: randomUUID(),
           identityVersion: '1',
-          decidedAt: new Date().toISOString(),
+          decidedAt: new Date(TEST_NOW_MS).toISOString(),
         };
       },
     };
@@ -263,7 +272,7 @@ describe('merchant founder controls real PostgreSQL', () => {
             intent: input.intent,
             grantId: randomUUID(),
             identityVersion: '1',
-            decidedAt: new Date().toISOString(),
+            decidedAt: new Date(TEST_NOW_MS).toISOString(),
           };
           throw new Error('Lost acknowledgement');
         }
@@ -299,7 +308,7 @@ describe('merchant founder controls real PostgreSQL', () => {
         status: 'cancelled',
         intent: input.intent,
         code: 'admission.cancelled',
-        decidedAt: new Date().toISOString(),
+        decidedAt: new Date(TEST_NOW_MS).toISOString(),
       }),
     };
     const record = await preparedPayout(id, port);
@@ -388,17 +397,14 @@ describe('merchant founder controls real PostgreSQL', () => {
     expect(restricted.outcome).toBe('changed');
     expect(await controls.history(context(), { target, limit: 50 })).toEqual([restricted, ownRefusal]);
 
-    // Same outsider repeating the same requestId and distinct requestIds adds at most one row for that actor.
     const repeater = context(randomUUID());
     const repeated = command(id);
     for (let i = 0; i < 10; i++) expect((await controls.change(repeater, repeated)).outcome).toBe('refused');
     for (let i = 0; i < 10; i++) expect((await controls.change(repeater, command(id))).outcome).toBe('refused');
 
-    // Many distinct outsider accounts (including concurrent requests) hit the per-merchant cap.
     const burst = await Promise.all(Array.from({ length: 25 }, () => controls.change(context(randomUUID()), command(id))));
     expect(burst.every((row) => row.outcome === 'refused' && row.code === 'operator.denied' && row.current === null)).toBe(true);
 
-    // Unknown merchant IDs still refuse identically without adding audit rows.
     const ghostId = randomUUID();
     expect(await controls.change(context(randomUUID()), command(ghostId))).toMatchObject({
       outcome: 'refused',
@@ -407,7 +413,6 @@ describe('merchant founder controls real PostgreSQL', () => {
     });
     expect(await db.sql`SELECT count(*)::int AS n FROM pay.account_control_audit WHERE merchant_id=${ghostId}`).toEqual([{ n: 0 }]);
 
-    // Total unauthorized rows for the merchant are strictly capped (10 non-owner + 1 owner slot) plus the 1 founder row.
     const ownerId = String((await db.sql`SELECT user_id FROM pay.merchants WHERE id=${id}`)[0]!.user_id);
     const ownerRefusal = await controls.change(context(ownerId), command(id));
     expect(ownerRefusal).toMatchObject({ outcome: 'refused', code: 'operator.denied', current: null });
@@ -417,7 +422,6 @@ describe('merchant founder controls real PostgreSQL', () => {
     const auditRows = await db.sql`SELECT result FROM pay.account_control_audit WHERE merchant_id=${id}`;
     expect(auditRows.length).toBeLessThanOrEqual(12);
 
-    // Non-JSONB-storable reasons (NUL byte or lone surrogate) fail identically before any target lookup.
     for (const badReason of ['abc\u0000def', 'abc\uD800def']) {
       await expect(controls.change(context(randomUUID()), { ...command(id), reason: badReason })).rejects.toMatchObject({
         code: 'invalid.reason',
@@ -427,7 +431,6 @@ describe('merchant founder controls real PostgreSQL', () => {
       });
     }
 
-    // Even with a tight limit (limit: 1 or 5), the founder action is never pushed out by unauthorized refusals.
     const tiny = await controls.history(context(), { target, limit: 1 });
     expect(tiny.map((row) => row.auditId)).toEqual([restricted.auditId]);
     const small = await controls.history(context(), { target, limit: 5 });
@@ -440,7 +443,6 @@ describe('merchant founder controls real PostgreSQL', () => {
     const target = { area: 'merchant' as const, merchantId: id };
     const real = await controls.change(context(), command(id));
     expect(real.outcome).toBe('changed');
-    // Simulate pre-existing flooded unauthorized rows already present in the audit table.
     for (let i = 0; i < 60; i++) {
       const actorId = randomUUID();
       const requestId = randomUUID();
@@ -451,7 +453,7 @@ describe('merchant founder controls real PostgreSQL', () => {
         target,
         action: 'restrict',
         reason: 'Pre-existing flood row',
-        occurredAt: new Date().toISOString(),
+        occurredAt: new Date(TEST_NOW_MS).toISOString(),
         outcome: 'refused',
         changed: false,
         actorUserId: actorId,

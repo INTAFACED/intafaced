@@ -1,6 +1,3 @@
-// tooling/scripts/pre-push-changed.mjs: which of CI's checks a push's changed files call for, the command each runs and
-// the fix it names; which render parts a change most likely redraws; and, on a planted repo holding the real hook and the
-// real script, that a red check refuses the push with its fix and a green one lets it through.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -22,7 +19,6 @@ import {
   renderPattern,
   toolingTestsOf,
 } from './pre-push-changed.mjs';
-// Read off the module, not imported by name, so this file loads on the code before #13254 and its tests fail there by assert.
 import * as prePushChanged from './pre-push-changed.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -42,7 +38,6 @@ test("format checks the extensions CI's Format job checks, on the pushed files o
   const [format] = plan({ changed: ['a.md', 'b.png'], present: ['a.md', 'b.png'], formatExts: EXTS, registries: [], has: all });
   assert.deepEqual(format.cmd, ['node_modules/.bin/prettier', '--check', 'a.md']);
   assert.equal(format.fix, 'pnpm exec prettier --write a.md');
-  // A deleted file is not formatted.
   assert.deepEqual(plan({ changed: ['gone.md'], present: [], formatExts: EXTS, registries: [], has: all }), []);
 });
 
@@ -87,22 +82,96 @@ test("the registry check is CI's own: it passes on this checkout and fails a pla
 test('the test checks run only on the changes they read, and none without the install', () => {
   assert.deepEqual(ids(['apps/customer/src/features/pay/screen/index.tsx']), [
     'format',
+    'secrets',
     'dead-code',
+    'ceilings',
+    'brand',
+    'look drift',
+    'app values',
     'recorded calls',
     'ui tokens',
     'render record',
   ]);
-  assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), ['format', 'dead-code', 'ops-desk catalog']);
-  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'dead-code']);
-  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), []);
-  // A journey file reaches none of the Customer app's test checks; a helper beside the journeys still runs them all.
-  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'dead-code']);
-  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), ['format', 'dead-code', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'conflict keys',
+    'ops-desk catalog',
+  ]);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'secrets', 'dead-code', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.test.ts']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'test keep bar',
+    'ceilings',
+    'conflict keys',
+    'cross-package reads',
+  ]);
+  assert.deepEqual(ids(['apps/customer/index.html']), ['brand', 'app values', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'conflict keys',
+    'published routes',
+  ]);
+  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'secrets', 'dead-code', 'ceilings', 'look drift']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'look drift',
+    'recorded calls',
+    'render record',
+  ]);
   assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
-    [],
+    ['secrets', 'ceilings', 'brand', 'look drift', 'app values'],
   );
+  const wfSecret = plan({
+    changed: ['.github/workflows/ci.yml'],
+    present: ['.github/workflows/ci.yml'],
+    formatExts: [],
+    registries: [],
+    has: all,
+  }).find((c) => c.id === 'secrets');
+  assert.deepEqual(wfSecret.cmd, ['node', 'tooling/ci/secret-scan.mjs', '--files', '.github/workflows/ci.yml']);
+  const scopedClean = spawnSync('node', ['tooling/ci/secret-scan.mjs', '--files', '.github/workflows/ci.yml'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.equal(scopedClean.status, 0, scopedClean.stderr);
+  assert.deepEqual(
+    toolingTestsOf(
+      ['tooling/ci/helper.mjs'],
+      all,
+      {},
+      {
+        toolingTests: ['tooling/ci/other.test.mjs', 'tooling/ci/unrelated.test.mjs'],
+        readSource: (f) => (f === 'tooling/ci/other.test.mjs' ? "import { x } from './helper.mjs';\n" : ''),
+      },
+    ),
+    ['tooling/ci.test.mjs', 'tooling/ci/helper.test.mjs', 'tooling/ci/other.test.mjs'],
+  );
+  const related = plan({
+    changed: ['apps/customer/src/shared/SessionGate.tsx'],
+    present: ['apps/customer/src/shared/SessionGate.tsx'],
+    formatExts: [],
+    registries: [],
+    has: all,
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => ['apps/customer/src/features/trade/Desk.render.test.tsx', 'apps/customer/src/features/home/Home.test.tsx'],
+    readSource: (f) =>
+      f.includes('Desk.render.test.tsx') ? "import { SessionGate } from '../../shared/SessionGate';\n" : "import { x } from './other';\n",
+  }).find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.deepEqual(related.cmd, ['node_modules/.bin/vitest', 'run', 'src/features/trade/Desk.render.test.tsx']);
 });
 
 test('every refusal names its fix command', () => {
@@ -173,7 +242,6 @@ test("a push that changes a file the futures selector list is built from runs th
     'apps/customer/tests/real-app/sub/venue.mjs',
   ])
     assert.equal(planned([f]), undefined, f);
-  // Without the predicate (a repo without the list) nothing is planned.
   assert.equal(
     plan({ changed: ['apps/customer/tests/real-app/futures-desk.mjs'], present: [], formatExts: [], registries: [], has: all }).find(
       (c) => c.id === 'futures selectors',
@@ -211,7 +279,6 @@ test('the parts picked are those that show what the change touches, rarer pieces
   assert.equal(pickRecordings({ recordings, changedPieces: source, filePieces: new Set() }, 1).length, 1);
 });
 
-// The real hook and the real script on a planted repo, pushing to a local bare remote; prettier planted.
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT'].includes(k)));
 function plant(
   prettier,
@@ -267,10 +334,8 @@ function plant(
   put(change);
   git('add', '-A');
   git('commit', '-q', '-m', 'change');
-  // A planted `gh` that answers the issue the bug test asks about, first on the PATH.
   const env = { ...BUILDER };
   for (const k of unset) delete env[k];
-  // A push from a linked worktree (every builder's) hands its hook GIT_DIR; a plain clone's push does not.
   if (worktree) env.GIT_DIR = join(work, '.git');
   if (gh !== undefined) {
     mkdirSync(join(dir, 'bin'));
@@ -278,7 +343,6 @@ function plant(
     chmodSync(join(dir, 'bin', 'gh'), 0o755);
     env.PATH = `${join(dir, 'bin')}:${process.env.PATH}`;
   }
-  // A planted `pnpm` (the test checks' turbo build), first on the PATH: the packages build from nothing here.
   if (bins['node_modules/.bin/turbo'] !== undefined) {
     mkdirSync(join(dir, 'pnpm-bin'));
     writeFileSync(join(dir, 'pnpm-bin', 'pnpm'), '#!/bin/sh\nexit 0\n');
@@ -320,8 +384,6 @@ test('an unformatted pushed file refuses the push, named, with the command that 
   }
 });
 
-// ── #11485: the tooling tests beside a change, and a bug fix with no test file ─────────────────────────────────────
-
 test("the tooling tests a push runs: each changed tooling test and each changed tooling file's own test, never one that reads a build", () => {
   const there = new Set([
     'tooling/ci/a.test.mjs',
@@ -334,13 +396,13 @@ test("the tooling tests a push runs: each changed tooling test and each changed 
   assert.deepEqual(
     toolingTestsOf(
       [
-        'tooling/ci/a.mjs', // its own test is there
-        'tooling/ci/b.test.mjs', // a changed test
-        'tooling/ci/c.mjs', // no test of its own
-        'tooling/ci/parts/d.mjs', // no test of its own, but its folder has one
-        'tooling/ci/gone.mjs', // deleted, its test still there: CI runs it, so the push does
-        'tooling/lint/deep-entries.mjs', // its test reads the Customer app's build: CI's build job runs it
-        'tooling/ci/x.test.mjs', // a deleted test
+        'tooling/ci/a.mjs',
+        'tooling/ci/b.test.mjs',
+        'tooling/ci/c.mjs',
+        'tooling/ci/parts/d.mjs',
+        'tooling/ci/gone.mjs',
+        'tooling/lint/deep-entries.mjs',
+        'tooling/ci/x.test.mjs',
         'tooling/pay-sim/node_modules/y.mjs',
         'apps/customer/src/a.test.mjs',
       ],
@@ -352,7 +414,6 @@ test("the tooling tests a push runs: each changed tooling test and each changed 
   const [check] = plan({ changed: ['tooling/ci/a.mjs'], present: [], formatExts: [], registries: [], has });
   assert.deepEqual(check.cmd, ['node', '--test', '--test-concurrency=1', 'tooling/ci/a.test.mjs']);
   assert.match(check.fix, /node --test tooling\/ci\/a\.test\.mjs$/);
-  // A test marked to run alone (it takes the checkout's index lock) is left to CI.
   assert.deepEqual(plan({ changed: ['tooling/ci/a.mjs'], present: [], formatExts: [], registries: [], has, runsAlone: () => true }), []);
 });
 
@@ -361,8 +422,8 @@ test("a fix with no test file is refused as CI's Bug test on the base refuses it
   assert.match(
     judge([
       { status: 'M', path: 'services/svc-pay/src/a.ts' },
-      { status: 'D', path: 'services/svc-pay/src/a.test.ts' }, // a deleted test shows nothing
-      { status: 'A', path: 'services/svc-pay/src/__fixtures__/a.json' }, // a helper in a test folder is not run
+      { status: 'D', path: 'services/svc-pay/src/a.test.ts' },
+      { status: 'A', path: 'services/svc-pay/src/__fixtures__/a.json' },
     ]),
     /this fix for #7 adds or changes no test file/,
   );
@@ -371,7 +432,7 @@ test("a fix with no test file is refused as CI's Bug test on the base refuses it
     'apps/customer/tests/real-app/J-x-01.pw.mjs',
     'crates/svc-tax/tests/a.rs',
     'services/svc-protocol/test/forge/VenueReservedQuoteStranded.t.sol',
-    'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java', // #7232
+    'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java',
     'tooling/ci/a.test.mjs',
   ])
     assert.equal(
@@ -384,7 +445,6 @@ test("a fix with no test file is refused as CI's Bug test on the base refuses it
     );
 });
 
-// #11985: the regenerated journey list is proven by its own check, as CI's Bug test on the base reads it.
 test("a fix that only regenerates the journey list is not refused; with any other untested file it is, as CI's Bug test on the base", () => {
   const judge = (changedStatus) => bugTestRefusal({ issue: 7, changedStatus, isTestPath, kindOf, generatedProof });
   const list = [
@@ -437,7 +497,6 @@ test('a fix/<n> push for a bug issue that changes no test file is refused, named
   try {
     const r = green.push();
     assert.equal(r.code, 0, r.out);
-    // With a test file there, GitHub is not asked.
     assert.equal(green.ghCalls(), '');
   } finally {
     green.done();
@@ -484,7 +543,6 @@ test('a fix/<n> push whose every changed test imports what only the fix adds is 
   try {
     const r = green.push();
     assert.equal(r.code, 0, r.out);
-    // Nothing found, so GitHub is not asked.
     assert.equal(green.ghCalls(), '');
   } finally {
     green.done();
@@ -586,7 +644,6 @@ test('a push that changes a tooling file runs its own test, and a red one refuse
   } finally {
     red.done();
   }
-  // The test makes a repo of its own, as pre-push-hook.test.mjs does: inside the hook it must not reach the pushing one.
   const nested = [
     "import { execFileSync } from 'node:child_process';",
     "import { mkdtempSync, realpathSync } from 'node:fs';",
@@ -612,7 +669,6 @@ test('a push that changes a tooling file runs its own test, and a red one refuse
   }
 });
 
-// vitest 4's own reports, as `vitest run` prints them (a 100 ms limit standing in for the 5 s one), each cut to what is read.
 const VITEST_HEAD = ' RUN  v4.1.12 /work/apps/customer\n\n';
 const timedOut = (name) =>
   ` FAIL  src/app/recorded-calls.test.ts > recorded calls > ${name}\nError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".\n ❯ src/app/recorded-calls.test.ts:3:3\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n`;
@@ -626,7 +682,6 @@ const VITEST_REPORTS = {
   twoTimeouts: report(2, 0, [timedOut(NAMES), timedOut('no hand schema')]),
   found: report(1, 0, [found(NAMES)]),
   timeoutAndFound: report(2, 0, [timedOut('slow'), found(NAMES)]),
-  // A test that throws vitest's words itself: no hint follows.
   thrownTimeoutWords: report(1, 0, [
     ` FAIL  src/app/recorded-calls.test.ts > throws\nError: Test timed out in 5000ms.\n ❯ src/app/recorded-calls.test.ts:2:54\n\n`,
   ]),
@@ -691,8 +746,6 @@ test('the recorded-calls check lets a push go when its test only timed out, and 
   }
 });
 
-// project-state#4355: the rest of t3code's check:changed. Over 3-5 Dec 2026, 19 first pushes failed CI's typecheck and 26
-// a unit test that the builder had not run, each a CI round.
 test("a push's changed packages are typechecked and the vitest files beside its changed files run, never a database one", () => {
   const workspaces = [
     { dir: 'services/svc-x', json: { name: '@intafaced/svc-x', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
@@ -743,7 +796,6 @@ test("a push's changed packages are typechecked and the vitest files beside its 
       ],
     ],
   );
-  // A changed test file runs itself; a database one is CI's; without this worktree's install nothing runs; unset, turbo keeps its own concurrency.
   const only = (files, has = all, jobs = null) =>
     plan({ changed: files, present: files, formatExts: [], registries: [], has, workspaces, siblings: (d) => folders[d] ?? [], jobs });
   assert.deepEqual(
@@ -753,11 +805,10 @@ test("a push's changed packages are typechecked and the vitest files beside its 
     ['src/ab.test.ts'],
   );
   assert.ok(!only(['services/svc-x/src/a.pg.test.ts']).some((c) => c.id.startsWith('unit tests')));
-  // svc-trade names its Postgres tests `x.sql.test.ts`: CI's too, never a push's (#13836).
   assert.ok(!only(['services/svc-x/src/a.sql.test.ts']).some((c) => c.id.startsWith('unit tests')));
   assert.deepEqual(
-    only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')),
-    [],
+    only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')).map((c) => c.id),
+    ['secrets', 'ceilings', 'conflict keys'],
   );
   assert.ok(
     !only(['services/svc-x/src/a.ts'])
@@ -805,8 +856,6 @@ test('a push whose changed package fails its typecheck or a test beside the chan
   }
 });
 
-// #13916: vitest 4's own report of services/svc-trade/src/algo/algo-result.test.ts with no TEST_DATABASE_URL (run on the
-// box at a1ed2615d), cut to what is read: its database `describe` fails in its beforeAll, its no-database one passes.
 const DATABASE_FILE = [
   'function testDatabaseUrl(): string {',
   '  const raw = process.env.TEST_DATABASE_URL?.trim();',
@@ -820,11 +869,12 @@ const DATABASE_FILE = [
 const DATABASE_SUITE = ` FAIL  src/algo/algo-result.test.ts > algo.result and scheduler honesty (shared test postgres)\nError: TEST_DATABASE_URL is required (runs/test-db.env). This suite does not start Docker.\n ❯ testDatabaseUrl src/algo/algo-result.test.ts:60:19\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n`;
 const DATABASE_REPORTS = {
   noDatabase: `${VITEST_HEAD} ❯ src/algo/algo-result.test.ts (12 tests | 10 skipped) 40ms\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n${DATABASE_SUITE}\n Test Files  1 failed (1)\n      Tests  2 passed | 10 skipped (12)\n   Duration  27.30s\n`,
-  // The same file with a planted failing assertion in its no-database describe.
   plantedAssertion: `${VITEST_HEAD} ❯ src/algo/algo-result.test.ts (12 tests | 1 failed | 10 skipped) 40ms\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n${DATABASE_SUITE}⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/algo/algo-result.test.ts > deriveAlgoResult (no database) > a fill without a fee amount makes feesPaid null\nAssertionError: planted: expected null to be 'fee_not_recorded'\n ❯ src/algo/algo-result.test.ts:88:5\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n Test Files  1 failed (1)\n      Tests  1 failed | 1 passed | 10 skipped (12)\n`,
-  // A file that failed to load is a finding even where it reads the database.
   loadFailed: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/algo/algo-result.test.ts [ src/algo/algo-result.test.ts ]\nError: Cannot find module './algo-result.js'\n\n Test Files  1 failed (1)\n      Tests  no tests\n`,
   unhandled: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n${DATABASE_SUITE}\n Test Files  1 failed (1)\n\n⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯\nTypeError: x is not a function\n`,
+  setupNoDatabase: `${VITEST_HEAD} ❯ src/wire-replay.test.ts (1 test | 1 skipped) 14ms\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/wire-replay.test.ts [ src/wire-replay.test.ts ]\nError: TEST_DATABASE_URL is required (database name must end with _test)\n ❯ src/wire-replay.test.ts:65:19\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n Test Files  1 failed | 4 passed (5)\n      Tests  36 passed | 1 skipped (37)\n`,
+  setupTypoNearDatabase: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/wire-replay.test.ts [ src/wire-replay.test.ts ]\nReferenceError: seedRows is not defined\n ❯ src/wire-replay.test.ts:64:3\n     62|   await seedRows();\n     63|   const url = process.env.TEST_DATABASE_URL?.trim();\n\n Test Files  1 failed (1)\n      Tests  no tests\n`,
+  setupNoDatabaseAndLoadFailed: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/wire-replay.test.ts [ src/wire-replay.test.ts ]\nError: TEST_DATABASE_URL is required (database name must end with _test)\n\n FAIL  src/algo/algo-result.test.ts [ src/algo/algo-result.test.ts ]\nError: Cannot find module './algo-result.js'\n\n Test Files  2 failed (2)\n      Tests  no tests\n`,
 };
 
 test('a test check whose only failures are suites that need a missing test database found nothing; a failed test still refuses (#13916)', () => {
@@ -835,15 +885,20 @@ test('a test check whose only failures are suites that need a missing test datab
   const reads = (f) => f === 'src/algo/algo-result.test.ts';
   assert.deepEqual(databaseSuites(DATABASE_REPORTS.noDatabase, reads), { suites: ['src/algo/algo-result.test.ts'], only: true });
   assert.deepEqual(databaseSuites(`\u001b[31m${DATABASE_REPORTS.noDatabase}\u001b[39m`, reads).only, true);
-  // The same suite in a file that reads no database is a finding.
   assert.deepEqual(
     databaseSuites(DATABASE_REPORTS.noDatabase, () => false),
     { suites: [], only: false },
   );
   assert.deepEqual(databaseSuites(DATABASE_REPORTS.plantedAssertion, reads), { suites: ['src/algo/algo-result.test.ts'], only: false });
   for (const real of ['loadFailed', 'unhandled']) assert.equal(databaseSuites(DATABASE_REPORTS[real], reads).only, false, real);
-  // A suite's hook that timed out in a file reading the database is one waiting on a database that is not there (a
-  // default address); every other report there is a finding.
+  const replay = (f) => f === 'src/wire-replay.test.ts' || reads(f);
+  assert.deepEqual(databaseSuites(DATABASE_REPORTS.setupNoDatabase, replay), { suites: ['src/wire-replay.test.ts'], only: true });
+  assert.equal(databaseSuites(DATABASE_REPORTS.setupNoDatabase, () => false).only, false);
+  assert.equal(databaseSuites(DATABASE_REPORTS.setupTypoNearDatabase, replay).only, false);
+  assert.deepEqual(databaseSuites(DATABASE_REPORTS.setupNoDatabaseAndLoadFailed, replay), {
+    suites: ['src/wire-replay.test.ts'],
+    only: false,
+  });
   assert.equal(databaseSuites(VITEST_REPORTS.hookTimeout, () => true).only, true);
   assert.equal(databaseSuites(VITEST_REPORTS.hookTimeout, () => false).only, false);
   for (const real of Object.keys(VITEST_REPORTS).filter((k) => k !== 'hookTimeout'))
@@ -888,4 +943,79 @@ test('a push changing algo-result.ts with no test database goes on; one with a p
   } finally {
     planted.done();
   }
+});
+
+// Catches: route/journey changes or TLA+-covered state-machine edits skipping local Feature Map and formal manifest sync checks before push.
+test('plan schedules feature map and formal manifest sync checks when covered files change', () => {
+  const has = (p) => p === 'tooling/verify/generate-feature-map.mjs' || p === 'tooling/formal/run-tlc.mjs';
+  const mapChecks = plan({
+    changed: ['apps/customer/src/app/rooms/money.ts'],
+    present: ['apps/customer/src/app/rooms/money.ts'],
+    formatExts: [],
+    registries: [],
+    has,
+    base: 'origin/main',
+  });
+  assert.ok(
+    mapChecks.some((c) => c.id === 'feature map'),
+    'expected feature map check on room edit',
+  );
+  const formalChecks = plan({
+    changed: ['services/svc-ws/src/private/hub.ts'],
+    present: ['services/svc-ws/src/private/hub.ts'],
+    formatExts: [],
+    registries: [],
+    has,
+    base: 'origin/main',
+  });
+  assert.ok(
+    formalChecks.some((c) => c.id === 'formal manifest sync'),
+    'expected formal manifest sync check on TLA+-covered edit',
+  );
+});
+
+// Catches: workflow edits skipping local workflow-guard tooling tests (turbo-cache-keys, setup-node-cache, rules-from-main, workflow-writes) and multi-file tooling tests serializing behind one slow suite.
+test('workflow edits run workflow-guard tooling tests with bounded concurrency when multiple tests run', () => {
+  const guards = [
+    'tooling/ci/rules-from-main.test.mjs',
+    'tooling/ci/setup-node-cache.test.mjs',
+    'tooling/ci/turbo-cache-keys.test.mjs',
+    'tooling/ci/workflow-concurrency.test.mjs',
+    'tooling/ci/workflow-group-width.test.mjs',
+    'tooling/ci/workflow-writes.test.mjs',
+  ];
+  const has = (p) => guards.includes(p);
+  assert.deepEqual(toolingTestsOf(['.github/workflows/ci.yml'], has), guards);
+  const [check] = plan({
+    changed: ['.github/workflows/ci.yml'],
+    present: ['.github/workflows/ci.yml'],
+    formatExts: [],
+    registries: [],
+    has,
+    jobs: 4,
+  });
+  assert.equal(check.id, 'tooling tests');
+  assert.deepEqual(check.cmd.slice(0, 3), ['node', '--test', '--test-concurrency=4']);
+});
+
+// Catches: editing a barrel index.ts failing to trigger unit tests that import its parent directory (e.g. from '../perps') and product edits skipping brand-scan locally.
+test('plan catches barrel index imports in besideTests and schedules brand-scan on product/docs edits', () => {
+  const present = ['apps/customer/src/features/trade/perps/index.ts'];
+  const checks = plan({
+    changed: present,
+    present,
+    formatExts: [],
+    registries: [],
+    has: (p) => p === 'node_modules/.bin/turbo' || p === 'apps/customer/node_modules/.bin/vitest' || p === 'tooling/ci/brand-scan.mjs',
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => ['apps/customer/src/features/trade/Desk.test.tsx'],
+    readSource: () => "import { PerpsDesk } from './perps';\n",
+  });
+  assert.ok(
+    checks.some((c) => c.id === 'brand'),
+    'expected brand-scan check on product edit',
+  );
+  const unit = checks.find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.ok(unit, 'expected customer unit test check');
+  assert.ok(unit.cmd.includes('src/features/trade/Desk.test.tsx'), 'expected barrel-importing test to be included');
 });

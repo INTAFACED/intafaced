@@ -1,11 +1,3 @@
-//! Certificates: progress, grants and the XP they publish, the perk plane, issue rules and their sweep, designs and
-//! the issued list, revocations, exceptions, the public check with its rate limiter and the holder's name, ported from
-//! `services/svc-academy/src/certs/` and the certificate parts of `academy-service.ts` and `router.ts`.
-//!
-//! The calls are answered in `slices::certs`; this module holds the rules ([`catalog`], [`progress`], [`honesty`],
-//! [`xp`], [`perks`]), the SQL ([`issue_rules`], [`designs`], [`enrolment`], [`service`]) and the process's own
-//! certificate state ([`State`]: the verify limiter and the clock). Nothing here moves money.
-
 pub mod catalog;
 pub mod designs;
 pub mod enrolment;
@@ -23,7 +15,6 @@ use service_kit::time::Instant;
 
 use crate::ports::Ports;
 
-/// What one process keeps for its certificate calls: `certVerify`'s per-address window and the clock.
 pub struct State {
     pub limiter: verify_rate::Limiter,
     pub clock: fn() -> Instant,
@@ -38,24 +29,16 @@ impl State {
     }
 }
 
-/// The owner values the certificate calls read from the loaded environment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Owner {
-    /// `ACADEMY_CERT_ISSUED_ROWS`.
     pub issued_rows: Option<i64>,
-    /// `ACADEMY_CERT_ISSUE_SWEEP_SECONDS`.
     pub sweep_seconds: Option<i64>,
-    /// `ACADEMY_CERT_VERIFY_RATE_MAX` and `_WINDOW_SECONDS`, both or none.
     pub verify_rate: Option<verify_rate::Rate>,
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "env validation admits only whole numbers in a small range"
-)]
 fn int(settings: &Json, key: &str) -> Option<i64> {
     match settings.get(key) {
-        Some(Json::Number(n)) if n.is_finite() => Some(*n as i64),
+        Some(Json::Number(n)) => service_kit::json::whole(*n),
         _ => None,
     }
 }
@@ -70,7 +53,6 @@ impl Owner {
     }
 }
 
-/// `SERVICE_NAME`: the XP envelope's producer.
 pub fn producer(settings: &Json) -> String {
     match settings.get("SERVICE_NAME") {
         Some(Json::String(s)) => s.clone(),
@@ -78,7 +60,6 @@ pub fn producer(settings: &Json) -> String {
     }
 }
 
-/// The certificate half of the service over the production catalogue, as `index.ts` builds it, for one use.
 pub fn with_certs<T>(
     store: &crate::db::Store,
     ports: &Ports,
@@ -104,7 +85,6 @@ pub fn with_certs<T>(
     f(&certs)
 }
 
-/// One issue sweep over the production catalogue: `academy.issueDueCertificates()`.
 pub fn sweep(
     store: &crate::db::Store,
     ports: &Ports,
@@ -116,8 +96,6 @@ pub fn sweep(
     })
 }
 
-/// `settleCertificatesNeeding(userId, requirement, now)` over the production catalogue: what a completion, an Undo or
-/// an assessment result in another slice starts. A failure is logged and never refuses the call that started it.
 pub fn settle_needing(
     store: &crate::db::Store,
     ports: &Ports,

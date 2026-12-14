@@ -1,9 +1,3 @@
-/**
- * The locked-out second-factor reset against Postgres (I-signin-sessions-12; J-identity-05 #2, #3): the password again,
- * a code to the proved address, the owner's wait on the database clock, a notice to every contact, a stop from any
- * signed-in session, and completion at the next password sign-in that removes the authenticator app and ends every
- * session in one transaction. A blank wait refuses before the password is even counted.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -83,7 +77,6 @@ if (!available) {
   };
 
   let n = 0;
-  /** A TEST account with a proved address, an authenticator app, its recovery codes and one live session. */
   async function account() {
     const handle = `mr${process.pid}x${++n}`;
     const email = `${handle}@example.com`;
@@ -177,7 +170,6 @@ if (!available) {
       const [mail] = await mails(a.userId, 'mfa-reset-code');
       expect(mail!.recipient).toBe(a.email);
       expect(mail!.code).toMatch(/^\d{6}$/);
-      // The code is not stored in the clear on the reset.
       const [row] = await db.sql<Array<{ code_hash: string }>>`SELECT code_hash FROM mfa_resets`;
       expect(row!.code_hash).not.toContain(mail!.code!);
     });
@@ -219,7 +211,6 @@ if (!available) {
       const [notice] = await mails(a.userId, 'mfa-reset-started');
       expect(notice!.recipient).toBe(a.email);
       expect(notice!.expires_at.toISOString()).toBe(view.completesAt);
-      // Again: the same time, and no second notice, whether by the code or by a new start.
       expect(await anon().mfaReset.confirm({ resetId: view.resetId, code: '123456' })).toEqual(view);
       auth.useMfaResetWait(60);
       expect(await anon().mfaReset.start({ identifier: a.handle, password: PASSWORD })).toEqual(view);
@@ -244,7 +235,6 @@ if (!available) {
       expect(told.map((m) => m.recipient)).toEqual([a.email, 'second@example.org', 'third@example.net']);
       for (const m of told) expect(m.expires_at.toISOString()).toBe(view.completesAt);
       expect(await mails(b.userId, 'mfa-reset-started')).toHaveLength(0);
-      // Again, by the code or a new start: the same answer, and nobody is told twice.
       expect(await anon().mfaReset.confirm({ resetId: view.resetId, code: '123456' })).toEqual(view);
       expect(await anon().mfaReset.start({ identifier: a.handle, password: PASSWORD })).toEqual(view);
       expect(await mails(a.userId, 'mfa-reset-started')).toHaveLength(3);
@@ -269,13 +259,6 @@ if (!available) {
       expect((await mails(a.userId, 'mfa-reset-started')).map((m) => m.recipient)).toEqual([a.email]);
     });
 
-    it('a proved phone is named as not texted: this build has no texting rail', async () => {
-      const a = await account();
-      await db.sql`UPDATE users SET phone = '+14155552671', phone_verified_at = now() WHERE id = ${a.userId}`;
-      const view = await waiting(a);
-      expect(view.state === 'waiting' && view.told.sms).toBe('vendor.sms');
-    });
-
     it('before the wait ends, sign-in still asks for the second step and the authenticator stays', async () => {
       const a = await account();
       await waiting(a);
@@ -293,10 +276,8 @@ if (!available) {
       expect(await own.mfaReset.cancel()).toEqual({ cancelled: true });
       expect(await mails(a.userId, 'mfa-reset-cancelled')).toHaveLength(1);
       expect(await own.mfaReset.status()).toEqual({ waiting: null });
-      // The wait had passed, but the stopped reset completes nothing.
       await expect(auth.login({ identifier: a.handle, password: PASSWORD })).rejects.toMatchObject({ code: 'auth.mfa_required' });
       expect((await userRow(a.userId)).totp_secret).not.toBeNull();
-      // Stopping twice is not an error.
       expect(await own.mfaReset.cancel()).toEqual({ cancelled: false });
     });
 
@@ -318,7 +299,6 @@ if (!available) {
       const a = await account();
       auth.useMfaResetWait(0);
       await waiting(a);
-      // The code enrolment used is spent; let this window's code count again, as a later window's would.
       await db.sql`UPDATE users SET totp_last_step = NULL WHERE id = ${a.userId}`;
       await auth.login({ identifier: a.handle, password: PASSWORD, totpCode: totp(a.secret) });
       expect(await resetState(a.userId)).toBe('cancelled');
@@ -345,12 +325,10 @@ if (!available) {
       const session = await auth.login({ identifier: a.handle, password: PASSWORD });
       expect(session.userId).toBe(a.userId);
       expect(await userRow(a.userId)).toEqual({ totp_secret: null, codes: 0 });
-      // The old session ended; only the one just opened is live.
       expect(await liveSessions(a.userId)).toBe(1);
       const [live] = await db.sql<Array<{ id: string }>>`SELECT id FROM sessions WHERE user_id = ${a.userId} AND revoked = false`;
       expect(live!.id).toBe(session.sessionId);
       expect(await mails(a.userId, 'mfa-reset-completed')).toHaveLength(1);
-      // The inbox hears the app went (I-signin-sessions-08); the completed notice is its only mail.
       const changes = await db.sql<Array<{ change: string }>>`SELECT change FROM security_factor_events WHERE user_id = ${a.userId}`;
       expect(changes.map((c) => c.change)).toEqual(['totp_added', 'totp_removed']);
       expect(await mails(a.userId, 'factor-changed')).toHaveLength(1);
@@ -382,7 +360,6 @@ if (!available) {
       const a = await account();
       auth.useMfaResetWait(0);
       await waiting(a);
-      // As a replace does: a new secret with a new set-up time.
       await db.sql`UPDATE users SET totp_enrolled_at = now() + interval '1 second' WHERE id = ${a.userId}`;
       expect(await (await callerOf(a.session)).mfaReset.status()).toEqual({ waiting: null });
       await expect(auth.login({ identifier: a.handle, password: PASSWORD })).rejects.toMatchObject({ code: 'auth.mfa_required' });

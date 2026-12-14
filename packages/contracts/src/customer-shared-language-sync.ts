@@ -1,7 +1,3 @@
-/**
- * What the customer app's `shared/language-sync.ts` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 
 export const ACCOUNT_DISPLAY_NAMESPACE = 'account.display' as const;

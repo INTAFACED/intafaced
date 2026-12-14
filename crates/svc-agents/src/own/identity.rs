@@ -1,8 +1,3 @@
-//! Each own agent's identity (`own/identity.ts`, AG-identity-01, J-agents-03 #5): a token of its own, issued to its
-//! owner, scoped to the agent's saved tools, expiring after the owner's set lifetime. Only the token's hash is kept. A
-//! call made with the token is refused once it is revoked or expired, or while its owner's account is not active (read
-//! from identity at each call, never copied). Nothing here moves value.
-
 use service_kit::json::{self, Json};
 use service_kit::pg::Pool;
 use service_kit::time::Instant;
@@ -16,12 +11,9 @@ use crate::db;
 use crate::runtime::ms;
 use crate::self_freeze::SelfFreezeRead;
 
-/// `TOKEN_PREFIX`: every token starts with this, so a leaked one is recognisable as an agent's.
 pub const TOKEN_PREFIX: &str = "agt_";
-/// `OWN_TOKEN_LIFETIME_MAX_MINUTES`: one year, in minutes.
 pub const OWN_TOKEN_LIFETIME_MAX_MINUTES: i64 = 525_600;
 
-/// `hashOf`: the token's sha-256, hex.
 fn hash_of(secret: &str) -> String {
     Sha256::digest(secret.as_bytes())
         .iter()
@@ -29,7 +21,6 @@ fn hash_of(secret: &str) -> String {
         .collect()
 }
 
-/// `Buffer.toString('base64url')`: no padding.
 fn base64url(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -49,7 +40,6 @@ fn base64url(bytes: &[u8]) -> String {
     out
 }
 
-/// `tokenLifetime`: the owner's token lifetime, in whole minutes; blank refuses and none is invented.
 pub fn token_lifetime(minutes: Option<i64>) -> Result<i64, OwnRefusal> {
     match minutes {
         Some(m) if (1..=OWN_TOKEN_LIFETIME_MAX_MINUTES).contains(&m) => Ok(m),
@@ -57,7 +47,6 @@ pub fn token_lifetime(minutes: Option<i64>) -> Result<i64, OwnRefusal> {
     }
 }
 
-/// One `own_agent_tokens` row, as `view` reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
     pub agent_id: String,
@@ -69,7 +58,6 @@ pub struct Token {
 }
 
 impl Token {
-    /// `view(row, now)`'s state.
     pub fn state(&self, now: Instant) -> &'static str {
         if self.revoked_at.is_some() {
             "revoked"
@@ -80,7 +68,6 @@ impl Token {
         }
     }
 
-    /// `view(row, now)`, in `ownAgentTokenSchema`'s order.
     pub fn to_json(&self, now: Instant) -> Json {
         Json::obj([
             ("agentId", Json::str(self.agent_id.clone())),
@@ -132,7 +119,6 @@ fn token_of(r: &postgres::Row) -> Result<Token, OwnError> {
     })
 }
 
-/// `latest`: the agent's latest token, or none when none was issued. The agent is the caller's (checked by the route).
 pub fn latest(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Option<Token>, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -149,15 +135,11 @@ pub fn latest(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Option<Toke
     rows.first().map(token_of).transpose()
 }
 
-/// The owner's account and their own freeze, as `issue` and `call` read them.
 pub struct Owner<'a> {
     pub accounts: Option<&'a dyn SupportDesk>,
     pub freeze: Option<&'a dyn SelfFreezeRead>,
 }
 
-/// `issue`: a new token for the lifetime, scoped to the agent's tools, revoking any live one before it. The secret is
-/// returned this once and never kept. A frozen, closed or unread owner refuses first, and nothing changes. The owner is
-/// read before the write, so a freeze landing in between still leaves a token; its every call reads the owner again.
 pub fn issue(
     pool: &Pool,
     owner_id: &str,
@@ -211,7 +193,6 @@ pub fn issue(
     Ok((token, secret))
 }
 
-/// `{ token, secret }`, as `own.identity.issue` answers.
 pub fn issued_json(token: &Token, secret: &str) -> Json {
     Json::obj([
         ("token", token.to_json(token.issued_at)),
@@ -219,15 +200,12 @@ pub fn issued_json(token: &Token, secret: &str) -> Json {
     ])
 }
 
-/// `revoke`: revokes the agent's live token; the next call made with it fails. With none live it refuses, and nothing
-/// changes.
 pub fn revoke(
     pool: &Pool,
     owner_id: &str,
     agent_id: &str,
     now: Instant,
 ) -> Result<Token, OwnError> {
-    // The app's clock, as issue and expiry use, so a token's times never come from two clocks.
     let revoked_ms = now.0.to_string();
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -247,9 +225,6 @@ pub fn revoke(
     )
 }
 
-/// `call`: a call the agent makes with its own token, and who it acts as, or the refusal. Unknown, revoked and expired
-/// tokens are refused by name; then the owner's account is read from identity, and a frozen, closed or unread owner
-/// refuses.
 pub fn call(pool: &Pool, secret: &str, owner: &Owner<'_>, now: Instant) -> Result<Json, OwnError> {
     if !secret.starts_with(TOKEN_PREFIX) {
         return Err(OwnRefusal::new("agents.identity.token_unknown").into());
@@ -289,8 +264,6 @@ pub fn call(pool: &Pool, secret: &str, owner: &Owner<'_>, now: Instant) -> Resul
 mod tests {
     use super::*;
 
-    /// `identity.test.ts`: "blank or out of range refuses; none is invented" (a fraction cannot reach here: the env
-    /// reads a whole number or refuses to start).
     #[test]
     fn a_blank_or_out_of_range_lifetime_refuses() {
         for bad in [

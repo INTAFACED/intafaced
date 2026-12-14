@@ -1,26 +1,13 @@
-/**
- * Help-article drafts, review by a second operator, and templates (SP-kb-01, SP-kb-02).
- *
- * A draft is an immutable version above the live article; readers never see it. Publishing needs an approved review of
- * that exact draft, and the approver is never the draft's author. Browser safe: nothing here imports Node.
- */
 import { z } from 'zod';
 import { SUPPORT_KB_BODY_MAX, SUPPORT_KB_TITLE_MAX } from './support.js';
 import { supportKbLibraryIdSchema, SUPPORT_KB_LIBRARY_REASON_MAX } from './support-kb-library.js';
 
-/** The author tried to approve their own draft. */
 export const SUPPORT_KB_SAME_OPERATOR = 'support.kb_same_operator';
-/** Approve or send back on a draft that is not in review. */
 export const SUPPORT_KB_NOT_IN_REVIEW = 'support.kb_not_in_review';
-/** Publish on a draft that has no approval. */
 export const SUPPORT_KB_NOT_APPROVED = 'support.kb_not_approved';
-/** No draft with that revision. */
 export const SUPPORT_KB_DRAFT_UNKNOWN = 'support.kb_draft_unknown';
-/** A template the desk has not written, or has retired. */
 export const SUPPORT_KB_TEMPLATE_UNKNOWN = 'support.kb_template_unknown';
-/** Typed text goes live only through a reviewed draft. */
 export const SUPPORT_KB_REVIEW_REQUIRED = 'support.kb_review_required';
-/** A template change from a revision someone else already changed. */
 export const SUPPORT_KB_TEMPLATE_STALE = 'support.kb_template_revision_stale';
 
 export const SUPPORT_KB_TEMPLATE_NAME_MAX = 120;
@@ -35,7 +22,6 @@ const language = z
 const tags = z.array(z.string().trim().min(1).max(200)).max(20);
 const reason = z.string().trim().min(1).max(SUPPORT_KB_LIBRARY_REASON_MAX);
 
-/** Save a draft. `baseRevision` is the newest version the author read (0 for a new article). */
 export const supportKbDraftSaveInputSchema = z
   .object({
     id: supportKbLibraryIdSchema,
@@ -68,7 +54,6 @@ export const supportKbDraftSchema = z
   .strict();
 export type SupportKbDraft = z.infer<typeof supportKbDraftSchema>;
 
-/** Submit, approve, send back or publish one draft revision. A send back needs a reason. */
 export const supportKbReviewActInputSchema = z
   .object({ id: supportKbLibraryIdSchema, revision: z.number().int().positive(), reason: reason.optional() })
   .strict();
@@ -91,7 +76,6 @@ export const supportKbHistorySchema = z
           audience: z.enum(['public', 'signed_in', 'staff']),
           live: z.boolean(),
           createdAt: z.string().datetime().nullable(),
-          /** On a version published from a draft, that draft's revision. */
           sourceRevision: z.number().int().positive().nullable(),
         })
         .strict(),
@@ -123,7 +107,6 @@ export const supportKbTemplateSchema = z
   .strict();
 export type SupportKbTemplate = z.infer<typeof supportKbTemplateSchema>;
 
-/** Write or change a template. `expectedRevision` is 0 for a new one. */
 export const supportKbTemplateSaveInputSchema = z
   .object({
     id: supportKbLibraryIdSchema,

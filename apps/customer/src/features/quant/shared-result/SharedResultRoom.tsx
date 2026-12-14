@@ -1,4 +1,3 @@
-// volt-room: /quant/share/:token
 import type { QuantBacktestMetrics, QuantCheck, QuantMetric, QuantPublicResult } from '@intafaced/contracts/quant-algo';
 import { QUANT_RESULT_SHARE_PUBLIC } from '@intafaced/contracts/quant-result-share-procedures';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
@@ -19,12 +18,6 @@ import {
   utcText,
 } from '../result-words';
 
-/**
- * /quant/share/:token on the reading template: what a share link opens, signed in or not (AL-report-03). The result
- * under its simulation label, with the honesty checks, the coverage and the figures. The service returns no account,
- * strategy source or run key, so none can show here. The Backtest room draws the same figures with its own parts; both
- * word them from result-words.ts.
- */
 export function SharedResult({ token }: { token: string }) {
   const api = useApi();
   const { t } = reportCopy.useCopy();
@@ -131,7 +124,6 @@ function PublicResult({ result }: { result: QuantPublicResult }) {
   );
 }
 
-/** Every check the service made on the run, with what it measured; nothing is folded away or hidden. */
 function Checks({ checks }: { checks: readonly QuantCheck[] }) {
   const { t } = backtestCopy.useCopy();
   return (
@@ -159,7 +151,6 @@ function Checks({ checks }: { checks: readonly QuantCheck[] }) {
   );
 }
 
-/** The run's figures in returns, risk and trades, each with its help line; an undefined figure gives its reason. */
 function Metrics({ metrics }: { metrics: QuantBacktestMetrics }) {
   const { t } = backtestCopy.useCopy();
   return (

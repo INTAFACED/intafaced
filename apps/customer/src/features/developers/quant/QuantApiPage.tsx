@@ -5,7 +5,6 @@ import { QUANT_PYTHON_CLIENT } from './python-client';
 
 const PYTHON_HREF = `data:text/x-python;charset=utf-8,${encodeURIComponent(QUANT_PYTHON_CLIENT)}`;
 
-/** /developers/quant (J-algo-dev-14; AL-api-01): the strategy API, what a key may call on Algo dev and what it can't. */
 export function QuantApiPage({ title }: { title: string }) {
   const { t } = quantApiCopy.useCopy();
   return (

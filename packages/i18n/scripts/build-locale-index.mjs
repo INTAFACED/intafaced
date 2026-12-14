@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Builds `src/locale-files.generated.ts` from every `src/locales/<code>.json`.
- *
- * Adding a language is dropping a file here: `{ "meta": { "provenance": "human" | "machine", "reviewedAt": null | "YYYY-MM-DD" },
- * "messages": { "<key>": "<text>" } }`. The generated index is committed so a build needs no step beyond `tsc`; the package
- * test fails when the index is out of date, and `--check` here does the same from the command line.
- */
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

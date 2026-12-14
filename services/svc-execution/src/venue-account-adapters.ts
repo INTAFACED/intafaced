@@ -1,23 +1,12 @@
-/**
- * Wire `createVenueAccountAdapter` into OMS balances / positions / rails maps.
- *
- * Same EXECUTION_VENUE_IDS + EXECUTION_VENUE_{ID}_* credential env as trade.
- * Blank credentials → refuse-closed (venue skipped). Unknown ids skipped.
- */
 import { buildOperatorVenueAccountMaps, createVenueAccountAdapter } from '@intafaced/venue-adapter';
 import type { AccountAdapter, VenueCredentials } from '@intafaced/venue-contracts';
 import { accountAdapterBalances, type OmsBalancesFn } from './oms-account-balances.js';
 import { accountAdapterPositions, type OmsPositionsFn } from './oms-account-positions.js';
 import { accountAdapterRails, type OmsRailsFn } from './oms-account-rails.js';
 import type { ExecutionBalancesMap, ExecutionPositionsMap, ExecutionRailsMap } from './router.js';
-import {
-  ExecutionVenueCredentialsUnsetError,
-  ExecutionVenueUnknownError,
-  loadExecutionVenueCredentials,
-  parseExecutionVenueIds,
-} from './venue-adapters.js';
+import { ExecutionVenueCredentialsUnsetError, ExecutionVenueUnknownError, loadExecutionVenueCredentials } from './venue-adapters.js';
 
-export type ExecutionVenueAccountWire = {
+type ExecutionVenueAccountWire = {
   readonly balances: OmsBalancesFn;
   readonly positions: OmsPositionsFn;
   readonly rails: OmsRailsFn;
@@ -37,7 +26,7 @@ export type BuildExecutionVenueAccountMapsOptions = {
   readonly createAdapter?: typeof createVenueAccountAdapter;
 };
 
-export function wireAccountAdapter(adapter: AccountAdapter): ExecutionVenueAccountWire {
+function wireAccountAdapter(adapter: AccountAdapter): ExecutionVenueAccountWire {
   return {
     balances: accountAdapterBalances(adapter),
     positions: accountAdapterPositions(adapter),
@@ -45,7 +34,7 @@ export function wireAccountAdapter(adapter: AccountAdapter): ExecutionVenueAccou
   };
 }
 
-export function wireExecutionVenueAccountAdapter(
+function wireExecutionVenueAccountAdapter(
   venueId: string,
   credentials: VenueCredentials | null,
   options: Pick<BuildExecutionVenueAccountMapsOptions, 'createAdapter'> = {},
@@ -69,7 +58,7 @@ export function wireExecutionVenueAccountAdapter(
   return wireAccountAdapter(adapter);
 }
 
-export function buildExecutionVenueAccountMaps(
+function buildExecutionVenueAccountMaps(
   venueIds: readonly string[],
   options: BuildExecutionVenueAccountMapsOptions = {},
 ): ExecutionVenueAccountMaps {
@@ -101,7 +90,6 @@ export function buildExecutionVenueAccountMaps(
   return { balancesByVenue, positionsByVenue, railsByVenue, wiredVenueIds, operatorSupplementVenueIds: [] };
 }
 
-/** EXECUTION_VENUE_IDS first; supplements public MD venues with VENUE_AGGREGATION_* operator creds. */
 export function buildExecutionVenueAccountMapsWithOperatorSupplement(
   venueIds: readonly string[],
   options: BuildExecutionVenueAccountMapsOptions = {},
@@ -134,5 +122,3 @@ export function buildExecutionVenueAccountMapsWithOperatorSupplement(
 
   return { balancesByVenue, positionsByVenue, railsByVenue, wiredVenueIds, operatorSupplementVenueIds };
 }
-
-export { parseExecutionVenueIds };

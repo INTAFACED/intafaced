@@ -1,6 +1,14 @@
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { processSample, processesWhileStuck, ranWhileStuck, takeCoverage } from './coverage-read.mjs';
+import {
+  framesInWords,
+  processSample,
+  processesWhileStuck,
+  ranWhileStuck,
+  sidesAnswering,
+  stacksWhileStuck,
+  takeCoverage,
+} from './coverage-read.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
 // The coverage read (journey.mjs readCoverage) on planted pages in a real Chromium: a page whose script never yields gets
@@ -117,6 +125,22 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     const words = await processesWhileStuck(browserCdp, before);
     expect(words).toMatch(/^over [1-9]\.\d s: .*renderer \d+, cpu 0\.0\d s\/s, main S/);
     expect(words).not.toMatch(/renderer \d+, cpu (0\.[5-9]|1\.)/);
+    expect(words).toMatch(/(: |; )browser \d+, cpu /);
+    // The browser still answers a new session; the page, held in its wait, does not.
+    expect(await sidesAnswering(() => context.newCDPSession(page), { within: 1_500 })).toMatch(
+      /^a new session: the browser answered in \d+ ms, the page no answer in 1500 ms$/,
+    );
+    // Its renderers' main threads, read with gdb where the machine lets one attach (CI installs it), wait in libc. The
+    // find is bounded inside the case's own limit: an install slower than that reads as not read, not a timeout.
+    const stacks = await stacksWhileStuck(
+      before.list.filter((p) => p.type === 'renderer'),
+      { findWithin: 15_000, within: 5_000 },
+    );
+    if (!stacks.startsWith('stacks not read')) {
+      expect(stacks).toMatch(/^stacks: renderer \d+ main: \S/);
+      expect(stacks).toMatch(/renderer \d+ main: [^;]*(futex|syscall|pthread_cond|epoll|poll)[^;]* libc\.so\.6/);
+      expect(stacks).toMatch(/renderer \d+ main: [^;]*< [^;]*\+0x[0-9a-f]+/);
+    } else console.warn(stacks);
     await context.close();
     server.close();
   });
@@ -142,10 +166,96 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await close();
   });
 
+  it('a live page: a new session is answered by both the browser and the page', async (ctx) => {
+    if (!browser) return ctx.skip(why);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    expect(await sidesAnswering(() => context.newCDPSession(page), { within: 5_000 })).toMatch(
+      /^a new session: the browser answered in \d+ ms, the page answered in \d+ ms$/,
+    );
+    await context.close();
+  });
+
+  it('a session that never opens, or a browser that never answers: each ask gives up within its bound', async () => {
+    const started = Date.now();
+    expect(await sidesAnswering(() => new Promise(() => {}), { within: 300 })).toBe('a new session: no answer in 300 ms');
+    const silent = { send: () => new Promise(() => {}) };
+    expect(await sidesAnswering(async () => silent, { within: 300 })).toBe(
+      'a new session: the browser no answer in 300 ms, the page no answer in 300 ms',
+    );
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
   it('a process list that never answers: the read gives up within its bound', async () => {
     const silent = { send: () => new Promise(() => {}) };
     const started = Date.now();
     await expect(processSample(silent, { within: 500 })).rejects.toThrow('no process list in 500 ms');
     expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  // Catches: a freeze line whose stripped Chromium frames lose their library and offset, so the stack can't be
+  // symbolized afterwards; only gdb's real output shape shows it, which no type, lint or other test reads.
+  it("a frozen process: gdb's backtrace names each frame's function and its library and offset", () => {
+    const maps = [
+      '7f0000000000-7f0000100000 r--p 00000000 08:01 11 /usr/lib/x86_64-linux-gnu/libc.so.6',
+      '7f0000100000-7f0000200000 r-xp 00028000 08:01 11 /usr/lib/x86_64-linux-gnu/libc.so.6',
+      '555500000000-555510000000 r-xp 01000000 08:01 12 /ms-playwright/chromium-1/chrome-linux/chrome',
+      '7ffd00000000-7ffd00100000 rw-p 00000000 00:00 0 [stack]',
+    ].join('\n');
+    const bt = [
+      '[Thread debugging using libthread_db enabled]',
+      '#0  0x00007f0000100010 in __futex_abstimed_wait_common64 (...) at ./nptl/futex-internal.c:57',
+      '#1  0x00007f0000100020 in __GI___futex_abstimed_wait_cancelable64 (...) from /usr/lib/x86_64-linux-gnu/libc.so.6',
+      '#2  0x0000555500001234 in ?? ()',
+      '#3  0x00007ffe00000010 in ?? ()',
+      '#4  main (...) at main.c:3',
+      '#5  0x0000000000000000 in ?? ()',
+    ].join('\n');
+    expect(framesInWords(bt, maps)).toEqual([
+      '__futex_abstimed_wait_common64 libc.so.6+0x28010',
+      '__GI___futex_abstimed_wait_cancelable64 libc.so.6+0x28020',
+      'chrome+0x1001234',
+      '0x00007ffe00000010',
+      'main',
+    ]);
+  });
+
+  // Catches: gdb attached without root (Yama refuses a renderer that is not the test's child) or to the wrong pid, so
+  // every freeze prints an empty stack; only the commands the read runs show it, which no type or lint sees.
+  it('stacks: each process main thread through gdb as root, and why not where no debugger attaches', async () => {
+    const asked = [];
+    const run = async (cmd, args) => {
+      asked.push([cmd, ...args].join(' '));
+      const line = [cmd, ...args];
+      if (line.includes('cat')) return { code: 0, out: '555500000000-555510000000 r-xp 00000000 08:01 12 /x/chrome' };
+      if (line.includes('-p')) return { code: 0, out: `#0  0x0000555500000010 in ?? ()\n#1  0x0000555500000020 in ?? ()` };
+      return { code: 0, out: '' };
+    };
+    const words = await stacksWhileStuck(
+      [
+        { id: 41, type: 'renderer' },
+        { id: 42, type: 'GPU' },
+      ],
+      { run },
+    );
+    expect(words).toBe(
+      process.platform === 'linux'
+        ? 'stacks: renderer 41 main: chrome+0x10 < chrome+0x20; gpu 42 main: chrome+0x10 < chrome+0x20'
+        : 'stacks not read: reads Linux processes',
+    );
+    if (process.platform === 'linux') expect(asked.some((a) => /gdb -p 41 -batch .*-ex bt 16$/.test(a))).toBe(true);
+    const refused = async (cmd) => ({ code: cmd === 'sudo' ? 1 : 127, out: '' });
+    if (process.platform === 'linux' && process.getuid() !== 0) {
+      expect(await stacksWhileStuck([{ id: 41, type: 'renderer' }], { run: refused })).toBe(
+        'stacks not read: no root: sudo asks for a password',
+      );
+    }
+  });
+
+  // Catches: a hung gdb or apt install holding a frozen page's close, and its shard, to the shard's time limit;
+  // only a debugger that never answers shows it, which no healthy run, type or lint sees.
+  it('a debugger that never answers: the stack read gives up within its bound', async () => {
+    const words = await stacksWhileStuck([{ id: 41, type: 'renderer' }], { run: () => new Promise(() => {}), findWithin: 300 });
+    expect(words).toBe(process.platform === 'linux' ? 'stacks not read: no debugger in 300 ms' : 'stacks not read: reads Linux processes');
   });
 });

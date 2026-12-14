@@ -9,11 +9,6 @@ import {
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 
-/**
- * The crypto address each of one person's own withdrawals went to, by withdrawal id (J-portfolio-03 #2). svc-bank asks so its
- * activity can show a withdrawal's address and filter by it; it reads no table of ours. Only that person's rows, and only a
- * crypto destination: an IBAN or any other kind is not an address and is never answered.
- */
 export async function withdrawalAddresses(sql: Sql, input: PayWithdrawalAddressesInput): Promise<PayWithdrawalAddressesReply> {
   const rows = await sql<Array<{ id: string; address: string }>>`
     SELECT id::text AS id, destination ->> 'ref' AS address
@@ -33,7 +28,6 @@ export interface WithdrawalAddressRouteDeps {
   readonly addresses: (input: PayWithdrawalAddressesInput) => Promise<PayWithdrawalAddressesReply>;
 }
 
-/** The one signed path svc-bank asks. Only svc-bank may ask. A failed read is a 503, never an empty answer. */
 export function registerWithdrawalAddressRoute(app: FastifyInstance, deps: WithdrawalAddressRouteDeps): void {
   if (deps.installRawBody !== false) retainRawBody(app);
   app.post(PAY_WITHDRAWAL_ADDRESSES_PATH, async (req, reply) => {

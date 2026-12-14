@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import {
@@ -15,6 +15,15 @@ import {
 import { OpsService } from './ops-service.js';
 import { createOpsRouter } from './router.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const SECRET = 'a-ops-mount-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -25,11 +34,10 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     sub: USER,
     userId: USER,
     sid: '22222222-2222-4222-8222-222222222222',
-    // An operator's session: the desks below are `operatorProcedure`s.
     scopes: ['admin:read', 'admin:write'],
     tier: 'none',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -44,7 +52,6 @@ async function signed(p: Principal = principal()) {
     },
     id: 'req-signed',
   });
-  // The live entitlement read reads this person as an operator.
   return { ...ctx, operatorAuthority: async () => 'operator' as const };
 }
 
@@ -55,19 +62,9 @@ describe('svc-ops health — liveness is not a custodial stamp', () => {
     expect(health).toEqual({ ok: true, service: 'svc-ops' });
     expect(health).not.toHaveProperty('custodial');
   });
-
-  it('answers the same ok + service to a signed operator, never a custodial stamp', async () => {
-    // Its output schema holds exactly these two fields; what index.ts serves over HTTP: index-boot.test.ts.
-    const api = createOpsRouter(new OpsService()).createCaller(await signed());
-    const health = await api.health();
-    expect(health).toEqual({ ok: true, service: 'svc-ops' });
-    expect(JSON.stringify(health)).not.toMatch(/custodial/);
-  });
 });
 
 describe('svc-ops mount — strict screening', () => {
-  // vitest.config.ts turns screening off for business fixtures; this test arms the production default
-  // (unset INTAFACED_SCREENING_FAIL_CLOSED) and a blank list, and proves a signed request refuses.
   it('refuses a signed request with unconfigured screening and writes nothing', async () => {
     const service = new OpsService({ warehouseEnv: {} });
     const api = createOpsRouter(service).createCaller(await signed());

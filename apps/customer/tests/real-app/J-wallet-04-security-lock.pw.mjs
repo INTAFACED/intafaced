@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { ROOT, signUpInBrowser } from './stack.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, forgetSession, nextCode } from './identity-factors.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-wallet-04 #7, identity's half (W-withdraw-09), in the running app: the customer security lock on Security. Locking
 // is at once; a password change is refused while it holds; an unlock is asked for with a fresh authenticator code and
@@ -33,6 +34,7 @@ test(`${J} #7 (identity's half): the security lock turns on at once, stops a pas
   await expect(page).not.toHaveURL(/\/login/);
 
   await page.goto('/uc/safe');
+  await openSecurity(page, 'lock');
   const card = page.getByTestId('security__lock');
   await expect(card).toContainText('The lock is off.');
   await card.getByRole('button', { name: 'Turn on the lock' }).click();
@@ -44,6 +46,7 @@ test(`${J} #7 (identity's half): the security lock turns on at once, stops a pas
   await expect(card.getByTestId('security__lock-state')).toContainText('The lock is on since');
 
   // While it holds, the password does not change, and the page says why.
+  await openSecurity(page, 'password');
   const password = page.getByTestId('security__password');
   await password.getByLabel('Current password').fill(who.password);
   const next = `TEST-${randomBytes(9).toString('base64url')}-7b`;
@@ -54,6 +57,7 @@ test(`${J} #7 (identity's half): the security lock turns on at once, stops a pas
   await expect(password).not.toContainText('Your password was changed');
 
   // Asking to unlock needs a fresh second step; the lock still holds, with an end time identity fixed.
+  await openSecurity(page, 'lock');
   await card.getByRole('button', { name: 'Ask to unlock' }).click();
   const { code } = await nextCode(totp, secret, signedInStep);
   await card.getByLabel('6-digit code from your authenticator app').fill(code);
@@ -65,6 +69,7 @@ test(`${J} #7 (identity's half): the security lock turns on at once, stops a pas
 
   // A reload shows the same end time: nothing in the page carries or shortens it.
   await page.reload();
+  await openSecurity(page, 'lock');
   await expect(state).toHaveText(shown ?? '');
   await card.getByRole('button', { name: 'Keep it locked' }).click();
   await expect(card.getByTestId('notice')).toHaveText('Your unlock request is withdrawn. The lock stays on.');

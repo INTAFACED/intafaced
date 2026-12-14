@@ -1,17 +1,4 @@
-/**
- * Unit card — directory lists refuse unpublished page size (never invent 50)
- *
- * 1. Promise: omit / NaN / 0 throws ops.*_list_limit_unset. Owner-explicit 50
- *    still pages. Zod still caps 1..200.
- * 2. Break: contacts/team/projects/fundraising/structured/custody.list with no
- *    page size dumps every in-memory row.
- * 3. Done bar: unset throws OpsError ops.*_list_limit_unset; 50 is allowed
- * 4. Class N
- * 5. Paths: services/svc-ops/src/list-limit.ts, router.ts
- *
- * OpsService maps remain the in-process book — not recut here.
- */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import {
@@ -32,6 +19,15 @@ import { assertOpsListLimit, OPS_LIST_LIMIT_CAP } from './list-limit.js';
 import { OpsService } from './ops-service.js';
 import { createOpsRouter } from './router.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const SECRET = 'a-ops-list-limit-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-ops' });
@@ -41,11 +37,10 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     sub: USER,
     userId: USER,
     sid: '22222222-2222-4222-8222-222222222222',
-    // An operator's session: the desks below are `operatorProcedure`s.
     scopes: ['admin:read', 'admin:write'],
     tier: 'none',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -60,7 +55,6 @@ async function signed(p: Principal = principal()) {
     },
     id: 'req-signed',
   });
-  // The live entitlement read reads this person as an operator.
   return { ...ctx, operatorAuthority: async () => 'operator' as const };
 }
 

@@ -1,24 +1,3 @@
-/**
- * WHAT A PERSON NEEDS BEFORE TAKING AN AD (P-trade-orders-02, P-disputes-security-08).
- *
- * One ordered list of checks, each met, not met or unknown, with the code that
- * says why and the app path that fixes it. `trades.take` refuses with the first
- * failing check's code, so the panel and the refusal can never disagree: both
- * come from `takeEligibility`.
- *
- * Two facts are not this service's to hold and are read, never copied:
- *   · contact: whether the person's email address is confirmed. svc-identity owns
- *     it and answers `me` for the person themself; svc-p2p asks under the
- *     edge-signed principal of this very request (`forwardedPrincipalHeaders`),
- *     so it can only ever learn the caller's own answer.
- *   · verification and region: the jurisdiction matrix (`checkAccess`), the same
- *     rule the module gate applies to every other P2P call.
- *
- * No risk notice gates a take (owner decision 2026-10-27, until launch prep):
- * the accept step and its check are gone. The `p2p.risk_acceptances` table
- * stays in the schema: no take reads it, and `data.export` / `data.erase`
- * (erasure.ts) list and delete the caller's own rows.
- */
 import { checkAccess, type KycTier } from '@intafaced/config';
 import type { Context } from '@intafaced/contracts';
 import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
@@ -32,9 +11,7 @@ export type EligibilityState = (typeof P2P_ELIGIBILITY_STATES)[number];
 export interface EligibilityCheck {
   readonly id: EligibilityCheckId;
   readonly state: EligibilityState;
-  /** Why, as a code the app turns into words. Never prose from here. */
   readonly reason: string;
-  /** The app path that fixes a check that is not met, or null when nothing in the app can. */
   readonly fix: string | null;
 }
 
@@ -50,12 +27,10 @@ export class TakeGateError extends Error {
   }
 }
 
-/** Is the person's own email address confirmed? Throws `p2p.contact_unverifiable` when it cannot be read. */
 export interface ContactReader {
   emailConfirmed(ctx: Pick<Context, 'forwardedPrincipal'>): Promise<boolean>;
 }
 
-/** No IDENTITY_URL: nothing can say the address is confirmed, so the check is unknown and takes refuse. */
 export function unwiredContactReader(): ContactReader {
   return {
     async emailConfirmed() {
@@ -64,10 +39,6 @@ export function unwiredContactReader(): ContactReader {
   };
 }
 
-/**
- * svc-identity's `me`, asked as the person of this request. The edge-signed principal passes through byte for byte;
- * svc-p2p holds no key to sign one, so a request without it (a service call) cannot ask for anyone.
- */
 export function createIdentityContactReader(options: { identityUrl: string; fetcher?: typeof fetch; timeoutMs?: number }): ContactReader {
   const base = options.identityUrl.replace(/\/$/, '');
   return {
@@ -102,13 +73,11 @@ export function createIdentityContactReader(options: { identityUrl: string; fetc
 }
 
 export interface Eligibility {
-  /** Every check, in the order the panel shows them. */
   readonly checks: readonly EligibilityCheck[];
 }
 
 export interface TakeGate {
   eligibility(ctx: TakeGateContext): Promise<Eligibility>;
-  /** The first failing check's refusal, or nothing. Called before a take locks anything. */
   assertCanTake(ctx: TakeGateContext): Promise<void>;
 }
 
@@ -145,7 +114,6 @@ export function createTakeGate(deps: { contact: ContactReader }): TakeGate {
         { id: 'jurisdiction', state: 'met', reason: 'region.allowed', fix: null },
       ];
     }
-    // The region refused first, so the matrix never reached the tier: say that, rather than guess.
     return [
       { id: 'verification', state: 'unknown', reason: decision.code, fix: null },
       { id: 'jurisdiction', state: 'not_met', reason: decision.code, fix: null },
@@ -155,7 +123,6 @@ export function createTakeGate(deps: { contact: ContactReader }): TakeGate {
   async function eligibility(ctx: TakeGateContext): Promise<Eligibility> {
     const [verification, jurisdiction] = matrixChecks(ctx);
     const contact = await contactCheck(ctx);
-    // A taker posts no security deposit: only a merchant's ads can need one (P-ads-merchant lane).
     const deposit: EligibilityCheck = { id: 'deposit', state: 'met', reason: 'deposit.none_for_takers', fix: null };
     return { checks: [verification, contact, jurisdiction, deposit] };
   }
@@ -163,8 +130,6 @@ export function createTakeGate(deps: { contact: ContactReader }): TakeGate {
   return {
     eligibility,
     async assertCanTake(ctx) {
-      // Verification and region are refused by the module gate before a take reaches here. The contact check the
-      // panel shows decides the refusal.
       const contact = await contactCheck(ctx);
       if (contact.state !== 'met') {
         if (contact.reason === 'p2p.contact_required') {
@@ -179,7 +144,6 @@ export function createTakeGate(deps: { contact: ContactReader }): TakeGate {
   };
 }
 
-/** No gate installed: every take refuses rather than skipping the checks. */
 export function unwiredTakeGate(): TakeGate {
   const refuse = (): never => {
     throw new TakeGateError('p2p.take_gate_unwired: no eligibility gate is installed', 'p2p.take_gate_unwired');

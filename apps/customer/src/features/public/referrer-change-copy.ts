@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** A reviewed change of referrer (CM-referral-01, J-campaigns-05 #5 and #6). */
 export const referrerChangeCopy = defineCopy('public.referrerChange', {
   title: 'Referrer change review',
   offerTitle: 'Ask for a review instead',

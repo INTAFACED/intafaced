@@ -968,7 +968,9 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
     stepPicture,
   }) => {
     test.setTimeout(600_000);
-    if (!state.pairId || !state.pairVenue || !state.thresholdId) throw new Error('steps #1 and #7 left no controls');
+    if (!state.pairId || !state.pairVenue || !state.thresholdId || !state.venueControlId) {
+      throw new Error('steps #1 and #7 left no controls');
+    }
     const { a, b } = await founders(browser);
     try {
       const reported8 = await ownReportRecord('venue', state.pairVenue, new Date().toISOString());
@@ -1037,6 +1039,17 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
       }
       expect(quiet, 'the newest period, with no open alert, is among them').toBeGreaterThan(0);
       await expect(passing.first().locator('td').nth(5)).toHaveText('Green');
+      // The threshold control's quiet period can hold an alert a later passing run resolved. Step #2's venue-report control
+      // passed once and was never run again, so its period never held an alert: it is listed, and it is green.
+      const clean = room.locator(`[data-testid="period-row"][data-control-id="${state.venueControlId}"]`);
+      expect(await clean.count(), 'the period that never held an alert is listed').toBeGreaterThan(0);
+      for (const p of await clean.all()) {
+        await expect(p).toHaveAttribute('data-status', 'PASS');
+        await expect(p.locator('td').nth(3)).toHaveText('0');
+        await expect(p.locator('td').nth(4)).toHaveText('0');
+        await expect(p).toHaveAttribute('data-green', 'true');
+        await expect(p.locator('td').nth(5)).toHaveText('Green');
+      }
 
       // Snooze for an hour, then the same failure again: the alert counts it, its notice is "snoozed" and none is sent.
       const snoozing = await openAlert(a, usdt.id);

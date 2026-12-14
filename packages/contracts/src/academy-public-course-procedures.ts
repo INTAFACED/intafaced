@@ -2,12 +2,8 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { academyPublicCourseSchema } from './academy-catalogue.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `publicCourse.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/** The public course page. Unknown and unpublished courses give the same `academy.course_not_found`. */
 export const ACADEMY_PUBLIC_COURSE = defineProcedure({
   ...base,
   name: 'academy.publicCourse',

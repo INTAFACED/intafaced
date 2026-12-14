@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { spineIdSchema, spineVersionSchema } from './spine.js';
 
-/** PX-S01 market/rule lifecycle facts shared by gateways, trading, data, and operators. */
-
 export const marketLifecycleStateSchema = z.enum([
   'DRAFT',
   'REVIEW',
@@ -11,7 +9,6 @@ export const marketLifecycleStateSchema = z.enum([
   'AUCTION',
   'OPEN',
   'POST_ONLY',
-  /** Limit orders only: a market order is refused; limit, post-only, amend and cancel work. */
   'LIMIT_ONLY',
   'CANCEL_ONLY',
   'REDUCE_ONLY',
@@ -46,10 +43,6 @@ const NO_ACTION_STATES = new Set<MarketLifecycleState>([
   'DRAFT',
   'REVIEW',
   'APPROVED',
-  /**
-   * Auction is not a live book. Ordinary PLACE would silently match as if OPEN.
-   * Uncross is an evidenced transition off AUCTION, never a permitted PLACE.
-   */
   'AUCTION',
   'REFUSED',
   'EXPIRED',
@@ -59,14 +52,9 @@ const NO_ACTION_STATES = new Set<MarketLifecycleState>([
 ]);
 const RISK_REDUCTION_ACTIONS = new Set<MarketAction>(['CANCEL', 'REDUCE', 'CLOSE']);
 const CANCEL_ONLY_ACTIONS = new Set<MarketAction>(['CANCEL']);
-/** A pending listing is not a live book. Cancel frees a resting order. Place stays refused. */
 const PRELAUNCH_ACTIONS = new Set<MarketAction>(['CANCEL']);
 const POST_ONLY_ACTIONS = new Set<MarketAction>(['PLACE_POST_ONLY', 'AMEND', 'CANCEL', 'REDUCE', 'CLOSE', 'QUOTE']);
 
-/**
- * Authoritative market status. Consumers use `allowedActions`; they never infer
- * healthy/open from an empty book, a restart, or a transport acknowledgement.
- */
 export const marketStateSnapshotSchema = z
   .object({
     marketId: spineIdSchema,
@@ -129,7 +117,6 @@ const readinessSocketSchema = z.object({
 export const admissionReadinessSchema = z.discriminatedUnion('status', [readinessReadySchema, readinessSocketSchema]);
 export type AdmissionReadiness = z.infer<typeof admissionReadinessSchema>;
 
-/** Every mandatory admission family is present as evidence or an explicit closed socket. */
 export const marketAdmissionDossierSchema = z.object({
   dossierId: spineIdSchema,
   marketId: spineIdSchema,
@@ -179,7 +166,6 @@ const READINESS_FIELDS = [
   'windDownAndResiduals',
 ] as const satisfies readonly (keyof MarketAdmissionDossier)[];
 
-/** Pure admission gate: a named blank is durable refusal, never an invented default. */
 export function decideMarketAdmission(dossier: MarketAdmissionDossier, checkedAt: string): MarketAdmissionDecision {
   const parsed = marketAdmissionDossierSchema.parse(dossier);
   const sockets = READINESS_FIELDS.flatMap((field) => {
@@ -209,7 +195,6 @@ export const marketTransitionOutcomeSchema = z.discriminatedUnion('outcome', [
 ]);
 export type MarketTransitionOutcome = z.infer<typeof marketTransitionOutcomeSchema>;
 
-/** Immutable, idempotent transition request/result; unsupported transitions stay refused. */
 export const marketTransitionRecordSchema = z
   .object({
     transitionId: spineIdSchema,

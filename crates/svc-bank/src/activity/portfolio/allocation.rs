@@ -1,10 +1,3 @@
-//! The allocation (`portfolio/allocation.ts`, PF-balances-02): the priced holdings of the total-value rule, grouped;
-//! nothing new is priced here. Class comes from svc-ledger's asset registry (`fiat`, `crypto` for crypto and the native
-//! token, `commodity`), except USDT and USDC, which are `stablecoin` by their code, and USD, which is `fiat`. What sits in
-//! the bank's earn positions is `earn`. An asset the registry does not list is `unclassified` and still counted. With no
-//! registry the classes are left out and `classesRefused` says why. Each grouping adds up to the total exactly; a share
-//! is value / total at 18 places, half-up.
-
 use std::collections::HashMap;
 
 use service_kit::json::Json;
@@ -12,7 +5,6 @@ use service_kit::money::{Amount, Rounding, format_amount, mul, mul_div, parse_am
 
 use super::valuation::{Holding, Summary, UnpricedRow, locale_compare};
 
-/// `ALLOCATION_CLASSES`, in order.
 pub const CLASSES: [&str; 6] = [
     "fiat",
     "stablecoin",
@@ -24,7 +16,6 @@ pub const CLASSES: [&str; 6] = [
 
 const SCALE: Amount = Amount::whole(1);
 
-/// `classOf`: the class of an asset outside its earn part.
 pub fn class_of(asset: &str, kinds: &HashMap<String, String>) -> &'static str {
     let code = asset.to_uppercase();
     if code == "USDT" || code == "USDC" {
@@ -61,14 +52,12 @@ pub struct Allocation {
     pub total_value_usd: String,
     pub classes: Vec<ClassRow>,
     pub classes_refused: bool,
-    /// `available`, then `locked`; none when nothing priced is held.
     pub types: Vec<Share>,
     pub unpriced: Vec<UnpricedRow>,
     pub as_of: i64,
 }
 
 impl Allocation {
-    /// The answer in `allocationOutput`'s key order.
     pub fn json(&self) -> Json {
         let classes = self
             .classes
@@ -137,7 +126,6 @@ struct Line {
     class: Option<&'static str>,
 }
 
-/// `allocate`. `kinds` is the registry's kind by upper-case asset id; `None`: no registry could be read.
 pub fn allocate(
     summary: &Summary,
     holdings: &[Holding],

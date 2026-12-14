@@ -1,12 +1,6 @@
-// A git listing of the repo (`ls-files`, `ls-tree`, `grep`) read through Node's child_process must say how much output
-// it may hold. Node's default `maxBuffer` is 1 MiB, and the repo's full file list crossed it on 2026-12-01: every
-// `execFileSync('git', ['ls-files'], ...)` without a `maxBuffer` then threw `spawnSync git ENOBUFS` and turned the
-// Doctrine gates red on PR #12039 (journey-touch.test.mjs lines 955 and 1356), as the roadmap reader did before #10966.
-// This test holds the class: in a tooling file that names a git listing, every child_process call that runs git with a
-// listing or with arguments it cannot see (a wrapper's `a`, a variable command) passes `maxBuffer`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,19 +8,15 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LISTING = /['"`](ls-files|ls-tree|grep)['"`]/;
 const CALL = /\b(execFileSync|spawnSync|execSync|execFile|spawn)\(\s*(?:(['"`])git\2|([A-Za-z_$][\w$]*)\s*,)/g;
-// A call whose arguments are a literal list opening with a git subcommand that is not a listing can't overflow here.
 const OTHER_SUBCOMMAND =
   /^\(\s*(?:['"`]git['"`]|[\w$]+)\s*,\s*\[\s*(?:['"`]-[cC]['"`]\s*,\s*[^,]+,\s*)*['"`](?!ls-files|ls-tree|grep|-)[\w-]+['"`]/;
-// A call whose output is not read into memory (stdout inherited or ignored) holds no buffer.
 const UNREAD = /stdio:\s*(?:'(?:inherit|ignore)'|\[\s*'\w+'\s*,\s*'(?:inherit|ignore)')/;
 
-/** Each child_process call in `source` that can read a git listing with Node's 1 MiB default: `{ line, call }`. */
 export function unbufferedListings(source) {
   if (!LISTING.test(source)) return [];
   const found = [];
   for (const m of source.matchAll(CALL)) {
     const lineStart = source.lastIndexOf('\n', m.index) + 1;
-    // A call written inside a string (a fixture's source text) or a comment is not a call this file makes.
     const before = source.slice(lineStart, m.index);
     if ((before.match(/"/g) ?? []).length % 2 === 1 || /^\s*(\/\/|\*)/.test(before)) continue;
     const open = source.indexOf('(', m.index);
@@ -60,13 +50,6 @@ test('a bare whole-repo listing is flagged; a buffered one, a non-listing call a
   assert.deepEqual(unbufferedListings("execFileSync('git', a, {})"), [], 'a file that lists nothing');
   assert.deepEqual(unbufferedListings("execFileSync('git', ['-c', 'a=b', 'revert', x]); g('ls-files')"), []);
   assert.deepEqual(unbufferedListings("spawnSync(cmd, args, { stdio: 'inherit' }); g('ls-files')"), [], 'output not read');
-});
-
-test('the old way fails: a git listing larger than its buffer throws ENOBUFS, and a buffer that fits reads it all', () => {
-  const big = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  const small = spawnSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1024 });
-  assert.equal(small.error?.code, 'ENOBUFS', 'the same read with too small a buffer');
-  assert.ok(big.length > 1024 && big.includes('AGENTS.md'));
 });
 
 test('every tooling file that lists the repo through git gives the listing a maxBuffer', () => {

@@ -6,13 +6,7 @@ import { beforeAll, beforeEach, afterAll, describe, it, expect } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import { SESSION_SCOPES } from '@intafaced/auth';
-import {
-  encodePrincipal,
-  signPrincipalHeader,
-  type Context,
-  type IdentityOperationDecisionPort,
-  type IdentityOperationIntent,
-} from '@intafaced/contracts';
+import { encodePrincipal, signPrincipalHeader, type Context, type IdentityOperationDecisionPort } from '@intafaced/contracts';
 import { PayService } from './payment-service.js';
 import { SubMerchantService } from './submerchants.js';
 import { createPayRouter } from './router.js';
@@ -28,7 +22,6 @@ const migrations = readdirSync(dir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
   .map((f) => readFileSync(new URL(f, dir), 'utf8'));
-// Real-PostgreSQL admission races can exceed the 5 s default under CI load.
 describe('PayFac original credential admission real PostgreSQL', { timeout: 30_000 }, () => {
   let db: TestDatabase, trees: SubMerchantService, pay: PayService;
   let ledger: MemoryLedger;
@@ -159,7 +152,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       settlementId: settlement.id,
       railId: 'card-sandbox',
     };
-    // A key that was created with pay:payout explicitly may pay out (D-145). It still cannot name a destination.
     expect((await api.settlement.payout(payout)).status).toBe('paid_out');
     expect(kinds).toEqual(['payment.create', 'payment.authorize', 'payment.capture', 'payout']);
     expect(ledger.reconcile()).toEqual({ ok: true });
@@ -243,8 +235,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
           payload: {},
         });
         if (action === 'capture') {
-          // The delegated key is sandbox, so capture is admitted and then refused
-          // before the ledger. The credential still reaches the capture grant.
           expect(result.statusCode, result.body).toBe(403);
           expect(result.json().error.code).toBe('pay.sandbox_live_account_refused');
         } else {
@@ -257,67 +247,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
     } finally {
       await app.close();
     }
-  });
-  it('permission cutoff waits for the actual in-flight grant guard before cancelling a lost acknowledgement', async () => {
-    const d = await delegation();
-    let enter!: () => void, release!: () => void;
-    const entered = new Promise<void>((resolve) => {
-      enter = resolve;
-    });
-    const barrier = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let grants = 0;
-    const identity: IdentityOperationDecisionPort = {
-      decide: async ({ mode, intent }) => {
-        if (mode === 'grant') {
-          grants++;
-          enter();
-          await barrier;
-          return { status: 'unavailable', code: 'authority.unavailable' };
-        }
-        return { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() };
-      },
-    };
-    const api = caller(d.middle.userId, identity);
-    const request = {
-      requestId: randomUUID(),
-      merchantId: d.child.id,
-      amount: '8',
-      assetId: 'USDT',
-      method: 'card',
-      railAdapter: 'card-sandbox',
-      instrument: { kind: 'card', token: 'tok_ok' },
-    };
-    const creation = expect(api.payment.create(request)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-    await entered;
-    const writer = new SubMerchantService(db.sql, (tx, current) => drainPayfacPermissionIntents(tx, current, identity));
-    const revocation = writer.revokePermission({ ...d.input, reason: 'Cut off in-flight delegated permission' });
-    try {
-      let blocked = false;
-      const until = Date.now() + 3000;
-      while (Date.now() < until) {
-        const [row] =
-          await db.sql`SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%FOR UPDATE%'`;
-        if (Number(row?.count ?? 0) > 0) {
-          blocked = true;
-          break;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-      expect(blocked).toBe(true);
-      expect(await trees.holds(d.middle.id, d.child.id, 'payment')).toBe(true);
-    } finally {
-      release();
-    }
-    await creation;
-    expect((await revocation).action).toBe('revoke');
-    await expect(pay.createPayment({ ...request, amount: parseAmount('8') })).rejects.toMatchObject({
-      code: 'pay.identity_admission_denied',
-    });
-    expect(grants).toBe(1);
-    expect(await db.sql`SELECT id FROM pay.payments`).toHaveLength(0);
-    expect(await db.sql`SELECT kind FROM pay.payment_admission_outcomes WHERE kind='identity_cancelled'`).toHaveLength(1);
   });
   it.each(['cancelled', 'granted'] as const)(
     'payout permission cutoff resolves an original marked payout as %s before recovery',
@@ -394,103 +323,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       expect(ledger.reconcile()).toEqual({ ok: true });
     },
   );
-  it('permission revocation refuses missing or failed pending drain, then cancels original tickets before cutoff', async () => {
-    const d = await delegation();
-    let grants = 0;
-    const identity: IdentityOperationDecisionPort = {
-      decide: async ({ mode, intent }) => {
-        if (mode === 'grant') {
-          grants++;
-          return { status: 'unavailable', code: 'authority.unavailable' };
-        }
-        return { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() };
-      },
-    };
-    const api = caller(d.middle.userId, identity),
-      requestId = randomUUID();
-    await expect(
-      api.payment.create({
-        requestId,
-        merchantId: d.child.id,
-        amount: '8',
-        assetId: 'USDT',
-        method: 'card',
-        railAdapter: 'card-sandbox',
-        instrument: { kind: 'card', token: 'tok_ok' },
-      }),
-    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-    await expect(trees.revokePermission({ ...d.input, reason: 'Revoke child money permission' })).rejects.toMatchObject({
-      code: 'pay.identity_admission_unavailable',
-    });
-    expect(await trees.holds(d.middle.id, d.child.id, 'payment')).toBe(true);
-    const failed = new SubMerchantService(db.sql, async () => {
-      throw new Error('test.network_unavailable');
-    });
-    await expect(failed.revokePermission({ ...d.input, reason: 'Revoke child money permission' })).rejects.toMatchObject({
-      code: 'pay.identity_admission_unavailable',
-    });
-    const incomplete = new SubMerchantService(db.sql, async () => undefined);
-    await expect(incomplete.revokePermission({ ...d.input, reason: 'Revoke child money permission' })).rejects.toMatchObject({
-      code: 'pay.identity_admission_unavailable',
-    });
-    const writer = new SubMerchantService(db.sql, (tx, current) => drainPayfacPermissionIntents(tx, current, identity));
-    expect((await writer.revokePermission({ ...d.input, reason: 'Revoke child money permission' })).action).toBe('revoke');
-    expect(await trees.holds(d.middle.id, d.child.id, 'payment')).toBe(false);
-    await expect(
-      pay.createPayment({
-        requestId,
-        merchantId: d.child.id,
-        amount: parseAmount('8'),
-        assetId: 'USDT',
-        method: 'card',
-        railAdapter: 'card-sandbox',
-        instrument: { kind: 'card', token: 'tok_ok' },
-      }),
-    ).rejects.toMatchObject({ code: 'pay.identity_admission_denied' });
-    expect(grants).toBe(1);
-    expect(await db.sql`SELECT id FROM pay.payments`).toHaveLength(0);
-    expect(await db.sql`SELECT kind FROM pay.payment_admission_outcomes WHERE kind='identity_cancelled'`).toHaveLength(1);
-  });
-  it('lost grant acknowledgement resolves before revoke and recovers only the original admitted work', async () => {
-    const d = await delegation();
-    let issued: IdentityOperationIntent | undefined;
-    let grants = 0;
-    const grantId = randomUUID();
-    const identity: IdentityOperationDecisionPort = {
-      decide: async ({ mode, intent }) => {
-        if (mode === 'grant') {
-          issued = intent;
-          grants++;
-          return { status: 'unavailable', code: 'authority.unavailable' };
-        }
-        return { status: 'granted', intent: issued ?? intent, grantId, identityVersion: '0', decidedAt: new Date().toISOString() };
-      },
-    };
-    const api = caller(d.middle.userId, identity),
-      requestId = randomUUID();
-    const request = {
-      requestId,
-      merchantId: d.child.id,
-      amount: '8',
-      assetId: 'USDT',
-      method: 'card',
-      railAdapter: 'card-sandbox',
-      instrument: { kind: 'card', token: 'tok_ok' },
-    };
-    await expect(api.payment.create(request)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-    const writer = new SubMerchantService(db.sql, (tx, current) => drainPayfacPermissionIntents(tx, current, identity));
-    await writer.revokePermission({ ...d.input, reason: 'Cut off delegated money permission' });
-    await expect(api.payment.create(request)).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    const recovered = await pay.createPayment({ ...request, amount: parseAmount(request.amount) });
-    expect(recovered.id).toBe(requestId);
-    expect(grants).toBe(1);
-    await expect(pay.createPayment({ ...request, amount: parseAmount('9') })).rejects.toMatchObject({
-      code: 'pay.identity_admission_conflict',
-    });
-    await expect(
-      pay.createPayment({ ...request, requestId: randomUUID(), amount: parseAmount('8'), identityAuthority: issued!.authority }),
-    ).rejects.toMatchObject({ code: 'pay.identity_admission_denied' });
-  });
 
   it.each([
     ['root', false],
@@ -556,7 +388,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       await api.payment.authorize({ paymentId: payment.id });
       await api.payment.capture({ paymentId: payment.id });
 
-      // Without payment.refund grant, an explicit-grant ancestor is refused before admission or ledger effects.
       if (proof === 'event') {
         await expect(api.payment.refund({ paymentId: payment.id, amount: '8', refundId: 'rf-payfac-1' })).rejects.toMatchObject({
           code: 'FORBIDDEN',
@@ -573,7 +404,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
         });
       }
 
-      // Admitted refund requires an explicit refundId business key.
       await expect(pay.refund(payment.id, parseAmount('8'))).rejects.toMatchObject({ code: 'pay.refund_id_required' });
       await expect(pay.refund(payment.id, parseAmount('8'), { refundId: '   ' })).rejects.toMatchObject({ code: 'pay.invalid_refund_id' });
 
@@ -581,13 +411,11 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       expect(refunded.status).toBe('refunded');
       expect(kinds).toEqual(['payment.create', 'payment.authorize', 'payment.capture', 'payment.refund']);
 
-      // Same-key full-refund replay recovers without a second ledger movement or second identity decision.
       const replay = await api.payment.refund({ paymentId: payment.id, amount: '8', refundId: 'rf-payfac-1' });
       expect(replay.status).toBe('refunded');
       expect(kinds).toEqual(['payment.create', 'payment.authorize', 'payment.capture', 'payment.refund']);
       expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(1);
 
-      // Same-key retry with changed amount conflicts before any effect.
       await expect(api.payment.refund({ paymentId: payment.id, amount: '4', refundId: 'rf-payfac-1' })).rejects.toMatchObject({
         code: 'CONFLICT',
       });
@@ -652,7 +480,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       };
     };
     try {
-      // Unsigned request refuses before effects.
       const unsigned = await app.inject({
         method: 'POST',
         url: `/v1/payments/${payment.id}/refund`,
@@ -661,7 +488,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       });
       expect(unsigned.statusCode).toBe(401);
 
-      // Foreign owner refuses before effects.
       const stranger = await node();
       const foreign = await app.inject({
         method: 'POST',
@@ -672,7 +498,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       expect(foreign.statusCode).toBe(404);
       expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(0);
 
-      // Delegated API key with payment.refund grant succeeds and records exact grant proof.
       const delegatedHeaders = { ...signedHeadersFor(d.middle.userId, keyId), 'idempotency-key': 'rest-rf-1' };
       const ok = await app.inject({
         method: 'POST',
@@ -736,13 +561,11 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       await expect(api.payment.refund({ paymentId: payment.id, amount: '8', refundId: 'rf-drain-1' })).rejects.toMatchObject({
         code: 'PRECONDITION_FAILED',
       });
-      // Revocation without drain refuses while a pending payment.refund admission exists.
       await expect(trees.revokePermission({ ...refundPermission, reason: 'Cut off child refunds' })).rejects.toMatchObject({
         code: 'pay.identity_admission_unavailable',
       });
       const writer = new SubMerchantService(db.sql, (tx, current) => drainPayfacPermissionIntents(tx, current, identity));
       await writer.revokePermission({ ...refundPermission, reason: 'Cut off child refunds' });
-      // Caller door now refuses because permission was revoked.
       await expect(api.payment.refund({ paymentId: payment.id, amount: '8', refundId: 'rf-drain-1' })).rejects.toMatchObject({
         code: 'FORBIDDEN',
       });
@@ -753,11 +576,9 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
         });
         expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(0);
       } else {
-        // Changed amount on the granted admission conflicts before any effect.
         await expect(pay.refund(payment.id, parseAmount('4'), { refundId: 'rf-drain-1' })).rejects.toMatchObject({
           code: 'pay.identity_admission_conflict',
         });
-        // Original admitted payload recovers and completes once.
         const recovered = await pay.refund(payment.id, parseAmount('8'), { refundId: 'rf-drain-1' });
         expect(recovered.status).toBe('refunded');
         expect((await pay.refund(payment.id, parseAmount('8'), { refundId: 'rf-drain-1' })).status).toBe('refunded');

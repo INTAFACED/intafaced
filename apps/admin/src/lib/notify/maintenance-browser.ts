@@ -1,4 +1,3 @@
-/** Browser hop for the maintenance desk. Same-origin BFF only; changes go through the incident desk's change hop. */
 import type { MaintenanceDeskView } from './maintenance-model';
 import { isRecord } from '@intafaced/contracts/guards';
 

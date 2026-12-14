@@ -1,8 +1,3 @@
-/**
- * GET /markets/:id/depth/l3 applies the published WS_DEPTH_LIMIT window.
- * Full native queue must not 200 unbounded. Unpublished env is 503, not 50.
- * Empty listed market stays 404 NoBook — never 200 { bids:[], asks:[] }.
- */
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 import type { DepthSnapshot } from '@intafaced/market-data';

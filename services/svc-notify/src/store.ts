@@ -2,13 +2,6 @@ import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 
-/**
- * Notification persistence — interface + memory + postgres.
- *
- * Tests run against `MemoryNotifyStore` so the suite does not require Postgres.
- * Production boots with `PostgresNotifyStore` against the notify schema.
- */
-
 export type Severity = 'info' | 'action' | 'critical';
 
 export interface Notification {
@@ -36,6 +29,7 @@ export interface InsertNotificationInput {
   severity?: Severity;
   sourceSubject: string;
   sourceIdempotencyKey: string;
+  inboxHidden?: boolean;
 }
 
 export interface ListQuery {
@@ -52,28 +46,12 @@ export interface ListResult {
 
 export interface NotifyStore {
   insert(input: InsertNotificationInput): Promise<{ inserted: boolean; notification: Notification | null }>;
-  /**
-   * The row a redelivered event would have inserted.
-   *
-   * Needed because a crash between "inbox row written" and "email sent" must not
-   * lose the email: on redelivery the insert is a no-op, and without this the
-   * dispatcher would have nothing to fan out. Looking it up by the same natural
-   * key the insert deduped on is what makes the two halves independently
-   * recoverable — which is the entire reason they are two halves.
-   */
   findBySource(userId: string, sourceSubject: string, sourceIdempotencyKey: string): Promise<Notification | null>;
-  /** Self-only by construction: the caller's id is part of the query, not a filter applied after. */
   findById(userId: string, id: string): Promise<Notification | null>;
   list(query: ListQuery): Promise<ListResult>;
   unreadCount(userId: string): Promise<number>;
   markRead(userId: string, ids: readonly string[]): Promise<number>;
   markAllRead(userId: string): Promise<number>;
-  /**
-   * One audience-all notice (a posting freeze). Every user's `list`, `findById`,
-   * `unreadCount`, `markRead` and `markAllRead` include it, with a read mark per
-   * user, so a platform-wide event is one write and not one write per account.
-   * Deduped on `(sourceSubject, sourceIdempotencyKey)`.
-   */
   insertSystemNotice(input: SystemNoticeInput): Promise<{ inserted: boolean }>;
 }
 
@@ -83,17 +61,10 @@ function dedupeKey(userId: string, sourceSubject: string, sourceIdempotencyKey: 
   return `${userId}\0${sourceSubject}\0${sourceIdempotencyKey}`;
 }
 
-/**
- * In-memory store for unit tests — same dedupe / self-only semantics as Postgres.
- *
- * That sentence is now checked rather than asserted: `store.conformance.test.ts`
- * runs one set of assertions against both engines, memory always and Postgres
- * whenever one is reachable. It was written because the claim had already
- * stopped being true in two branches of `list`, both reachable with a valid UUID.
- */
 export class MemoryNotifyStore implements NotifyStore {
   private readonly byId = new Map<string, Notification>();
   private readonly byDedupe = new Map<string, string>();
+  private readonly hidden = new Set<string>();
   private readonly systemNotices = new Map<string, Notification>();
   private readonly systemDedupe = new Set<string>();
   private readonly systemReads = new Map<string, Date>();
@@ -120,9 +91,8 @@ export class MemoryNotifyStore implements NotifyStore {
     return { inserted: true };
   }
 
-  /** The caller's own rows plus every system notice, each carrying the caller's read mark. */
   private inboxRows(userId: string): Notification[] {
-    const own = [...this.byId.values()].filter((r) => r.userId === userId);
+    const own = [...this.byId.values()].filter((r) => r.userId === userId && !this.hidden.has(r.id));
     const shared = [...this.systemNotices.values()].map((n) => ({
       ...n,
       userId,
@@ -152,6 +122,7 @@ export class MemoryNotifyStore implements NotifyStore {
     };
     this.byId.set(row.id, row);
     this.byDedupe.set(key, row.id);
+    if (input.inboxHidden) this.hidden.add(row.id);
     return { inserted: true, notification: row };
   }
 
@@ -169,22 +140,9 @@ export class MemoryNotifyStore implements NotifyStore {
   async list(query: ListQuery): Promise<ListResult> {
     let rows = this.inboxRows(query.userId);
     if (query.unreadOnly) rows = rows.filter((r) => r.readAt === null);
-    // Plain ordinal comparison on the tiebreak, matching `ORDER BY id DESC` on a
-    // uuid column. `localeCompare` is locale-dependent, and the filter below has
-    // always used `<` — two orderings deciding one page is how a row gets served
-    // twice or never.
     rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 
     if (query.cursor) {
-      // Looked up WITH the caller's id, and an unresolvable cursor ends the walk
-      // — both matching the Postgres engine, which has always done this.
-      //
-      // Ignoring the cursor instead (the old behaviour) returned PAGE ONE, so a
-      // client whose cursor row had been deleted would page forever. And because
-      // `byId` is not scoped by user, a foreign notification id sliced the
-      // caller's own list at a stranger's timestamp — passing guessed ids and
-      // watching the page move answers "does this id exist, and roughly when was
-      // it made". The router validates that a cursor is a UUID, not whose it is.
       const cursor = this.inboxRows(query.userId).find((r) => r.id === query.cursor);
       if (!cursor) return { items: [], nextCursor: null };
       rows = rows.filter(
@@ -257,7 +215,6 @@ type PgRow = {
   created_at: Date;
 };
 
-/** Rows written before the `::text::jsonb` fix hold the object as a JSON string; read both shapes. */
 function paramsFromPg(value: Record<string, JsonValue> | string | null): Record<string, JsonValue> {
   if (typeof value === 'string') {
     try {
@@ -291,8 +248,6 @@ export class PostgresNotifyStore implements NotifyStore {
   constructor(private readonly sql: Sql) {}
 
   async insert(input: InsertNotificationInput): Promise<{ inserted: boolean; notification: Notification | null }> {
-    // `::text::jsonb`: postgres.js already JSON-encodes a parameter the server types as jsonb, so a bare
-    // `::jsonb` stored the string twice (a JSON string, not an object) and notify.list failed output validation.
     const params = JSON.stringify(input.params ?? {});
     const severity = input.severity ?? 'info';
     const href = input.href ?? null;
@@ -300,7 +255,7 @@ export class PostgresNotifyStore implements NotifyStore {
     const rows = await this.sql<PgRow[]>`
       INSERT INTO notify.notifications (
         user_id, kind, title_key, body_key, params, href, severity,
-        source_subject, source_idempotency_key
+        source_subject, source_idempotency_key, inbox_hidden
       ) VALUES (
         ${input.userId},
         ${input.kind},
@@ -310,7 +265,8 @@ export class PostgresNotifyStore implements NotifyStore {
         ${href},
         ${severity},
         ${input.sourceSubject},
-        ${input.sourceIdempotencyKey}
+        ${input.sourceIdempotencyKey},
+        ${input.inboxHidden ?? false}
       )
       ON CONFLICT (user_id, source_subject, source_idempotency_key) DO NOTHING
       RETURNING
@@ -335,17 +291,13 @@ export class PostgresNotifyStore implements NotifyStore {
     return rows[0] ? fromPg(rows[0]) : null;
   }
 
-  /**
-   * The caller's inbox: their own rows plus every audience-all system notice, the
-   * notice carrying THIS caller's read mark. Same column list as `notifications`,
-   * so one `PgRow` shape reads both.
-   */
-  private inbox(userId: string) {
+  private inbox(userId: string, shownOnly = false) {
+    const shown = shownOnly ? this.sql`AND NOT inbox_hidden` : this.sql``;
     return this.sql`
       SELECT id, user_id, kind, title_key, body_key, params, href, severity,
              read_at, source_subject, source_idempotency_key, created_at
         FROM notify.notifications
-       WHERE user_id = ${userId}
+       WHERE user_id = ${userId} ${shown}
       UNION ALL
       SELECT s.id, ${userId}::text AS user_id, s.kind, s.title_key, s.body_key, s.params, s.href, s.severity,
              r.read_at, s.source_subject, s.source_idempotency_key, s.created_at
@@ -380,26 +332,12 @@ export class PostgresNotifyStore implements NotifyStore {
   async list(query: ListQuery): Promise<ListResult> {
     const limit = query.limit;
 
-    /**
-     * THE CURSOR IS COMPARED INSIDE POSTGRES, AND THAT IS THE WHOLE POINT.
-     *
-     * `timestamptz` keeps MICROseconds; a JS `Date` keeps milliseconds. Reading the
-     * cursor row into JS and sending its `created_at` back truncated it, so the
-     * keyset step excluded every row inside that millisecond, and a fan-out burst
-     * (rows sharing `now()`) paged once and never saw the rest. A scalar subquery
-     * keeps the value in the database at full precision. A cursor naming a row the
-     * caller's inbox does not hold makes the subquery empty, the comparison NULL,
-     * and the page empty.
-     *
-     * The inbox CTE is the caller's own rows plus the audience-all notices, so a
-     * cursor on a system notice pages the same way.
-     */
     const unread = query.unreadOnly ? this.sql`AND read_at IS NULL` : this.sql``;
     const after = query.cursor
       ? this.sql`AND (created_at, id) < (SELECT created_at, id FROM inbox WHERE id = ${query.cursor})`
       : this.sql``;
     const rows = await this.sql<PgRow[]>`
-      WITH inbox AS (${this.inbox(query.userId)})
+      WITH inbox AS (${this.inbox(query.userId, true)})
       SELECT id, user_id, kind, title_key, body_key, params, href, severity,
              read_at, source_subject, source_idempotency_key, created_at
         FROM inbox
@@ -415,7 +353,7 @@ export class PostgresNotifyStore implements NotifyStore {
 
   async unreadCount(userId: string): Promise<number> {
     const rows = await this.sql<Array<{ n: string }>>`
-      WITH inbox AS (${this.inbox(userId)})
+      WITH inbox AS (${this.inbox(userId, true)})
       SELECT count(*)::text AS n FROM inbox WHERE read_at IS NULL
     `;
     return Number(rows[0]?.n ?? 0);
@@ -424,7 +362,6 @@ export class PostgresNotifyStore implements NotifyStore {
   async markRead(userId: string, ids: readonly string[]): Promise<number> {
     if (ids.length === 0) return 0;
     const list = ids as unknown as string[];
-    // Self-only: the WHERE binds user_id so another principal's ids are no-ops.
     const own = await this.sql<Array<{ id: string }>>`
       UPDATE notify.notifications
       SET read_at = now()
@@ -433,7 +370,6 @@ export class PostgresNotifyStore implements NotifyStore {
         AND read_at IS NULL
       RETURNING id
     `;
-    // A system notice is read per user: one mark, never a change to the shared row.
     const shared = await this.sql<Array<{ notice_id: string }>>`
       INSERT INTO notify.system_notice_reads (notice_id, user_id)
       SELECT id, ${userId} FROM notify.system_notices WHERE id = ANY(${list}::uuid[])

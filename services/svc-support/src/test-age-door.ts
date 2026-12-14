@@ -5,12 +5,6 @@ import { z } from 'zod';
 const AgedRow = z.object({ status: z.string(), token_expires_at: z.date(), erase_after: z.date() });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-/**
- * A guest request whose emailed link has not opened it yet (J-support-public-03 #7), made `ms` earlier: its link
- * expires as if the time had gone by, so the next use of it is refused as expired. Every one of its own times moves back
- * together (made, changed, the link's end and the address's erase date), so their order stays as it was. A request
- * already opened, or already erased, is decided and is not aged; nor is the address's per-window count.
- */
 export function ageGuestLink(sql: Sql): TestAgeSubject {
   return async (id, ms) => {
     if (!UUID.test(id)) return null;

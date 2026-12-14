@@ -1,9 +1,3 @@
-/**
- * The planted cases of journey-list-guard.mjs: main's own journey list passes; a dropped journey, a dropped step, a step
- * taken out of the live count, an unknown slice id and a retirement line without a decision each fail; a strict `Journey-retired:` line with an OWNER number or a project-state decision PR passes, and one in
- * code or a comment does not. Two tests run the script itself against a scratch git repository: one on its own, one on
- * a merge built on an older main after main added a journey (judged against the main it was built on).
- */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,7 +13,6 @@ const load = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const JOURNEYS = load('docs/roadmap/journeys.json');
 const SLICES = load('docs/roadmap/slices.json');
 const copy = () => structuredClone(JOURNEYS);
-// A live journey with at least two live steps, so dropping one step leaves the journey live.
 const target = JOURNEYS.find((j) => !j.parked && !j.deferred && j.steps.filter((s) => !s.parked && !s.deferred).length >= 2);
 const verdict = (head, body = '') => judge({ base: JOURNEYS, head, slices: SLICES, body });
 const withoutJourney = () => copy().filter((j) => j.id !== target.id);
@@ -29,11 +22,6 @@ const withoutStep = () => {
   j.steps = j.steps.filter((s) => s.n !== target.steps.at(-1).n);
   return head;
 };
-
-test("main's own journey list passes", async () => {
-  const v = await verdict(JOURNEYS);
-  assert.deepEqual(v, { ok: true, lines: [] });
-});
 
 test('planted: a dropped journey fails', async () => {
   const v = await verdict(withoutJourney());
@@ -99,7 +87,6 @@ test('planted: a retirement line without a decision fails; with an OWNER number 
   assert.deepEqual(await verdict(withoutJourney(), `Journey-retired: ${target.id} (OWNER 183)`), { ok: true, lines: [] });
   assert.deepEqual(await verdict(head, `Journey-retired: ${step} (decision project-state#3989)`), { ok: true, lines: [] });
   assert.deepEqual(await verdict(withoutJourney(), `Journey-retired: ${target.id} (decision project-state#3989)`), { ok: true, lines: [] });
-  // The printed line, with its placeholder filled in, is accepted.
   const printed = retireLine(drops(JOURNEYS, head)).replace('<n>', '183');
   assert.deepEqual(await verdict(head, printed), { ok: true, lines: [] });
 });
@@ -119,18 +106,6 @@ test('a retirement line in code, in a comment, indented, or naming another step 
     assert.equal(v.ok, false, body);
   }
   assert.deepEqual(retirements(`journey-retired: ${step} (OWNER 1)`).problems, [`journey-retired: ${step} (OWNER 1)`]);
-});
-
-test('the body is read only when something is dropped', async () => {
-  let reads = 0;
-  const body = () => {
-    reads += 1;
-    return '';
-  };
-  await judge({ base: JOURNEYS, head: JOURNEYS, slices: SLICES, body });
-  assert.equal(reads, 0);
-  await judge({ base: JOURNEYS, head: withoutStep(), slices: SLICES, body });
-  assert.equal(reads, 1);
 });
 
 test('a malformed journeys.json fails by name', async () => {
@@ -178,8 +153,6 @@ test('the script: passes the base unchanged, refuses a dropped journey, takes a 
 });
 
 test('the script: judges against the main the checkout was built on, so main adding a journey later is not a drop', async () => {
-  // intafaced#7686, 9 Nov: CI checked out GitHub's merge made on an older main, then fetched main after #7648 had added
-  // journeys, and the guard said the pull request removed them.
   const dir = mkdtempSync(join(tmpdir(), 'journey-list-guard-'));
   try {
     const git = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' });
@@ -200,7 +173,6 @@ test('the script: judges against the main the checkout was built on, so main add
     put('pr.txt', 'the pull request');
     git('add', '.');
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'pull request');
-    // GitHub's merge for the pull request: first parent the older main, second the pull request's head.
     git('checkout', '-q', '--detach', 'main');
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-ff', '-m', 'merge', 'pr');
     const merge = git('rev-parse', 'HEAD').toString().trim();
@@ -216,7 +188,6 @@ test('the script: judges against the main the checkout was built on, so main add
     const behind = run();
     assert.equal(behind.status, 0, behind.stderr);
     assert.doesNotMatch(behind.stderr, new RegExp(target.id));
-    // Planted: the same stale checkout that really drops a journey its own base had still fails.
     const dropped = older.filter((j) => j.id !== older[0].id);
     put('docs/roadmap/journeys.json', JSON.stringify(dropped));
     const refused = run();

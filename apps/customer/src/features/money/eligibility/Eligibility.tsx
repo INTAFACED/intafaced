@@ -7,13 +7,7 @@ import type { Eligibility } from '../contracts';
 import { accountDetailsCopy } from '../account-details-copy';
 import { Failure, Loading, Panel } from '../bank-settings/parts';
 
-/**
- * Who can open an account (BK-acct-03): the countries, account types and product limits the bank has published, exactly as
- * published, and, for a country the customer types, whether the bank is available there. A rule set that has not been published
- * refuses in words and nothing is listed in its place.
- */
-
-export function EligibilityView({ data }: { data: Eligibility }) {
+function EligibilityView({ data }: { data: Eligibility }) {
   const { t } = accountDetailsCopy.useCopy();
   const { rules, verdict } = data;
   const verdictKey = { open: 'verdictOpen', restricted: 'verdictRestricted', blocked: 'verdictBlocked' } as const;
@@ -53,13 +47,13 @@ export function EligibilityView({ data }: { data: Eligibility }) {
   );
 }
 
-export function EligibilityBody({ resource, reload }: { resource: Resource<Eligibility>; reload: () => void }) {
+function EligibilityBody({ resource, reload }: { resource: Resource<Eligibility>; reload: () => void }) {
   if (resource.status === 'loading') return <Loading />;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   return <EligibilityView data={resource.data} />;
 }
 
-export const isRegion = (value: string) => /^[A-Za-z]{2}$/.test(value.trim());
+const isRegion = (value: string) => /^[A-Za-z]{2}$/.test(value.trim());
 
 export function EligibilityStatement() {
   const { t } = accountDetailsCopy.useCopy();

@@ -106,7 +106,6 @@ if (!(await postgresAvailable(TEST_URL))) {
       const userId = await frozenPerson();
       const soon = await new SelfFreezeLift(db.sql, 3600).assertDue(userId).catch((err: unknown) => err);
       expect(soon).toMatchObject({ code: 'identity.self_freeze_lift_too_soon' });
-      // The seconds left come from the database clock that decided "too soon", not the app's.
       const left = (soon as SelfFreezeLiftError).secondsLeft!;
       expect(left).toBeGreaterThan(3500);
       expect(left).toBeLessThanOrEqual(3600);

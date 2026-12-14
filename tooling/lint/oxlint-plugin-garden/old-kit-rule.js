@@ -1,10 +1,3 @@
-// garden/no-old-kit: the customer app has one kit, `@intafaced/ui/lit` (intafaced issue 12069). The older kit at the
-// package's root (`@intafaced/ui`: packages/ui/src/components and primitives.tsx) is the console's; a customer room built
-// on it keeps the old look and has to be redesigned twice. Fires on an import, re-export or dynamic import of
-// `@intafaced/ui` itself in apps/customer/src; its subpaths (`/lit`, `/lit/templates`, `/tokens`, `/a11y`, the CSS) stay
-// free. The lit kit re-exports the logic a room still needs from the older files (freshness, hide balances, the brand).
-// Judged by the lint ratchet with failInAddedFiles: a touched file may not gain one, and a new file may hold none
-// (tooling/ci/lint-ratchet.mjs, tooling/lint/ratchet.json).
 const CUSTOMER = /(^|\/)apps\/customer\/src\//u;
 const OLD_KIT = '@intafaced/ui';
 const FIX =

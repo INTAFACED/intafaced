@@ -78,11 +78,9 @@ describe('PAY_MERCHANT_CONTROLS is never silently off', () => {
   });
 
   it('the boot settings carry no off default, and guards built from them refuse an unset mode outside dev or test', () => {
-    // What the boot reads: unset stays unset (no default), blank stays blank, a value passes through for the resolver.
     expect(payEnv({ PAY_MERCHANT_CONTROLS: undefined }).PAY_MERCHANT_CONTROLS).toBeUndefined();
     expect(payEnv({ PAY_MERCHANT_CONTROLS: '' }).PAY_MERCHANT_CONTROLS).toBe('');
     expect(payEnv({ PAY_MERCHANT_CONTROLS: 'required' }).PAY_MERCHANT_CONTROLS).toBe('required');
-    // The guard registry the boot builds resolves the mode itself, so an unset one cannot reach the guards as off.
     const saved = { controls: process.env.PAY_MERCHANT_CONTROLS, appEnv: process.env.APP_ENV };
     try {
       process.env.APP_ENV = 'staging';

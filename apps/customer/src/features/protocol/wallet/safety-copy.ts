@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Copy for the wallet room's Accounts and Safety sections (D-portfolio-wallet-02, D-developer-compliance-02). English only
- * for now. Nothing here promises recovery, claims an audit or names a vendor.
- */
 const en = {
   subAccountsTitle: 'Sub-accounts',
   subAccountsNote:

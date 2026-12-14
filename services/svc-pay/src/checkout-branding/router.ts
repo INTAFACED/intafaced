@@ -17,12 +17,6 @@ export interface CheckoutBrandingMountDeps {
   readonly logoRule: CheckoutLogoRule;
 }
 
-/**
- * `merchantCheckout.branding.*` (M-payments-core-08): the look of the business's hosted checkout. The business is the
- * caller's own, resolved from the signed principal and never taken from the request. Reads take the merchant read scope;
- * a save takes `pay:write` (or `pay:onboard` for an active member of a verified business) and then `profile.manage`.
- * Without a database both refuse `pay.merchant_ops_unavailable`.
- */
 export function createCheckoutBrandingRouter(deps: CheckoutBrandingMountDeps | undefined) {
   const brandings = deps ? new CheckoutBrandings(deps.sql, deps.logoRule) : null;
   const need = () => {

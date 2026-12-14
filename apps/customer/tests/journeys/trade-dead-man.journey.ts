@@ -3,11 +3,6 @@ import { z } from 'zod';
 import { QUOTE, SYMBOL, balance, draft, orderOf, reviewAndPlace } from './desk';
 import { newCustomer, fund, until, type Customer } from './stack';
 
-/**
- * The pro trader's dead-man switch (cancel-all-after), through the customer app's own api client against the real stack.
- * Arm it, stop talking, and the resting orders are cancelled and their holds released; keep re-arming and nothing is
- * touched; disarm and nothing is touched. A second customer's order is never affected.
- */
 const armed = z.object({ armed: z.boolean(), timeout: z.number(), triggerTime: z.string().nullable() });
 
 describe('pro trader: dead-man switch', () => {

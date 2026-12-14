@@ -1,12 +1,3 @@
-//! `PayeeService` (`rail-sends/payees.ts`): the recipient book for bank rails (BK-xfer-06, J-bank-04 #2), the bank
-//! accounts and aliases a customer sends to.
-//!
-//! A recipient is saved with a nickname, the country of the account and one rail's form, checked as a send checks it.
-//! Saving the same destination again is the same recipient, one live row per `(user, destination)`. Details are never
-//! edited: a changed account is a new recipient, so its cooling-off starts again. A new recipient waits the owner's
-//! window (`BANK_PAYEE_COOLING_HOURS`), which has no default: blank refuses every send to a saved recipient, inside it
-//! refuses with the end time, and zero is a real owner choice. Nothing here holds or posts money.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::js_trim;
@@ -18,10 +9,8 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{at, pg, with};
 
-/// `BANK_PAYEE_COOLING_HOURS_ENV`.
 pub const BANK_PAYEE_COOLING_HOURS_ENV: &str = "BANK_PAYEE_COOLING_HOURS";
 
-/// The euro-area countries (2026): SEPA from a euro account. A fact of the currency union, not an owner value.
 const EURO_AREA: [&str; 21] = [
     "AT", "BE", "BG", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV",
     "MT", "NL", "PT", "SI", "SK",
@@ -30,14 +19,12 @@ const EURO_AREA: [&str; 21] = [
 const US_RAILS: [&str; 4] = ["ach", "wire", "instant", "proxy"];
 const EURO_RAILS: [&str; 2] = ["sepa", "proxy"];
 
-/// `PAYEE_COUNTRIES`: each country the book takes, in its order, with the rails its forms come from.
 pub fn payee_countries() -> Vec<(&'static str, &'static [&'static str])> {
     let mut out: Vec<(&'static str, &'static [&'static str])> = vec![("US", &US_RAILS)];
     out.extend(EURO_AREA.iter().map(|c| (*c, &EURO_RAILS[..])));
     out
 }
 
-/// `countries()`.
 pub fn countries() -> Json {
     Json::Array(
         payee_countries()
@@ -55,7 +42,6 @@ pub fn countries() -> Json {
     )
 }
 
-/// `PayeeAsk`.
 pub struct PayeeAsk<'a> {
     pub nickname: &'a str,
     pub country: &'a str,
@@ -63,7 +49,6 @@ pub struct PayeeAsk<'a> {
     pub recipient: &'a [(String, Value)],
 }
 
-/// `PayeeRow`.
 #[derive(Debug, Clone)]
 pub struct PayeeRow {
     pub id: String,
@@ -95,19 +80,14 @@ fn row(r: &postgres::Row) -> Result<PayeeRow, Refusal> {
     })
 }
 
-/// What the book's wiring holds: the owner's window, as `compose.ts` hands it in (`undefined` when unset), and the
-/// clock, read at each use as `PayeeService`'s `now = () => new Date()` is (after a write, not when the call began).
 pub struct Book<'a> {
     pub cooling_hours: Option<&'a str>,
     pub now: fn() -> Instant,
 }
 
-/// The largest time a JavaScript `Date` holds (`8.64e15` ms after the epoch).
 const DATE_MAX_MS: i128 = 8_640_000_000_000_000;
 const HOUR_MS: i128 = 3_600_000;
 
-/// `readPayeeCoolingHours`: the owner's window in whole hours, or none when blank or not a whole number. A window
-/// with more digits than any date can hold is kept as `u128::MAX`, which [`Cooling::of`] then reads as unset.
 pub fn read_payee_cooling_hours(raw: Option<&str>) -> Option<u128> {
     let t = js_trim(raw.unwrap_or_default());
     if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
@@ -116,7 +96,6 @@ pub fn read_payee_cooling_hours(raw: Option<&str>) -> Option<u128> {
     Some(t.parse::<u128>().unwrap_or(u128::MAX))
 }
 
-/// `PayeeView['cooling']`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cooling {
     Unset,
@@ -125,8 +104,6 @@ pub enum Cooling {
 }
 
 impl Cooling {
-    /// `cooling(hours, addedAt, now)`. A window past what a date can hold is not a window anyone published: it reads
-    /// as unset, never as a crash.
     pub fn of(hours: Option<u128>, added_at: Instant, now: Instant) -> Cooling {
         let Some(hours) = hours.and_then(|h| i128::try_from(h).ok()) else {
             return Cooling::Unset;
@@ -156,7 +133,6 @@ impl Cooling {
     }
 }
 
-/// The nickname, the country and the recipient as an entry keeps them.
 struct Entry {
     nickname: String,
     country: String,
@@ -172,7 +148,6 @@ impl Book<'_> {
         )
     }
 
-    /// `entry`: the nickname, the country, a rail that country takes, and that rail's form.
     fn entry(ask: &PayeeAsk<'_>) -> Result<Entry, Refusal> {
         let nickname = js_trim(ask.nickname).to_owned();
         if !forms::plain_text(&nickname, 60) {
@@ -212,7 +187,6 @@ impl Book<'_> {
         })
     }
 
-    /// `check`: every check saving makes, keeping nothing.
     pub fn check(ask: &PayeeAsk<'_>) -> Result<Json, Refusal> {
         let e = Self::entry(ask)?;
         Ok(Json::obj([
@@ -226,7 +200,6 @@ impl Book<'_> {
         ]))
     }
 
-    /// `add`: save a recipient. The same destination again is the same recipient, its cooling-off unchanged.
     pub fn add(
         &self,
         store: &crate::db::Store,
@@ -271,7 +244,6 @@ impl Book<'_> {
         Ok(self.view(&row))
     }
 
-    /// `list`: the customer's saved recipients, newest first.
     pub fn list(
         &self,
         store: &crate::db::Store,
@@ -294,7 +266,6 @@ impl Book<'_> {
         Ok(Json::Array(rows.iter().map(|r| self.view(r)).collect()))
     }
 
-    /// `remove`: one of the customer's recipients, waiting or not. Not found and not yours read the same.
     pub fn remove(
         store: &crate::db::Store,
         user_id: &str,
@@ -322,7 +293,6 @@ impl Book<'_> {
         ]))
     }
 
-    /// `readScamWarning`: once; the first read's time stands. Not found, not yours and removed read the same.
     pub fn read_scam_warning(
         &self,
         store: &crate::db::Store,
@@ -347,7 +317,6 @@ impl Book<'_> {
             .ok_or_else(|| not_found(payee_id))
     }
 
-    /// `invite`: an invite emails the recipient a link to enter their own details; no email delivery is connected.
     pub fn invite(email: &str) -> Refusal {
         if !forms::is_email(js_trim(email)) {
             return forms::invalid("The email address does not look right");
@@ -358,7 +327,6 @@ impl Book<'_> {
         )
     }
 
-    /// `find`: a live saved recipient of this customer. Not found, not yours and removed read the same.
     pub fn find(
         c: &mut impl GenericClient,
         user_id: &str,
@@ -379,8 +347,6 @@ impl Book<'_> {
             .ok_or_else(|| not_found(payee_id))
     }
 
-    /// `assertCooled`: the newest recipient this customer saved for the destination (removed or not) sets the window.
-    /// A blank window and inside the window each refuse by name; a destination never saved is a one-off send.
     pub fn assert_cooled(
         &self,
         c: &mut impl GenericClient,

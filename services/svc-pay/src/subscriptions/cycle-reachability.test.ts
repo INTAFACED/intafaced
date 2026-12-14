@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -17,20 +17,14 @@ import { MERCHANT_WATCH_METRICS_PATH, registerMerchantWatchMetricsRoutes } from 
 import { registerSubscriptionCycleRoutes } from './internal-cycle-routes.js';
 import type { SubscriptionService } from './subscription-service.js';
 
-/**
- * REACHABILITY — the doctrine gate, for the recurring charge cycle.
- *
- * Every test here goes over the wire. `app.inject` with real headers, a real
- * `fastifyTRPCPlugin` registration, a real `createEdgeContext`. Nothing
- * constructs a router and calls a method on it, because that is the shape this
- * repository keeps getting burned by: svc-ledger's own suite records it — *"a
- * guard is worth exactly as much as the route that runs it. Test the mounted
- * path, not the one you edited."* — and the TWAP ADR counts *"six guards that
- * were correct in isolation and unreachable in place."*
- *
- * The subscription engine's entire defence against double-charging is guards. If
- * they are not reachable they are decoration.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'a-pay-subscription-reachability-edge-secret-long';
 const INTERNAL_SECRET = 'a-pay-subscription-reachability-internal-secret';
@@ -50,12 +44,11 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['pay:read', 'pay:write'],
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
 
-/** Headers the EDGE really signed. Anything else is a caller's assertion. */
 function signedHeaders(p: Principal = principal()): Record<string, string> {
   const raw = encodePrincipal(p);
   return {
@@ -86,7 +79,6 @@ function subRecord(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** The merchant surface, mounted at `/trpc` the way `index.ts` mounts it. */
 async function mountTrpc(subs: Partial<Record<keyof SubscriptionService, unknown>>) {
   const pay = {
     getMerchant: async (id: string) => {
@@ -115,7 +107,6 @@ type WireBody = {
   error?: { message?: string };
 };
 
-/** POST a tRPC mutation the way a client does, and hand back the parsed body. */
 async function post(
   app: Awaited<ReturnType<typeof mountTrpc>>,
   path: string,
@@ -140,35 +131,26 @@ async function get(
   return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
-// ── The merchant surface, over HTTP ─────────────────────────────────────────
-
 describe('the subscription cycle surface is mounted and reachable', () => {
   it('pause reaches the service through the mounted route', async () => {
     const pauseSubscription = vi.fn(async () =>
-      subRecord({ status: 'paused', pausedAt: new Date(), stalledAt: new Date(), stallReason: 'operator_pause' }),
+      subRecord({ status: 'paused', pausedAt: new Date(TEST_NOW_MS), stalledAt: new Date(TEST_NOW_MS), stallReason: 'operator_pause' }),
     );
     const app = await mountTrpc({ getSubscription: async () => subRecord(), pauseSubscription });
 
     const { statusCode, body } = await post(app, 'subscription.pause', { subscriptionId: SUB });
 
     expect(statusCode).toBe(200);
-    // The service really ran — not a router that merely type-checks.
     expect(pauseSubscription).toHaveBeenCalledWith(SUB);
     expect(body.result!.data.status).toBe('paused');
-    // And the REASON crossed the wire, which is what keeps a pause
-    // distinguishable from an outage on the merchant's own screen.
     expect(body.result!.data.stallReason).toBe('operator_pause');
     await app.close();
   });
 
-  /**
-   * The ADR requires a resume to report its NEW projected end rather than let
-   * the caller assume the original one. This asserts it arrives at the client.
-   */
   it('resume reaches the service AND returns the re-spaced projected end', async () => {
     const projectedEnd = new Date('2026-11-01T00:00:00.000Z');
     const resumeSubscription = vi.fn(async () => ({
-      subscription: subRecord({ anchorAt: new Date('2026-05-01T00:00:00.000Z'), anchorOccurrence: 4, resumedAt: new Date() }),
+      subscription: subRecord({ anchorAt: new Date('2026-05-01T00:00:00.000Z'), anchorOccurrence: 4, resumedAt: new Date(TEST_NOW_MS) }),
       projectedEnd,
     }));
     const app = await mountTrpc({ getSubscription: async () => subRecord({ status: 'paused' }), resumeSubscription });
@@ -178,16 +160,10 @@ describe('the subscription cycle surface is mounted and reachable', () => {
     expect(statusCode).toBe(200);
     expect(resumeSubscription).toHaveBeenCalledWith(SUB);
     expect(body.result!.data.projectedEnd).toBe(projectedEnd.toISOString());
-    // The frame moved, and the merchant can see that it did.
     expect(body.result!.data.subscription.anchorOccurrence).toBe(4);
     await app.close();
   });
 
-  /**
-   * The refusal has to be reachable too. A resume that would carry periods past
-   * the mandate window is refused — CONFLICT, because the payload is fine and
-   * the mandate is not.
-   */
   it('a resume past the mandate window refuses over the wire, by code', async () => {
     const resumeSubscription = vi.fn(async () => {
       throw new PayError('would run past the mandate window', 'pay.subscription_resume_exceeds_mandate');
@@ -241,14 +217,11 @@ describe('the subscription cycle surface is mounted and reachable', () => {
     expect(cycles).toBeDefined();
     expect(cycles).toHaveLength(1);
     const cycle = cycles![0]!;
-    // A decimal string, not a scaled bigint rendered as digits.
     expect(cycle.amount).toBe('10');
     expect(cycle.idempotencyKey).toBe(`pay.subscription:${SUB}:0`);
     expect(cycle.attemptCount).toBe(2);
     await app.close();
   });
-
-  // ── The mount boundary still holds on the new procedures ──────────────────
 
   it('refuses an anonymous caller, and the service never runs', async () => {
     const pauseSubscription = vi.fn();
@@ -261,11 +234,6 @@ describe('the subscription cycle surface is mounted and reachable', () => {
     await app.close();
   });
 
-  /**
-   * The forgery: a principal the CALLER asserted, with no edge signature. A
-   * hand-rolled `JSON.parse` context would have believed it, and a forgeable
-   * principal on this surface is a forgeable merchant.
-   */
   it('refuses a forged principal on a cycle mutation', async () => {
     const resumeSubscription = vi.fn();
     const app = await mountTrpc({ getSubscription: async () => subRecord({ status: 'paused' }), resumeSubscription });
@@ -315,8 +283,6 @@ describe('the subscription cycle surface is mounted and reachable', () => {
     await app.close();
   });
 });
-
-// ── The runner's own route ──────────────────────────────────────────────────
 
 describe('the cycle runner route is mounted and reachable', () => {
   async function mountRunner(subs: { runDueSubscriptions?: unknown; listCycles?: unknown }) {
@@ -372,10 +338,6 @@ describe('the cycle runner route is mounted and reachable', () => {
     await app.close();
   });
 
-  /**
-   * An unauthenticated due pass fans invoices out to every customer of every
-   * merchant on the platform. It must not be reachable by finding the port.
-   */
   it('401 without service credentials, and no pass runs', async () => {
     const runDueSubscriptions = vi.fn();
     const app = await mountRunner({ runDueSubscriptions });
@@ -388,11 +350,6 @@ describe('the cycle runner route is mounted and reachable', () => {
     await app.close();
   });
 
-  /**
-   * Fail-first mill: POST /internal/jobs/run-due-subscriptions is a mutate.
-   * Compose INTERNAL_SERVICE_BODY_BIND stays accept-both; this door must not.
-   * v1 HMAC (no body digest) is legal under accept-both and must 401 here.
-   */
   it('401 for v1 HMAC without body digest on the due pass — even when bodyBind is accept-both', async () => {
     const runDueSubscriptions = vi.fn();
     const app = Fastify({ logger: false });
@@ -453,14 +410,6 @@ describe('the cycle runner route is mounted and reachable', () => {
     await app.close();
   });
 
-  /**
-   * THE CLOCK IS NOT AN INPUT.
-   *
-   * A caller-supplied `now` on a charge cycle is a caller-supplied answer to
-   * "which period is due" — i.e. a way to charge next year's twelve periods
-   * today. The route accepts a `limit` and nothing else, and this asserts the
-   * body cannot reach the engine's clock: the pass runs with no `now` at all.
-   */
   it('ignores a caller-supplied clock — the body cannot name the period', async () => {
     const runDueSubscriptions = vi.fn(async () => ({ examined: 0, fired: 0, retried: 0, stalled: 0, outcomes: [] }));
     const app = await mountRunner({ runDueSubscriptions });
@@ -580,13 +529,7 @@ describe('the cycle runner route is mounted and reachable', () => {
   });
 });
 
-// ── The mount itself ───────────────────────────────────────────────────────
-
 describe('the due pass and the journal read their body binding where they should', () => {
-  /**
-   * The booted service (boot.db.test.ts) proves index.ts mounts this registrar: its due pass refuses an omitted limit
-   * with the registrar's own code. Here: which door follows the deployment's body-bind setting and which does not.
-   */
   const SUB_ID = '99999999-9999-4999-8999-999999999999';
   async function mount(bodyBind?: 'accept-both' | 'require') {
     const runDueSubscriptions = vi.fn(async () => ({ examined: 0, fired: 0, retried: 0, stalled: 0, outcomes: [] }));
@@ -616,7 +559,6 @@ describe('the due pass and the journal read their body binding where they should
       expect(runDueSubscriptions).not.toHaveBeenCalled();
       await app.close();
     }
-    // The journal follows the setting: the default (accept-both) takes a v1 signature, require refuses it.
     for (const [bodyBind, status] of [
       [undefined, 200],
       ['accept-both', 200],
@@ -627,7 +569,6 @@ describe('the due pass and the journal read their body binding where they should
       expect(res.statusCode, `journal, bodyBind ${bodyBind ?? 'default'}`).toBe(status);
       await app.close();
     }
-    // So does the merchant-watch read.
     for (const [bodyBind, refused] of [
       [undefined, false],
       ['accept-both', false],

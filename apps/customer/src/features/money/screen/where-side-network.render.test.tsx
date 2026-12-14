@@ -2,8 +2,6 @@ import { Window } from 'happy-dom';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// A made INTAFACED wallet can connect on another network than the venue signs on. Money's own-wallet panel then offers
-// Switch network (as the one WalletBar does); otherwise nothing switches it and the desk never offers a session.
 const state = vi.hoisted(() => ({ guard: null as null | { ok: boolean; observed?: number; configured: number } }));
 
 vi.mock('../../session', () => ({ useSession: () => ({ api: { call: async () => null }, userId: 'u-1' }) }));
@@ -35,7 +33,7 @@ const OWNER = '0x00000000000000000000000000000000000000aa';
 
 function Side() {
   const { t } = whereCopy.useCopy();
-  return <WhereSide owner={OWNER} deposits={{ status: 'loading' }} t={t} />;
+  return <WhereSide owner={OWNER} deposits={{ status: 'loading' }} withdrawals={{ data: null, failure: null }} t={t} />;
 }
 
 function walletPanel() {

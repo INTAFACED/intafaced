@@ -1,10 +1,3 @@
-//! How svc-academy is started: the fleet's compose file runs this crate's binary in its own image, after its own
-//! `migrate` one-shot, with the owner's blanks left blank. It holds the compose pins the TypeScript service's tests held
-//! that no slice's tests hold yet: `stream/livekit-compose-pin.test.ts`, `access/max-room-capacity-compose-pin.test.ts`
-//! and `jwt-access-ttl-issuer-audience-compose-pin.test.ts` (the video, paper, tournament and ambassador pins are in
-//! `authoring_compose_pins.rs`, `programme_paper_guards.rs`, `programme_tournaments_wire.rs` and
-//! `programme_ambassadors.rs`). Their checks on `env.ts` source text are what `env_parity.rs` holds: the crate's loader
-//! answers every recorded environment as `env.ts` did, a blank owner value loading as unset.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -15,7 +8,6 @@
 
 const COMPOSE: &str = include_str!("../../../docker-compose.apps.yml");
 
-/// `composeServiceBlock(compose, name)`: the service's lines, up to the next top-level service.
 fn block(name: &str) -> String {
     let lines: Vec<&str> = COMPOSE.split('\n').collect();
     let header = format!("  {name}:");
@@ -30,12 +22,10 @@ fn block(name: &str) -> String {
     lines[start..end].join("\n")
 }
 
-/// Lines that are exactly `line` (trimmed).
 fn count(haystack: &str, line: &str) -> usize {
     haystack.lines().filter(|l| l.trim() == line).count()
 }
 
-/// Lines that assign `key` (`<indent>KEY:`).
 fn assignments(haystack: &str, key: &str) -> usize {
     let lead = format!("{key}:");
     haystack
@@ -67,18 +57,15 @@ fn compose_runs_the_rust_binary_on_4016_after_its_own_migrations() {
             "svc-academy's block holds `{line}` once"
         );
     }
-    // The fleet's shared env and both secrets, as every service gets them; never the Node image or its entry point.
     assert_eq!(
         count(&b, "<<: [*service-env, *edge-secret, *internal-secret]"),
         1
     );
     assert!(!b.contains("<<: *app"), "svc-academy is not the Node image");
     assert!(!b.contains("services/svc-academy"), "no TypeScript entry");
-    // It starts after its schema is migrated and the bus is up.
     assert!(b.contains("svc-academy-migrate:\n        condition: service_completed_successfully"));
     assert!(b.contains("postgres:\n        condition: service_healthy"));
     assert!(b.contains("<<: *needs-bus"));
-    // The ones that call it reach it on 4016.
     assert!(count(COMPOSE, "ACADEMY_URL: http://svc-academy:4016") >= 1);
 
     let m = block("svc-academy-migrate");
@@ -104,11 +91,8 @@ fn the_dockerfile_builds_this_crate_and_runs_it_as_non_root() {
     assert!(d.contains("COPY --from=build /svc-academy /app/svc-academy"));
     assert!(d.contains("USER nobody"));
     assert!(d.contains("CMD [\"/app/svc-academy\"]"));
-    // curl is what the compose healthcheck runs.
     assert!(d.contains("curl"));
 }
-
-// ── stream/livekit-compose-pin.test.ts ──────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn ships_a_livekit_service_while_keeping_the_blank_provider_mode_refuse_closed() {
@@ -124,8 +108,6 @@ fn ships_a_livekit_service_while_keeping_the_blank_provider_mode_refuse_closed()
     assert_eq!(count(COMPOSE, "LIVEKIT_URL: ${LIVEKIT_URL:-}"), 1);
 }
 
-// ── access/max-room-capacity-compose-pin.test.ts ────────────────────────────────────────────────────────────────────
-
 #[test]
 fn the_room_capacity_is_one_empty_pass_through_never_5000() {
     let b = block("svc-academy");
@@ -138,7 +120,6 @@ fn the_room_capacity_is_one_empty_pass_through_never_5000() {
     );
     assert_eq!(assignments(COMPOSE, "ACADEMY_MAX_ROOM_CAPACITY"), 1);
     assert!(!COMPOSE.contains("${ACADEMY_MAX_ROOM_CAPACITY:-5000}"));
-    // The sibling pins are not restamped.
     for line in [
         "JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}",
         "ACADEMY_STREAM_PROVIDER: ${ACADEMY_STREAM_PROVIDER:-none}",
@@ -149,8 +130,6 @@ fn the_room_capacity_is_one_empty_pass_through_never_5000() {
         assert_eq!(count(&b, line), 1, "{line}");
     }
 }
-
-// ── jwt-access-ttl-issuer-audience-compose-pin.test.ts ──────────────────────────────────────────────────────────────
 
 #[test]
 fn passes_the_access_token_ttl_issuer_and_audience_once_with_identitys_defaults() {

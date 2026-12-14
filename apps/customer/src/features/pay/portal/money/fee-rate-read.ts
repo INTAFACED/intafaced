@@ -3,11 +3,7 @@ import type { PortalApi } from '../api';
 import type { mc } from './copy';
 import type { EffectiveRate } from './fee-rate-schema';
 
-/**
- * A fraction as a percentage, by string arithmetic (never a JS number): "0.015" is "1.50%", "0.015873" is "1.5873%".
- * At least two decimal places, at most the four the service's six-place fraction carries.
- */
-export function ratePercent(rate: string): string {
+function ratePercent(rate: string): string {
   const [whole = '0', fraction = ''] = rate.split('.');
   const digits = `${whole}${fraction.padEnd(6, '0')}`;
   const integer = digits.slice(0, -4).replace(/^0+(?=\d)/, '') || '0';
@@ -15,17 +11,12 @@ export function ratePercent(rate: string): string {
   return `${integer}.${decimals}%`;
 }
 
-/** The last 30 whole UTC days, ending after today. Both bounds are required by the service. */
 function rateWindow(now: number): { from: string; to: string } {
   const day = 86_400_000;
   const start = Math.floor(now / day) * day;
   return { from: new Date(start - 29 * day).toISOString(), to: new Date(start + day).toISOString() };
 }
 
-/**
- * The rates over the last 30 days, per asset, as INTAFACED worked them out (`merchantAnalytics.fees`). `rates` is null
- * when the service does not send them yet; the caller then keeps whatever it showed before.
- */
 export function useEffectiveFeeRates(portal: PortalApi, merchantId: string, now: number = Date.now()) {
   const { from, to } = rateWindow(now);
   return useResource<EffectiveRate[] | null>(
@@ -37,7 +28,6 @@ export function useEffectiveFeeRates(portal: PortalApi, merchantId: string, now:
   );
 }
 
-/** One asset's rate in words: "1.50% of what customers paid", "1.5873% (rounded down)", or why there is none. */
 export function rateText(t: ReturnType<typeof mc.useCopy>['t'], r: EffectiveRate): string {
   if (r.rateStatus === 'no_volume') return t('rateNoVolume');
   if (r.rateStatus === 'refused' || r.rate === null) return t('rateRefused');

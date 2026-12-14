@@ -148,7 +148,6 @@ if (!available) {
         role: 'admin',
         status: 'pending',
       });
-      // Unaccepted admin invite grants no seat until accepted.
       await expect(assertOrgActor(db.sql, third.userId, orgA.id)).rejects.toMatchObject({ code: 'org.membership_denied' });
       await expect(acceptOrgInvite(db.sql, third.userId, orgA.id)).resolves.toMatchObject({
         orgId: orgA.id,
@@ -207,7 +206,6 @@ if (!available) {
       const [strangerRow] = await db.sql<Array<{ email: string }>>`SELECT email FROM users WHERE id = ${stranger.userId}`;
       const org = await createOrg(db.sql, admin.userId, 'Consent Desk');
 
-      // Offering a seat leaves stranger outside the org and hides their email.
       await expect(addOrgMember(db.sql, admin.userId, org.id, stranger.userId, 'trader')).resolves.toEqual({
         orgId: org.id,
         userId: stranger.userId,
@@ -225,10 +223,8 @@ if (!available) {
       ]);
       expect(JSON.stringify(await developerTeam(db.sql, org.id, admin.userId, null))).not.toContain(strangerRow!.email);
 
-      // Admin cannot accept on stranger's behalf (acceptOrgInvite binds to caller).
       await expect(acceptOrgInvite(db.sql, admin.userId, org.id)).rejects.toMatchObject({ code: 'org.invite_not_found' });
 
-      // Stranger declines: invite disappears and cannot be accepted afterwards.
       await expect(declineOrgInvite(db.sql, stranger.userId, { orgId: org.id })).resolves.toEqual({
         orgId: org.id,
         userId: stranger.userId,
@@ -237,7 +233,6 @@ if (!available) {
       expect((await listOrgInvites(db.sql, stranger.userId)).invites).toEqual([]);
       await expect(acceptOrgInvite(db.sql, stranger.userId, org.id)).rejects.toMatchObject({ code: 'org.invite_not_found' });
 
-      // Re-invite and accept concurrently: exactly one acceptance succeeds; seat and email then take effect.
       await addOrgMember(db.sql, admin.userId, org.id, stranger.userId, 'trader');
       const race = await Promise.allSettled([
         acceptOrgInvite(db.sql, stranger.userId, org.id),
@@ -248,7 +243,6 @@ if (!available) {
       expect((await listOrgs(db.sql, stranger.userId)).orgs).toMatchObject([{ id: org.id, role: 'trader' }]);
       expect(JSON.stringify(await developerTeam(db.sql, org.id, admin.userId, null))).toContain(strangerRow!.email);
 
-      // Non-admin cannot cancel another user's pending invite; admin can.
       await addOrgMember(db.sql, admin.userId, org.id, other.userId, 'auditor');
       await expect(declineOrgInvite(db.sql, stranger.userId, { orgId: org.id, memberId: other.userId })).rejects.toMatchObject({
         code: 'org.not_admin',
@@ -259,15 +253,12 @@ if (!available) {
         declined: true,
       });
 
-      // Pending admin invite does not count as an active admin and refuses acceptance if an approver loses admin.
       await db.sql`INSERT INTO organization_members (org_id, user_id, role) VALUES (${org.id}, ${secondAdmin.userId}, 'admin')`;
       await addOrgMember(db.sql, admin.userId, org.id, other.userId, 'admin', secondAdmin.userId);
-      // Demote secondAdmin before `other` accepts: acceptance must refuse.
       await removeOrgMember(db.sql, admin.userId, org.id, secondAdmin.userId);
       await expect(acceptOrgInvite(db.sql, other.userId, org.id)).rejects.toMatchObject({
         code: 'org.second_approver_not_admin',
       });
-      // And while `other` only holds a pending admin invite, `admin` is still the last active admin and cannot be demoted.
       await expect(grantOrgRole(db.sql, admin.userId, org.id, admin.userId, 'trader')).rejects.toMatchObject({
         code: 'org.last_admin',
       });

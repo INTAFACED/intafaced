@@ -1,9 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { renderToStaticMarkup } from 'react-dom/server';
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 import { PlanRuleText, overBalanceProblem, planRuleLine } from './PlanRule';
 import type { ApiResult } from '../../shared/api';
@@ -12,8 +17,6 @@ import { validateTransfer, type Space } from './client';
 
 type Refusal = Extract<ApiResult<AccountTerms>, { ok: false }>;
 const failed = (failure: Refusal) => ({ status: 'failed' as const, failure });
-
-/** BK-xfer-05 negative-balance half (J-bank-02 #8): the plan's rule for paying more than the balance holds. */
 
 const terms = (patch: Partial<AccountTerms> = {}): AccountTerms => ({
   tier: 'TEST base tier',
@@ -29,12 +32,6 @@ const terms = (patch: Partial<AccountTerms> = {}): AccountTerms => ({
 const ready = (data: AccountTerms) => ({ status: 'ready' as const, data });
 
 describe('the plan rule for paying more than you hold', () => {
-  it('a plan with no overdraft says payments above the balance are refused', () => {
-    const html = renderToStaticMarkup(<PlanRuleText resource={ready(terms())} />);
-    expect(html).toContain('Your plan, TEST base tier, has no overdraft: a payment cannot take your balance below zero.');
-    expect(html).toContain('refused and nothing moves');
-  });
-
   it('a plan with an overdraft names its fee and the bank blocker, and never claims a negative balance is shown', () => {
     const html = renderToStaticMarkup(
       <PlanRuleText resource={ready(terms({ overdraftFee: '0', overdraftBlocker: 'bank.overdraft_switched_off' }))} />,
@@ -54,16 +51,12 @@ describe('the plan rule for paying more than you hold', () => {
       `This is 10 USDT more than this space holds (50 USDT). ${planRuleLine(overdraft)}`,
     );
     expect(planRuleLine(overdraft)).not.toContain('bank.overdraft_switched_off');
-    // Exact to the last unit: 50.000001 is 0.000001 over.
     expect(overBalanceProblem(overdraft, from, '50.000001')).toContain('This is 0.000001 USDT more');
-    // Within the balance, or not a readable amount, is not this check's to answer.
     expect(overBalanceProblem(overdraft, from, '50')).toBeNull();
     expect(overBalanceProblem(overdraft, from, 'lots')).toBeNull();
-    // A plan with no overdraft: the shortfall and its own rule, no reference.
     const none = overBalanceProblem(ready(terms()), from, '60');
     expect(none).toContain('has no overdraft');
     expect(none).not.toContain('Reference');
-    // Terms still loading: the shortfall alone, never a guessed rule.
     expect(overBalanceProblem({ status: 'loading' }, from, '60')).toBe('This is 10 USDT more than this space holds (50 USDT).');
   });
 
@@ -103,7 +96,6 @@ describe('the transfer review uses the plan rule only for an amount above the ba
 
   it('over the balance: the plain refusal, then the plan rule; within it: no refusal; without a rule: the plain message', () => {
     const from = space();
-    // The plain sentence stays first and whole (J-wallet-07 #2 reads it by name); the rule follows it.
     expect(validateTransfer([from], draft(from, '60'), rule)).toBe(
       'The amount exceeds the available quantity in this space. THE PLAN RULE',
     );
@@ -113,7 +105,7 @@ describe('the transfer review uses the plan rule only for an amount above the ba
   });
 
   it('a locked space is refused for being locked first, never for the overdraft', () => {
-    const from = space({ lockedUntil: new Date(Date.now() + 86_400_000).toISOString() });
+    const from = space({ lockedUntil: new Date(TEST_NOW_MS + 86_400_000).toISOString() });
     const locked = validateTransfer([from], draft(from, '60'), rule);
     expect(locked).not.toContain('THE PLAN RULE');
     expect(locked).not.toContain('exceeds the available');

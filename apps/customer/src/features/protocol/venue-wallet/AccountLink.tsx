@@ -8,14 +8,8 @@ import { venueWalletCopy } from './venue-wallet-copy';
 
 type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
 
-/** Whether the account holds a signed connection for this browser wallet: the record svc-protocol keeps, never the page's. */
 export type AccountLink = 'live' | 'expired' | 'blocked' | 'none';
 
-/**
- * The account's own record of this wallet. A live one past its expiry on this clock reads as expired. The wallet the
- * account made (`made`) reads svc-protocol's own verdict, the one its check before a signed action gives: live with no
- * signed connection, not connected once disconnected, blocked while the sanctions list refuses it.
- */
 export function accountLinkOf(
   connections: readonly VenueConnection[],
   address: string,
@@ -31,11 +25,6 @@ export function accountLinkOf(
   return 'live';
 }
 
-/**
- * The line under a wallet connected in this browser: connected to the account, or not yet (and so given nothing, the
- * testnet grant included), with the one link to the signed connection on /wallet/venue. `href` null: that room is not in
- * this build, and the line says so with no dead link.
- */
 export function AccountLinkNote({ link, href, t }: { link: AccountLink | 'unread'; href: string | null; t: T }) {
   if (link === 'live')
     return (
@@ -69,7 +58,6 @@ export function AccountLinkNote({ link, href, t }: { link: AccountLink | 'unread
   );
 }
 
-/** The account-link line for a wallet connected in this browser, read from svc-protocol for the signed-in person. */
 export function WalletAccountLink({ address, href }: { address: string; href: string | null }) {
   const { t } = venueWalletCopy.useCopy();
   const { api, userId } = useSession();

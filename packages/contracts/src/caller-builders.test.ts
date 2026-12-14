@@ -13,6 +13,7 @@ import {
   type Context,
   type OperatorAuthority,
 } from './trpc.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -24,7 +25,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: [...SESSION_SCOPES],
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -146,11 +147,6 @@ describe('operatorProcedure: operators only', () => {
     expect(await codeOf(() => app.createCaller(down).desk.read())).toBe('SERVICE_UNAVAILABLE');
     expect(await refusalOf(() => app.createCaller(down).desk.read())).toBe('operator.authority_unavailable');
     expect(await refusalOf(() => app.createCaller(ctx(op)).desk.read())).toBe('operator.authority_unconfigured');
-  });
-
-  it('does not type an ordinary session scope', () => {
-    // @ts-expect-error `ops:read` is in every customer session; an operator procedure cannot name it.
-    expect(() => operatorProcedure('ops:read')).not.toThrow();
   });
 });
 

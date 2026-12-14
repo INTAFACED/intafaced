@@ -14,7 +14,6 @@ function Failed({ title, part, asOf }: { title: string; part: Extract<Part<unkno
   );
 }
 
-/** Which pools and markets INTAFACED has decided about, as svc-ops answered. A target with no decision is not listed here. */
 export function ListingState({
   asOf,
   pools,

@@ -17,7 +17,6 @@ const order = {
   price: 100n,
 } as OrderRecord;
 
-/** A service that answers only findOrder and amendOutcome; reading anything else (the market, the engine, the ledger) fails the test. */
 function onlyFindAndOutcome(): { svc: object; read: string[] } {
   const read: string[] = [];
   const allowed = {

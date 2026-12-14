@@ -1,12 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
 
-/**
- * svc-notify's calls that are mounted from records, one record per call. The service mounts each from here
- * (`mountRecord`), so its path, guard, input, output and named refusals are this file, not its router. The rest of
- * svc-notify's calls move here area by area, each with every caller, so no call has two ways at once.
- */
-
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'notify:read', module: 'notify' } as const;
 const WRITE = { caller: 'scope', scope: 'notify:write', module: 'notify' } as const;
@@ -15,9 +9,7 @@ const refuse = (codes: Readonly<Record<string, RefusalStatus>> = {}): Refusals =
 
 const NOTIFICATION = '33333333-3333-4333-8333-333333333333';
 
-/** Every channel a notification may go out on; `inapp` is the inbox itself. */
 export const NOTIFY_CHANNEL = z.enum(['inapp', 'email', 'push', 'sms']);
-/** The channels that leave the app, each with an address the person registers. */
 export const NOTIFY_OUT_OF_APP_CHANNEL = z.enum(['email', 'push', 'sms']);
 const deliveryStatus = z.enum(['pending', 'accepted', 'refused', 'failed', 'abandoned']);
 
@@ -62,11 +54,8 @@ export const NOTIFY_MARK_ALL_READ = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * The push gateway's public application key a browser needs to create a device subscription. Public by design; null
- * with `notify.push_key_unset` until the owner configures push delivery, so the app never registers a device nothing
- * could reach.
- */
+const inlineSchema1 = z.object({ publicKey: z.string().nullable() });
+
 export const NOTIFY_PUSH_KEY = defineProcedure({
   ...base,
   name: 'notify.pushKey',
@@ -83,7 +72,7 @@ export const NOTIFY_PUSH_KEY = defineProcedure({
     keyShape: {
       says: 'a set key is 16 to 256 URL-safe base64 characters',
       holds: (reply) => {
-        const key = z.object({ publicKey: z.string().nullable() }).safeParse(reply);
+        const key = inlineSchema1.safeParse(reply);
         return key.success && (key.data.publicKey === null || /^[A-Za-z0-9_-]{16,256}$/.test(key.data.publicKey));
       },
     },
@@ -91,10 +80,6 @@ export const NOTIFY_PUSH_KEY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Each channel's state: configured (credentials present), available (can send now) and the reason it cannot. `socket`
- * is the tracker id of an out-of-app channel's credential socket; null for `inapp`.
- */
 export const NOTIFY_CHANNELS = defineProcedure({
   ...base,
   name: 'notify.channels',
@@ -116,7 +101,6 @@ export const NOTIFY_CHANNELS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The caller's registered out-of-app addresses, one per channel. */
 export const NOTIFY_TARGETS = defineProcedure({
   ...base,
   name: 'notify.targets',
@@ -137,11 +121,8 @@ export const NOTIFY_TARGETS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Registers an address and sends it a confirmation code. The outcome is reported as it is: `refused` with
- * `channel.not_configured` means the owner has no credentials for the channel and the address stays unconfirmed.
- * The address checks are shallow on purpose: the confirmation code proves the address, the schema stops nonsense.
- */
+const inlineSchema2 = z.object({ status: z.string(), code: z.string().min(1).nullable() });
+
 export const NOTIFY_REGISTER_TARGET = defineProcedure({
   ...base,
   name: 'notify.registerTarget',
@@ -153,11 +134,9 @@ export const NOTIFY_REGISTER_TARGET = defineProcedure({
     z.object({ channel: z.literal('email'), address: z.string().email().max(320), locale: z.string().max(16).optional() }),
     z.object({
       channel: z.literal('sms'),
-      // E.164: a gateway handed a local-format number still sends it somewhere.
       address: z.string().regex(/^\+[1-9]\d{6,14}$/, 'must be an E.164 number, e.g. +447700900000'),
       locale: z.string().max(16).optional(),
     }),
-    // A device token's shape belongs to whoever issued it: bounded, never parsed.
     z.object({ channel: z.literal('push'), address: z.string().min(8).max(4096), locale: z.string().max(16).optional() }),
   ]),
   output: z.object({
@@ -170,7 +149,7 @@ export const NOTIFY_REGISTER_TARGET = defineProcedure({
     codeOnlyWhenRefused: {
       says: 'a refused registration names its refusal code; a sent or failed one names none',
       holds: (reply) => {
-        const row = z.object({ status: z.string(), code: z.string().min(1).nullable() }).safeParse(reply);
+        const row = inlineSchema2.safeParse(reply);
         return row.success && (row.data.status === 'refused' ? row.data.code !== null : row.data.code === null);
       },
     },
@@ -181,10 +160,8 @@ export const NOTIFY_REGISTER_TARGET = defineProcedure({
   ],
 });
 
-/**
- * Confirms an address. Wrong, expired and already-spent codes are one answer (`verified: false`, `code: null`); a rate
- * limit is a named code in `code`.
- */
+const inlineSchema3 = z.object({ verified: z.boolean(), code: z.string().min(1).nullable() });
+
 export const NOTIFY_VERIFY_TARGET = defineProcedure({
   ...base,
   name: 'notify.verifyTarget',
@@ -195,14 +172,13 @@ export const NOTIFY_VERIFY_TARGET = defineProcedure({
   input: z.object({ channel: NOTIFY_OUT_OF_APP_CHANNEL, code: z.string().regex(/^\d{6}$/) }),
   output: z.object({
     verified: z.boolean(),
-    /** Set when the call was refused (rate limit). Null on success and on a wrong code. */
     code: z.string().nullable(),
   }),
   accept: {
     noCodeWhenVerified: {
       says: 'a verified address carries no refusal code, and a code is never empty',
       holds: (reply) => {
-        const row = z.object({ verified: z.boolean(), code: z.string().min(1).nullable() }).safeParse(reply);
+        const row = inlineSchema3.safeParse(reply);
         return row.success && (!row.data.verified || row.data.code === null);
       },
     },
@@ -228,11 +204,6 @@ export const NOTIFY_REMOVE_TARGET = defineProcedure({
   ],
 });
 
-/**
- * What happened to one of the caller's notifications, per channel. An id the caller does not own returns an empty list,
- * never an error, so a stranger cannot learn which notification ids exist. `attemptedAt` set means a send was tried;
- * `acceptedAt` set means a transport accepted it. A refusal is a code, never a sentence.
- */
 export const NOTIFY_DELIVERIES = defineProcedure({
   ...base,
   name: 'notify.deliveries',

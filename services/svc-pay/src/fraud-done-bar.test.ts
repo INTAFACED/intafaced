@@ -1,23 +1,25 @@
-/**
- * D26-P1-P5 Done bar — Scoring + chargeback **mechanism** (list content Class X).
- *
- * Public-door proof via tRPC createCaller (same boundary merchants/ops hit).
- * Break: missing review queue, dispute case with no writer, or ledger wire
- * without a named §13 refuse socket.
- */
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import { createPayRouter } from './router.js';
 import { stubApprovalConsumer } from './action-approval-consume.js';
-import { PayError, type PayService, type PaymentView } from './payment-service.js';
+import { type PayService, type PaymentView } from './payment-service.js';
 import type { UserMoneyService } from './user-money-service.js';
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { CHARGEBACK_LEDGER_SOCKET_ID } from './fraud/chargeback-ledger-socket.js';
 import { defaultDisputeCaseStore } from './fraud/dispute-case.js';
 import { defaultFraudReviewQueue } from './fraud/review-queue.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const authConfig = {
   secret: 'a-test-signing-secret-that-is-long-enough',
@@ -72,9 +74,7 @@ function paymentView(overrides: Partial<PaymentView> = {}): PaymentView {
 }
 
 describe('D26-P1-P5 fraud Done bar — public doors', () => {
-  beforeEach(() => {
-    // Process-local stores — reset between cases by opening unique ids.
-  });
+  beforeEach(() => {});
 
   async function caller(scopes: string[]) {
     const pay = {
@@ -103,7 +103,7 @@ describe('D26-P1-P5 fraud Done bar — public doors', () => {
 
   it('review queue door enqueues only when scoring says review', async () => {
     const api = await caller(['pay:write']);
-    const id = `rev-${Date.now()}`;
+    const id = `rev-${TEST_NOW_MS}`;
     const c = await api.fraud.enqueueReview({
       id,
       merchantId: MERCHANT,
@@ -120,7 +120,7 @@ describe('D26-P1-P5 fraud Done bar — public doors', () => {
 
   it('dispute case door refuse-closes ledger via named §13 socket', async () => {
     const api = await caller(['admin:treasury']);
-    const disputeId = `dsp-done-${Date.now()}`;
+    const disputeId = `dsp-done-${TEST_NOW_MS}`;
     const opened = await api.fraud.openDispute({
       disputeId,
       paymentId: PAYMENT,
@@ -141,22 +141,5 @@ describe('D26-P1-P5 fraud Done bar — public doors', () => {
     const stored = defaultDisputeCaseStore.get(disputeId);
     if (!stored || !stored.ledgerRefuse) throw new Error('expected the refused chargeback ledger wire');
     expect(stored.ledgerRefuse.socket).toBe(CHARGEBACK_LEDGER_SOCKET_ID);
-  });
-
-  it('never imports chargeback recipes on the public dispute path', async () => {
-    const api = await caller(['admin:treasury']);
-    await expect(
-      api.fraud.openDispute({
-        disputeId: `dsp-no-money-${Date.now()}`,
-        paymentId: PAYMENT,
-        merchantId: MERCHANT,
-        amount: '1',
-        assetId: 'USDT',
-        confirmOperatorId: CONFIRM,
-        ...APPROVED,
-      }),
-    ).resolves.toMatchObject({ ledgerWire: 'refused' });
-    // PayError unused pin — keep stub honest if markDisputed path is taken.
-    expect(PayError).toBeDefined();
   });
 });

@@ -1,7 +1,3 @@
-/**
- * Unit tests for local-tester-seed (the compose `seed` service's entrypoint). No process is started: `spawn` is watched.
- * Run: node --test tooling/scripts/local-tester-seed.test.mjs
- */
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -63,11 +59,9 @@ test('a dev build runs every step in order, each with only its own flag, and pas
     assert.equal(call.env.LOCAL_TEST, '1');
     assert.equal(call.env.INTAFACED_LOCAL_FOUNDER, undefined);
   }
-  // The founder step runs first, on the same state folder as the content seed, and never with the Docker founder flag.
   assert.equal(w.calls[0].script, 'local-tester-founders.mjs');
   assert.deepEqual(w.calls[0].args, ['enrol', '--state', '/tmp/stack']);
   assert.equal(STEPS['local-tester-founders.mjs enrol'].flag, 'LOCAL_TEST');
-  // The gates step reads the same state folder, from LOCAL_STACK_STATE; the other steps get no such override.
   assert.equal(w.calls[1].env.LOCAL_STACK_STATE, '/tmp/stack');
   assert.equal(w.calls[2].env.LOCAL_STACK_STATE, '/tmp/stack');
   assert.equal(w.calls[0].env.LOCAL_STACK_STATE, undefined);

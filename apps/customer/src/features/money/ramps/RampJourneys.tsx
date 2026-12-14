@@ -39,7 +39,6 @@ function Steps({ active, off }: { active: RampStep; off: ReadonlySet<RampStep> }
   );
 }
 
-/** The two journeys of the cash room: add money (needs a payment partner) and cash out (needs a live rail). */
 export function RampJourneys({ open }: { open: (spec: ActionSpec) => void }) {
   const { t } = rampDepthCopy.useCopy();
   const addMoney = addMoneyCopy.useCopy();
@@ -141,7 +140,6 @@ export function RampJourneys({ open }: { open: (spec: ActionSpec) => void }) {
           </p>
         )}
         <h3>{t('fiatOutTitle')}</h3>
-        {/* The room takes the ask and says why it cannot be paid out; nothing leaves the balance. */}
         <div className="lt-actions">
           <a className="lt-button lt-button-secondary" href="/bank/ramps/cash-out">
             {t('fiatOutButton')}

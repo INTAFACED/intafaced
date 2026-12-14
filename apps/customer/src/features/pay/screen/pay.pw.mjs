@@ -6,12 +6,10 @@ import { mock, refusal, ME, MAYA, SPACE } from './pay.mock.mjs';
 
 const shots = process.env.PAY_SHOTS ?? join(tmpdir(), 'intafaced-pay-shots');
 mkdirSync(shots, { recursive: true });
-// A short wait lets dialogs and toasts finish fading in, so the picture shows the settled state.
 const shot = async (page, name) => {
   await page.waitForTimeout(350);
   await page.screenshot({ path: join(shots, `${name}.png`) });
 };
-// Both sizes the brief asks for, one picture each.
 const shotBoth = async (page, name) => {
   for (const [w, h] of [
     [1440, 900],
@@ -23,8 +21,6 @@ const shotBoth = async (page, name) => {
   await page.setViewportSize({ width: 1440, height: 900 });
 };
 
-// Internal words never shown. "space" alone is a customer word since J-pay-01 #3 (the From line names "Your USDT, Main space"),
-// so only the wire's own space fields are refused.
 const forbidden =
   /unavailable|not connected|restricted|fixture|lifecycle|undefined|NaN|\[object|ledger|spaceId|fromSpace|transferId|toUser/i;
 const open = async (page, path = '/pay/send') => {
@@ -38,7 +34,6 @@ const review = (page) => page.getByTestId('pay-review');
 const dialog = (page) => page.getByRole('alertdialog');
 const sendButton = (page) => page.getByTestId('pay-send');
 const box = async (locator) => await locator.first().boundingBox();
-/** A Volt kit length token as the room resolves it, in px: a probe in the room sized by it, read back. */
 const tokenPx = (page, name) =>
   page.evaluate((n) => {
     const probe = document.createElement('span');
@@ -49,13 +44,11 @@ const tokenPx = (page, name) =>
     probe.remove();
     return px;
   }, name);
-/** The width of an element's content box, in px. */
 const contentWidth = (locator) =>
   locator.first().evaluate((n) => {
     const s = getComputedStyle(n);
     return Math.round(n.clientWidth - parseFloat(s.paddingInlineStart) - parseFloat(s.paddingInlineEnd));
   });
-/** The asset picker: the browser's own select (the Volt kit's SelectField). */
 const assetPicker = (page) => page.getByLabel('Asset to send');
 const pendingKey = `pay.unresolved:${ME}:send`;
 
@@ -67,7 +60,6 @@ async function pickMaya(page) {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    // Only once per test page: a reload inside a test keeps what the screen wrote.
     if (!sessionStorage.getItem('harness-cleared')) {
       localStorage.clear();
       sessionStorage.setItem('harness-cleared', '1');
@@ -82,14 +74,10 @@ test('by handle: look up, review, send, receipt, and the layout of the screen (1
   const api = await mock(page);
   await open(page);
 
-  // Layout (UI-SPEC 5.10, on the Volt kit's overview template): the room fills the page's main column; two columns, the
-  // card the lead of the main one and recent payments beside it; the headline "Pay" in the kit's title role; tabs Send / Receive.
   expect(Math.round((await box(page.getByTestId('if-pay'))).width)).toBe(await contentWidth(page.locator('#main')));
-  // The room's container at 1440 is its full measure (UI-SPEC's 1224, the kit's room width).
   const room = page.locator('.lt-room');
   expect(Math.round((await box(room)).width)).toBe(await room.evaluate((n) => Math.round(parseFloat(getComputedStyle(n).maxInlineSize))));
   const card = await box(page.getByTestId('pay-card'));
-  // Send's own address is the flow template: recent payments sit in its summary column beside the card.
   const side = await box(page.locator('[data-region="summary"]'));
   expect(Math.round(card.width)).toBe(await contentWidth(page.locator('[data-region="step"]')));
   expect(card.x + card.width).toBeLessThanOrEqual(side.x);
@@ -100,14 +88,12 @@ test('by handle: look up, review, send, receipt, and the layout of the screen (1
   expect(await title.evaluate((n) => getComputedStyle(n).fontSize)).toBe(await tokenPx(page, '--lit-type-title-size'));
   await expect(page.getByRole('tab', { name: 'Send' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tab', { name: 'Receive' })).toBeVisible();
-  // Order inside the card: tabs, To, Amount, the button.
   const ys = await page.evaluate(() =>
     ['[role=tablist]', '[data-testid=to-field]', '[data-testid=amount-field]', '[data-testid=pay-review]'].map(
       (s) => document.querySelector(s).getBoundingClientRect().top,
     ),
   );
   expect([...ys].sort((a, b) => a - b)).toEqual(ys);
-  // Only held assets with something to send are offered: no BTC (zero), no SOL (locked).
   await expect(page.getByTestId('pay-available')).toHaveText('Available 1,000.5 USDT');
   await expect(review(page)).toBeDisabled();
   await expect(review(page)).toHaveText('Choose who to pay');
@@ -116,7 +102,6 @@ test('by handle: look up, review, send, receipt, and the layout of the screen (1
   await expect(assetPicker(page).getByRole('option')).toHaveText(['USDT', 'ETH']);
   await expect(assetPicker(page).locator('option:checked')).toHaveText('USDT');
 
-  // To: resolve on blur.
   await to(page).fill('maya_test');
   await expect(page.getByTestId('recipient-found')).toHaveCount(0);
   await to(page).blur();
@@ -125,7 +110,6 @@ test('by handle: look up, review, send, receipt, and the layout of the screen (1
   expect(api.to('users.resolveHandle')[0].input).toEqual({ handle: 'maya_test' });
   await expect(review(page)).toHaveText('Enter an amount');
 
-  // Amount above available: the words, inline, and no review.
   await amount(page).fill('2000');
   await expect(page.getByText('You have 1,000.5 USDT available.')).toBeVisible();
   await expect(review(page)).toBeDisabled();
@@ -137,7 +121,6 @@ test('by handle: look up, review, send, receipt, and the layout of the screen (1
   await expect(review(page)).toBeEnabled();
   await shotBoth(page, 'send-ready');
 
-  // Review: the words of UI-SPEC 5.10 and the first-time line.
   await review(page).click();
   await expect(dialog(page)).toBeVisible();
   await expect(dialog(page).getByRole('heading')).toHaveText('Send 1 USDT to @maya_test?');
@@ -149,7 +132,6 @@ test('by handle: look up, review, send, receipt, and the layout of the screen (1
   await shotBoth(page, 'send-review');
   await sendButton(page).click();
 
-  // Receipt.
   await expect(page.getByTestId('pay-receipt')).toBeVisible();
   await expect(page.getByTestId('buy-receipt__title')).toHaveText('Sent 1 USDT to @maya_test');
   await expect(page.getByRole('link', { name: 'View activity' })).toHaveAttribute('href', '/money/activity?tab=transfers');
@@ -160,10 +142,8 @@ test('by handle: look up, review, send, receipt, and the layout of the screen (1
   expect(sent).toHaveLength(1);
   expect(sent[0].body).toMatchObject({ fromSpaceId: SPACE.usdt, toUserId: MAYA.userId, amount: '1' });
   expect(sent[0].body.transferId).toMatch(/^[0-9a-f-]{36}$/);
-  // The note that guards against a double send is gone once the answer is known.
   expect(await page.evaluate((key) => localStorage.getItem(key), pendingKey)).toBeNull();
 
-  // Done: back to the form with the new balance; the same person no longer gets the first-time line.
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByTestId('pay-available')).toHaveText('Available 999.5 USDT');
   await pickMaya(page);
@@ -184,16 +164,15 @@ test('keyboard path: To, asset, amount, Review, dialog, Send', async ({ page }) 
   await open(page);
   await to(page).focus();
   await page.keyboard.type('maya_test');
-  await page.keyboard.press('Enter'); // looks the person up first
+  await page.keyboard.press('Enter');
   await expect(page.getByTestId('recipient-found')).toContainText('@maya_test');
-  await page.keyboard.press('Tab'); // asset
+  await page.keyboard.press('Tab');
   await expect(page.getByLabel('Asset to send')).toBeFocused();
-  await page.keyboard.press('Tab'); // amount
+  await page.keyboard.press('Tab');
   await expect(amount(page)).toBeFocused();
   await page.keyboard.type('3');
-  // Review waits for the published limits for this amount, then Enter reviews.
   await expect(page.getByTestId('pay-terms')).toHaveText('No fee. Up to 1,000,000 USDT per payment. 1,000,000 USDT left today.');
-  await page.keyboard.press('Enter'); // reviews
+  await page.keyboard.press('Enter');
   await expect(dialog(page).getByRole('heading')).toHaveText('Send 3 USDT to @maya_test?');
   await page.getByTestId('pay-send').focus();
   await page.keyboard.press('Enter');
@@ -218,9 +197,8 @@ test('lookup answers: yourself, not found, too many lookups, a failure, and a st
   await to(page).fill('a b');
   await to(page).blur();
   await expect(page.getByTestId('to-status')).toHaveText('A handle has 3 to 32 letters, numbers or underscores.');
-  expect(api.to('users.resolveHandle')).toHaveLength(2); // the malformed one never reached the service
+  expect(api.to('users.resolveHandle')).toHaveLength(2);
 
-  // Editing clears the answer: the old person is never kept for a new text.
   await pickMaya(page);
   await to(page).fill('maya_tes');
   await expect(page.getByTestId('recipient-found')).toHaveCount(0);
@@ -281,7 +259,6 @@ test('a slow lookup for an old text never lands on the new text', async ({ page 
 test('fallback: a server without handles gets the Account ID input, and it still sends', async ({ page }) => {
   const api = await mock(page, { me: { status: 404, json: { error: { message: 'No procedure "me"' } } } });
   await open(page);
-  // The handle input is not drawn at all; the older Account ID input and its Paste button are.
   await expect(accountId(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Paste' })).toBeVisible();
   await expect(to(page)).toHaveCount(0);
@@ -331,14 +308,12 @@ test('receive: your handle with Copy and the toast "Copied"; the Account ID unti
   await expect(page.getByText('Your handle', { exact: true })).toBeVisible();
   await expect(page.getByTestId('receive-value')).toHaveText('@harness_me');
   await expect(page.getByText('Share this with someone on INTAFACED so they can send you money.')).toBeVisible();
-  // The pay code is drawn; that it scans is J-pay-03-qr's check in the real app.
   await expect(page.getByTestId('pay-qr')).toBeVisible();
   await shotBoth(page, 'receive');
   await page.getByTestId('receive-copy').click();
   await expect(page.getByText('Copied', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('@harness_me');
   await shotBoth(page, 'receive-copied');
-  // Tabs: Send keeps its own address.
   await page.getByRole('tab', { name: 'Send' }).click();
   await expect(page).toHaveURL(/\/pay\/send$/);
   await expect(to(page)).toBeVisible();
@@ -397,17 +372,14 @@ test('never sends twice: a double click, a held answer, and a reload while it is
   await sendButton(page).dblclick();
   await expect(sendButton(page)).toBeDisabled();
   await expect.poll(() => api.to('transfers.toUser').length).toBe(1);
-  // The dialog cannot be dismissed while the request is out.
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeVisible();
   const first = api.to('transfers.toUser')[0].body.transferId;
-  // The note is on the device before the money moves.
   expect(JSON.parse(await page.evaluate((key) => localStorage.getItem(key), pendingKey))).toMatchObject({
     status: 'uncertain',
     reference: first,
   });
 
-  // Reload with the answer lost: the screen cannot know, so it waits and offers no way to send again.
   await page.reload();
   await page.getByTestId('pay-card').waitFor();
   await expect(page.getByTestId('pay-waiting')).toContainText('We’re still confirming your last payment.');
@@ -449,7 +421,6 @@ test('a refresh while reviewing sends nothing; the next review has a new id, and
   await amount(page).fill('1');
   await review(page).click();
   await sendButton(page).click();
-  // A plain refusal: nothing moved, the reason is in the dialog, and Send is available again with the same review.
   await expect(page.getByTestId('pay-failure')).toBeVisible();
   await expect(page.getByTestId('pay-failure')).not.toContainText(/bank\./);
   await shotBoth(page, 'send-refused');
@@ -514,7 +485,6 @@ test('the note goes with the payment, and Review shows the fee and what is left 
 });
 
 test('no published limits, an amount over a limit, and a failed check each keep Review off in plain words', async ({ page }) => {
-  // TEST limits.
   const quote = ({ input }) => {
     if (input.assetId === 'ETH')
       return refusal(412, 'No per-transfer limit, daily limit, or fee is published for ETH', 'bank.personal_transfer_terms_unset');
@@ -580,14 +550,12 @@ test('a server that refuses the recipient says so in plain words, without raw co
 });
 
 test('states: loading, no balances, error with retry, signed out', async ({ page }) => {
-  // Loading: balances held.
   let api = await mock(page, { spaces: 'hang' });
   await open(page);
   await expect(page.getByTestId('send-loading')).toBeVisible();
   await shotBoth(page, 'send-loading');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 
-  // Nothing to send.
   api = await mock(page, { spaces: () => ({ result: { data: [] } }) });
   await open(page);
   await expect(page.getByText('Nothing to send yet')).toBeVisible();
@@ -595,7 +563,6 @@ test('states: loading, no balances, error with retry, signed out', async ({ page
   await shotBoth(page, 'send-nothing-to-send');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 
-  // Error, then retry succeeds.
   let fail = true;
   api = await mock(page, { spaces: () => (fail ? { status: 500, json: { error: { message: 'down' } } } : { result: { data: [] } }) });
   await open(page);
@@ -606,13 +573,11 @@ test('states: loading, no balances, error with retry, signed out', async ({ page
   await expect(page.getByText('Nothing to send yet')).toBeVisible();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 
-  // The profile read failing is an error too, never a guess about handles.
   await mock(page, { me: 'error' });
   await open(page);
   await expect(page.getByTestId('send-panel').getByText('Couldn’t load your details.')).toBeVisible();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 
-  // Signed out.
   await mock(page);
   await open(page, '/pay/send?signedout=1');
   await expect(page.getByRole('link', { name: 'Log in to send money' })).toHaveAttribute('href', /^\/login\?redirect=%2Fpay%2Fsend/);
@@ -637,7 +602,6 @@ test('not verified yet: Send and Request say to verify in plain words, and nothi
     await expect(box).toContainText('Verify your identity first');
     await expect(box).toContainText('You need a verified account to do this.');
     await expect(box.getByText('Verify now')).toBeVisible();
-    // Nothing can be waiting for an unverified person to answer, and the recent list says to verify once, not twice.
     await expect(page.getByTestId('pay-waiting')).toHaveCount(0);
     await expect(page.getByTestId('recent-recipients')).toHaveCount(0);
     await expect(page.getByTestId('recent-payments')).toContainText('Verify your identity first');
@@ -707,7 +671,6 @@ test('leaving Pay while a payment is on its way: the answer clears the note and 
   await review(page).click();
   await sendButton(page).click();
   await expect.poll(() => api.to('transfers.toUser').length).toBe(1);
-  // Go somewhere else in the app: Pay unmounts while the request is out.
   await page.evaluate(() => {
     history.pushState(null, '', '/elsewhere');
     window.dispatchEvent(new PopStateEvent('popstate'));
@@ -722,7 +685,6 @@ test('leaving Pay while a payment is on its way: the answer clears the note and 
   });
   await expect(page.getByTestId('buy-receipt__title')).toHaveText('Sent 1 USDT to @maya_test');
   expect(api.to('transfers.toUser')).toHaveLength(1);
-  // Done clears it for good.
   await page.getByRole('button', { name: 'Done' }).click();
   await page.evaluate(() => {
     history.pushState(null, '', '/elsewhere');
@@ -796,7 +758,7 @@ test('if the chosen asset drops out after a refusal, nothing is chosen and the a
   await pickMaya(page);
   await amount(page).fill('3');
   await review(page).click();
-  dropped = true; // USDT is spent in another tab while the review is open
+  dropped = true;
   await sendButton(page).click();
   await expect(page.getByTestId('pay-failure')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();

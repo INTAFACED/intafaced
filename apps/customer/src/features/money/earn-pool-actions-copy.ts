@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const en = {
   calculatorTitle: 'Calculator',
@@ -28,8 +28,11 @@ const en = {
   unbondingUntil: 'Unbonding until {date}. It cannot be taken back sooner.',
   unbondEnded: 'Unbonding ended on {date}. The bank pays it back to your main balance on its next run, or take it back now.',
   belowUnit: 'Not accruing: a day’s interest on this amount at this rate is less than the smallest unit, so no day pays it.',
-  earnedUnitemised: '{count} earlier paid days of this pool are not itemised for each saver, so they are not listed here.',
-  earnedLatest: 'The latest {count} paid days.',
+  earnedUnitemised: {
+    one: '{count} earlier paid day of this pool is not itemised for each saver, so it is not listed here.',
+    other: '{count} earlier paid days of this pool are not itemised for each saver, so they are not listed here.',
+  },
+  earnedLatest: { one: 'The latest paid day.', other: 'The latest {count} paid days.' },
   earnedEarlier: 'Earlier days',
   earnedNoEarlier: 'No earlier paid days.',
   pool: 'Pool',
@@ -93,7 +96,7 @@ const en = {
   subjectRenew: 'your savings',
 } as const;
 
-const es: { [K in keyof typeof en]: string } = {
+const es = {
   calculatorTitle: 'Calculadora',
   calculatorLead:
     'Lo que gana una cantidad en este fondo al tipo de hoy, calculado como lo paga el banco. Un tipo distinto se paga desde el primer día UTC completo tras registrarse.',
@@ -122,8 +125,11 @@ const es: { [K in keyof typeof en]: string } = {
   unbondEnded: 'La desvinculación terminó el {date}. El banco lo devuelve a tu saldo principal en su próxima ejecución, o retíralo ahora.',
   belowUnit:
     'Sin devengo: el interés de un día sobre esta cantidad a este tipo es menor que la unidad más pequeña, así que ningún día lo paga.',
-  earnedUnitemised: '{count} días pagados anteriores de este fondo no están detallados por ahorrador, así que no aparecen aquí.',
-  earnedLatest: 'Los últimos {count} días pagados.',
+  earnedUnitemised: {
+    one: '{count} día pagado anterior de este fondo no está detallado por ahorrador, así que no aparece aquí.',
+    other: '{count} días pagados anteriores de este fondo no están detallados por ahorrador, así que no aparecen aquí.',
+  },
+  earnedLatest: { one: 'El último día pagado.', other: 'Los últimos {count} días pagados.' },
   earnedEarlier: 'Días anteriores',
   earnedNoEarlier: 'No hay días pagados anteriores.',
   pool: 'Fondo',
@@ -188,9 +194,9 @@ const es: { [K in keyof typeof en]: string } = {
   scheduleNone: 'No hay ningún pago pendiente para este ahorro.',
   compounding: 'Sin capitalización: el interés pagado a tu saldo principal no se suma a este ahorro y aquí no gana nada.',
   subjectRenew: 'tus ahorros',
-};
+} satisfies Record<keyof typeof en, CopyMessage>;
 
-const fr: { [K in keyof typeof en]: string } = {
+const fr = {
   calculatorTitle: 'Calculateur',
   calculatorLead:
     'Ce qu’un montant rapporte dans ce fonds au taux du jour, calculé comme la banque le verse. Un autre taux est versé à partir du premier jour UTC complet après son enregistrement.',
@@ -220,8 +226,11 @@ const fr: { [K in keyof typeof en]: string } = {
     'Le déblocage s’est terminé le {date}. La banque la reverse sur ton solde principal à son prochain passage, ou reprends-la maintenant.',
   belowUnit:
     'Ne rapporte pas : l’intérêt d’un jour sur ce montant à ce taux est inférieur à la plus petite unité, aucun jour ne le verse donc.',
-  earnedUnitemised: '{count} jours payés plus anciens de ce fonds ne sont pas détaillés par épargnant, ils ne sont donc pas listés ici.',
-  earnedLatest: 'Les {count} derniers jours payés.',
+  earnedUnitemised: {
+    one: '{count} jour payé plus ancien de ce fonds n’est pas détaillé par épargnant, il n’est donc pas listé ici.',
+    other: '{count} jours payés plus anciens de ce fonds ne sont pas détaillés par épargnant, ils ne sont donc pas listés ici.',
+  },
+  earnedLatest: { one: 'Le dernier jour payé.', other: 'Les {count} derniers jours payés.' },
   earnedEarlier: 'Jours précédents',
   earnedNoEarlier: 'Aucun jour payé plus ancien.',
   pool: 'Fonds',
@@ -287,6 +296,6 @@ const fr: { [K in keyof typeof en]: string } = {
   compounding:
     'Pas d’intérêts composés : les intérêts versés sur ton solde principal ne s’ajoutent pas à cette épargne et n’y rapportent rien.',
   subjectRenew: 'ton épargne',
-};
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const earnPoolActionsCopy = defineCopy('customer.money.earn-pool-actions', en, { es, fr });

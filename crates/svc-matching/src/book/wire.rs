@@ -1,10 +1,3 @@
-//! An order and an amend as the journal holds them (`journal-wire.ts`): every amount a decimal string, and each
-//! optional part written only when the order carries it, in `toWire`'s key order, so a record reads back as the order it
-//! was.
-//!
-//! A journalled order this crate cannot read is malformed: [`from_wire`] refuses it, and
-//! replay stops rather than rebuild a book without it.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 
@@ -14,10 +7,8 @@ use super::types::{
 };
 use crate::journal::record::truthy;
 
-/// A journalled order or amend this slice cannot rebuild.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WireError {
-    /// Not an order: a field missing or of the wrong kind, or an amount that does not parse.
     Malformed(String),
 }
 
@@ -39,7 +30,6 @@ fn opt_amount_json(a: Option<Amount>) -> Json {
     a.map_or(Json::Null, amount_json)
 }
 
-/// `toWire(order, lifecycleProof)`.
 pub fn to_wire(order: &EngineOrder, lifecycle_proof: Option<&Json>) -> Json {
     let mut f: Vec<(String, Json)> = vec![
         ("orderId".into(), Json::str(order.order_id.clone())),
@@ -120,7 +110,6 @@ pub fn to_wire(order: &EngineOrder, lifecycle_proof: Option<&Json>) -> Json {
             f.push((key.into(), opt_amount_json(v.get())));
         }
     };
-    // `persistTrail`: the mark rides only with a trail.
     if order.trail.present() {
         amount(&mut f, "trail", &order.trail);
         amount(&mut f, "mark", &order.mark);
@@ -189,7 +178,6 @@ fn leg_json(leg: &ComboLeg) -> Json {
     ])
 }
 
-/// `toWireSpread`: the listing as decimal strings.
 pub fn spread_json(i: &SpreadInstrument) -> Json {
     Json::obj([
         ("spreadId", Json::str(i.spread_id.clone())),
@@ -214,7 +202,6 @@ pub fn spread_json(i: &SpreadInstrument) -> Json {
     ])
 }
 
-/// `fromWireSpread`: a journalled listing.
 pub fn spread_from_json(w: &Json) -> Result<SpreadInstrument, WireError> {
     let kind = SpreadKind::parse(&text(w, "kind")?).ok_or_else(|| malformed("spread kind"))?;
     let Some(Json::Array(legs)) = w.get("legs") else {
@@ -242,7 +229,6 @@ pub fn spread_from_json(w: &Json) -> Result<SpreadInstrument, WireError> {
     })
 }
 
-/// `value == null ? null : parseAmount(value)`.
 fn nullish_amount(o: &Json, key: &str) -> Result<Option<Amount>, WireError> {
     match o.get(key) {
         None | Some(Json::Null) => Ok(None),
@@ -250,7 +236,6 @@ fn nullish_amount(o: &Json, key: &str) -> Result<Option<Amount>, WireError> {
     }
 }
 
-/// `value ?? null` for text.
 fn nullish_text(o: &Json, key: &str) -> Result<Option<String>, WireError> {
     match o.get(key) {
         None | Some(Json::Null) => Ok(None),
@@ -259,7 +244,6 @@ fn nullish_text(o: &Json, key: &str) -> Result<Option<String>, WireError> {
     }
 }
 
-/// `Some(value)` for a present field (`None` inside for `null`), `None` when absent.
 fn opt_present<T: Copy>(v: &Opt<T>) -> Option<Option<T>> {
     v.present().then(|| v.get())
 }
@@ -275,7 +259,6 @@ fn text(o: &Json, key: &str) -> Result<String, WireError> {
     }
 }
 
-/// `value ? value : absent`: a non-empty string.
 fn truthy_text(o: &Json, key: &str) -> Option<String> {
     match o.get(key) {
         Some(Json::String(s)) if !s.is_empty() => Some(s.clone()),
@@ -290,7 +273,6 @@ fn amount(o: &Json, key: &str) -> Result<Amount, WireError> {
     }
 }
 
-/// `value === null ? null : parseAmount(value)`.
 fn amount_or_null(o: &Json, key: &str) -> Result<Option<Amount>, WireError> {
     match o.get(key) {
         Some(Json::Null) => Ok(None),
@@ -298,7 +280,6 @@ fn amount_or_null(o: &Json, key: &str) -> Result<Option<Amount>, WireError> {
     }
 }
 
-/// `value !== undefined ? (value == null ? null : parseAmount(value)) : absent`.
 fn opt_amount(o: &Json, key: &str) -> Result<Opt<Amount>, WireError> {
     match o.get(key) {
         None => Ok(Opt::Absent),
@@ -307,7 +288,6 @@ fn opt_amount(o: &Json, key: &str) -> Result<Opt<Amount>, WireError> {
     }
 }
 
-/// An id as sent: text, else `null` (an id that is not text names nothing, as `namedId` reads it).
 fn opt_text(o: &Json, key: &str) -> Opt<String> {
     match o.get(key) {
         None => Opt::Absent,
@@ -316,7 +296,6 @@ fn opt_text(o: &Json, key: &str) -> Opt<String> {
     }
 }
 
-/// `value !== undefined ? value === true : absent`.
 fn opt_flag(o: &Json, key: &str) -> Opt<bool> {
     match o.get(key) {
         None => Opt::Absent,
@@ -324,7 +303,6 @@ fn opt_flag(o: &Json, key: &str) -> Opt<bool> {
     }
 }
 
-/// `fromWire(order)`.
 pub fn from_wire(order: &Json) -> Result<EngineOrder, WireError> {
     if !matches!(order, Json::Object(_)) {
         return Err(malformed("not an object"));
@@ -439,7 +417,6 @@ pub fn from_wire(order: &Json) -> Result<EngineOrder, WireError> {
     Ok(out)
 }
 
-/// `toWireAmend(cmd)`: the patch.
 pub fn to_wire_amend(cmd: &EngineAmend) -> Json {
     let mut f: Vec<(String, Json)> = Vec::new();
     if let Some(r) = cmd.expected_remaining {
@@ -473,7 +450,6 @@ pub fn to_wire_amend(cmd: &EngineAmend) -> Json {
     Json::Object(f)
 }
 
-/// `fromWireAmend(orderId, expectedVersion, patch)`.
 pub fn from_wire_amend(
     order_id: &str,
     expected_version: u64,

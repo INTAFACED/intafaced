@@ -1,19 +1,3 @@
-//! The desk's two reads of a person's cards, through the door: ports `ops/authorization-detail.db.test.ts`,
-//! `ops/authorization-detail.conversion.db.test.ts` and `ops/customer-cards.test.ts`, every test named after the
-//! TypeScript's.
-//!
-//! Seeded, not driven: `ops.authorizationGet` reads what `ops.cardAuthorize` wrote, and that move is the slice's other
-//! half, so the tests here write each authorisation (and its conversion) through the kit's `authorize` and `convert`,
-//! in the figures the TypeScript's `authorize` leaves: an approval with its hold, a decline as
-//! `ledger.insufficient_funds` and rejected, and the BTC card's 100 USDT as 0.002 BTC at 50000 (`mid`).
-//! `ops.customerCards` reads real rows here where the TypeScript stubs `cardsPage`.
-//!
-//! Left out, and why: each audit line is written to standard output, which a test in this binary cannot read back, so
-//! `writes one audit line with the actor and the id`, the "logs nothing" half of the id-length test, `writes the audit
-//! line before the cards are read` and `refuses the read when the audit line cannot be written` are not ported, nor the
-//! "logs the read first" half of the customer list's first test; the
-//! order (the line before the read, and a line that cannot be written refusing `bank.ops_audit_unavailable`) is held by
-//! the code's own order in `card_ops_desk::reads`. The audit fields are the wire replay's to compare.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -47,7 +31,6 @@ fn get(b: &Bank, id: &str) -> kit::Answer {
     )
 }
 
-/// `seed`: an approved 40 USDT in category 5812 and a declined 500.
 fn seed(b: &Bank) -> (String, String, String) {
     let card = b.card(OWNER, "USDT", None, "1000");
     let approved = authorize(
@@ -253,9 +236,6 @@ fn refuses_an_id_longer_than_64_characters_at_validation_and_logs_nothing_for_it
     assert_eq!(get(&b, &"x".repeat(65)).trpc(), "BAD_REQUEST");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ops.customerCards
-
 fn cards(b: &Bank, user: &str, scopes: &[&str], input: &Json) -> kit::Answer {
     call(b, user, scopes, "ops.customerCards", input)
 }
@@ -280,8 +260,6 @@ fn home() -> Address {
     }
 }
 
-/// The customer's two cards (an open virtual one, not activated, and a closed physical one with a home address) and
-/// another person's: `(open, closed)`.
 fn customer(b: &Bank) -> (String, String) {
     let closed = uuid();
     b.deps(|d| {

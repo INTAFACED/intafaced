@@ -1,8 +1,3 @@
-/**
- * The agent fleet desk (`/more-ops/agents`, AG-registry-01, AG-control-02): what the operator picks and what the desk's
- * one API route accepts. Shared by the page and the route; holds no data.
- */
-
 export const RISK_SIGNALS = ['no_owner', 'write_tool', 'no_spend_cap', 'never_run'] as const;
 export type RiskSignal = (typeof RISK_SIGNALS)[number];
 export const RISK_WORD: Record<RiskSignal, string> = {
@@ -16,7 +11,6 @@ export const KINDS = ['customer_built', 'product'] as const;
 export type Kind = (typeof KINDS)[number];
 export const KIND_WORD: Record<Kind, string> = { customer_built: 'Customer-built', product: 'Product' };
 
-/** What each audit row records, as the desk names it. */
 export const AUDIT_ACTION_WORD: Record<string, string> = {
   export: 'Export',
   quarantine: 'Quarantine',
@@ -28,7 +22,6 @@ export const AUDIT_ACTION_WORD: Record<string, string> = {
   reassign: 'Reassign',
 };
 
-/** An export's filter as the desk names it: "All agents", or "Risk signal: <signal>". */
 export function filterWords(filter: Readonly<Record<string, string>>): string {
   const risk = filter.riskSignal;
   const parts = Object.entries(filter).map(([key, value]) =>
@@ -53,7 +46,6 @@ const REF = /^(product|own):[A-Za-z0-9._-]{1,100}$/;
 const text = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.trim() !== '' && value.length <= max ? value.trim() : null;
 
-/** The route's body, checked field by field. A missing reason is passed on, so svc-agents refuses it by its own code. */
 export function parseFleetAction(body: unknown): FleetAction | null {
   if (!body || typeof body !== 'object') return null;
   const b = body as Record<string, unknown>;

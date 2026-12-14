@@ -3437,11 +3437,34 @@
         { "k": "min_length", "n": 1 },
         { "k": "max_length", "n": 2048 }
       ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["question", 10],
+        ["owner", 943],
+        ["requestId", 13]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 334],
+        ["paused", 448]
+      ]
     }
   ],
   "inputs": {
     "agent.get": 0,
     "analytics.summary": 2,
+    "coach.journal": 942,
     "coach.runSession": 9,
     "coach.session": 14,
     "copyIntel.buildStats": 23,
@@ -3516,6 +3539,7 @@
     "own.memory.clear": 420,
     "own.memory.get": 423,
     "own.memory.setEnabled": 425,
+    "own.pause": 944,
     "own.paymentMethod.get": 333,
     "own.paymentMethod.set": 428,
     "own.policy.add": 432,

@@ -2,11 +2,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { describe, expect, it } from 'vitest';
 import { perpFactsOf } from './perp-facts.js';
 
-/**
- * The markets list's perpetual facts, worked from the venue's own market read: the maximum leverage as a multiple,
- * the funding rate per hour whatever interval the venue settles on, and open interest valued in the quote asset at the
- * mark. A figure the venue does not publish is null, never zero. Every figure is TEST.
- */
 const perp = {
   kind: 'perpetual' as const,
   maxLeverageBps: 400_000,
@@ -33,7 +28,6 @@ describe('perpFactsOf (#12317)', () => {
       funding1h: null,
       openInterest: null,
     });
-    // Open interest needs a mark to be valued: none published, none shown.
     expect(perpFactsOf({ ...perp, mark: { known: false } }).openInterest).toBeNull();
     expect(perpFactsOf({ ...perp, openInterest: undefined }).openInterest).toBeNull();
   });

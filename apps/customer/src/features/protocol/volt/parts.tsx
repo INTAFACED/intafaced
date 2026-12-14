@@ -9,13 +9,6 @@ import { useModalDialog } from '../../../shared/modal-dialog';
 
 export { Field };
 
-/**
- * The Web3 rooms' shared parts, drawn only from the Volt kit: the same names, words, roles and ids as the app's
- * old `shared/ui` parts they replace, so a room moves onto its template without changing what a person or a test reads.
- * One the kit itself should own moves there once a second area needs it.
- */
-
-/** A titled part of a room: its heading, then its body. */
 export function Panel({
   title,
   actions,
@@ -35,7 +28,6 @@ export function Panel({
   );
 }
 
-/** Nothing to show, said in words. */
 export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="lt-empty">
@@ -46,7 +38,6 @@ export function EmptyState({ title, children, action }: { title: ReactNode; chil
   );
 }
 
-/** Data on its way. */
 export function Loading({ label }: { label?: ReactNode }) {
   const { Copy } = uiCopy.useCopy();
   return (
@@ -56,7 +47,6 @@ export function Loading({ label }: { label?: ReactNode }) {
   );
 }
 
-/** A table the room fills with its own rows, in a named region that scrolls on its own. */
 export function DataTable({ headers, children, label }: { headers: readonly ReactNode[]; children: ReactNode; label: string }) {
   return (
     <div className="lt-scroll-row" tabIndex={0} role="region" aria-label={label}>
@@ -76,7 +66,6 @@ export function DataTable({ headers, children, label }: { headers: readonly Reac
   );
 }
 
-/** A room's own sections as pressed buttons, keyed by id with their words. */
 export function Tabs({
   items,
   value,
@@ -95,12 +84,6 @@ export function Tabs({
   );
 }
 
-/**
- * A modal dialog on the native element: focus stays inside, Escape and the backdrop close it, focus returns after.
- * A `footer` holds its buttons below the body: only the body scrolls, so they stay on screen however long it is.
- * `sheet` names its body and footer together, as `data-sheet` on the frame that holds both, so what it asks is found
- * with its buttons.
- */
 export function Dialog({
   title,
   children,
@@ -153,7 +136,6 @@ export function Dialog({
   );
 }
 
-/** A service's refusal in plain words, with Try again only where a second attempt can change it. */
 export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
   const w = useFailureWords(result, Boolean(retry));
   if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;

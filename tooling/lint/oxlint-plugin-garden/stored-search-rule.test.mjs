@@ -1,7 +1,3 @@
-// garden/no-raw-stored-search on planted files: the two searches that failed by chance (a card row's hash holding a PIN's
-// digits, a details event's uuid holding a phone's) fire, as written before and after their hand-written masks, and name
-// the helper; the same searches through storedText, a search over a value that is not serialized, a long literal and a
-// file outside the tests do not.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +11,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden(no-raw-stored-search)';
 
-/** Each planted file's findings of this rule, as unix-format lines. */
 function findings(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-stored-search-'));

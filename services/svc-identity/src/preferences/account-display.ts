@@ -1,8 +1,3 @@
-/**
- * Display language and display currency, saved on the account so a second device shows the same choice.
- * The language must be one the i18n catalogue ships. The currency must be one the owner lists
- * (IDENTITY_DISPLAY_CURRENCIES); an empty list means only "no choice", which shows USD.
- */
 import { z } from 'zod';
 import { locale } from '@intafaced/i18n/locales';
 import { PREFERENCES_VALUE_INVALID } from './trade-views.js';
@@ -23,7 +18,6 @@ function invalid(): never {
   throw error;
 }
 
-/** Stores the canonical catalogue code, never an alias or a guess. */
 export function parseAccountDisplay(value: unknown, listedCurrencies: readonly string[]): AccountDisplayValue {
   const parsed = shape.safeParse(value);
   if (!parsed.success) return invalid();
@@ -34,7 +28,6 @@ export function parseAccountDisplay(value: unknown, listedCurrencies: readonly s
   return { locale: canonical, displayCurrency: currency };
 }
 
-/** Comma-separated ISO-style codes from the owner. Blank lists nothing. */
 export function parseDisplayCurrencyList(raw: string | undefined): readonly string[] {
   if (raw === undefined || raw.trim() === '') return [];
   const codes = raw.split(',').map((code) => code.trim().toUpperCase());

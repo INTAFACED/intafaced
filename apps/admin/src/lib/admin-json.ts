@@ -1,6 +1,5 @@
 import { AdminSessionError } from './founder-session';
 
-/** The founder console's JSON body, at most 16 KiB unless a route that carries documents (a lesson) names a larger cap. */
 export async function readAdminJson(request: Request, maxBytes = 16_384): Promise<Record<string, unknown>> {
   if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json' || !request.body)
     throw new AdminSessionError('admin.json_required', 400);

@@ -4,15 +4,7 @@ import type { DepositAddressRecord } from './deposit-address-store.js';
 export interface OpenCryptoPayment {
   readonly paymentId: string;
   readonly assetId: string;
-  /** A business's own receiving address (launch money model): watched as given, never derived. */
   readonly address?: string;
-  /**
-   * Address already recorded on an open payment (`payments.rail_ref`) before restart.
-   * When it matches the source's primary derivation (`offset = 0`), restore journals it as
-   * assigned so subsequent `authorize` polls succeed on the original address; only a real
-   * mismatch (such as an unproven legacy collision walk) is marked unavailable while still
-   * watching and reserving `recordedAddress`.
-   */
   readonly recordedAddress?: string;
 }
 
@@ -24,12 +16,6 @@ export interface WatchRestoreChain extends Pick<CryptoChainPort, 'acceptanceAddr
   }): Promise<DepositAddressRecord>;
 }
 
-/**
- * The watch set lives in the chain object's memory, so a restart empties it. Re-register every payment still waiting for a
- * deposit; journalled payments load their exact original assignment, merchant-owned addresses watch as given, and pre-journal
- * open payments with a recorded address verify against offset 0 (or preserve their watch as unavailable on a real mismatch).
- * A payment whose asset this chain no longer carries is logged and skipped, not allowed to block the rest.
- */
 export async function restoreOpenDepositWatches(
   chain: WatchRestoreChain,
   listOpen: () => Promise<readonly OpenCryptoPayment[]>,

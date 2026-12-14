@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// News and economic calendar. No vendor feed is connected, so the rooms say so and show the store as it is: empty.
 const en = {
   eyebrow: 'Trade',
   newsTitle: 'News',
@@ -66,5 +65,4 @@ const en = {
   widgetEmpty: 'The store holds no items for {symbol}, so there is nothing to list.',
   widgetAll: 'Open news for every market',
 } as const;
-export type NewsCopyKey = keyof typeof en;
 export const newsCopy = defineCopy('trade.news', en);

@@ -8,12 +8,6 @@ import {
   type StaffHoldState,
 } from '@intafaced/contracts/ops-staff-holds';
 
-/**
- * Staff holds on one customer's funds, as the console shows them (OPS-accounts-desk-01, J-ops-console-04 #2-#5). svc-ops keeps
- * the hold and posts it in the ledger; the console only asks and shows what svc-ops answered. Pure, so the page and the routes
- * read a place form the same way.
- */
-
 export const HOLD_STATE_LABEL: Readonly<Record<StaffHoldState, string>> = {
   placing: 'Being placed: the ledger has not answered yet',
   active: 'Held',
@@ -39,7 +33,6 @@ export function movementLine(m: StaffHoldMovement): string {
   return `${MOVEMENT_LABEL[m.kind]} ${m.no}: ${m.amount}, ${who}, ${STATUS_LABEL[m.status]}${code}`;
 }
 
-/** Release and confirm are open only on a hold that still holds something and has nothing settling. */
 export function holdActionable(hold: StaffHold): boolean {
   const open = hold.movements.some((m) => m.status === 'settling' || m.status === 'pending_retry');
   return (hold.state === 'active' || hold.state === 'partially_released') && !open;
@@ -54,11 +47,6 @@ export interface PlaceForm {
   readonly idempotencyKey: string;
 }
 
-/**
- * The business key of the next hold placed on an account: the account and the newest hold the founder saw on it (0 for none).
- * A retry, a reload or a second tab reading the same list sends the same key, so svc-ops returns the hold it stored rather
- * than place a second one; once the list shows that hold, the next place gets the next key.
- */
 export function placeKey(userId: string, holds: readonly Pick<StaffHold, 'holdNo'>[]): string {
   const newest = holds.reduce((max, h) => (BigInt(h.holdNo) > max ? BigInt(h.holdNo) : max), 0n);
   return `console:hold:${userId}:after:${newest}`;
@@ -66,7 +54,6 @@ export function placeKey(userId: string, holds: readonly Pick<StaffHold, 'holdNo
 
 const KEY = /^console:hold:([0-9a-f-]{36}):after:(0|[1-9][0-9]{0,18})$/;
 
-/** The place form exactly as svc-ops takes it, or null. The key must be this account's own place key (`placeKey`). */
 export function readPlaceForm(raw: unknown): PlaceForm | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;

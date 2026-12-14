@@ -1,13 +1,3 @@
-/**
- * Change or remove the signed-in user's phone.
- *
- * The number is E.164 and is stored only after the code is confirmed. It is
- * not a sign-in factor, a recovery channel, or a step-up factor: no auth path
- * reads `user_phones`.
- *
- * `PhoneCodeSender` is the port. No provider is installed, so `begin` refuses
- * `auth.change_unwired` and writes nothing until an owner wires one.
- */
 import {
   assertLiveSession,
   consumeStepUp,
@@ -22,14 +12,11 @@ import {
   transaction,
   writeAudit,
   type ContactDeps,
-  type PhoneSenderPort,
 } from './contact-common.js';
 import { ContactError } from './contact-common.js';
 
 const CHANGE_SCOPE = 'identity.step_up.phone_change';
 const REMOVE_SCOPE = 'identity.step_up.phone_remove';
-
-export type PhoneCodeSender = PhoneSenderPort;
 
 export class PhoneChange {
   constructor(private readonly deps: ContactDeps) {}

@@ -1,17 +1,17 @@
 [
   {
-    "file": "apps/customer/src/screens/trade/copybots/refusals.test.ts",
+    "file": "apps/customer/src/features/trade/screen/copybots/refusals.test.ts",
     "target": "../../../../../../services/svc-market/src/signals/signal-publisher.ts",
     "verdict": "rewrite",
     "asserts": "Every refusal code a signal call can answer a person with has plain words in the trading rooms.",
     "guard": {
       "kind": "test",
-      "ref": "apps/customer/src/screens/trade/copybots/refusals.test.ts#maps every code the signal calls refuse with"
+      "ref": "apps/customer/src/features/trade/screen/copybots/refusals.test.ts#maps every code the signal calls refuse with"
     },
     "why": "Imports the publisher at run time and checks each of its exported market. codes, and the refusals of the six market.signals records svc-market mounts (same prefixes, the publisher's three internal codes out), against KNOWN_ROOM_CODES."
   },
   {
-    "file": "apps/customer/src/screens/trade/copybots/refusals.test.ts",
+    "file": "apps/customer/src/features/trade/screen/copybots/refusals.test.ts",
     "target": "../../../../../../services/svc-trade/src/copy/errors.ts",
     "verdict": "rewrite",
     "asserts": "Every code svc-trade's copy service can refuse with has plain words in the trading rooms.",
@@ -22,7 +22,7 @@
     "why": "COPY_CODES satisfies Record<CopyErrorCode, true>, so the customer typecheck refuses a missing or stale code; the test checks every key against KNOWN_ROOM_CODES (all 101, the old read saw the 100 trade.copy_ ones)."
   },
   {
-    "file": "apps/customer/src/screens/trade/copybots/refusals.test.ts",
+    "file": "apps/customer/src/features/trade/screen/copybots/refusals.test.ts",
     "target": "../../../../../../services/svc-trade/src/grid/errors.ts",
     "verdict": "rewrite",
     "asserts": "Every code svc-trade's grid bots can refuse with, and the bot verification codes, have plain words in the trading rooms.",
@@ -33,13 +33,13 @@
     "why": "GRID_CODES satisfies Record<GridErrorCode, true>, so the customer typecheck refuses a missing or stale code; the test checks all 51 plus the four verification codes against KNOWN_ROOM_CODES (the old read saw only trade.grid_ and trade.bots_withdraw_)."
   },
   {
-    "file": "apps/customer/src/screens/trade/copybots/guard.test.ts",
+    "file": "apps/customer/src/features/trade/screen/copybots/guard.test.ts",
     "target": "../../../../../../services/svc-trade/src/algo/twap-engine.ts",
     "verdict": "rewrite",
     "asserts": "The id the screen looks a newly created bot up by is the id svc-trade's engine stores it under.",
     "guard": {
       "kind": "test",
-      "ref": "apps/customer/src/screens/trade/copybots/guard.test.ts#prefixes a create with the first 8 of the user id, as svc-trade stores it"
+      "ref": "apps/customer/src/features/trade/screen/copybots/guard.test.ts#prefixes a create with the first 8 of the user id, as svc-trade stores it"
     },
     "why": "Runs TwapEngine.prepare (validates and builds the parent, stores nothing) for two users and asserts algoServiceId gives the minted id, keeps it on an operation, and never gives another user's id."
   },

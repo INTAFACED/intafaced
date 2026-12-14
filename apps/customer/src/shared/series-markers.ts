@@ -1,16 +1,9 @@
-/**
- * The markers on one Lightweight Charts series kept in step with a room (garden/no-effect-in-product): the library's
- * markers object is made on the series the first time and given the new markers each time `restart` changes; a new
- * series gets its own. The library and series are the caller's, typed here by the one call this hook makes, so it knows
- * no screen. `markers` is read when they are set, so it may read the chart's box (its colours) then.
- */
 import { useEffect, useRef, type RefObject } from 'react';
 
 export interface MarkersEngine<S, M> {
   createSeriesMarkers(series: S, markers: M[]): { setMarkers(markers: M[]): void };
 }
 
-/** Sets `markers()` on the series behind `series` whenever `restart` changes, once the engine and series are there. */
 export function useSeriesMarkers<S, M>(
   engine: RefObject<MarkersEngine<S, M> | null>,
   series: RefObject<S | null>,

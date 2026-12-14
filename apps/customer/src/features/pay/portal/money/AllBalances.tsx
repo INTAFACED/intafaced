@@ -8,11 +8,6 @@ import { PartnerCurrencyNotes } from './PartnerTerms';
 
 type Row = { assetCode: string; clearing: string; available: string };
 
-/**
- * J-merchant-07 #1: every balance, once per asset. The assets the business holds come from the snapshot; each other
- * asset it can settle in comes from svc-pay's own list, with the ledger's figures (a new business reads 0 for each).
- * A list that is not set, or a ledger that cannot be read, is a refusal in words, never a zero.
- */
 export function AllBalances({
   held,
   enabled,
@@ -22,15 +17,11 @@ export function AllBalances({
 }: {
   held: readonly Row[];
   enabled: Resource<SettlementAssets>;
-  /** The acquiring partner's terms: an asset it has said it does not offer reads "not offered by the partner". */
   partner?: Resource<PartnerTerms>;
   retry: () => void;
   test: boolean;
 }) {
   const { t } = mc.useCopy();
-  // Two reads merge here: `held` is the snapshot's (assets the business has held), `enabled` is the settlement-assets
-  // read (every asset it settles in, from the ledger), each read at its own moment. A held asset keeps the snapshot's
-  // figures; only an asset the snapshot lacks is taken from the second read, so no asset is listed twice.
   const extra = enabled.status === 'ready' ? enabled.data.assets.filter((a) => !held.some((h) => h.assetCode === a.assetCode)) : [];
   const rows = [...held, ...extra];
   return (

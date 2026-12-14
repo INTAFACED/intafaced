@@ -77,7 +77,7 @@ describe('mux protocol — parseChannel', () => {
     expect(parseChannel({ ch: 'candles', market: 'X' })).toMatchObject({ ok: false, code: 'bad_interval' });
     expect(parseChannel({ ch: 'candles', market: 'X', interval: '2m' })).toMatchObject({ ok: false, code: 'bad_interval' });
     expect(parseChannel({ ch: 'book', market: 'x'.repeat(65) })).toMatchObject({ ok: false, code: 'bad_request' });
-    expect(parseChannel({ ch: 'book', market: '../etc' })).toMatchObject({ ok: true }); // charset allows ., /, - — the listing check refuses it
+    expect(parseChannel({ ch: 'book', market: '../etc' })).toMatchObject({ ok: true });
     expect(parseChannel({ ch: 'book', market: 'a b' })).toMatchObject({ ok: false, code: 'bad_request' });
     expect(parseChannel({ ch: 'book', market: 5 })).toMatchObject({ ok: false, code: 'bad_request' });
     expect(parseChannel('book')).toMatchObject({ ok: false, code: 'bad_request' });

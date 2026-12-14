@@ -14,19 +14,12 @@ import {
 import { edgeCall, trpcSpec, type TradeCtx } from './edge';
 import type { Outcome } from './outcome';
 
-/**
- * The calls behind the kill switch's Copy and bots tab (CB-ops-03). Server only: each is a real call to svc-trade
- * (`copy.ops.pauses.*`) or svc-identity (`actionApproval`) through svc-edge with the signed-in founder's own token.
- * Nothing is cached or retried.
- */
-
 const COPY_BOTS_PAUSE_ACTION = 'trade.copy_bots_pause';
 const COPY_BOTS_RESUME_ACTION = 'trade.copy_bots_resume';
 const TARGET_SERVICE = 'svc-trade';
 const POLICY_VERSION = 'trade-copy-bots-pause-v1';
 
 export const actionTypeOf = (op: PauseOp) => (op === 'pause' ? COPY_BOTS_PAUSE_ACTION : COPY_BOTS_RESUME_ACTION);
-/** The state a change starts from, as svc-trade checks it when the approval is consumed. */
 const expectedVersionOf = (op: PauseOp) => (op === 'pause' ? 'running' : 'paused');
 
 function canonicalJson(value: unknown): string {
@@ -42,10 +35,6 @@ function canonicalJson(value: unknown): string {
   throw new Error('payload is not JSON');
 }
 
-/**
- * What the approval binds: the request, the operation and the scope. svc-trade recomputes it when the second founder
- * confirms (`pauseApprovalPayload`) and refuses an approval bound to anything else, so this is byte for byte the same.
- */
 export function pausePayloadHash(input: { requestId: string; op: PauseOp; scope: PauseScope }): string {
   const payload = {
     actionType: actionTypeOf(input.op),
@@ -57,7 +46,6 @@ export function pausePayloadHash(input: { requestId: string; op: PauseOp; scope:
   return `sha256:${createHash('sha256').update(canonicalJson(payload)).digest('hex')}`;
 }
 
-/** Put svc-trade's own code (it ends the message in square brackets) on a refusal. */
 function coded<T>(o: Outcome<T>): Outcome<T> {
   if (o.kind !== 'refused') return o;
   const code = serviceCode(o.code, o.message);
@@ -75,7 +63,6 @@ export function readPauseRequest(ctx: TradeCtx, requestId: string): Promise<Outc
   return pauses(ctx, 'request', 'query', { requestId }, parsePauseRequest);
 }
 
-/** Founder A: file identity's approval, bound to this request, its operation and its scope. */
 export function filePauseApproval(
   ctx: TradeCtx,
   input: { requestId: string; op: PauseOp; scope: PauseScope },
@@ -99,7 +86,6 @@ export function filePauseApproval(
   ).then(coded);
 }
 
-/** Founder B: approve identity's request, checking it carries the hash this desk computes for the request. */
 export function approvePauseApproval(
   ctx: TradeCtx,
   input: { approvalId: string; expectedPayloadHash: string },

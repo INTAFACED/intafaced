@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-/** Wire shapes for `screening.*` (the compliance desk). Strict inputs; ids and amounts only, never a name or address. */
 const kind = z.enum(['payout', 'withdrawal']);
 const status = z.enum(['clear', 'review', 'refuse', 'unavailable']);
 const key = z.string().regex(/^[a-f0-9]{64}$/);
@@ -9,7 +8,6 @@ const decimal = z.string().regex(/^\d+(\.\d{1,18})?$/);
 
 export const caseListInputSchema = z
   .object({
-    /** Required, like every list in this service: a blank page size is not 50. */
     limit: z.number().int().min(1).max(200),
     status: status.optional(),
     subjectKind: kind.optional(),
@@ -25,7 +23,6 @@ export const caseDecideInputSchema = z
     caseId: key,
     decision: z.enum(['release', 'uphold']),
     reason,
-    /** Identity-issued second-person approval, bound to this case and reason. Needed to release; not to uphold. */
     approvalId: z.string().max(128).nullish(),
     operationId: z.string().max(128).nullish(),
   })
@@ -38,9 +35,7 @@ export const caseViewSchema = z
     subjectKind: kind,
     caseId: key,
     status,
-    /** Reason codes only. */
     factors: z.array(z.string()),
-    /** Who answered. `none` means no supplier is connected, so the case is a refusal, not a verdict. */
     provider: z.string().nullable(),
     partyRef: z.string().nullable(),
     amount: decimal.nullable(),
@@ -58,7 +53,7 @@ export const caseViewSchema = z
   .strict();
 export type CaseView = z.infer<typeof caseViewSchema>;
 
-export const caseEventViewSchema = z
+const caseEventViewSchema = z
   .object({
     id: z.string(),
     seq: z.string(),
@@ -77,13 +72,10 @@ export const caseListSchema = z.object({ rows: z.array(caseViewSchema), nextCurs
 
 export const listStatusSchema = z
   .object({
-    /** `blank`: no counsel-grade list is configured, so no send can be cleared. */
     posture: z.enum(['blank', 'named']),
     grade: z.enum(['unconfigured', 'fixture', 'counsel']),
     regionCount: z.number().int().min(0),
-    /** Whether a screening supplier is connected. */
     supplier: z.enum(['none', 'connected']),
-    /** Whether a release can be issued: needs a named list and an owner-set time-to-live. */
     releaseTtlSeconds: z.number().int().positive().nullable(),
   })
   .strict();

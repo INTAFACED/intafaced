@@ -2,11 +2,6 @@ import type { Sql } from 'postgres';
 import { getAddress as toChecksum, type Address } from 'viem';
 import { venueConnectKey, type NewVenueConnection, type VenueConnectionRecord, type VenueConnectionStore } from './connection.js';
 
-/**
- * Postgres `VenueConnectionStore` over `protocol.venue_wallet_connections` and `protocol.venue_wallet_nonces`
- * (20261108194447). Opening spends the nonce under its business key and writes the connection in one transaction: a nonce
- * already spent writes nothing, and the unique index on person, chain and wallet makes a second connect renew the row.
- */
 type Row = {
   user_id: string;
   chain_id: number;
@@ -16,7 +11,6 @@ type Row = {
   revoked_at: Date | string | null;
 };
 
-// The service's client is shared with drizzle, which reads timestamps back as text and takes them as text.
 const at = (value: Date | string) => new Date(value);
 const toRecord = (r: Row): VenueConnectionRecord => ({
   userId: r.user_id,

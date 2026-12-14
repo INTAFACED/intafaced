@@ -1,4 +1,3 @@
-/** Browser hop for certificate designs and the issued list. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { CertDeskReply, CertDesignsView, IssuedCertsView } from './cert-designs-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -27,7 +26,6 @@ const unknown = (body: string): CertDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the page reads again and never repeats the change on its own. */
 export async function postCertDeskChange(body: Record<string, unknown>): Promise<CertDeskReply> {
   let headers: Record<string, string>;
   try {

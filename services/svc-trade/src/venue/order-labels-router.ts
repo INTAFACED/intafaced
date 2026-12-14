@@ -1,9 +1,3 @@
-/**
- * `trade.venueOrderLabels.list`: the person's own order labels on their own venue account (J-derivatives-04 #2), from our
- * record only, for a browser that reads its own orders from the venue itself. The door is a record
- * (`@intafaced/contracts/trade-venue-order-labels-procedures`). Refusals keep their typed code on `data.cause.code`.
- * With the user-venue door off it answers 503 `trade.user_venue_off`.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';

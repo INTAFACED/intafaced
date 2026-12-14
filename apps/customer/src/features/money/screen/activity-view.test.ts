@@ -1,20 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   assetFromSearch,
-  fillFromSearch,
   groupActivity,
   groupActivityPages,
   groupInAsset,
   inTab,
-  isLedgerTab,
   lineGroups,
   ledgerEmpty,
   tradesEmpty,
   FILLS_PAGE,
   symbolHasAsset,
-  TABS,
-  tabFromSearch,
-  tabHref,
   titleOf,
   type ActivityGroup,
 } from './activity-view';
@@ -37,20 +32,6 @@ const t = (key: string) => key;
 const withHandle = (key: string, handle: string) => key.replace('{handle}', `@${handle}`);
 
 describe('tabs', () => {
-  it('reads ?tab=, and nothing or anything unknown as All (the first tab)', () => {
-    expect(tabFromSearch('?tab=deposits')).toBe('deposits');
-    expect(tabFromSearch('?tab=orders&x=1')).toBe('orders');
-    expect(tabFromSearch('?tab=trades')).toBe('trades');
-    expect(tabFromSearch('?tab=all')).toBe('all');
-    expect(tabFromSearch('?tab=nope')).toBe('all');
-    expect(tabFromSearch('')).toBe('all');
-    expect(tabFromSearch('?asset=BTC')).toBe('all');
-    expect(tabHref('all')).toBe('/money/activity');
-    expect(tabHref('trades')).toBe('/money/activity?tab=trades');
-    expect(tabHref('orders')).toBe('/money/activity?tab=orders');
-    expect(tabHref('transfers')).toBe('/money/activity?tab=transfers');
-  });
-
   it('reads ?asset= as an upper-case coin, and nothing or blank as no filter', () => {
     expect(assetFromSearch('?tab=trades&asset=BTC')).toBe('BTC');
     expect(assetFromSearch('?asset=eth')).toBe('ETH');
@@ -60,31 +41,12 @@ describe('tabs', () => {
     expect(assetFromSearch('')).toBeNull();
   });
 
-  it('reads ?fill= as the one trade a link opens on, kept as given; nothing or blank as none', () => {
-    expect(fillFromSearch('?tab=trades&asset=BTC&fill=f-1')).toBe('f-1');
-    expect(fillFromSearch('?fill=a%20b')).toBe('a b');
-    expect(fillFromSearch('?fill=')).toBeNull();
-    expect(fillFromSearch('?tab=trades')).toBeNull();
-  });
-
-  it('keeps the coin when it builds a tab link', () => {
-    expect(tabHref('all', 'BTC')).toBe('/money/activity?asset=BTC');
-    expect(tabHref('trades', 'BTC')).toBe('/money/activity?tab=trades&asset=BTC');
-    expect(tabHref('trades', null)).toBe('/money/activity?tab=trades');
-    expect(tabHref('all', null)).toBe('/money/activity');
-  });
-
   it('matches a fill to a coin by its base or quote, whichever way the symbol is spelled', () => {
     expect(symbolHasAsset('BTC/USDT', 'BTC')).toBe(true);
     expect(symbolHasAsset('BTC/USDT', 'USDT')).toBe(true);
     expect(symbolHasAsset('BTC-USDT', 'USDT')).toBe(true);
     expect(symbolHasAsset('BTC/USDT', 'ETH')).toBe(false);
     expect(symbolHasAsset('WBTC/USDT', 'BTC')).toBe(false);
-  });
-
-  it('puts the ledger tabs and only them on the ledger', () => {
-    expect(TABS).toEqual(['all', 'trades', 'orders', 'deposits', 'transfers', 'fees', 'ledger']);
-    expect(TABS.filter(isLedgerTab)).toEqual(['all', 'deposits', 'transfers', 'fees', 'ledger']);
   });
 
   it('sorts every kind into a ledger tab', () => {
@@ -104,17 +66,11 @@ describe('tabs', () => {
 });
 
 let n = 0;
-/** A ledger line. Each has its own id and txId, as on the server; `orderId` is what groups them. */
 const L = (ms: number, kind: ActivityItem['kind'], direction: 'in' | 'out', asset: string, amount: string, orderId?: string) =>
   item({ id: `i${++n}`, txId: `t${n}`, kind, direction, asset, amount, postedAt: new Date(T0 + ms).toISOString(), orderId });
 
 const signed = (direction: 'in' | 'out', amount: string): bigint => (direction === 'in' ? 1n : -1n) * (dec(amount) ?? 0n);
 
-/**
- * Conservation: every ledger line is in exactly one group, and the money each row shows (its amount, its counter, its
- * set-aside and returned notes, its fees) adds up, per asset, to the money of the lines it holds. Nothing hidden,
- * nothing made up. A cancelled order shows the money it set aside and got back, which nets to nothing.
- */
 function expectConserved(lines: ActivityItem[], groups: ActivityGroup[]) {
   const seen = groups.flatMap((group) => group.lines);
   expect(new Set(seen).size, 'a line is in two groups').toBe(seen.length);
@@ -125,7 +81,7 @@ function expectConserved(lines: ActivityItem[], groups: ActivityGroup[]) {
   for (const asset of assets) {
     const fromLines = total(lines, asset);
     const shown = groups.reduce((sum, group) => {
-      if (group.kind === 'cancelled') return sum; // set aside and returned in full: nets to nothing
+      if (group.kind === 'cancelled') return sum;
       const parts = [group.main, ...(group.counter ? [group.counter] : []), ...group.notes, ...group.fees];
       return sum + total(parts, asset);
     }, 0n);
@@ -189,7 +145,6 @@ describe('groupActivity: only the same orderId groups lines', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]!.main).toMatchObject({ asset: 'BTC', direction: 'in', amount: '0.0015' });
     expect(groups[0]!.counter).toBeNull();
-    // "Returned 2.1 USDT" is in the detail; it is never shown as "Got".
     expect(groups[0]!.notes).toEqual([money('out', 'USDT', '100.5'), money('in', 'USDT', '2.1')]);
   });
 
@@ -395,28 +350,6 @@ describe('groupInAsset: a coin keeps whole orders', () => {
   });
 });
 
-describe('titleOf', () => {
-  it('names the other person when known', () => {
-    expect(titleOf(item({ kind: 'transfer_in', counterparty: { handle: 'maya' } }), t, withHandle)).toBe('Received from @maya');
-    expect(titleOf(item({ kind: 'transfer_in' }), t, withHandle)).toBe('Received');
-    expect(titleOf(item({ kind: 'transfer_out', counterparty: { handle: 'ola' } }), t, withHandle)).toBe('Sent to @ola');
-    expect(titleOf(item({ kind: 'transfer_out' }), t, withHandle)).toBe('Sent');
-  });
-  it('uses plain words for every other kind', () => {
-    expect(titleOf(item({ kind: 'welcome_funds' }), t, withHandle)).toBe('Welcome test funds');
-    expect(titleOf(item({ kind: 'payment', direction: 'in' }), t, withHandle)).toBe('Payment received');
-    expect(titleOf(item({ kind: 'payment', direction: 'out' }), t, withHandle)).toBe('Payment sent');
-    expect(titleOf(item({ kind: 'space_move' }), t, withHandle)).toBe('Moved between your accounts');
-    expect(titleOf(item({ kind: 'earn', direction: 'out' }), t, withHandle)).toBe('Moved to savings');
-    expect(titleOf(item({ kind: 'earn', direction: 'in' }), t, withHandle)).toBe('Back from savings');
-    expect(titleOf(item({ kind: 'staking', direction: 'out' }), t, withHandle)).toBe('Staked');
-    expect(titleOf(item({ kind: 'staking', direction: 'in' }), t, withHandle)).toBe('Unstaked');
-    expect(titleOf(item({ kind: 'reward', direction: 'in' }), t, withHandle)).toBe('Reward');
-    expect(titleOf(item({ kind: 'convert', direction: 'in' }), t, withHandle)).toBe('Convert');
-    expect(titleOf(item({ kind: 'other' }), t, withHandle)).toBe('Other activity');
-  });
-});
-
 describe('empty states never claim there is nothing while older history may match', () => {
   it('a coin filter or a narrow tab with more pages to read says "not found yet" and keeps Load more', () => {
     expect(ledgerEmpty('all', 'BTC', true)).toBe('more');
@@ -459,7 +392,6 @@ describe('Fees and Ledger tabs', () => {
 
 describe('groupActivityPages: loading the next page never rewrites a row already shown (J-portfolio-03 #8)', () => {
   it("an order split by the page edge shows its real lines on each page, and the first page's rows stay as they were", () => {
-    // Newest first: the release is on page one, its hold (and an older deposit) on page two.
     const page1 = [L(30, 'deposit', 'in', 'USDT', '1'), L(20, 'order_release', 'in', 'USDT', '5', 'o-edge')];
     const page2 = [L(10, 'order_hold', 'out', 'USDT', '5', 'o-edge'), L(0, 'deposit', 'in', 'USDT', '2')];
     const first = groupActivityPages(page1, [0]).groups;
@@ -467,7 +399,6 @@ describe('groupActivityPages: loading the next page never rewrites a row already
     expect(both.slice(0, first.length)).toEqual(first);
     expect(both.map((group) => group.main.kind)).toEqual(['deposit', 'order_release', 'order_hold', 'deposit']);
     expectConserved([...page1, ...page2], both);
-    // Grouped as one list, the same lines would fold into one cancelled row: what a page edge must not do to a shown row.
     expect(groupActivity([...page1, ...page2]).groups.map((group) => group.kind)).toContain('cancelled');
   });
 

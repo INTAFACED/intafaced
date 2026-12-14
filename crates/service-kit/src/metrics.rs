@@ -1,40 +1,22 @@
-//! Prometheus metrics (`@intafaced/telemetry` `metrics.ts`): the request counter and latency histogram every service
-//! emits under the same names, labels and buckets, rendered as text exposition 0.0.4 byte for byte as `Metrics.render`
-//! writes it, and the plain gauges a service appends on each scrape (`registerMetrics`' `gauges`).
-//!
-//! A door turns it on through [`crate::server::Door::metrics`]: the server then serves `GET /metrics` and observes every
-//! reply it sends, 404s and `/metrics` itself included, under `module="_local"` and `outcome="none"` (Fastify's
-//! `onResponse` hook in a service's `metrics.ts`). Per process on purpose: Prometheus scrapes each replica.
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use crate::json::js_number_string;
 
-/// `PROMETHEUS_CONTENT_TYPE`.
 pub const PROMETHEUS_CONTENT_TYPE: &str = "text/plain; version=0.0.4; charset=utf-8";
-/// `REQUESTS_TOTAL`.
 pub const REQUESTS_TOTAL: &str = "intafaced_http_requests_total";
-/// `REQUEST_DURATION_SECONDS`.
 pub const REQUEST_DURATION_SECONDS: &str = "intafaced_http_request_duration_seconds";
-/// `DURATION_BUCKETS`, in seconds.
 pub const DURATION_BUCKETS: [f64; 11] = [
     0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0,
 ];
-/// `METRICS_PATH`: where a service serves the exposition. The scrape config must agree.
 pub const METRICS_PATH: &str = "/metrics";
-/// `MODULE_LOCAL`: a request the service answered itself.
 pub const MODULE_LOCAL: &str = "_local";
-/// `MODULE_OVERFLOW`: every label of the one series past the cap.
 pub const MODULE_OVERFLOW: &str = "_overflow";
-/// `new Metrics()`'s cap on distinct label sets.
 pub const DEFAULT_MAX_SERIES: usize = 2_000;
-/// `EMITTED_LABEL_NAMES`: the labels the exposition owns, which a scrape config must never set.
 pub const EMITTED_LABEL_NAMES: [&str; 5] = ["service", "module", "method", "status", "outcome"];
 
 const KNOWN_METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 
-/// `HttpRequestLabels`: every field from a finite set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Labels {
     pub service: String,
@@ -67,7 +49,6 @@ impl Labels {
     }
 }
 
-/// `statusClass`: `2xx` .. `5xx`; anything outside 100..600 is `5xx`, 1xx counts as `2xx`.
 pub fn status_class(status: u16) -> &'static str {
     match status {
         0..100 | 500.. => "5xx",
@@ -77,7 +58,6 @@ pub fn status_class(status: u16) -> &'static str {
     }
 }
 
-/// `methodLabel`: the method upper-cased when it is a known one, else `_other`.
 pub fn method_label(method: &str) -> String {
     let upper = method.to_uppercase();
     if KNOWN_METHODS.contains(&upper.as_str()) {
@@ -87,7 +67,6 @@ pub fn method_label(method: &str) -> String {
     }
 }
 
-/// A label value escapes the backslash, the line feed and the double quote, nothing else.
 fn escape_label_value(value: &str) -> String {
     value
         .replace('\\', "\\\\")
@@ -109,7 +88,6 @@ fn render_labels(l: &Labels, le: Option<&str>) -> String {
     format!("{{{}}}", pairs.join(","))
 }
 
-/// `sample`: `String(n)`.
 fn sample(value: f64) -> String {
     js_number_string(value)
 }
@@ -121,21 +99,16 @@ fn count(n: u64) -> String {
 struct Series {
     labels: Labels,
     count: u64,
-    /// A JavaScript number in the TypeScript: summed as an `f64` so the rendered sum is the same bytes.
     sum: f64,
     buckets: [u64; DURATION_BUCKETS.len()],
 }
 
 #[derive(Default)]
 struct Book {
-    /// Insertion order, as a JavaScript `Map` renders.
     order: Vec<Series>,
-    /// `labelKey`: the five values joined with NUL, so two label sets whose joined values meet are one series, as in
-    /// the TypeScript.
     index: HashMap<String, usize>,
 }
 
-/// `Metrics`: one process's registry.
 pub struct Metrics {
     max_series: usize,
     book: Mutex<Book>,
@@ -148,7 +121,6 @@ impl Default for Metrics {
 }
 
 impl Metrics {
-    /// `new Metrics(maxSeries)`.
     pub fn new(max_series: usize) -> Metrics {
         Metrics {
             max_series,
@@ -156,8 +128,6 @@ impl Metrics {
         }
     }
 
-    /// `observe`: one finished request. A new label set past the cap folds into the one overflow series; a negative
-    /// or non-finite duration counts as zero.
     #[expect(
         clippy::float_arithmetic,
         reason = "a latency sum, summed as the TypeScript's JavaScript number is; not money"
@@ -204,7 +174,6 @@ impl Metrics {
         }
     }
 
-    /// `size`: distinct series held.
     pub fn size(&self) -> usize {
         self.book
             .lock()
@@ -213,7 +182,6 @@ impl Metrics {
             .len()
     }
 
-    /// `render`: both families, even empty, and the trailing newline the parser requires.
     pub fn render(&self) -> String {
         let book = self
             .book
@@ -264,7 +232,6 @@ impl Metrics {
     }
 }
 
-/// `GaugeSample`: one gauge; `value` is exposition text, so a big integer never passes through a float.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GaugeSample {
     pub name: String,
@@ -272,8 +239,6 @@ pub struct GaugeSample {
     pub value: String,
 }
 
-/// `renderGauges`: each gauge's HELP (written as given), TYPE and one sample under `service`, with the service's
-/// backslashes, quotes and line feeds dropped.
 pub fn render_gauges(samples: &[GaugeSample], service: &str) -> String {
     let service: String = service
         .chars()

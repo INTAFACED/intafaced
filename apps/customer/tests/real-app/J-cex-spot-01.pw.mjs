@@ -37,10 +37,10 @@ const DESK_SYMBOL = 'BTC/USDC';
 const VENUE_DESK = '/trade/spot/BTC-USDC';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 /**
- * A dollar figure as the app writes one (fmtUsd in apps/customer/src/data/format.ts): two decimals; under $1 up to four,
- * so a figure under $1 can read "$0.8094"; and "<$0.0001" for a non-zero figure below that.
+ * A dollar figure as the app writes one (num.money in apps/customer/src/data/figures.ts): two decimals, and "<$0.01" for a
+ * non-zero figure below half a cent.
  */
-const DOLLARS = String.raw`(?:\$[\d,]+\.\d{2}|\$0\.\d{3,4}|<\$0\.0001)`;
+const DOLLARS = String.raw`(?:\$[\d,]+\.\d{2}|<\$0\.01)`;
 
 test.describe.configure({ mode: 'default' });
 
@@ -71,14 +71,13 @@ function wireUnits(value) {
   return toUnits(value);
 }
 
-/** A dollar figure from the service as the app shows it (fmtUsd): half up to the cent, or to 0.0001 under $1. */
+/** A dollar figure from the service as the app shows it (num.money): half up to the cent. */
 function asShownUsd(value) {
   const units = wireUnits(value);
   const abs = units < 0n ? -units : units;
-  const one = toUnits('1');
-  const unit = one / 10n ** (abs < one ? 4n : 2n);
+  const unit = toUnits('0.01');
   let rounded = (abs / unit + ((abs % unit) * 2n >= unit ? 1n : 0n)) * unit;
-  // A non-zero figure that rounds to nothing reads "<$0.0001", which shownUnits reads as 0.0001.
+  // A non-zero figure that rounds to nothing reads "<$0.01", which shownUnits reads as 0.01.
   if (rounded === 0n && abs !== 0n) rounded = unit;
   return units < 0n ? -rounded : rounded;
 }
@@ -414,7 +413,13 @@ test(`${J} #3 passes the trading checks on "About you" while signing up (no ID d
     const answered = blankPage.waitForResponse(
       (r) => r.request().method() === 'POST' && /\/api\/identity\//.test(r.url()) && /tradingChecks\.run/i.test(r.url()),
     );
-    await runChecks(blankPage.locator('main'), { legalName: `TEST Trader ${other.handle}`, country: 'DE' });
+    // The checks open from the Trading row in Capabilities, one tap away, in their own sheet; the sheet is what asks,
+    // so no ID, selfie or vendor is asked there.
+    await blankPage.getByTestId('verification__trading-row').getByRole('button').click();
+    await runChecks(blankPage.getByRole('dialog', { name: 'Trading', exact: true }), {
+      legalName: `TEST Trader ${other.handle}`,
+      country: 'DE',
+    });
     expect(JSON.stringify(await (await answered).json())).toContain('kyc.screening_list_unset');
     await expect(blankPage.locator('[data-code="kyc.screening_list_unset"]')).toBeVisible();
     await blankPage.goto('/trade');
@@ -662,8 +667,8 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
     const { bid, ask } = await venueBook(VENUE_SPOT);
     expect(shownUnits(await market.getByTestId('venue-best-bid').innerText()), 'best bid').toBe(bid);
     expect(shownUnits(await market.getByTestId('venue-best-ask').innerText()), 'best ask').toBe(ask);
-    // The venue's as-of time, on the person's clock ("15 Nov 2026, 17:33:51").
-    await expect(market.getByTestId('venue-market-as-of')).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}/, {
+    // The venue's as-of time, on the person's clock ("Today, 17:33").
+    await expect(market.getByTestId('venue-market-as-of')).toHaveText(/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}( \d{4})?), \d{2}:\d{2}/, {
       timeout: 1_000,
     });
   }).toPass({ timeout: 30_000 });
@@ -874,6 +879,7 @@ test(`${J} #7 confirms and signs: the order rests on the venue, shows Open, and 
 
 test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, no builder fee, maker, read from the venue; the venue balances move by the fill`, async ({
   page,
+  stepPicture,
 }) => {
   const who = account();
   const { owner, venueBuy } = run.read();
@@ -923,7 +929,8 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
   expect(shownUnits(col(/^Price$/))).toBe(toUnits(venueBuy.price));
   expect(shownUnits(col(/^(Amount|Size|Filled)$/))).toBe(filled);
   expect(shownUnits(col(/venue.?s fee|^Fee$/i))).toBe(fills.reduce((s, f) => s + wireUnits(f.venueFee), 0n));
-  expect(col(/builder fee/i)).toMatch(/none|^0(\.0+)?/i);
+  // Exactly zero, not merely a number that starts with 0: the venue's own 1 bp maker fee on this 0.1 BTC buy would pass that.
+  expect(shownUnits(col(/builder fee/i)), 'no builder fee on this buy').toBe(0n);
   // Filled on the desk, read by this order's own client id: its Trade history rows are exactly the venue's fills of it,
   // each a Buy as Maker at the order's price, adding up to the whole order; and its order row reads Filled.
   const history = page.getByTestId('venue-fills');
@@ -935,6 +942,9 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
     const r = own.nth(i);
     await expect(r).toContainText('Buy');
     await expect(r.locator('[data-cell="role"]')).toHaveText('Maker');
+    await expect
+      .poll(async () => shownUnits(await r.locator('[data-cell="builder-fee"]').innerText()), 'no builder fee on this buy')
+      .toBe(0n);
     await expect.poll(async () => shownUnits(await r.locator('[data-cell="price"]').innerText())).toBe(toUnits(venueBuy.price));
     shownFilled += shownUnits(await r.locator('[data-cell="amount"]').innerText());
   }
@@ -962,6 +972,20 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
   expect(wireUnits(before.usdc.total) - wireUnits(after.usdc.total)).toBe(cost + feeIn('USDC'));
   expect(wireUnits(after.usdc.locked)).toBe(0n);
   await panelEqualsVenue(page, who, owner);
+  // The step's picture. At 1440 wide each desk panel scrolls inside its own box and the page never does, so a whole-page
+  // picture shows only what each box shows: Trade history in the last column's quarter, cut after its Price column, and
+  // the venue account panel cut after the wallet's address. At a phone's width the desk stacks its panels, each whole, and
+  // the Positions part holds Trade history, the recent orders and the venue account one under another, each fill a block
+  // of labelled figures, so one picture shows the order Filled, the fill's price, size, role and both fees, and the
+  // balances. This test's own page: the window is not kept for the next step.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Positions', exact: true }).click();
+  const fill = own.first();
+  for (const cell of ['price', 'amount', 'role', 'venue-fee', 'builder-fee'])
+    await expect(fill.locator(`[data-cell="${cell}"]`)).toBeVisible();
+  await expect(orderRow.locator('[data-cell="status"]')).toBeVisible();
+  await expect(listed(venuePanel(page), /^Free$/)).toBeVisible();
+  await stepPicture();
 });
 
 test(`${J} #9 places a market buy: it fills on the venue inside its slippage limit and nothing stays locked`, async ({ page }) => {
@@ -1214,7 +1238,7 @@ test(`${J} #11 reads the bought lot on Profit and loss, sells it, and reads the 
     await expect(row.locator('td[data-col=days]')).toHaveText(/^\d+$/);
   }
   expect(shownLeft, "the open lots hold the venue's BTC").toBe(wireUnits(btc.total));
-  // A shown cost is within half a cent of its own (fmtUsd); summed over the rows, within half a cent a row.
+  // A shown cost is within half a cent of its own; summed over the rows, within half a cent a row.
   const drift = shownCost > paid ? shownCost - paid : paid - shownCost;
   expect(drift <= BigInt(count) * toUnits('0.005'), `shown ${fromUnits(shownCost)} for paid ${fromUnits(paid)}`).toBe(true);
 
@@ -1301,8 +1325,9 @@ test(`${J} #12 withdraws TEST 10 USDC from the venue to the wallet: the wallet s
   const person = account();
   const { owner } = run.read();
   // A session that has not stepped up asks the desk to withdraw, as a person can before they have any second factor:
-  // the desk's confirmation has nothing to confirm with, so the person sends the request without one. The door refuses
-  // it with the step-up refusal, and the desk names that reason; the wallet is not asked and nothing is withdrawn.
+  // the desk's confirmation has nothing to confirm with, so it offers to add a passkey there and no way to go on without
+  // one. Nothing is sent to the door, the wallet is not asked and nothing is withdrawn. The door's own refusal of a
+  // request with no confirmation is proven below.
   const unsteppedContext = await browser.newContext();
   try {
     const desk = await unsteppedContext.newPage();
@@ -1312,24 +1337,22 @@ test(`${J} #12 withdraws TEST 10 USDC from the venue to the wallet: the wallet s
     await deskPanel.getByRole('button', { name: /^Withdraw/ }).click();
     const deskForm = desk.getByRole('dialog', { name: /withdraw/i });
     await deskForm.getByRole('textbox', { name: /^Amount/ }).fill('10');
-    const refusal = desk.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/venue/prepare');
+    const prepares = [];
+    desk.on('request', (r) => {
+      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/venue/prepare') prepares.push(r.url());
+    });
     await deskForm
       .getByRole('button', { name: /withdraw|sign|confirm/i })
       .last()
       .click();
     const confirmIt = desk.getByRole('dialog', { name: 'Confirm it’s you' });
-    await expect(confirmIt).toContainText('You have no passkey or authenticator app, so this withdrawal cannot be confirmed.');
-    await confirmIt.getByRole('button', { name: 'Ask the venue without a confirmation' }).click();
-    const refused = await refusal;
-    const refusedBody = await refused.json();
-    expect(refused.status(), JSON.stringify(refusedBody).slice(0, 300)).toBe(403);
-    expect(refusedBody.intafacedCode, JSON.stringify(refusedBody).slice(0, 300)).toBe('identity.step_up_required');
-    expect(refused.request().postDataJSON().stepUpApprovalId ?? null, 'the desk sent no confirmation').toBeNull();
-    await expect(deskForm.getByTestId('venue-outcome')).toContainText(
-      'Refused before your wallet was asked: Confirm this with your passkey or authenticator code first',
-      { timeout: 15_000 },
-    );
-    expect(deskWallet.requests.length, 'the wallet is not asked when the door refuses').toBe(deskAsked);
+    await expect(confirmIt).toContainText('A withdrawal needs a second factor and you have none.');
+    const confirmKeys = confirmIt.getByTestId('step-up-confirm').getByRole('button');
+    await expect(confirmKeys, 'adding a passkey is the only way on').toHaveCount(1);
+    await expect(confirmKeys).toHaveText('Add passkey');
+    await expect(confirmKeys).toBeEnabled();
+    expect(prepares, 'the desk sends no withdrawal without a confirmation').toEqual([]);
+    expect(deskWallet.requests.length, 'the wallet is not asked without a confirmation').toBe(deskAsked);
     expect(wireUnits((await venueBalance(person, owner, 'USDC')).free)).toBe(free);
   } finally {
     await unsteppedContext.close();

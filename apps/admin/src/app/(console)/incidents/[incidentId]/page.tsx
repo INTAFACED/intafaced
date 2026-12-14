@@ -13,10 +13,6 @@ export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * One incident (`/incidents/:incidentId`, OPS-oncall-02): who takes part, its timeline and tasks, and the changes. A private
- * incident you do not take part in reads as not found, exactly like one that does not exist.
- */
 export default async function IncidentPage({ params }: { params: Promise<{ incidentId: string }> }) {
   requireModulePage('killswitches');
   const founder = await requireFounderPage();

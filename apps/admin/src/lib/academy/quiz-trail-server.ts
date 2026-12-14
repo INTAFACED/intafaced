@@ -13,12 +13,6 @@ import {
 import { founderRecordCall, type FounderCallContext, type FounderCallResult, partFrom, type PartLabels, explainRefusal } from '@/lib/desk';
 import type { QuizTrailReply, QuizTrailView } from './quiz-trail-model';
 
-/**
- * A quiz's attempts and score changes as the signed-in founder (AC-quizzes-04). svc-academy keeps every change as an
- * event with the founder from their own token and a reason, shows learners under aliases, and never edits an attempt.
- * No money moves.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:
@@ -61,7 +55,6 @@ function refused(result: FounderCallResult<unknown>): { status: number; reply: Q
   }
 }
 
-/** What the founder sent, checked as svc-academy checks it, so a form mistake is named before anything is sent. */
 const OPS = {
   fixKey: {
     record: ACADEMY_ADMIN_FIX_COURSE_QUIZ_KEY,
@@ -100,7 +93,6 @@ export async function changeQuizTrail(
 ): Promise<{ status: number; reply: QuizTrailReply } | { why: string }> {
   const { op: _op, ...input } = body;
   const why = { why: OPS[op].why };
-  // Each change answers with half the page; only the other half is read again.
   const quizPart = async (itemId: string) =>
     partFrom(await founderRecordCall(ctx, ACADEMY_ADMIN_COURSE_QUIZ, { itemId }), (d) => d, ACADEMY);
   const attemptsPart = async (itemId: string) =>

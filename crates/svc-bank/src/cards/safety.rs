@@ -1,16 +1,3 @@
-//! 3D Secure challenges and card fraud reports (`card-safety.ts`; the router's `threeDS.list`, `threeDS.answer`,
-//! `fraud.report`, `fraud.list`; J-bank-14 #5, #7).
-//!
-//! A 3D Secure challenge is the card partner asking the cardholder to confirm an online purchase. The partner holds the
-//! code; this row never does, only how many wrong codes were typed. The owner's count (`BANK_CARD_3DS_TRY_LIMIT`) of
-//! wrong codes locks the challenge. The right code approves it, and the purchase's authorisation is then driven once,
-//! under the business key `3ds:<challenge ref>`, through `card-ops`' authorisation (`moves::decide::authorize`). If that
-//! fails the challenge stays approved for the next answer to finish (the TypeScript's own crash path: the next answer
-//! with no code finishes it).
-//!
-//! A fraud report freezes the card as the person's own lock and opens one case for that payment: the payment is the
-//! business key, so filing again returns the same case. Nothing here moves money.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount};
@@ -23,7 +10,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{in_tx, pg, with};
 
-/// One `bank.card_3ds_challenges` row (`ChallengeRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Challenge {
     pub id: String,
@@ -34,7 +20,6 @@ pub struct Challenge {
     pub merchant: Option<String>,
     pub merchant_country: Option<String>,
     pub merchant_category: Option<String>,
-    /// `open`, `approved` or `locked`.
     pub state: String,
     pub wrong_codes: i64,
     pub authorization_id: Option<String>,
@@ -70,12 +55,10 @@ impl Challenge {
     }
 }
 
-/// `threeDSAuthorizationRef`: the business key of the authorisation a challenge completes.
 pub fn three_ds_authorization_ref(challenge_ref: &str) -> String {
     format!("3ds:{challenge_ref}")
 }
 
-/// `sameCode`: equal length and every byte equal, compared without stopping early.
 fn same_code(typed: &str, expected: &str) -> bool {
     let (a, b) = (typed.as_bytes(), expected.as_bytes());
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
@@ -95,7 +78,6 @@ fn conflict() -> Refusal {
     )
 }
 
-/// `codeSource`: the partner's code for one challenge, or `bank.card_3ds_issuer_unset`.
 fn code_of(d: &Deps<'_>, challenge_id: &str) -> Result<String, Refusal> {
     d.issuer().three_ds_code(challenge_id).ok_or_else(|| {
         refuse(
@@ -105,8 +87,6 @@ fn code_of(d: &Deps<'_>, challenge_id: &str) -> Result<String, Refusal> {
     })
 }
 
-/// The authorisation a challenge or a fraud report names, as `authorizationById` reads it: its card, decision and
-/// decline code.
 pub struct Payment {
     pub card_id: String,
     pub decision: String,
@@ -131,7 +111,6 @@ pub fn payment(
     }))
 }
 
-/// `view`: the challenge as the person sees it.
 fn view(d: &Deps<'_>, c: &mut impl GenericClient, row: &Challenge) -> Result<Json, Refusal> {
     let limit = d.settings().three_ds_try_limit;
     let test_code = if row.state == "open" {
@@ -211,7 +190,6 @@ fn by_ref(
     rows.first().map(Challenge::from_row).transpose()
 }
 
-/// What the issuer asks (`CardSafety.open`'s input).
 #[derive(Debug, Clone, Default)]
 pub struct OpenAsk {
     pub challenge_id: String,
@@ -223,12 +201,7 @@ pub struct OpenAsk {
     pub merchant_category: Option<String>,
 }
 
-/// `CardSafety.open`, THE ISSUER'S SIDE (reached by `ops.cardThreeDSChallenge`, slice `card-ops`): one challenge per
-/// card and reference; the same reference again returns it, and with different terms, or a challenge id already used for
-/// another purchase, refuses `bank.card_3ds_conflict`. A card that cannot authorise now is not asked
-/// (`bank.card_not_active`).
 pub fn open(d: &Deps<'_>, ask: &OpenAsk) -> Result<Json, Refusal> {
-    // `codeSource()`: the partner must be able to send a code at all; the code itself is not read here.
     code_of(d, &ask.challenge_id)?;
     with(d.store(), |c| {
         let card: Card = card(c, &ask.card_id)?;
@@ -254,7 +227,6 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk) -> Result<Json, Refusal> {
             ],
         )
         .map_err(|e| pg(&e))?;
-        // No row under this reference: the challenge id was already taken by another purchase.
         let row = by_ref(c, &card.id, &ask.challenge_ref)?.ok_or_else(conflict)?;
         if row.amount != amount
             || row.merchant != ask.merchant
@@ -267,7 +239,6 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk) -> Result<Json, Refusal> {
     })
 }
 
-/// `CardSafety.list`: the person's challenges on one card, newest first.
 pub fn list(
     d: &Deps<'_>,
     card_id: &str,
@@ -293,10 +264,6 @@ pub fn list(
     })
 }
 
-/// `CardSafety.answer`: a wrong code counts once and, at the owner's count, locks the challenge; a decided challenge
-/// checks no more codes. The right code approves it. An approved challenge with no authorisation is completed through
-/// slice `card-ops`' authorisation (`moves::decide::authorize`); if that fails the challenge stays approved with no
-/// authorisation, which the next answer with no code finishes.
 pub fn answer_challenge(
     d: &Deps<'_>,
     card_id: &str,
@@ -359,8 +326,6 @@ pub fn answer_challenge(
     if decided.state != "approved" || decided.authorization_id.is_some() {
         return with(d.store(), |c| view(d, c, &decided));
     }
-    // Approved and not yet authorised: drive the purchase's authorisation, once, under the challenge's business key. If
-    // it fails, the challenge stays approved with no authorisation, and the next answer (with no code) finishes it.
     let authorization = super::moves::decide::authorize(
         &super::moves::Moves::bare(d),
         &super::moves::decide::Ask {
@@ -371,7 +336,6 @@ pub fn answer_challenge(
             merchant: decided.merchant.clone(),
             merchant_country: decided.merchant_country.clone(),
             channel: Some("online".to_owned()),
-            // The cardholder passed this purchase's challenge, so the 3DS policy reads it as authenticated (#10064).
             three_ds: Some("authenticated".to_owned()),
             ..Default::default()
         },
@@ -413,8 +377,6 @@ fn report_cols() -> String {
     )
 }
 
-/// `CardSafety.reportFraud`: the card is frozen as the person's own lock and one case opens for that payment; the same
-/// payment again returns the same case (and freezes again if it was unfrozen). A declined payment is not reported.
 pub fn report_fraud(
     d: &Deps<'_>,
     card_id: &str,
@@ -462,7 +424,6 @@ pub fn report_fraud(
     })
 }
 
-/// `CardSafety.fraudReports`: the person's fraud reports on one card, newest first.
 pub fn fraud_reports(d: &Deps<'_>, card_id: &str, user_id: &str) -> Result<Json, Refusal> {
     with(d.store(), |c| {
         let card = owned_card(c, card_id, user_id)?;
@@ -479,7 +440,6 @@ pub fn fraud_reports(d: &Deps<'_>, card_id: &str, user_id: &str) -> Result<Json,
     })
 }
 
-/// This part's calls, or `None` for a call it does not hold.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
     let user = ctx

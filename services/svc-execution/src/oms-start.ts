@@ -1,25 +1,17 @@
-/**
- * Start one already-approved TWAP/VWAP/POV parent.
- *
- * Marks an injected approved parent `running` so children may take new later.
- * This door never creates the parent, never plans slices, never ticks,
- * never places children, and does not touch matching. Matching halt-all
- * (`venueHalted`) refuses — missing halt source refuses; never invent live.
- */
 import { matchingVenueHaltRefuse, type MatchingVenueHalt } from './oms-matching-venue-halt.js';
 
 export type AlgoKind = 'twap' | 'vwap' | 'pov';
-export type ApprovedAlgoStatus = 'approved' | 'running' | 'stopped' | 'undeployed' | 'expired' | 'paper' | 'staged' | 'abandoned';
+type ApprovedAlgoStatus = 'approved' | 'running' | 'stopped' | 'undeployed' | 'expired' | 'paper' | 'staged' | 'abandoned';
 
 export type RetainedAlgoSchedule = {
   readonly durationMs: number;
   readonly sliceIntervalMs: number;
   readonly slicesPlanned: number;
-  readonly participationBps: number | null; // POV only; null on TWAP/VWAP
+  readonly participationBps: number | null;
   readonly expireAt?: string | null;
 };
 
-export type RetainedParentResidual = {
+type RetainedParentResidual = {
   readonly remaining: string;
   readonly released?: boolean;
 };
@@ -31,13 +23,9 @@ export type ApprovedAlgoParent = {
   readonly schedule: RetainedAlgoSchedule;
   readonly startedAt: string | null;
   readonly residual?: RetainedParentResidual | null;
-  /** Current execution owner. Null/absent = unowned. Never invent an operator. */
   readonly executionOwner?: string | null;
-  /** First claimer. Set once; shift/pass never overwrite. Distinct from executionOwner. */
   readonly originator?: string | null;
-  /** Named target of an offered pass. Null/absent = no pending handoff. Owner stays responsible until accept. */
   readonly pendingPassTo?: string | null;
-  /** Caller-supplied pass deadline. Null/absent = no pending pass timeout. Never invent from duration or the clock. */
   readonly pendingPassExpireAt?: string | null;
 };
 
@@ -46,23 +34,15 @@ export interface ApprovedAlgoParentStore {
   approve(parent: ApprovedAlgoParent): ApprovedAlgoParent;
   start(parentClientOrderId: string, startedAt: string, operatorId?: string): ApprovedAlgoParent | null;
   stop(parentClientOrderId: string): ApprovedAlgoParent | null;
-  /** Live unattended kill — approved|running → stopped. Distinct from running-only stop. */
   kill?(parentClientOrderId: string): ApprovedAlgoParent | null;
   undeploy(parentClientOrderId: string): ApprovedAlgoParent | null;
   expire(parentClientOrderId: string): ApprovedAlgoParent | null;
   releaseResidual?(parentClientOrderId: string): ApprovedAlgoParent | null;
-  /**
-   * Writes leftover already computed by a door — never invents remaining.
-   * When expectedRemaining is set, the write sticks only if the stored remaining is still that value.
-   */
   consumeResidual?(parentClientOrderId: string, remaining: string, expectedRemaining?: string): ApprovedAlgoParent | null;
   paper?(parentClientOrderId: string): ApprovedAlgoParent | null;
   promote?(parentClientOrderId: string): ApprovedAlgoParent | null;
-  /** Park an approved parent as staged (not live). Never invents an operator. */
   stage?(parentClientOrderId: string, operatorId: string): ApprovedAlgoParent | null;
-  /** Release a staged parent to live (approved). Never invents an operator or a fill. */
   release?(parentClientOrderId: string, operatorId: string): ApprovedAlgoParent | null;
-  /** Abandon a staged parent so it never goes live. Never invents an operator. Live uses undeployDrain. */
   abandon?(parentClientOrderId: string, operatorId: string): ApprovedAlgoParent | null;
   claim?(parentClientOrderId: string, operatorId: string): ApprovedAlgoParent | null;
   unclaim?(parentClientOrderId: string, operatorId: string): ApprovedAlgoParent | null;
@@ -71,19 +51,16 @@ export interface ApprovedAlgoParentStore {
   rejectPass?(parentClientOrderId: string, operatorId: string): ApprovedAlgoParent | null;
   timeoutPass?(parentClientOrderId: string): ApprovedAlgoParent | null;
   shift?(parentClientOrderId: string, fromOperatorId: string, toOperatorId: string): ApprovedAlgoParent | null;
-  /** Scan used by the unattended desk door — never invents rows. */
   list?(): readonly ApprovedAlgoParent[];
 }
 
 export class InMemoryApprovedAlgoParentStore implements ApprovedAlgoParentStore {
   private readonly rows = new Map<string, ApprovedAlgoParent>();
 
-  /** Tests only — never invent an approved parent on the live host. */
   seed(parent: ApprovedAlgoParent): void {
     this.rows.set(parent.parentClientOrderId, cloneParent(parent));
   }
 
-  /** Put one row back after a journal append throws. Null means it was absent. */
   restore(parentClientOrderId: string, previous: ApprovedAlgoParent | null): void {
     if (!previous) {
       this.rows.delete(parentClientOrderId);
@@ -354,7 +331,7 @@ export class InMemoryApprovedAlgoParentStore implements ApprovedAlgoParentStore 
 
 export type AlgoJobsGate = { readonly enabled: boolean };
 
-export type OmsStartOk = {
+type OmsStartOk = {
   readonly ok: true;
   readonly started: true;
   readonly parentClientOrderId: string;
@@ -364,7 +341,7 @@ export type OmsStartOk = {
   readonly startedAt: string;
 };
 
-export type OmsStartRefuse =
+type OmsStartRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'jobs_gate_unwired'; readonly detail: string }

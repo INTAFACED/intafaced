@@ -9,10 +9,6 @@ const state = vi.hoisted(() => ({
   rows: [] as VenueRead['rows'],
 }));
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.mock('../../session', () => ({ useSession: () => ({ api: {} }) }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'ready', data: { value: [] } } }) }));
 vi.mock('..', () => ({
@@ -52,6 +48,7 @@ vi.mock('./standing-data', async (original) => {
         failure: null,
       },
       partner: { state: 'none' },
+      withdrawals: { data: null, failure: null },
       standing: { totalUsd: null, parts: [], prices: null, valuation: null },
       pricesFailed: false,
       prices: null,
@@ -136,14 +133,12 @@ describe('Venue locked cell on a phone (#12569)', () => {
 
 describe('the perp account’s USDC by a name a person understands (#12908)', () => {
   it('the venue’s USDC-PERP row reads as USDC, with Perp account under it', async () => {
-    // The venue's recorded answer: the perp account's USDC arrives as `USDC-PERP` beside spot's USDC.
     const { balances } = await recordedVenueAccount('J-derivatives-01-hl-venue');
     const section = renderVenue(venueRows(balances, []));
     const perp = section?.querySelector('tr[data-asset="USDC-PERP"] td');
     expect(perp?.querySelector('strong')?.textContent).toBe('USDC');
-    expect(perp?.querySelector('.lt-hint')?.textContent).toBe('Perp account');
+    expect(perp?.querySelector('.app-row__sub')?.textContent).toBe('Perp account');
     expect(perp?.textContent).not.toContain('PERP');
-    // Spot's USDC keeps its own name.
     expect(section?.querySelector('tr[data-asset="USDC"] td strong')?.textContent).toBe('USDC');
   });
 });

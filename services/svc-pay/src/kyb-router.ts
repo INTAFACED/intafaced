@@ -45,24 +45,6 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from './record-refusal.js';
 
-/**
- * DIGITAL KYB + PSP PRICING / MODE — operator + merchant surfaces (`pay.psp`).
- *
- * Separate router (merged in `index.ts`) so we stay path-disjoint from
- * settlement (#1694) and fraud (#1657), and do not dual-edit `router.ts`.
- *
- * Scopes:
- *   · `pay:onboard` — merchant submits a dossier
- *   · `admin:compliance` — operator decides KYB (the live path)
- *   · `admin:read` — read KYB / pricing history
- *   · `admin:write` — set pricing / enable PSP mode (commercial, not compliance)
- *
- * Operator mutates (`kyb.decide`, `psp.setPricing`, `psp.enableMode`) consume
- * identity action-bound approval. Typed-in `confirmOperatorId` is not authority.
- * `admin:compliance` / `admin:write` are not INTERACTIVE_ONLY, so MFA is
- * required locally (same as `merchantState.set`). History stays single-operator.
- */
-
 const kybStatusSchema = z.enum(KYB_STATUSES as unknown as [string, ...string[]]);
 
 const kybEventView = z.object({
@@ -164,6 +146,78 @@ function toTrpcError(err: unknown): unknown {
   return err;
 }
 
+const inlineSchema1 = z.object({
+  merchantId: z.string().guid(),
+  kybRef: z.string().trim().min(1).max(128),
+  reason: z.string().trim().min(3).max(500).optional(),
+});
+const inlineSchema2 = z.object({
+  changed: z.boolean(),
+  kybStatus: kybStatusSchema,
+  kybRef: z.string(),
+  event: kybEventView.nullable(),
+});
+const inlineSchema3 = z.object({ merchantId: z.string().guid() });
+const inlineSchema4 = z.object({
+  merchantId: z.string().guid(),
+  decision: z.enum(['approved', 'rejected']),
+  reason: z.string().trim().min(3).max(500),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema5 = z.object({
+  changed: z.boolean(),
+  kybStatus: kybStatusSchema,
+  event: kybEventView.nullable(),
+  confirmOperatorId: z.string(),
+});
+const inlineSchema6 = z.object({
+  merchantId: z.string().guid(),
+  limit: z.number().int().min(1).max(200).optional(),
+});
+const inlineSchema7 = z.array(kybEventView);
+const inlineSchema8 = z.object({ merchantId: z.string().guid() });
+const inlineSchema9 = z.object({
+  kybStatus: kybStatusSchema,
+  kybRef: z.string().nullable(),
+  mode: z.enum(['gateway', 'psp', 'payfac']),
+});
+const inlineSchema10 = z.object({
+  merchantId: z.string().guid(),
+  feeBps: z.number().int().min(0).max(MAX_FEE_BPS),
+  reason: z.string().trim().min(3).max(500),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema11 = z.object({
+  changed: z.boolean(),
+  feeBps: z.number().int(),
+  event: pricingEventView.nullable(),
+  confirmOperatorId: z.string(),
+});
+const inlineSchema12 = z.object({
+  merchantId: z.string().guid(),
+  limit: z.number().int().min(1).max(200).optional(),
+});
+const inlineSchema13 = z.array(pricingEventView);
+const inlineSchema14 = z.object({
+  merchantId: z.string().guid(),
+  reason: z.string().trim().min(3).max(500),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema15 = z.object({
+  mode: z.literal('psp'),
+  feeBps: z.number().int(),
+  changed: z.boolean(),
+  reason: z.string(),
+  actorId: z.string(),
+  confirmOperatorId: z.string(),
+});
+
 export function createKybPspRouter(
   kyb: KybService,
   psp: PspModeService,
@@ -173,17 +227,14 @@ export function createKybPspRouter(
       throw new PayError('Merchant ownership lookup is unavailable', 'pay.merchant_forbidden');
     },
   },
-  /** Unwired means the owner's entity-type data cannot be read: nothing is offered. */
   entityTypes: Pick<KybEntityTypeService, 'list' | 'requirements'> = {
     list: async () => [],
     requirements: async (entityType) => {
       throw new KybError(`Requirements for ${entityType} are not published.`, 'pay.kyb_requirements_unset', { entityType });
     },
   },
-  /** Unwired means no application can be kept: every call refuses. */
   applications?: Pick<KybApplicationService, 'merchantOf' | 'start' | 'current' | 'saveSection' | 'restart' | 'changeType' | 'submit'>,
   documents?: Pick<KybDocumentService, 'checklist' | 'upload' | 'reviewView' | 'review' | 'file'>,
-  /** Unwired means no information request can be kept: every call refuses. */
   requests?: Pick<KybInformationRequestService, 'merchantOf' | 'list' | 'create' | 'answer' | 'close' | 'file'>,
 ) {
   const applicationService = () => {
@@ -198,13 +249,11 @@ export function createKybPspRouter(
     if (!requests) throw new KybError('Information requests are not wired in this build', 'pay.kyb_application_unwired');
     return requests;
   };
-  /** The caller must own the merchant the request was sent to. An unknown id and someone else's refuse alike. */
   const ownedRequest = async (userId: string, requestId: string): Promise<void> => {
     const merchantId = await requestService().merchantOf(requestId);
     if (merchantId === null) throw new PayError('Merchant not found', 'pay.merchant_not_found');
     await assertMerchantOwnership(merchants, userId, merchantId);
   };
-  /** The caller must own the merchant the application belongs to. An unknown id and someone else's refuse alike. */
   const ownedApplication = async (userId: string, applicationId: string): Promise<{ merchantId: string }> => {
     const merchantId = await applicationService().merchantOf(applicationId);
     if (merchantId === null) throw new PayError('Merchant not found', 'pay.merchant_not_found');
@@ -223,16 +272,10 @@ export function createKybPspRouter(
   return router({
     kyb: router({
       entityTypes: router({
-        /**
-         * The entity types the owner has published, each with the documents, people roles and questionnaires it
-         * requires and the countries it is offered in. Empty when none are published. The door is `pay:onboard`
-         * because a business reads this before it has a merchant row; nothing here names a merchant.
-         */
         read: mountRecord(PAY_KYB_ENTITY_TYPES_READ, () => wrap(async () => ({ entityTypes: await entityTypes.list() })), payRefusal),
       }),
 
       application: router({
-        /** Start the merchant's draft for a published entity type and a country it is offered in. Same type again returns the same draft. */
         start: mountRecord(
           PAY_KYB_APPLICATION_START,
           ({ ctx, input }) =>
@@ -243,7 +286,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** The merchant's open draft, or its latest submitted application; null when none was started. */
         current: mountRecord(
           PAY_KYB_APPLICATION_CURRENT,
           ({ ctx, input }) =>
@@ -254,7 +296,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** Save one section; names the version it read. A stale version is a conflict. */
         saveSection: mountRecord(
           PAY_KYB_APPLICATION_SAVE_SECTION,
           ({ ctx, input }) =>
@@ -265,7 +306,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** Clear the draft's sections (needs `confirm: true`). The history of earlier saves is kept. */
         restart: mountRecord(
           PAY_KYB_APPLICATION_RESTART,
           ({ ctx, input }) =>
@@ -276,7 +316,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** Change the draft's entity type or country: the sections clear and what is needed is listed again for the new type. */
         changeType: mountRecord(
           PAY_KYB_APPLICATION_CHANGE_TYPE,
           ({ ctx, input }) =>
@@ -287,7 +326,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** Submit once every required section is complete (`pay.kyb_incomplete` names the rest). Moves KYB to pending. */
         submit: mountRecord(
           PAY_KYB_APPLICATION_SUBMIT,
           ({ ctx, input }) =>
@@ -300,7 +338,6 @@ export function createKybPspRouter(
       }),
 
       documents: router({
-        /** What the application's type requires, each document's state, the owner's upload rules, and the automatic check (`vendor.kyc`, not connected). */
         checklist: mountRecord(
           PAY_KYB_DOCUMENTS_CHECKLIST,
           ({ ctx, input }) =>
@@ -311,7 +348,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** Upload one required document to an open draft. Refuses without published upload rules or an encryption key, a wrong type, or an oversize file. */
         upload: mountRecord(
           PAY_KYB_DOCUMENTS_UPLOAD,
           ({ ctx, input }) =>
@@ -322,7 +358,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** Compliance: a merchant's current application and each document, with who gave each verdict. Interactive sign-in with a second factor. */
         reviewView: mountRecord(
           PAY_KYB_DOCUMENTS_REVIEW_VIEW,
           ({ ctx, input }) =>
@@ -333,10 +368,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /**
-         * Compliance: one verdict on a current upload. Accepted reads Verified to the business; rejected reads Invalid
-         * with the reason given here. One reviewer is enough: a verdict unlocks nothing, `kyb.decide` stays two-person.
-         */
         review: mountRecord(
           PAY_KYB_DOCUMENTS_REVIEW,
           ({ ctx, input }) =>
@@ -355,7 +386,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** Compliance: the bytes of one upload, so the reviewer can read it. A mutation, because every read is recorded. */
         file: mountRecord(
           PAY_KYB_DOCUMENTS_FILE,
           ({ ctx, input }) =>
@@ -367,9 +397,7 @@ export function createKybPspRouter(
         ),
       }),
 
-      /** Information requests (J-merchant-02 step 4): compliance asks, the business answers once, compliance closes. */
       requests: router({
-        /** The business's requests, newest first, each with its due date, answer and who closed it. */
         list: mountRecord(
           PAY_KYB_REQUESTS_LIST,
           ({ ctx, input }) =>
@@ -380,7 +408,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** The business answers an open request once: a note, a file (scanned before it is kept), or both. */
         answer: mountRecord(
           PAY_KYB_REQUESTS_ANSWER,
           ({ ctx, input }) =>
@@ -397,7 +424,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** For compliance: one merchant's requests. */
         reviewList: mountRecord(
           PAY_KYB_REQUESTS_REVIEW_LIST,
           ({ ctx, input }) =>
@@ -408,7 +434,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** For compliance: ask a merchant for more, with a due date in the future. The request key makes it idempotent. */
         create: mountRecord(
           PAY_KYB_REQUESTS_CREATE,
           ({ ctx, input }) =>
@@ -419,7 +444,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** For compliance: close an open or answered request with a note the business reads. */
         close: mountRecord(
           PAY_KYB_REQUESTS_CLOSE,
           ({ ctx, input }) =>
@@ -430,7 +454,6 @@ export function createKybPspRouter(
           payRefusal,
         ),
 
-        /** For compliance: the decrypted bytes of an answer's file. Each read is recorded. */
         file: mountRecord(
           PAY_KYB_REQUESTS_FILE,
           ({ ctx, input }) =>
@@ -443,39 +466,15 @@ export function createKybPspRouter(
       }),
 
       requirements: router({
-        /**
-         * One entity type's published requirements for a country. Refuses `pay.kyb_requirements_unset` when the type
-         * is not published and `pay.kyb_country_not_served` when the country is not on its list.
-         */
         read: scopedProcedure('pay:onboard', { module: 'pay' })
           .input(kybRequirementsReadInputSchema)
           .output(kybRequirementsViewSchema)
           .query(({ input }) => wrap(() => entityTypes.requirements(input.entityType, input.country))),
       }),
 
-      /**
-       * Merchant submits a dossier reference. Durable — writes history.
-       * Does not invent a partner decision.
-       *
-       * The body names the merchant. The caller must own that row
-       * (`pay.merchant_forbidden`). The stored actor is still the caller.
-       */
       submit: scopedProcedure('pay:onboard', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            kybRef: z.string().trim().min(1).max(128),
-            reason: z.string().trim().min(3).max(500).optional(),
-          }),
-        )
-        .output(
-          z.object({
-            changed: z.boolean(),
-            kybStatus: kybStatusSchema,
-            kybRef: z.string(),
-            event: kybEventView.nullable(),
-          }),
-        )
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             await assertMerchantOwnership(merchants, ctx.principal.userId, input.merchantId);
@@ -493,14 +492,8 @@ export function createKybPspRouter(
           }),
         ),
 
-      /**
-       * Identity a compliance proposer reads before filing the approval that
-       * `kyb.decide` consumes. Same scope as that door. Returns the identity
-       * fields and `identityHash` only: a website or support-email edit does
-       * not change this binding.
-       */
       decisionBinding: scopedProcedure('admin:compliance', { module: 'pay' })
-        .input(z.object({ merchantId: z.string().guid() }))
+        .input(inlineSchema3)
         .output(kybDecisionBindingSchema)
         .query(({ ctx, input }) =>
           wrap(async () => {
@@ -511,38 +504,9 @@ export function createKybPspRouter(
           }),
         ),
 
-      /**
-       * Operator decide — works under live-only. Replaces the invent gap the
-       * stub refuses with `pay.kyb_operator_required`.
-       *
-       * Identity consume is the second person. Missing approval ids refuse —
-       * one operator cannot unlock acquiring with a typed-in name.
-       *
-       * The approval hash is the live identity hash and the reason. A proposer
-       * reads `kyb.decisionBinding`, then files that hash (`kybApprovalFields`
-       * then `kybDecisionPayloadHash`). An older identity does not consume.
-       * The consume runs under the merchant row lock, after the live identity
-       * still matches, and before the status write.
-       */
       decide: scopedProcedure('admin:compliance', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            decision: z.enum(['approved', 'rejected']),
-            reason: z.string().trim().min(3).max(500),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            changed: z.boolean(),
-            kybStatus: kybStatusSchema,
-            event: kybEventView.nullable(),
-            confirmOperatorId: z.string(),
-          }),
-        )
+        .input(inlineSchema4)
+        .output(inlineSchema5)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             requireMfa(ctx.principal);
@@ -580,17 +544,8 @@ export function createKybPspRouter(
         ),
 
       history: scopedProcedure('admin:read', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            /**
-             * Page size. Optional so omit reaches `pay.kyb_history_limit_unset`.
-             * Blank is not 50; pass 50 explicitly.
-             */
-            limit: z.number().int().min(1).max(200).optional(),
-          }),
-        )
-        .output(z.array(kybEventView))
+        .input(inlineSchema6)
+        .output(inlineSchema7)
         .query(({ input }) =>
           wrap(async () =>
             (await kyb.history(input.merchantId, input.limit)).map((e) => ({
@@ -601,37 +556,15 @@ export function createKybPspRouter(
         ),
 
       current: scopedProcedure('admin:read', { module: 'pay' })
-        .input(z.object({ merchantId: z.string().guid() }))
-        .output(
-          z.object({
-            kybStatus: kybStatusSchema,
-            kybRef: z.string().nullable(),
-            mode: z.enum(['gateway', 'psp', 'payfac']),
-          }),
-        )
+        .input(inlineSchema8)
+        .output(inlineSchema9)
         .query(({ input }) => wrap(() => kyb.currentStatus(input.merchantId))),
     }),
 
     psp: router({
       setPricing: scopedProcedure('admin:write', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            feeBps: z.number().int().min(0).max(MAX_FEE_BPS),
-            reason: z.string().trim().min(3).max(500),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            changed: z.boolean(),
-            feeBps: z.number().int(),
-            event: pricingEventView.nullable(),
-            confirmOperatorId: z.string(),
-          }),
-        )
+        .input(inlineSchema10)
+        .output(inlineSchema11)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             requireMfa(ctx.principal);
@@ -657,17 +590,8 @@ export function createKybPspRouter(
         ),
 
       pricingHistory: scopedProcedure('admin:read', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            /**
-             * Page size. Optional so omit reaches `pay.psp_pricing_history_limit_unset`.
-             * Blank is not 50; pass 50 explicitly.
-             */
-            limit: z.number().int().min(1).max(200).optional(),
-          }),
-        )
-        .output(z.array(pricingEventView))
+        .input(inlineSchema12)
+        .output(inlineSchema13)
         .query(({ input }) =>
           wrap(async () =>
             (await psp.pricingHistory(input.merchantId, input.limit)).map((e) => ({
@@ -678,25 +602,8 @@ export function createKybPspRouter(
         ),
 
       enableMode: scopedProcedure('admin:write', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            reason: z.string().trim().min(3).max(500),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            mode: z.literal('psp'),
-            feeBps: z.number().int(),
-            changed: z.boolean(),
-            reason: z.string(),
-            actorId: z.string(),
-            confirmOperatorId: z.string(),
-          }),
-        )
+        .input(inlineSchema14)
+        .output(inlineSchema15)
         .mutation(({ ctx, input }) =>
           wrap(async () => {
             requireMfa(ctx.principal);

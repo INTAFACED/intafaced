@@ -35,16 +35,14 @@ export function readRelayEnvironment(environment: NodeJS.ProcessEnv) {
     timeoutMs: parsed.NOTIFY_RELAY_TIMEOUT_MS,
   });
   if (!settings.success) throw new Error('notify.relay.configuration_invalid');
-  // This catches a common accidental co-restore configuration. Runtime/database
-  // independence still needs deployment evidence; URL spelling cannot prove it.
   if (environment.DATABASE_URL) {
     try {
       const guest = new URL(environment.DATABASE_URL),
         relay = new URL(parsed.NOTIFY_RELAY_DATABASE_URL);
       if (guest.hostname === relay.hostname && (guest.port || '5432') === (relay.port || '5432') && guest.pathname === relay.pathname)
         throw new Error('same database');
-    } catch {
-      throw new Error('notify.relay.configuration_invalid');
+    } catch (cause) {
+      throw new Error('notify.relay.configuration_invalid', { cause });
     }
   }
   return {

@@ -19,26 +19,6 @@ import {
 } from '@intafaced/contracts/support-safety';
 import { SupportError } from './support-service.js';
 
-/**
- * COMPLAINTS AND BEREAVEMENT REPORTS (BK-safe-03; J-bank-18 #5 and #6).
- *
- * Each is a request on the support desk (category `complaint` or `bereavement`), so the desk works it like any other,
- * with one acknowledgement kept beside it. The acknowledgement is made once per (person, kind, request key):
- *
- *   1. The same key with the same words answers with the stored acknowledgement: same reference, same time, same deadline.
- *      The same key with different words is refused `support.safety_key_reused`; nothing new is made.
- *   2. The request is made through `SupportService.createTicket` with the key `safety:<kind>:<key>`, which stores its own
- *      receipt, so a crash between the request and the acknowledgement is mended by the retry: the request comes back
- *      the same and the acknowledgement is written once.
- *   3. A complaint's final-response deadline is fixed when it is acknowledged, from the owner's limit then
- *      (`SUPPORT_COMPLAINT_RESPONSE_DAYS`, calendar days). Blank, the complaint is taken and acknowledged, and its deadline
- *      reads `not_set`: no limit is ever made up. A limit published later never moves a stored deadline.
- *
- * A bereavement report says nothing back about whether the named customer has an account here: every report gets the
- * same acknowledgement. Nothing here reads, moves or posts money; releasing or closing an account is the desk's later
- * work through the account-close sweep (BK-acct-06), not this module's.
- */
-
 export type StoredSafetyCase = {
   id: string;
   userId: string;
@@ -50,14 +30,11 @@ export type StoredSafetyCase = {
   responseLimitDays: number | null;
   responseDueAt: string | null;
   acknowledgedAt: string;
-  /** A scam report's case note; null for every other kind. */
   caseNote: string | null;
 };
 
-/** Where acknowledgements are kept. */
 export interface SafetyBook {
   find(userId: string, kind: SupportSafetyCaseKind, requestKey: string): Promise<StoredSafetyCase | null>;
-  /** Writes the case once per (person, kind, key); a second write of the same key returns the first, unchanged. */
   put(row: StoredSafetyCase): Promise<StoredSafetyCase>;
   listByUser(userId: string, limit: number): Promise<StoredSafetyCase[]>;
 }
@@ -127,7 +104,6 @@ export class SqlSafetyBook implements SafetyBook {
   }
 
   async put(row: StoredSafetyCase): Promise<StoredSafetyCase> {
-    // Two sends of one key at once: the unique (person, kind, key) and (ticket) keys keep one row, and both read it back.
     await this.sql`
       INSERT INTO support.safety_cases (id, user_id, kind, request_key, ticket_id, reference, fingerprint,
         response_limit_days, response_due_at, acknowledged_at, case_note)
@@ -152,7 +128,6 @@ export class SqlSafetyBook implements SafetyBook {
   }
 }
 
-/** The one door this module needs from the desk: make a request, once per key. */
 export type SafetyDesk = {
   createTicket(input: {
     userId: string;
@@ -164,12 +139,10 @@ export type SafetyDesk = {
 };
 
 const DAY_MS = 86_400_000;
-/** The most acknowledgements one read returns. */
 const SAFETY_LIST_MAX = 50;
 
 const REFERENCE_PREFIX: Record<SupportSafetyCaseKind, string> = { complaint: 'CP', bereavement: 'BR', scam: 'SC' };
 
-/** sha256 over the kind and the words sent, so a key sent again with different words is caught. */
 function fingerprintOf(kind: SupportSafetyCaseKind, fields: Record<string, string | undefined>): string {
   const ordered = Object.keys(fields)
     .sort()
@@ -179,7 +152,6 @@ function fingerprintOf(kind: SupportSafetyCaseKind, fields: Record<string, strin
     .digest('hex');
 }
 
-/** The reference the person quotes, from the request it made: `CP-` or `BR-` and eight hex digits. */
 export function referenceOf(kind: SupportSafetyCaseKind, ticketId: string): string {
   const digest = createHash('sha256').update(`safety-reference:${ticketId.toLowerCase()}`).digest('hex');
   return `${REFERENCE_PREFIX[kind]}-${digest.slice(0, 8).toUpperCase()}`;
@@ -225,12 +197,9 @@ export class SafetyCases {
   constructor(
     private readonly book: SafetyBook,
     private readonly desk: SafetyDesk,
-    /** The owner's `SUPPORT_COMPLAINT_RESPONSE_DAYS`; null (blank) leaves every new complaint's deadline not set. */
     private readonly complaintResponseDays: number | null,
     private readonly now: () => Date = () => new Date(),
-    /** svc-bank's answer to "did this person send this transfer?" (`bank-scam-transfer.ts`). Absent, nothing is checked. */
     private readonly transfers: BankScamTransferPort = { check: async () => ({ state: 'unavailable' }) },
-    /** The owner's `SUPPORT_MULE_POLICY`; null (blank) is unpublished. Never defaulted to words of ours. */
     private readonly mulePolicyText: string | null = null,
   ) {}
 
@@ -280,12 +249,6 @@ export class SafetyCases {
     return this.acknowledge(userId, 'bereavement', input.requestKey, fingerprint, 'Bereavement report', body);
   }
 
-  /**
-   * A scam report (BK-safe-02, J-bank-18 #3): a request in the scam category, and a case note with the amount, the
-   * transfer and how the person was contacted. The transfer must be one the person sent: svc-bank says so, or the report
-   * is refused (not theirs) or not taken (the bank could not be asked). A replay of a key already taken answers with its
-   * acknowledgement without asking again.
-   */
   async reportScam(userId: string, input: SupportScamReportInput): Promise<SupportSafetyAcknowledgement> {
     const details = input.details?.trim() || undefined;
     const fields = {
@@ -297,8 +260,6 @@ export class SafetyCases {
       details,
     };
     const fingerprint = fingerprintOf('scam', fields);
-    // One report per transfer (BK-safe-02's key `scam-report:<userId>:<transferId>`; the book keys by person already).
-    // Before any money moved there is no transfer: one report per set of words.
     const transferId = input.when === 'after_sending' ? input.transferId : undefined;
     const requestKey = transferId ? `scam-report:${transferId}` : `scam-report:before:${fingerprint.slice(0, 40)}`;
     const first = async () => {
@@ -325,7 +286,6 @@ export class SafetyCases {
       `Contacted by: ${how}`,
       ...(details ? ['', details] : []),
     ].join('\n');
-    // The case note is read by the person as well as the desk: facts and what happens next, no internal handling.
     const caseNote = [
       transferId
         ? `Scam report after sending money: ${input.amount} ${input.assetId} on transfer ${transferId}, which the bank confirms was sent from this account.`
@@ -338,7 +298,6 @@ export class SafetyCases {
     try {
       return await this.acknowledge(userId, 'scam', requestKey, fingerprint, 'Scam report', body, caseNote);
     } catch (err) {
-      // Two reports of one transfer at once, in other words: the first one written is the report.
       if (err instanceof SupportError && err.code === SUPPORT_SAFETY_KEY_REUSED) {
         const won = await first();
         if (won) return won;
@@ -366,7 +325,6 @@ export class SafetyCases {
     try {
       ticket = await this.desk.createTicket({ userId, category: kind, subject, body, clientRequestId: `safety:${kind}:${requestKey}` });
     } catch (err) {
-      // The desk's own receipt holds other words under this key: the same refusal as a reused key here.
       if (err instanceof SupportError && err.code === 'support.idempotency_conflict')
         throw new SupportError('this request key was already used with different words', SUPPORT_SAFETY_KEY_REUSED);
       throw err;

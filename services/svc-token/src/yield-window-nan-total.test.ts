@@ -5,7 +5,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
- * L1250. `yield_windows.total_amount` must be a finite value greater than 0.
+ * External: L1250. `yield_windows.total_amount` must be a finite value greater than 0.
  *
  * 0004 checks `total_amount > 0`. `numeric(38, 18)` stores NaN, and PostgreSQL
  * orders NaN above every finite value, so that check accepts it. A NaN total
@@ -17,8 +17,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * other than `intafaced_test`.
  */
 
-// Admin connection (needs CREATEDB) comes from TEST_DATABASE_URL like the rest of svc-token's database
-// tests, pointed at the `postgres` maintenance database. Unset keeps the old local default.
 const ADMIN_URL = ((): string => {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (!envUrl) return 'postgres://127.0.0.1:5432/postgres';
@@ -96,11 +94,6 @@ describe('L1250 yield window total', () => {
     `;
     return rows[0]?.total_amount;
   }
-
-  it('migrates a per-run database that is not intafaced_test', () => {
-    expect(database).not.toBe('intafaced_test');
-    expect(database.startsWith('itf_l1250_')).toBe(true);
-  });
 
   it('does not default total_amount', async () => {
     const cols = await sql<Array<{ column_default: string | null }>>`

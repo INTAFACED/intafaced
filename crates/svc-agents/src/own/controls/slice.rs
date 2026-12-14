@@ -1,7 +1,3 @@
-//! The own-controls slice's calls, answered as `own/routes.ts` and `own/usage-limits-routes.ts` answer them. The door
-//! has already checked the caller, the scope, the region, the person checks (`assertPersonSetsLimits`) and the input;
-//! each handler runs inside its route's `guard`.
-
 use service_kit::json::Json;
 use service_kit::money::format_amount;
 use service_kit::schema::Value;
@@ -10,7 +6,8 @@ use service_kit::trpc::TrpcError;
 use super::super::catalog::OWN_AGENTS_MAX;
 use super::super::self_freeze::assert_not_self_frozen;
 use super::super::{
-    Own, OwnError, guard, no_mapping, own_session_agent_id, owner_forbidden, pool_of, store,
+    Own, OwnError, OwnRefusal, guard, no_mapping, own_session_agent_id, owner_forbidden, pool_of,
+    store,
 };
 use super::{consents, limits, memory, payment, policy, usage_limits};
 use crate::db::{self, Store};
@@ -20,7 +17,6 @@ use crate::metering::Metering;
 use crate::metering::meter::{usage_by_day, windows_of};
 use crate::runtime::{Rt, Runtime, publish_usage_alerts};
 
-/// What the slice reads besides the call.
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub gateway: &'a GatewaySlice,
@@ -33,20 +29,14 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).as_str().unwrap_or("")
 }
 
-/// A whole number the input check already bounded.
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "the input check bounds it to a small whole number"
-)]
 fn whole(v: &Value, key: &str) -> i64 {
-    v.get(key).as_number().map_or(0, |n| n as i64)
+    v.get(key).as_whole().unwrap_or(0)
 }
 
 fn flag(v: &Value, key: &str) -> bool {
     matches!(v.get(key), Value::Bool(true))
 }
 
-/// The refusals each call maps itself; the rest are `guard`'s default.
 fn code_of(path: &str) -> fn(&str) -> Option<&'static str> {
     match path {
         "own.policy.add" | "own.policy.require" | "own.consents.grant" => owner_forbidden,
@@ -60,7 +50,6 @@ fn code_of(path: &str) -> fn(&str) -> Option<&'static str> {
     }
 }
 
-/// Answers one call of the slice.
 pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
     answer(ctx, d)
         .map(Some)
@@ -92,8 +81,6 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
         }
         "own.usageLimits.get" => {
             let pool = pool_of(d.store)?;
-            // Reading also publishes any of the person's alerts a fault left unpublished, the one this read caught up
-            // included (intafaced#10107), so it runs after the read; a bus fault never fails it.
             let view = usage_limits::get(pool, user, id, asset, ctx.now);
             let x = rt(ctx, d, pool);
             let _ = publish_usage_alerts(&x, Some(user));
@@ -128,7 +115,6 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             let pool = pool_of(d.store)?;
             let agent = store::get(pool, user, id)?;
             let effect = text(input, "effect");
-            // An allow gives the agent more, so it waits for the lift of the owner's own freeze; a deny only narrows.
             if effect == "allow" {
                 assert_not_self_frozen(user, freeze)?;
             }
@@ -152,7 +138,6 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             let pool = pool_of(d.store)?;
             let agent = store::get(pool, user, id)?;
             let required = flag(input, "rulesRequired");
-            // Turning required rules off gives the agent more; turning them on only narrows.
             if !required {
                 assert_not_self_frozen(user, freeze)?;
             }
@@ -160,7 +145,6 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             Ok(policy::read(pool, user, &agent.id)?.to_json())
         }
         "own.policy.check" | "own.policy.forService" => {
-            // svc-trade asks for the person it names; everyone else asks for themselves.
             let user = if ctx.call.path == "own.policy.forService" {
                 text(input, "userId")
             } else {
@@ -169,6 +153,12 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             let pool = pool_of(d.store)?;
             let agent = store::get(pool, user, id)?;
             let account = text(input, "account");
+            if ctx.call.path == "own.policy.forService" {
+                let switch = crate::own::test_runs::own_agent_switch(pool, &agent.id)?;
+                if switch != "active" {
+                    return Err(OwnRefusal::new(crate::own::background::stop_code(switch)).into());
+                }
+            }
             crate::own::access::assert_allows(pool, user, &agent.id, account, ctx.now)?;
             Ok(
                 policy::assert_allows(pool, user, &agent.id, text(input, "action"), account)?
@@ -289,7 +279,6 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
     }
 }
 
-/// A metering read's failure, thrown as the TypeScript's would be.
 fn meter_error(e: crate::metering::meter::MeterError) -> OwnError {
     match e {
         crate::metering::meter::MeterError::Store(s) => OwnError::from(s),
@@ -307,7 +296,6 @@ fn rt<'a>(ctx: &Ctx<'_>, d: &'a Deps<'_>, pool: &'a service_kit::pg::Pool) -> Rt
     }
 }
 
-/// `ownAgentAnalytics`: the agent's live runs by outcome and their cost, and its test runs when the person includes them.
 fn analytics(
     pool: &service_kit::pg::Pool,
     owner_id: &str,

@@ -1,9 +1,5 @@
 import { decryptDocument, encryptDocument } from './document-crypto.js';
 
-/**
- * The date of birth a person gave at sign-up, sealed under the KYC document key (`signup_drafts`, then `birth_dates`), so
- * the trading checks can screen it (J-cex-spot-01 #3). Never stored or logged in plaintext.
- */
 export function sealBirthDate(key: Buffer, dateOfBirth: string): { ciphertext: Buffer; nonce: Buffer } {
   return encryptDocument(key, Buffer.from(JSON.stringify({ dateOfBirth }), 'utf8'));
 }

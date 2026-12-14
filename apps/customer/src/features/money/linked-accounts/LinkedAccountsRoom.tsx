@@ -1,4 +1,3 @@
-// volt-room: /bank/ramps/accounts
 import { BANK_LINKED_ACCOUNTS_REMOVE } from '@intafaced/contracts/bank-linked-accounts-procedures';
 import { BANK_LINKED_ACCOUNTS_LINK } from '@intafaced/contracts/bank-linked-accounts-procedures';
 import { BANK_LINKED_ACCOUNTS_LIST } from '@intafaced/contracts/bank-linked-accounts-procedures';
@@ -15,15 +14,7 @@ import { linkedAccountsCopy } from '../linked-accounts-copy';
 import { RefusalCode } from '../../../shared/RefusalCode';
 import { withCode } from '../../../shared/reference';
 
-/**
- * Linked bank accounts (J-bank-02 #6): the person's own accounts at other banks, each listed with its state and whether
- * it can be used. Every account starts unverified, and only a banking partner can verify one, so while none is wired
- * each row says so with `rail.bank`. Linking and removing each ask for a fresh confirmation (`trade:withdraw`), as a
- * withdrawal address does. The IBAN is shown only as the bank masks it.
- */
-
-/** The IBAN without spaces when it passes its mod-97 check digits. The bank checks it again; this only saves a code. */
-export function ibanOk(raw: string): boolean {
+function ibanOk(raw: string): boolean {
   const compact = raw.replace(/\s+/g, '').toUpperCase();
   if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(compact)) return false;
   let remainder = 0;
@@ -58,7 +49,7 @@ function UseCell({ row }: { row: LinkedAccount }) {
   );
 }
 
-export function LinkedAccountTable({ rows, onRemove }: { rows: readonly LinkedAccount[]; onRemove?: (row: LinkedAccount) => void }) {
+function LinkedAccountTable({ rows, onRemove }: { rows: readonly LinkedAccount[]; onRemove?: (row: LinkedAccount) => void }) {
   const { t } = linkedAccountsCopy.useCopy();
   return (
     <>
@@ -122,7 +113,7 @@ function LinkedAccountList({
 type Draft = { label: string; holderName: string; iban: string };
 const EMPTY: Draft = { label: '', holderName: '', iban: '' };
 
-export function draftProblems(draft: Draft) {
+function draftProblems(draft: Draft) {
   return {
     label: nameOk(draft.label, 64) ? null : ('nameBad' as const),
     holderName: nameOk(draft.holderName, 140) ? null : ('holderBad' as const),
@@ -195,7 +186,6 @@ function LinkForm({ onLinked }: { onLinked: () => void }) {
           run={async (token) => {
             const answer = await api.call(BANK_LINKED_ACCOUNTS_LINK, input, { bearer: token });
             if (!answer.ok) {
-              // The bank's own refusals in the person's words, with the code to quote; anything else as the bank said it.
               const words = answer.code ? refusalWords[answer.code] : undefined;
               return words ? { ...answer, message: withCode(t(words), answer.code, (code) => t('reference', { code })) } : answer;
             }
@@ -216,13 +206,11 @@ function LinkForm({ onLinked }: { onLinked: () => void }) {
   );
 }
 
-/** The room's sections, each a link to its part of the page. */
 const SECTIONS = [
   ['linked-accounts-list', 'listTitle'],
   ['linked-accounts-add', 'addTitle'],
 ] as const;
 
-/** `/bank/ramps/accounts`: the person's linked bank accounts and the form to link one, inside Ramps, on its settings template. */
 export function LinkedAccountsRoom() {
   const { t } = linkedAccountsCopy.useCopy();
   const { api } = useSession();

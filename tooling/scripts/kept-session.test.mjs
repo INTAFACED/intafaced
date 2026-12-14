@@ -41,12 +41,16 @@ test('a token near its end, a dropped one, or one with no end is signed in again
 
 test('reads that ask at once share one sign-in', async () => {
   let signIns = 0;
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
   const token = keptSession(async () => {
     signIns += 1;
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await gate;
     return jwt(Date.now() / 1000 + 900);
   });
-  const [a, b] = await Promise.all([token(), token()]);
+  const pending = [token(), token()];
+  release();
+  const [a, b] = await Promise.all(pending);
   assert.equal(a, b);
   assert.equal(signIns, 1);
 });

@@ -1,7 +1,3 @@
-//! Every svc-bank input schema (each call's, and the REST doors' contract bodies) against zod's own verdicts:
-//! `tests/fixtures/input-parity/<slice>.golden.json`, recorded from the TypeScript schemas by `scripts/record-door.mjs` (thousands of inputs: each schema's sample, wrong types, extra keys,
-//! and one fault at a time at each place in it). The Rust door's verdict must be the same, byte for byte: the same
-//! output, or the same issues, or the same message from a refine that threw.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -14,7 +10,6 @@ use service_kit::json::{self, Json};
 use service_kit::schema;
 use svc_bank::door::inputs::{self, Refused};
 
-/// The fixture of each slice, `<slice>.golden.json`: its verdicts and base inputs once, then its cases.
 fn slice_files() -> Vec<(String, Json)> {
     let dir =
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/input-parity");
@@ -53,7 +48,6 @@ fn index(j: &Json) -> usize {
     }
 }
 
-/// A probe written short: `["repeat", before, unit, count, after]` or `["many", element, count]`.
 fn probe(v: &Json) -> Option<Json> {
     match v {
         Json::Null => None,
@@ -79,7 +73,6 @@ fn probe(v: &Json) -> Option<Json> {
     }
 }
 
-/// `setAt`: the value at `at` replaced (or removed: an array element removed reads back as null).
 fn set_at(base: &mut Json, at: &[Json], value: Option<Json>) {
     let (last, parents) = at.split_last().unwrap();
     let mut here = base;
@@ -119,7 +112,6 @@ fn set_at(base: &mut Json, at: &[Json], value: Option<Json>) {
     }
 }
 
-/// `[path, input, verdict]` against one file's verdicts and bases: a difference, or `None`.
 fn judge(case: &Json, verdicts: &[String], bases: &[Json]) -> (String, Option<String>) {
     let Json::Array(c) = case else { panic!() };
     let path = text(&c[0]);

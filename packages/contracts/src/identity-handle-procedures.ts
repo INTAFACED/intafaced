@@ -2,12 +2,8 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { settingsOutput } from './identity-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `handle.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
-/** The caller's own handle, whether people can find them by it, and the changes used and left. */
 export const IDENTITY_HANDLE_GET = defineProcedure({
   ...base,
   name: 'identity.handle.get',
@@ -20,7 +16,6 @@ export const IDENTITY_HANDLE_GET = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Change the handle from `fromHandle` to `handle`. Rule, cap and taken refusals each carry their own code. */
 export const IDENTITY_HANDLE_CHANGE = defineProcedure({
   ...base,
   name: 'identity.handle.change',
@@ -36,7 +31,6 @@ export const IDENTITY_HANDLE_CHANGE = defineProcedure({
   ],
 });
 
-/** Let people find me by my handle, or not. Off, others' handle lookups answer not found. */
 export const IDENTITY_HANDLE_SET_DISCOVERABLE = defineProcedure({
   ...base,
   name: 'identity.handle.setDiscoverable',

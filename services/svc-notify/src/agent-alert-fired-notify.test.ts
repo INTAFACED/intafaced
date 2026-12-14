@@ -1,7 +1,3 @@
-/**
- * J-agents-16 #3: an operator's agent alert rule that went above its threshold puts one notice in the inbox of the
- * operator who stored it, sent out of app, once per rule and window however often svc-agents hands it over.
- */
 import { en } from '@intafaced/i18n';
 import { MemoryEventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';

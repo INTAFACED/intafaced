@@ -1,13 +1,3 @@
-/**
- * THE REPLAY OF ONE JOURNAL TRADE (J-charts-desk-20; record `TRADE_JOURNAL_REPLAY` in
- * `@intafaced/contracts/trade-journal-procedures`, whose comment defines every field). The trade is the journal's own
- * (the same read, `workTradeJournal`), so the replay never shows a figure the journal does not. Its bars are the venue's
- * candles of the trade's market while the venue still returns the bar its entry falls in; after that, the bars the
- * journal kept with the trade, named with the time they were stored; and when none were kept, none. Read only: nothing
- * is sent to the venue, and the ledger posts nothing.
- *
- * Crash points: none of its own; the journal read it makes keeps the journal's record as `readTradeJournal` does.
- */
 import { formatAmount } from '@intafaced/ledger-client/money';
 import {
   REPLAY_BARS_BEFORE_ENTRY,
@@ -26,14 +16,9 @@ export class TradeReplayError extends Error {
   }
 }
 
-/** The candle intervals tried, finest first (6h is left out: not every venue publishes it). */
 const LADDER: readonly VenueCandleInterval[] = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '12h', '1d', '1w'];
 
-/**
- * The finest interval whose bars from `REPLAY_BARS_BEFORE_ENTRY` bars before the one `openedAt` falls in, up to `now`,
- * fit in one read, and the time that read starts from.
- */
-export function replayIntervalFor(openedAt: Date, now: Date): { interval: VenueCandleInterval; since: Date } {
+function replayIntervalFor(openedAt: Date, now: Date): { interval: VenueCandleInterval; since: Date } {
   for (const interval of LADDER) {
     const step = VENUE_CANDLE_INTERVALS[interval] * 1000;
     const since = Math.floor(openedAt.getTime() / step) * step - REPLAY_BARS_BEFORE_ENTRY * step;
@@ -42,11 +27,7 @@ export function replayIntervalFor(openedAt: Date, now: Date): { interval: VenueC
   throw new TradeJournalError('the trade opened too long ago to read its bars', 'trade.journal_request_invalid');
 }
 
-/**
- * Where a replay of a trade opened at `openedAt` starts in `bars` (oldest first): the bar the entry falls in, and
- * `REPLAY_BARS_BEFORE_ENTRY` bars before it (the first bar when fewer were kept). `null` when no bar holds the entry.
- */
-export function replayCut(
+function replayCut(
   bars: readonly Pick<ReplayBar, 'openAt'>[],
   openedAt: Date,
   interval: VenueCandleInterval,
@@ -67,7 +48,6 @@ export interface TradeReplayInput {
   readonly tradeId: string;
 }
 
-/** One closed trade of the journal, its stops over time and its market's bars. */
 export async function readTradeReplay(deps: TradeJournalDeps, input: TradeReplayInput, userId: string): Promise<TradeReplay> {
   const { journal, book } = await workTradeJournal(deps, { ...input, limit: TRADE_JOURNAL_MAX_TRADES }, userId);
   const trade = journal.trades.find((t) => t.tradeId === input.tradeId);
@@ -104,7 +84,6 @@ export async function readTradeReplay(deps: TradeJournalDeps, input: TradeReplay
     stops: kept?.stops.map((s) => ({ price: s.price, placedAt: s.placedAt })) ?? [],
   };
 
-  // The venue's own bars while it still returns the one the entry falls in.
   const onVenue = read ? replayCut(read.candles, openedAt, read.interval) : null;
   if (read && onVenue)
     return {
@@ -112,7 +91,6 @@ export async function readTradeReplay(deps: TradeJournalDeps, input: TradeReplay
       interval: read.interval,
       bars: { source: 'venue', asOf: read.asOf.toISOString(), candles: read.candles, ...onVenue },
     };
-  // Else the bars the journal kept with the trade, named with when it stored them.
   const keptCut = kept && isInterval(kept.interval) ? replayCut(kept.bars, openedAt, kept.interval) : null;
   if (kept && keptCut)
     return {

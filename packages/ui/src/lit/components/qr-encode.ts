@@ -11,15 +11,8 @@
  * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
  * SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
-/**
- * A small QR Code encoder (ISO/IEC 18004, byte mode, versions 1 to 40, all four error-correction levels).
- * No dependency: the customer app has no QR package, and a payment link has to be scannable from a screen.
- * The algorithm follows the public specification (Reed-Solomon over GF(256), 8 mask patterns, penalty scoring).
- * Pure: text in, a square of dark/light modules out.
- */
 export type QrEcc = 'L' | 'M' | 'Q' | 'H';
 
-/** An index the algorithm guarantees is in range; a slip throws here instead of drawing a wrong code. */
 function at<T>(xs: readonly T[], i: number): T {
   const v = xs[i];
   if (v === undefined) throw new RangeError(`QR encoder: no entry ${i}`);
@@ -27,10 +20,8 @@ function at<T>(xs: readonly T[], i: number): T {
 }
 
 const ECC_INDEX: Record<QrEcc, number> = { L: 0, M: 1, Q: 2, H: 3 };
-/** The two format bits that name the error-correction level. */
 const ECC_FORMAT_BITS: Record<QrEcc, number> = { L: 1, M: 0, Q: 3, H: 2 };
 
-// Index = version (0 is unused). One row per level, in L, M, Q, H order.
 const ECC_CODEWORDS_PER_BLOCK: readonly (readonly number[])[] = [
   [
     -1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30,
@@ -124,7 +115,6 @@ function remainderOf(data: readonly number[], divisor: readonly number[]): numbe
   return result;
 }
 
-/** Split the data into blocks, add the error-correction bytes to each, and interleave them. */
 function addEccAndInterleave(data: readonly number[], version: number, ecc: QrEcc): number[] {
   const level = ECC_INDEX[ecc];
   const blocks = at(at(NUM_ERROR_CORRECTION_BLOCKS, level), version);
@@ -144,7 +134,6 @@ function addEccAndInterleave(data: readonly number[], version: number, ecc: QrEc
   const result: number[] = [];
   for (let i = 0; i < at(all, 0).length; i++) {
     all.forEach((block, j) => {
-      // The padding byte in a short block is skipped.
       if (i !== shortLength - eccLength || j >= shortBlocks) result.push(at(block, i));
     });
   }
@@ -280,7 +269,6 @@ class Grid {
         if (!at(at(this.reserved, y), x) && invert) at(this.modules, y)[x] = !at(at(this.modules, y), x);
       }
   }
-  /** The four standard penalty rules; the mask with the lowest score reads best. */
   penalty(): number {
     const n = this.size;
     const m = this.modules;
@@ -297,7 +285,6 @@ class Grid {
             run = 1;
           }
         }
-        // Finder-like 1:1:3:1:1 runs with light space on one side.
         for (let k = 0; k + 4 < history.length; k++) {
           const core = at(history, k + 1);
           if (core > 0 && history[k + 2] === core * 3 && history[k + 3] === core && history[k + 4] === core) {
@@ -325,12 +312,10 @@ class Grid {
 
 const utf8 = (text: string): number[] => [...new TextEncoder().encode(text)];
 
-/** Largest text (in UTF-8 bytes) that fits at a level. */
 export function qrCapacity(ecc: QrEcc = 'M'): number {
   return Math.floor((dataCodewords(40, ecc) * 8 - 4 - 16) / 8);
 }
 
-/** Dark modules as `true`. Throws when the text is too long for any version at that level. */
 export function encodeQr(text: string, ecc: QrEcc = 'M'): boolean[][] {
   const bytes = utf8(text);
   let version = 1;
@@ -376,7 +361,6 @@ export function encodeQr(text: string, ecc: QrEcc = 'M'): boolean[][] {
   return grid.modules;
 }
 
-/** One SVG path for the dark modules, with a quiet zone of `border` modules. The viewBox is returned alongside. */
 export function qrPath(modules: readonly (readonly boolean[])[], border = 4): { d: string; size: number } {
   const parts: string[] = [];
   modules.forEach((row, y) => {

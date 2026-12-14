@@ -1,7 +1,3 @@
-/**
- * `trade.signals.*`: the person's chart alert webhooks (CB-bots-api-signal-01, J-copy-bots-otc-20). The alert intake
- * itself is the public REST route in signals/intake-rest.ts, authenticated by the webhook's own token.
- */
 import { z } from 'zod';
 import { AuthError } from '@intafaced/auth';
 import { JurisdictionError, router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
@@ -26,7 +22,6 @@ function signalTrpcError(error: unknown): unknown {
             : 'BAD_REQUEST';
     return new TRPCError({ code, message: error.message, cause: error });
   }
-  // Who may place at all (spot/place-eligibility.ts): refused as a signed-in order is, by its own code.
   if (error instanceof AuthError || error instanceof JurisdictionError)
     return new TRPCError({ code: 'FORBIDDEN', message: error.message, cause: error });
   if (error instanceof TradeError) return new TRPCError({ code: 'BAD_REQUEST', message: error.message, cause: error });
@@ -36,6 +31,8 @@ function signalTrpcError(error: unknown): unknown {
 answerKeys<SignalWebhookView[]>()(signalWebhooksAnswer);
 
 answerKeys<Awaited<ReturnType<SignalDesk['create']>>>()(signalWebhookCreatedAnswer);
+
+const inlineSchema1 = z.object({ webhookId: z.string().min(1).max(64) }).strict();
 
 export function signalsRouter(desk?: SignalDesk) {
   async function call<T>(fn: (desk: SignalDesk) => Promise<T>): Promise<T> {
@@ -56,7 +53,7 @@ export function signalsRouter(desk?: SignalDesk) {
       list: mountRecord(TRADE_SIGNALS_WEBHOOKS_LIST, ({ ctx }) => call((d) => d.list(ctx.principal)), tradeRefusal),
     }),
     intents: scopedProcedure('trade:read', { module: 'trade' })
-      .input(z.object({ webhookId: z.string().min(1).max(64) }).strict())
+      .input(inlineSchema1)
       .query(({ ctx, input }) => call((d) => d.intents(ctx.principal, input.webhookId))),
   });
 }

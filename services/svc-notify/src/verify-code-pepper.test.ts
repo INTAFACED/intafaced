@@ -1,18 +1,7 @@
-/**
- * Unit card — confirmation-code hashes are HMAC-SHA256 keyed by an owner pepper (L1170)
- *
- * 1. Promise: the stored digest is HMAC-SHA256(pepper, code), not bare SHA-256(code).
- *    Blank / missing pepper throws notify.verify_code_pepper_unset. No default pepper.
- * 2. Break: a leaked verify_token_hash of a 6-digit code reverses over 1e6 guesses.
- * 3. Done bar: store matches the peppered HMAC; a bare hash and a different pepper
- *    do not verify; blank refuses before a hash is written.
- * 4. Class N
- * 5. Paths: services/svc-notify/src/notify-service.ts, env.ts, index.ts, README.md
- */
 import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { bootNotify } from './testing/boot.js';
@@ -25,7 +14,15 @@ import { ChannelRegistry } from './channels/registry.js';
 import { InAppChannel, UnconfiguredChannel } from './channels/gateway.js';
 import type { DeliveryReceipt, NotificationChannel, OutboundMessage } from './channels/channel.js';
 
-/** Fixture only. Never a production pepper and never a sample in README or env. */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const PEPPER = 'test-verify-pepper';
 const OTHER_PEPPER = 'other-verify-pepper';
 
@@ -120,7 +117,7 @@ describe('verify-code pepper', () => {
       address: 'a@b.c',
       locale: 'en',
       verifyTokenHash: bare,
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
     });
     expect(await issued.verifyTarget(USER, 'email', code)).toEqual({ status: 'rejected' });
   });
@@ -149,7 +146,7 @@ describe('verify-code pepper', () => {
       scopes: ['notify:read', 'notify:write'],
       tier: 'none',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date(TEST_NOW_MS + 60_000),
     } as Principal;
     const raw = encodePrincipal(principal);
     const context = createEdgeContext({ secret, serviceName: 'svc-notify' })({
@@ -200,8 +197,6 @@ describe('verify-code pepper', () => {
   });
 
   it('wires the pepper into the hash call and does not keep a bare SHA-256 of the code', async () => {
-    // The booted entrypoint hands NotifyService the pepper from its environment, and nothing when it is blank.
-    // What the service does with it (HMAC-SHA256, a bare hash refused, blank refusing before a hash) is proven above.
     const pepperHandedOver = async (value: string | undefined) => {
       const booted = await bootNotify({ NOTIFY_VERIFY_CODE_PEPPER: value });
       try {

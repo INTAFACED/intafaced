@@ -171,11 +171,9 @@ test(`${J} #1 opens Trade, then Futures, and presses Add panel: a gallery of the
   const { chainId } = await venueInfo();
   await installTestWallet(page, { chainId, privateKey: s.walletKey });
   await signIn(page, s.account);
-  // Trade, then Futures: the Trade door's menu in the top bar, its Futures row.
-  const nav = page.getByRole('navigation', { name: 'Main navigation', exact: true });
-  const trade = nav.getByTestId('tb-item').filter({ has: page.locator('[data-testid="tb-tab"]', { hasText: /^Trade$/ }) });
-  await trade.hover();
-  await trade.getByRole('group', { name: 'Trade', exact: true }).locator('a[href="/trade/futures"]').click();
+  // Trade, then Futures: the top bar's one Trade key opens the desk, the futures desk (the beta blueprint's spine).
+  await page.goto('/home');
+  await page.getByRole('banner').getByRole('link', { name: 'Trade', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/futures/);
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
   await page.getByRole('button', { name: 'Add panel', exact: true }).click();

@@ -1,11 +1,3 @@
-//! The routing table, changed by two founders (`services/svc-agents/src/gateway/route-changes.ts`).
-//!
-//! The configured table names each task's provider and model alias, and nothing here changes them. Founders change a
-//! route's output ceiling and its rates, two of them together: one proposes (stored pending; the table does not move),
-//! that founder alone may withdraw it, and a different founder confirms it, applied once in the same transaction as its
-//! audit row naming both. A rate change is in force from the next usage window; until then the window keeps the rate
-//! in force when the change was confirmed. Nothing here is a balance and no value moves.
-
 use postgres::{GenericClient, IsolationLevel, Transaction};
 use sha2::{Digest, Sha256};
 
@@ -16,7 +8,6 @@ use service_kit::time::Instant;
 use super::routing::{Price, Route, RoutingTable};
 use crate::db::{Retryable, StoreError, transaction_retrying};
 
-/// A refusal of the route desk (`RouteChangeRefusalCode`), or the database failing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeskError {
     Refused(&'static str),
@@ -44,7 +35,6 @@ impl Retryable for DeskError {
     }
 }
 
-/// `STATUS`: each refusal's tRPC code.
 pub fn status_of(code: &str) -> &'static str {
     match code {
         "agents.route_not_found" | "agents.route_change_not_found" => "NOT_FOUND",
@@ -53,25 +43,19 @@ pub fn status_of(code: &str) -> &'static str {
         | "agents.route_change_not_yours"
         | "agents.route_change_person_only" => "FORBIDDEN",
         "agents.capability_unavailable" => "SERVICE_UNAVAILABLE",
-        // unchanged, pending, not pending, request reused
         _ => "CONFLICT",
     }
 }
 
-// ── The founders' layer over the configured table ───────────────────────────
-
-/// A confirmed change to one task's route, as stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RouteOverride {
     pub task: String,
     pub max_output_tokens: i64,
     pub price: Option<Price>,
-    /// The rate in force when the change was confirmed, kept until `price_from`.
     pub prior_price: Option<Price>,
     pub price_from: Instant,
 }
 
-/// `overridePriceAt`.
 pub fn override_price_at(o: &RouteOverride, now: Instant) -> Option<Price> {
     if now.0 >= o.price_from.0 {
         o.price
@@ -80,8 +64,6 @@ pub fn override_price_at(o: &RouteOverride, now: Instant) -> Option<Price> {
     }
 }
 
-/// `withOverrides`: provider, model and capability always from the configured table; an override for a task the
-/// configuration no longer has is ignored.
 pub fn with_overrides(
     base: &RoutingTable,
     overrides: &[RouteOverride],
@@ -106,7 +88,6 @@ pub fn with_overrides(
     }
 }
 
-/// `nextWindowStart`: the start of the usage window after the one `now` is in (whole minutes dividing a UTC day).
 pub fn next_window_start(now: Instant, window_minutes: i64) -> Instant {
     let ms = window_minutes.max(1) * 60_000;
     let day = now.0.div_euclid(86_400_000) * 86_400_000;
@@ -126,7 +107,6 @@ fn price_of(input: Option<&str>, output: Option<&str>) -> Result<Option<Price>, 
     }
 }
 
-/// `rate`: a price as its two decimal strings.
 fn rate(price: Option<&Price>) -> (Option<String>, Option<String>) {
     match price {
         Some(p) => (
@@ -137,7 +117,6 @@ fn rate(price: Option<&Price>) -> (Option<String>, Option<String>) {
     }
 }
 
-/// `canonical`: a stored or given decimal in its shortest form.
 fn canonical(v: Option<&str>) -> Result<Option<String>, StoreError> {
     v.map(|s| {
         parse_amount(s)
@@ -153,7 +132,6 @@ fn ms_of(column: &str) -> String {
     EPOCH_MS.replace("{c}", column)
 }
 
-/// `readRouteOverrides`.
 pub fn read_overrides(c: &mut impl GenericClient) -> Result<Vec<RouteOverride>, StoreError> {
     let rows = c.query(
         &format!(
@@ -183,9 +161,6 @@ pub fn read_overrides(c: &mut impl GenericClient) -> Result<Vec<RouteOverride>, 
         .collect()
 }
 
-// ── The store ───────────────────────────────────────────────────────────────
-
-/// `RouteChangeInput`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangeInput {
     pub task: String,
@@ -194,14 +169,12 @@ pub struct ChangeInput {
     pub output_per_million: Option<String>,
 }
 
-/// A `route_change_requests` row, as `changeView` answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangeView {
     pub id: String,
     pub request_id: String,
     pub task: String,
     pub max_output_tokens: i64,
-    /// Canonical decimals.
     pub input_per_million: Option<String>,
     pub output_per_million: Option<String>,
     pub status: String,
@@ -216,7 +189,6 @@ fn opt_str(v: Option<String>) -> Json {
 }
 
 impl ChangeView {
-    /// `routeChangeSchema`, in its key order.
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -236,7 +208,6 @@ impl ChangeView {
     }
 }
 
-/// `RouteSnapshot`: a route's ceiling and rates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
     pub max_output_tokens: i64,
@@ -254,7 +225,6 @@ impl Snapshot {
         }
     }
 
-    /// `routeSnapshotSchema`, in its key order.
     pub fn json(&self) -> Json {
         Json::obj([
             ("maxOutputTokens", Json::int(self.max_output_tokens)),
@@ -289,7 +259,6 @@ fn change_view(r: &postgres::Row) -> Result<ChangeView, StoreError> {
     })
 }
 
-/// `idFor`: an id derived from the request's business key, so a retried proposal lands on the same row.
 pub fn id_for(key: &str) -> String {
     let h: String = Sha256::digest(key.as_bytes())
         .iter()
@@ -306,7 +275,6 @@ pub fn id_for(key: &str) -> String {
     )
 }
 
-/// `/^\d{1,20}(\.\d{1,18})?$/`.
 fn is_amount(s: &str) -> bool {
     let (whole, frac) = s.split_once('.').map_or((s, None), |(w, f)| (w, Some(f)));
     let digits = |t: &str, max: usize| {
@@ -315,18 +283,14 @@ fn is_amount(s: &str) -> bool {
     digits(whole, 20) && frac.is_none_or(|f| digits(f, 18))
 }
 
-/// `sameUser`.
 fn same_user(a: &str, b: &str) -> bool {
     service_kit::money::js_trim(a).to_lowercase() == service_kit::money::js_trim(b).to_lowercase()
 }
 
-/// `transaction`'s default attempts.
 const ATTEMPTS: u32 = 5;
 
-/// Every write takes this lock, so a proposal, a withdrawal and a confirm of one table never interleave.
 const LOCK: &str = "agents-route-changes";
 
-/// `validate`: a ceiling in range, both rates or neither, each a plain decimal.
 fn validate(input: &ChangeInput) -> Result<ChangeInput, DeskError> {
     let invalid = DeskError::Refused("agents.route_change_invalid");
     if !(1..=1_000_000).contains(&input.max_output_tokens) {
@@ -380,12 +344,9 @@ fn audit(tx: &mut Transaction<'_>, row: &AuditRow<'_>) -> Result<(), StoreError>
     Ok(())
 }
 
-/// `RouteChangeStore`: the founders' proposals, withdrawals and confirmations.
 pub struct ChangeStore<'a> {
     pub pool: &'a service_kit::pg::Pool,
-    /// The configured table.
     pub base: &'a RoutingTable,
-    /// `AGENTS_USAGE_WINDOW_MINUTES`.
     pub window_minutes: i64,
     pub now: Instant,
 }
@@ -399,7 +360,6 @@ impl ChangeStore<'_> {
             .ok_or(DeskError::Refused("agents.route_not_found"))
     }
 
-    /// The route as it stands now: the configured route with its stored change, if any.
     fn current(&self, tx: &mut Transaction<'_>, task: &str) -> Result<Route, DeskError> {
         let base = RoutingTable {
             routes: vec![self.base_route(task)?.clone()],
@@ -432,7 +392,6 @@ impl ChangeStore<'_> {
         }
     }
 
-    /// One founder's change, stored as pending. Retried with the same request id, it answers the same row.
     pub fn propose(
         &self,
         operator_id: &str,
@@ -513,7 +472,6 @@ impl ChangeStore<'_> {
         })
     }
 
-    /// The proposer takes their pending change back. Nothing else changes.
     pub fn withdraw(&self, operator_id: &str, change_id: &str) -> Result<ChangeView, DeskError> {
         transaction_retrying(self.pool, IsolationLevel::Serializable, ATTEMPTS, |tx| {
             Self::lock(tx)?;
@@ -552,8 +510,6 @@ impl ChangeStore<'_> {
         })
     }
 
-    /// A second founder applies the change: once, with its audit row, in one transaction. A rate change is in force from
-    /// the next usage window; the ceiling at once. The caller refreshes the gateway's table afterwards.
     pub fn confirm(&self, operator_id: &str, change_id: &str) -> Result<ChangeView, DeskError> {
         transaction_retrying(self.pool, IsolationLevel::Serializable, ATTEMPTS, |tx| {
             Self::lock(tx)?;
@@ -633,7 +589,6 @@ impl ChangeStore<'_> {
     }
 }
 
-/// One `route_change_audit` row, as the desk answers it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AuditView {
     pub id: String,
@@ -648,7 +603,6 @@ pub struct AuditView {
 }
 
 impl AuditView {
-    /// `routeAuditRowSchema`, in its key order.
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -664,7 +618,6 @@ impl AuditView {
     }
 }
 
-/// A stored snapshot read back in `routeSnapshotSchema`'s key order (zod's output parse rebuilds it so).
 fn snapshot_json(stored: &Json) -> Json {
     let field = |k: &str| stored.get(k).cloned().unwrap_or(Json::Null);
     Json::obj([
@@ -674,18 +627,15 @@ fn snapshot_json(stored: &Json) -> Json {
     ])
 }
 
-/// What `readRouteDesk` reads.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeskRead {
     pub pending: Vec<ChangeView>,
-    /// The newest applied change of each task.
     pub applied: Vec<ChangeView>,
     pub audit: Vec<AuditView>,
 }
 
 const AUDIT_LIMIT: i64 = 100;
 
-/// `readRouteDesk`.
 pub fn read_desk(c: &mut impl GenericClient) -> Result<DeskRead, StoreError> {
     let cols = request_columns();
     let pending = c.query(

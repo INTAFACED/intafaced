@@ -1,34 +1,51 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setDefaultPoller, type Poller } from '../../data/poll';
 import type { Loadable } from '../../data/types';
+import { TestSessionProvider } from '../session';
 import type { MaintenanceWindow, MarketMode, PublishedPostmortem, StatusPage as StatusPageRead } from './status';
-
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { StatusRoom } from './status-room/StatusRoom';
 
 let load: Loadable<MarketMode[]> = { status: 'loading' };
 let maintenanceLoad: Loadable<MaintenanceWindow[]> = { status: 'loading' };
 let pageLoad: Loadable<StatusPageRead> = { status: 'loading' };
 let postmortemLoad: Loadable<PublishedPostmortem[]> = { status: 'loading' };
-vi.mock('../../data/hooks', () => ({
-  useDataEnv: () => ({ poller: { source: (key: string) => ({ key }) }, api: {}, userId: null }),
-  useSource: (source: { key: string }) =>
-    // This deployment's venue door is off, so /status reads its own modes (the venue's are J-cex-spot-14 #2's own test).
-    source.key === 'venue-market-states'
-      ? { status: 'refused', code: 'trade.user_venue_off' }
-      : source.key === 'public-status-maintenance'
-        ? maintenanceLoad
-        : source.key === 'public-status-page'
-          ? pageLoad
-          : source.key === 'public-status-postmortems'
-            ? postmortemLoad
-            : load,
-}));
+const noticesLoad: Loadable<unknown[]> = { status: 'loading' };
 
-import { StatusRoom as StatusPage } from './status-room/StatusRoom';
+const snapshotFor = (key: string): Loadable<unknown> =>
+  key === 'venue-market-states'
+    ? { status: 'refused', code: 'trade.user_venue_off' }
+    : key === 'public-status-maintenance'
+      ? maintenanceLoad
+      : key === 'public-status-page'
+        ? pageLoad
+        : key === 'public-status-postmortems'
+          ? postmortemLoad
+          : key === 'public-status-notices'
+            ? noticesLoad
+            : load;
+
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => snapshotFor(key),
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+
+beforeEach(() => setDefaultPoller(testPoller));
+afterEach(() => setDefaultPoller(null));
+
+function StatusPage() {
+  return (
+    <TestSessionProvider value={{ userId: null, api: {} }}>
+      <StatusRoom />
+    </TestSessionProvider>
+  );
+}
 
 describe('/status', () => {
   it('says each reported mode and what it does to orders', () => {
@@ -47,16 +64,19 @@ describe('/status', () => {
     expect(html).toContain('Not reported');
     expect(html).not.toContain('>Open<');
   });
-  it('labels each mode cell with its column, so on a phone each market stacks as labelled rows, never a squeezed three-column table (#11454)', () => {
+  it('draws each market as one row with its mode and what it means, so on a phone it stacks, never a squeezed three-column table (#11454)', () => {
     load = {
       status: 'ready',
       asOf: 1,
       data: [{ symbol: 'BTC/USDT', state: null, reasonCode: null, observedAt: null }],
     };
     const html = renderToString(<StatusPage />);
+    expect(html).not.toContain('<table');
     const row = html.slice(html.indexOf('data-testid="status-mode-BTC/USDT"'));
-    const cells = [...row.slice(0, row.indexOf('</tr>')).matchAll(/<td([^>]*)>/g)].map((hit) => hit[1]);
-    expect(cells).toEqual([' data-label="Market"', ' data-label="Mode"', ' data-label="What it means"']);
+    const one = row.slice(0, row.indexOf('</li>'));
+    expect(one).toContain('class="app-row__name">BTC/USDT<');
+    expect(one).toContain('The service gave no mode for this market, so none is shown.');
+    expect(one).toContain('Not reported');
   });
   it("names a market's maintenance window on its row, with a blank end as End time not set (J-cex-spot-14 #5)", () => {
     load = {
@@ -146,7 +166,7 @@ describe('/status components', () => {
     expect(html).not.toContain('data-testid="status-overall"');
     expect(html).not.toContain('operational');
   });
-  it('shows No data for a component with no reading and never an operational top level', () => {
+  it('shows No data for a component with no reading and never an operational top level', async () => {
     pageLoad = {
       status: 'ready',
       asOf: 1,
@@ -159,6 +179,11 @@ describe('/status components', () => {
             state: 'operational',
             basis: 'reading',
             reading: { state: 'operational', observedAt: '2026-10-23T11:59:00.000Z', source: 'TEST probe' },
+            uptime: [
+              { date: '2026-10-21', state: 'operational' },
+              { date: '2026-10-22', state: 'degraded' },
+              { date: '2026-10-23', state: 'operational' },
+            ],
           }),
           row({ id: 'b', name: 'Beta' }),
         ],
@@ -167,10 +192,22 @@ describe('/status components', () => {
     const html = renderToString(<StatusPage />);
     expect(html).toContain('Not every component has a current reading');
     expect(html).toContain('No data');
-    expect(html.replace(/<!-- -->/g, '')).toContain('Reading from TEST probe at 2026-10-23 11:59 UTC');
-    expect(html).not.toContain('All components report operational');
+    expect(html).not.toContain('Everything is working');
     expect(html).not.toMatch(/\d+(\.\d+)?\s?%/);
-    expect(html.match(/data-state="empty"/g)).toHaveLength(6);
+    expect(html.match(/data-state="empty"/g)).toHaveLength(3);
+    const said = html.replace(/<!-- -->/g, '');
+    expect(said).toContain('2 of 3 days up');
+    expect(said).toContain(
+      '<span class="app-bento__label">Up, 3 days</span></span><span class="app-bento__value app-num">2 of 3 days</span>',
+    );
+    const { ComponentDetail } = await import('./status-room/StatusComponents');
+    const alpha = renderToString(
+      <ComponentDetail
+        row={row({ basis: 'reading', reading: { state: 'operational', observedAt: '2026-10-23T11:59:00.000Z', source: 'TEST probe' } })}
+        uptimeDays={3}
+      />,
+    );
+    expect(alpha.replace(/<!-- -->/g, '')).toContain('Reading from TEST probe at 2026-10-23 11:59 UTC');
   });
   it('says the uptime window is not set and draws no strip', () => {
     pageLoad = {
@@ -186,7 +223,7 @@ describe('/status components', () => {
     expect(html).toContain('Uptime window is not set');
     expect(html).not.toContain('status-uptime-trading');
   });
-  it('shows an incident with its timeline, newest first, and the affected component by name', () => {
+  it('shows an incident with its timeline, newest first, and the affected component by name', async () => {
     pageLoad = {
       status: 'ready',
       asOf: 1,
@@ -211,8 +248,11 @@ describe('/status components', () => {
     };
     const html = renderToString(<StatusPage />);
     expect(html).toContain('Partial outage');
-    expect(html).toContain('From a published incident');
     expect(html.replace(/<!-- -->/g, '')).toContain('Affects: Trading');
+    const { ComponentDetail } = await import('./status-room/StatusComponents');
+    expect(
+      renderToString(<ComponentDetail row={row({ state: 'partial_outage', basis: 'incident', incidentId: 'i1' })} uptimeDays={3} />),
+    ).toContain('From a published incident');
     expect(html.indexOf('Fix deployed')).toBeLessThan(html.indexOf('Investigating'));
   });
   it('shows a published postmortem under its resolved incident, and says so when postmortems cannot be read', () => {
@@ -248,7 +288,6 @@ describe('/status components', () => {
     expect(html).toContain('Couldn’t load postmortems');
     expect(html).not.toContain('status-postmortem-i2');
     expect(html).toContain('Deposits delayed');
-    // With only open incidents nothing could be missing, so a failed read says nothing.
     pageLoad = {
       status: 'ready',
       asOf: 1,

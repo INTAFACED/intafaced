@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * D26-P2-04 — fleet tip-image law (executable).
- *
- * Local `pnpm platform:up` must build from this tree. Staging must tag a
- * GHCR digest onto the unqualified compose name and `up --no-build` so Hub
- * namesquatting and host-disk rebuilds cannot become the fleet.
- *
- *   pnpm fleet:tip-images
- *   node tooling/scripts/fleet-tip-image.mjs
- */
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -66,7 +56,7 @@ if (!compose) {
 const dockerfile = read('Dockerfile');
 if (!dockerfile) {
   fail('root Dockerfile missing — one image for the platform; do not split into thirteen.');
-} else if (!/FROM node:22-bookworm-slim AS base/.test(dockerfile)) {
+} else if (!/FROM node:24-bookworm-slim AS base/.test(dockerfile)) {
   fail('root Dockerfile base stage missing — this is the fleet runtime, not a new kit.');
 }
 

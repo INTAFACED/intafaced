@@ -3,7 +3,6 @@ import { moneyReason, moneyReasonFor } from './money-step';
 import type { Access } from './resolve';
 import { scopesOfAccessToken } from './session-scopes';
 
-// TEST data only. A token shaped like identity's: header.payload.signature, the payload carrying `scopes`.
 const token = (payload: unknown) =>
   `${btoa('{"alg":"HS256"}')}.${btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.sig`;
 
@@ -67,7 +66,6 @@ describe('who may begin a refund or a payout', () => {
     expect(moneyReasonFor('payout', finance, 'request')).toBeNull();
     expect(moneyReasonFor('payout', finance, 'cancel')).toBeNull();
     expect(moneyReasonFor('payout', finance, 'convert')).toBeNull();
-    // asking needs payout.request or payout.approve; converting needs payout.approve
     expect(moneyReasonFor('payout', requestOnly, 'request')).toBeNull();
     expect(moneyReasonFor('payout', requestOnly, 'convert')).toBe('Only the account owner, admins and finance can convert a settlement.');
     expect(moneyReasonFor('payout', viewer, 'request')).toBe(
@@ -76,10 +74,8 @@ describe('who may begin a refund or a payout', () => {
     expect(moneyReasonFor('payout', viewer, 'cancel')).toBe(
       'Only the account owner, admins and finance can ask for a payout or take a request back.',
     );
-    // the owner can do all of them, and refunds stay the owner's
     for (const act of ['send', 'request', 'cancel', 'convert'] as const) expect(moneyReasonFor('payout', ready(), act)).toBeNull();
     expect(moneyReasonFor('refund', finance)).toBe('Only the account owner can refund payments.');
-    // the account and session checks still apply to every action
     expect(moneyReasonFor('payout', ready({ role: 'finance', capabilities: financeCaps, accountStatus: 'suspended' }), 'request')).toBe(
       'Refunds and payouts open once your business account is active.',
     );

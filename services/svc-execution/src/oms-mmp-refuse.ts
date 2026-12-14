@@ -1,8 +1,3 @@
-/**
- * OMS MMP helpers are not the matching book. Live execute MMP/mass-quote/
- * delta/vega refuses rather than dual-implement Wave E mass quote.
- * Mill files stay mill. Do not invent quantity, delta, or vega.
- */
 export type OmsMmpUnsupportedRefuse = {
   readonly ok: false;
   readonly reason: 'mmp_unsupported';
@@ -15,7 +10,6 @@ function present(value: string | null | undefined): boolean {
   return value !== undefined && value !== null;
 }
 
-/** Extra live OMS MMP kinds and invented greeks refuse closed. Plain limits are not MMP. */
 export function refuseLiveOmsMmp(input: {
   readonly kind?: string | null;
   readonly mmp?: boolean;

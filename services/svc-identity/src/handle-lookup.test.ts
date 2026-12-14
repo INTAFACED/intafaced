@@ -6,12 +6,6 @@ import type { AuthService } from './auth/auth-service.js';
 import type { RankService } from './rank/rank-service.js';
 import { DEFAULT_HANDLE_LOOKUP_LIMIT, HandleLookupLimiter, normaliseHandleQuery } from './handle-lookup.js';
 
-/**
- * `identity.me` and `identity.users.resolveHandle` at the tRPC boundary, with a
- * stub service. The SQL itself (exact, case-insensitive, frozen and closed
- * accounts) is proved against real Postgres in `handle-lookup.pg.test.ts`.
- */
-
 const authConfig = {
   secret: 'an-identity-router-test-secret-long-enough',
   issuer: 'intafaced',
@@ -127,7 +121,6 @@ describe('identity.users.resolveHandle', () => {
     for (const bad of ['lu', 'luf%', 'lu*', 'a b c', '@@luffy', '', 'x'.repeat(33)]) {
       expect(await api.users.resolveHandle({ handle: bad })).toEqual(unknown);
     }
-    // Malformed handles never reach the database, so they cannot act as patterns.
     expect(findActiveByHandle).toHaveBeenCalledTimes(1);
   });
 
@@ -140,11 +133,9 @@ describe('identity.users.resolveHandle', () => {
     expect(refused).toMatchObject({ code: 'TOO_MANY_REQUESTS' });
     expect((refused as Error).message).toContain('identity.handle_lookup_rate_limited');
 
-    // A different caller has their own budget.
     const other = router.createCaller(await ctx({ userId: FRIEND }));
     expect(await other.users.resolveHandle({ handle: 'nobodyhere' })).toEqual({ found: false });
 
-    // The window slides: a minute later the first caller is served again.
     now += 60_001;
     expect(await api.users.resolveHandle({ handle: 'nobodyhere' })).toEqual({ found: false });
   });
@@ -156,7 +147,6 @@ describe('identity.users.resolveHandle', () => {
     await first.users.resolveHandle({ handle: 'nobodyhere' });
     await first.users.resolveHandle({ handle: 'nobodyhere' });
     await second.users.resolveHandle({ handle: 'nobodyhere' });
-    // A fresh sign-in is not a fresh budget: the fourth lookup is refused on both sessions.
     await expect(second.users.resolveHandle({ handle: 'luffy' })).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
     await expect(first.users.resolveHandle({ handle: 'luffy' })).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
   });
@@ -179,7 +169,6 @@ describe('identity.users.resolveHandle', () => {
     expect(searchPayee).not.toHaveBeenCalled();
     expect(take).not.toHaveBeenCalled();
 
-    // The same person's full session is served, and its one lookup is still unspent.
     const session = router.createCaller(await ctx());
     expect(await session.users.resolveHandle({ handle: 'luffy' })).toEqual({ found: true, userId: FRIEND, handle: 'Luffy', self: false });
   });

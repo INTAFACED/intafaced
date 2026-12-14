@@ -5,11 +5,6 @@ import {
   type SignInChallengeProof,
 } from '@intafaced/contracts/identity-signin-challenge';
 
-/**
- * Solves identity's sign-in challenge (I-signin-sessions-30) in the founder's browser: a nonce whose SHA-256 over the
- * challenge text starts with the asked number of zero bits. Yields to the page now and then and reports the tries so
- * far; gives up when the token expires, since identity would refuse the answer anyway.
- */
 export async function solveSignInChallenge(
   challenge: SignInChallenge,
   onProgress: (tries: number) => void,

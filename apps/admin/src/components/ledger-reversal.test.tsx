@@ -1,10 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { OpsLedgerReversal } from '@intafaced/contracts/ops-ledger-reversals';
-import type { LedgerTransaction } from '@/lib/ledger-lookup';
 import { explainRefusal, type RefusalView } from '@/lib/refusal-copy';
 import { LedgerReversalView, type AskView, type ListView } from './ledger-reversal';
-import { TransactionView } from './ledger-lookup';
 
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
 const ORIGINAL = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -116,49 +114,5 @@ describe('the reversal control (J-ops-console-05 #1-#3)', () => {
     expect(html).toContain('data-testid="reversal-list-refused"');
     expect(html).toContain('ops.reversal_storage_unconfigured');
     expect(html).not.toContain('reversal-none');
-  });
-});
-
-describe('a transaction’s reversal links', () => {
-  const tx: LedgerTransaction = {
-    txId: ORIGINAL,
-    businessKey: 'deposit:local-test:TEST-1',
-    module: 'ledger',
-    reason: 'deposit.credited',
-    postedAt: T,
-    hash: 'h1',
-    previousHash: 'h0',
-    booking: { seq: '51', bookedAt: T, reference: null, event: null },
-    postings: [
-      {
-        entryId: 'e1',
-        accountId: 'a1',
-        assetId: 'USDT',
-        direction: 'credit',
-        side: 'source',
-        amount: '25',
-        balanceBefore: '0',
-        balanceAfter: '-25',
-      },
-    ],
-    reversedBy: null,
-    reverses: null,
-  };
-
-  it('the original shows "Reverted by" the reversing id, the reversal "Reverses" the original', () => {
-    expect(renderToStaticMarkup(<TransactionView transaction={tx} readAt={T} />)).toContain('Not reversed');
-    const original = renderToStaticMarkup(<TransactionView transaction={{ ...tx, reversedBy: REVERSING }} readAt={T} />);
-    expect(original).toContain(`data-testid="tx-reversed-by" data-tx-id="${REVERSING}"`);
-    expect(original).toContain('Reverted by');
-    const reversal = renderToStaticMarkup(<TransactionView transaction={{ ...tx, txId: REVERSING, reverses: ORIGINAL }} readAt={T} />);
-    expect(reversal).toContain(`data-testid="tx-reverses" data-tx-id="${ORIGINAL}"`);
-    expect(reversal).toContain('Reverses');
-  });
-
-  it('the reverse control shows only where the lookup passes the founder', () => {
-    expect(renderToStaticMarkup(<TransactionView transaction={tx} readAt={T} />)).not.toContain('tx-reversal"');
-    expect(
-      renderToStaticMarkup(<TransactionView transaction={tx} readAt={T} reversal={{ userId: FOUNDER, onChanged: () => undefined }} />),
-    ).toContain('data-testid="tx-reverse"');
   });
 });

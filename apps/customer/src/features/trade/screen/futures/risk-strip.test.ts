@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import type { VenueOrder, VenuePosition } from '../../venue-api';
+import { dec, str, sub, times } from '../../../../data/decimal';
+import { lossInCents, restingLines, riskOf, sizeFromRisk } from './risk-strip';
+
+const position = (over: Partial<VenuePosition>): VenuePosition =>
+  ({
+    symbol: 'BTC-PERP',
+    side: 'long',
+    size: '0.5',
+    entryPrice: '96000',
+    markPrice: '97000',
+    unrealisedPnl: '500',
+    ...over,
+  }) as VenuePosition;
+const trigger = (over: Partial<VenueOrder> & { at: string; role: string }): VenueOrder =>
+  ({
+    symbol: 'BTC-PERP',
+    side: 'sell',
+    type: 'trigger',
+    reduceOnly: true,
+    remaining: '0.5',
+    trigger: { price: over.at, source: 'mark', role: over.role, state: 'waiting', triggeredAt: null, failure: null },
+    ...over,
+  }) as VenueOrder;
+
+const gross = (p: VenuePosition, price: string) => {
+  const move = times(sub(dec(price)!, dec(p.entryPrice)!), dec(p.size)!);
+  return str(p.side === 'long' ? move : -move);
+};
+const unknown = () => null;
+
+describe('riskOf (J-derivatives-32 #1)', () => {
+  it('totals a long at its stop and its target, with each figure from the net it is given', () => {
+    const r = riskOf([position({})], [trigger({ at: '95000', role: 'stop_loss' }), trigger({ at: '98500', role: 'take_profit' })], gross);
+    expect(r).toMatchObject({ open: '500', ifStops: '-500', ifTargets: '1250', noStop: [], noTarget: [], feesUnknown: false, count: 1 });
+  });
+  it('signs a short the other way, and only counts triggers on the side that closes it', () => {
+    const short = position({ side: 'short', entryPrice: '3400', size: '2', unrealisedPnl: '-20' });
+    const r = riskOf(
+      [short],
+      [
+        trigger({ symbol: 'BTC-PERP', side: 'buy', at: '3500', role: 'stop_loss' }),
+        trigger({ side: 'sell', at: '3300', role: 'take_profit' }),
+      ],
+      gross,
+    );
+    expect(r.ifStops).toBe('-200');
+    expect(r.noTarget).toEqual(['BTC-PERP']);
+    expect(r.ifTargets).toBeNull();
+  });
+  it('a position with no stop is named, and there is no stop total in its place, never its open result', () => {
+    const long = position({});
+    const short = position({ symbol: 'ETH-PERP', side: 'short', entryPrice: '3000', size: '1', unrealisedPnl: '12.5' });
+    const r = riskOf([long, short], [trigger({ at: '95000', role: 'stop_loss' }), trigger({ at: '98500', role: 'take_profit' })], gross);
+    expect(r).toMatchObject({ ifStops: null, noStop: ['ETH-PERP'], ifTargets: '1250', noTarget: ['ETH-PERP'] });
+  });
+  it('with a fee not known, no total after fees is shown', () => {
+    const r = riskOf([position({})], [trigger({ at: '95000', role: 'stop_loss' })], unknown);
+    expect(r).toMatchObject({ ifStops: null, feesUnknown: true });
+  });
+  it("open P&L is the close at the mark after fees in and out, never the venue's before-fee figure (#12032)", () => {
+    const fresh = position({ size: '0.01', entryPrice: '60010', markPrice: '60010', unrealisedPnl: '0' });
+    const afterFees = (p: VenuePosition, price: string) => {
+      const close = times(dec(price)!, dec(p.size)!);
+      return str(sub(sub(dec(gross(p, price))!, dec('0.30005')!), (close * 55n) / 100_000n));
+    };
+    expect(riskOf([fresh], [], afterFees).open).toBe('-0.630105');
+    expect(riskOf([fresh], [], unknown)).toMatchObject({ open: null, feesUnknown: true });
+  });
+  it('names why a figure is not known: a fee unpublished on any position in it, else opening fills out of history (#12053)', () => {
+    const eth = position({ symbol: 'ETH-PERP', entryPrice: '3000', size: '1', markPrice: '3010' });
+    const ethStop = trigger({ symbol: 'ETH-PERP', at: '2900', role: 'stop_loss' });
+    const orders = [trigger({ at: '95000', role: 'stop_loss' }), trigger({ at: '98500', role: 'take_profit' }), ethStop];
+    const why = (p: VenuePosition): 'fees' | 'history' => (p.symbol === 'ETH-PERP' ? 'fees' : 'history');
+    const r = riskOf([position({}), eth], orders, unknown, why);
+    expect(r.unknownBecause).toEqual({ open: 'fees', ifStops: 'fees', ifTargets: 'history' });
+    expect(riskOf([position({})], orders, gross, why).unknownBecause).toEqual({ open: null, ifStops: null, ifTargets: null });
+    expect(riskOf([position({})], orders, unknown).unknownBecause).toEqual({ open: 'fees', ifStops: 'fees', ifTargets: 'fees' });
+  });
+});
+
+describe('sizeFromRisk', () => {
+  const fees = { venueInBps: '4.5', venueOutBps: '4.5', builderBps: '1' };
+  const base = { risk: '50', entry: '3000', stop: '2950', mark: '3000', lot: '0.001', side: 'buy' as const, fees, minNotional: null };
+  it('refuses, naming why, rather than guessing', () => {
+    expect(sizeFromRisk({ ...base, stop: '' })).toEqual({ ok: false, reason: 'no_stop' });
+    expect(sizeFromRisk({ ...base, entry: null })).toEqual({ ok: false, reason: 'no_entry' });
+    expect(sizeFromRisk({ ...base, risk: 'abc' })).toEqual({ ok: false, reason: 'no_risk' });
+    expect(sizeFromRisk({ ...base, fees: { ...fees, builderBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
+    expect(sizeFromRisk({ ...base, fees: { ...fees, venueOutBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
+    const unread = { ...fees, venueUnread: true };
+    expect(sizeFromRisk({ ...base, fees: { ...unread, venueOutBps: null } })).toEqual({ ok: false, reason: 'fee_unread' });
+    expect(sizeFromRisk({ ...base, fees: { ...unread, builderBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
+  });
+});
+
+describe('restingLines', () => {
+  const limit = (over: Partial<VenueOrder>): VenueOrder =>
+    ({
+      symbol: 'BTC-PERP',
+      side: 'buy',
+      type: 'limit',
+      price: '95000',
+      remaining: '0.05',
+      status: 'open',
+      reduceOnly: false,
+      ...over,
+    }) as VenueOrder;
+  it("draws each of the market's resting limit orders at its price with what is left of it", () => {
+    const orders = [
+      limit({}),
+      limit({ side: 'sell', price: '99000', remaining: '0.02', status: 'partially_filled' }),
+      limit({ symbol: 'ETH-PERP' }),
+      limit({ status: 'canceled' }),
+      limit({ remaining: '0' }),
+      trigger({ at: '95000', role: 'stop_loss' }),
+    ];
+    expect(restingLines('BTC-PERP', orders)).toEqual([
+      { price: '95000', side: 'buy', size: '0.05' },
+      { price: '99000', side: 'sell', size: '0.02' },
+    ]);
+  });
+});
+
+describe('lossInCents', () => {
+  it('rounds the loss at the stop up to the cent and writes both places', () => {
+    expect(lossInCents('249.997320192', '250')).toBe('250.00');
+    expect(lossInCents('49.969605', '50')).toBe('49.97');
+    expect(lossInCents('10.5896525', '12')).toBe('10.59');
+    expect(lossInCents('12.3', '50')).toBe('12.30');
+    expect(lossInCents('7', '50')).toBe('7.00');
+    expect(lossInCents('1234.5', '5000')).toBe('1234.50');
+  });
+
+  it('shows the exact loss where the cent above it would read more than the risk typed', () => {
+    expect(lossInCents('49.9985', '49.999')).toBe('49.9985');
+    expect(lossInCents('49.9985', ' 50 ')).toBe('50.00');
+  });
+});

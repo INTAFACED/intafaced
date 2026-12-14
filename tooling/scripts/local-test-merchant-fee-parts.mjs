@@ -22,7 +22,6 @@ import { planPricingLayer } from './local-test-merchant-pricing.mjs';
 const FEE_PARTS_USAGE = 'usage: local-test-merchant-fee-parts.mjs <merchantId>';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** TEST VALUE merchant-layer fee: 1.00% + 0.50 USDT on every payment, no minimum or maximum; the platform keeps fractions. */
 export const JOURNEY_FEE_PARTS_RULE = {
   assetCode: 'USDT',
   bands: [{ fromAmount: '0', feeBps: 100, flatFee: '0.5' }],
@@ -30,24 +29,17 @@ export const JOURNEY_FEE_PARTS_RULE = {
   roundingBeneficiary: 'platform',
 };
 
-/** The merchant id, lower-cased, or null. Everything is refused before the stack is touched. */
 export function feePartsArgs(argv) {
   if (argv.length !== 1 || !UUID.test(String(argv[0] ?? ''))) return null;
   return { merchantId: argv[0].toLowerCase() };
 }
 
-/**
- * Whether the merchant layer must be set, and from which version. svc-pay versions a merchant-layer pricing change by the
- * merchant's control profile (`founderAdmin.control.merchant.get` version, control/changes.ts pricingVersion), not by its
- * rules: a tier move bumps it, so the rules' own versions would end the change `conflict`.
- */
 export function feePartsPlan({ live, profile }) {
   const same = planPricingLayer({ live, wanted: [JOURNEY_FEE_PARTS_RULE] }).kind === 'exists';
   const version = String(profile?.version ?? '0');
   return same ? { kind: 'exists', version } : { kind: 'set', expectedVersion: version };
 }
 
-/** Request ids are business keys: the same change from the same version is the same request. */
 export const feePartsRequestId = (merchantId, expectedVersion) => populateUuid(`journey-fee-parts-${merchantId}-v${expectedVersion}`);
 
 async function founderPair(log) {

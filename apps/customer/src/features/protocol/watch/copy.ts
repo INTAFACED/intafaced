@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for the address page and the account's watched addresses (/chain/address/:address, /chain/watchlist).
- * English only for now; other languages fall back to it. A watch is private to its account and moves nothing.
- */
 const en = {
   pageTitle: 'Address {address}',
   notFoundTitle: 'Not an address',

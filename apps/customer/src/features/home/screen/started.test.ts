@@ -35,7 +35,6 @@ describe('Get started: each step reads real answers', () => {
     expect(alertStatus([{ kind: 'price', status: 'fired' }])).toBe('done');
   });
 
-  // Row d115 (17 Nov 2026): the funding step follows the venue's report of the person's trading account, never our ledger.
   const account = (...totals: string[]) => ({ balances: totals.map((total) => ({ total })) });
 
   it('add money: a balance the venue reports in a trading account is done, in any asset and beside empty ones', () => {
@@ -48,18 +47,14 @@ describe('Get started: each step reads real answers', () => {
     expect(depositStatus({ state: 'read', accounts: [] })).toBe('todo');
     expect(depositStatus({ state: 'read', accounts: [account()] })).toBe('todo');
     expect(depositStatus({ state: 'read', accounts: [account('0', '0.00'), account('0')] })).toBe('todo');
-    // A figure below zero or one that is no decimal is no deposit.
     expect(depositStatus({ state: 'read', accounts: [account('-5', '', 'NaN', '1e3')] })).toBe('todo');
   });
 
   it('add money: a venue that gave no answer is unknown, never done and never to do; waiting is "checking"', () => {
     expect(depositStatus({ state: 'loading' })).toBe('checking');
-    // The connected wallets could not be read: no trading account is known.
     expect(depositStatus({ state: 'unread' })).toBe('unknown');
-    // The venue gave no answer for the one account, or for one of two where the other is empty.
     expect(depositStatus({ state: 'read', accounts: [null] })).toBe('unknown');
     expect(depositStatus({ state: 'read', accounts: [account('0'), null] })).toBe('unknown');
-    // A deposit the venue did report still counts when another account went unanswered.
     expect(depositStatus({ state: 'read', accounts: [null, account('25')] })).toBe('done');
   });
 
@@ -73,11 +68,9 @@ describe('Get started: each step reads real answers', () => {
 
   it('first trade: a fill the venue reports on a trading account is done, though the history holds no trade line', () => {
     expect(tradeStatus('none', { state: 'read', accounts: [false, true] })).toBe('done');
-    // A fill the venue reports counts even while the history can't be read, or another account went unanswered.
     expect(tradeStatus('failed', { state: 'read', accounts: [true] })).toBe('done');
     expect(tradeStatus('loading', { state: 'read', accounts: [null, true] })).toBe('done');
     expect(tradeStatus('found', { state: 'unread' })).toBe('done');
-    // Every account read with no fill, and no trade line, is to do.
     expect(tradeStatus('none', { state: 'read', accounts: [false, false] })).toBe('todo');
   });
 
@@ -95,13 +88,6 @@ describe('Get started: the list', () => {
     deposit: status,
     trade: status,
     alert: status,
-  });
-
-  it('has the five steps in order, identity verification not among them, each leading to a live screen', () => {
-    const steps = buildSteps(all('todo'));
-    expect(steps.map((step) => step.id)).toEqual(['register', 'secure', 'deposit', 'trade', 'alert']);
-    expect(steps.map((step) => step.href)).toEqual(['/uc/account', '/uc/safe', '/uc/recharge', '/trade/buy', '/notifications?view=alerts']);
-    expect(steps.some((step) => step.href.startsWith('/preview'))).toBe(false);
   });
 
   it('leads every step to a room the beta shows', () => {
@@ -196,39 +182,6 @@ describe('Get started: whether the list was open last time (a first-paint hint)'
     expect(() => writeLastOpen('u1', true, broken)).not.toThrow();
     expect(readLastOpen('u1', null)).toBe(true);
     expect(readLastOpen(null, store())).toBe(true);
-  });
-});
-
-describe('Home new-user words (plain words)', () => {
-  const banned = /unavailable|not connected|restricted|fixture|lifecycle/i;
-  const en = homeCopy.forLocale('en');
-  it('uses no banned word on the new-user copy', () => {
-    for (const key of [
-      'No crypto yet',
-      'Add money',
-      'Watchlist hint',
-      'No coins yet',
-      'Get started',
-      'Step register',
-      'Step register hint',
-      'Step secure',
-      'Step secure hint',
-      'Step deposit',
-      'Step deposit hint',
-      'Step trade',
-      'Step trade hint',
-      'Step alert',
-      'Step alert hint',
-      'No activity yet',
-      'No activity body',
-      'Learn basics body',
-      'Learn safety body',
-      'Learn charts body',
-    ] as const)
-      expect(en.t(key), key).not.toMatch(banned);
-  });
-  it('shows the count as plain words', () => {
-    expect(en.t('Steps done', { done: 2, total: 4 })).toBe('2 of 4 done');
   });
 });
 

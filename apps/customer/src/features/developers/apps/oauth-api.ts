@@ -1,7 +1,3 @@
-/**
- * The customer app's calls to the identity service's OAuth provider (`identity.oauth.*`, tRPC through the edge), each by
- * its record, so a reply that does not match the record is refused, never shown.
- */
 import { oauthAppRequestId, type OAuthApp, type OAuthAuthorizeRequest, type OAuthRegisterAppInput } from '@intafaced/contracts/oauth';
 import {
   IDENTITY_OAUTH_APPS_LIST,
@@ -19,17 +15,14 @@ export const readApps = (api: ApiClient, signal?: AbortSignal) => api.call(IDENT
 
 export type RegisterFields = Omit<OAuthRegisterAppInput, 'requestId'>;
 
-/** One request id per (developer, app name), so a double click or a retry after a lost reply returns the first app. */
 export const registerApp = (api: ApiClient, userId: string, fields: RegisterFields, signal?: AbortSignal) =>
   api.call(IDENTITY_OAUTH_APPS_REGISTER, { ...fields, requestId: oauthAppRequestId(userId, fields.name) }, { signal });
 
-/** Changes only after a roll lands, so a retry of the same click repeats the same roll and shows no second secret. */
 const rollRequestId = (app: Pick<OAuthApp, 'id' | 'secretRolledAt'>) => `oauth-roll:${app.id}:${app.secretRolledAt ?? 'first'}`;
 
 export const rollSecret = (api: ApiClient, app: Pick<OAuthApp, 'id' | 'secretRolledAt'>, signal?: AbortSignal) =>
   api.call(IDENTITY_OAUTH_APPS_ROLL_SECRET, { appId: app.id, requestId: rollRequestId(app) }, { signal });
 
-/** The owner's code and token lifetimes; a `null` one means apps cannot sign anyone in yet (`oauth.lifetime_unset`). */
 export const readLifetimes = (api: ApiClient, signal?: AbortSignal) => api.call(IDENTITY_OAUTH_LIFETIMES, undefined, { signal });
 
 export const previewAuthorize = (api: ApiClient, request: OAuthAuthorizeRequest, signal?: AbortSignal) =>

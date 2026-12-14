@@ -18,7 +18,6 @@ import {
 import { guard, mapError, opsProcedure, refusalOf, requireOpsMfa } from './kit.js';
 import type { CampaignServices } from '../router.js';
 
-/** The risk review (J-campaigns-18). */
 export function riskRoutes({ risk }: CampaignServices) {
   const riskOf = (): RiskService => {
     if (!risk) throw new CampaignsError('campaigns.store_unwired', 'The risk review is not wired');
@@ -26,7 +25,6 @@ export function riskRoutes({ risk }: CampaignServices) {
   };
   return {
     customer: {
-      /** The signed-in customer's own risk case and their appeal (J-campaigns-18 #5). */
       risk: router({
         mine: scopedProcedure('campaigns:read', guard)
           .output(myRiskCaseSchema)
@@ -50,10 +48,6 @@ export function riskRoutes({ risk }: CampaignServices) {
       }),
     },
     ops: {
-      /**
-       * The risk review desk (J-campaigns-18): signals, the queue, one account's case, withholding a held reward, revoking
-       * an account's rewards, and the appeal's decision by a second person. The operator is recorded from their own token.
-       */
       risk: router({
         signal: opsProcedure
           .input(riskSignalInputSchema)

@@ -1,11 +1,3 @@
-/**
- * The founder console (apps/admin) for the look gate, with no stack: its production build under `next start`, pointed at
- * a stand-in Edge that answers only the founder check (identity `accountControls.operatorStatus`: this TEST founder is
- * enabled) and refuses every other call with a typed 503, so each console room shows its own refuse state inside the
- * signed-in shell. The session cookie is sealed here the way apps/admin/src/lib/founder-session.ts seals it, with a
- * secret made for this run; a room that lands on /login instead is reported, so a change to that format cannot pass
- * unseen. Nothing here reaches a service.
- */
 import { spawn } from 'node:child_process';
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -19,7 +11,6 @@ const REFUSAL = {
   error: { message: 'The look gate renders rooms without services.', data: { code: 'look_gate.no_services', httpStatus: 503 } },
 };
 
-/** The console's static rooms: every `page.tsx` under `(console)` with no dynamic segment, plus the sign-in page. */
 export function adminRoutes(root) {
   const base = join(root, 'apps/admin/src/app/(console)');
   const out = existsSync(join(root, 'apps/admin/src/app/login/page.tsx')) ? ['/login'] : [];
@@ -27,7 +18,6 @@ export function adminRoutes(root) {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) {
-        // Dynamic segments, Next's private (_x) and slot (@x) folders, and the test-only route probe are no rooms.
         if (!/^[[_@]/.test(name) && !(dir === base && name === 'route-probe')) walk(path);
       } else if (name === 'page.tsx') {
         const route =
@@ -44,7 +34,6 @@ export function adminRoutes(root) {
   return [...new Set(out)].sort();
 }
 
-/** The sealed founder session cookie value (AES-256-GCM, AAD `<cookie>\n<origin>\nv1`, as founder-session.ts). */
 export function sealSession(session, key, origin) {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
@@ -53,7 +42,6 @@ export function sealSession(session, key, origin) {
   return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64url');
 }
 
-/** What the stand-in Edge answers for one request path: the founder check, or the refusal. */
 export function edgeAnswer(path) {
   if (/^\/api\/identity\/trpc\/accountControls\.operatorStatus(?:\?|$)/.test(path))
     return {
@@ -63,10 +51,8 @@ export function edgeAnswer(path) {
   return { status: 503, json: REFUSAL };
 }
 
-/** How many times the console is started again after its port was briefly held by another socket. */
 const ADMIN_REBINDS = 4;
 
-/** Whether the console's output says its port was taken (and nothing else stopped it). */
 export function isAddressInUse(log) {
   return /\bEADDRINUSE\b/.test(log);
 }
@@ -78,11 +64,6 @@ function listen(server, port) {
   });
 }
 
-/**
- * Starts the stand-in Edge and the console. Returns `{ origin, cookie, stop }`, where `cookie` is a Playwright cookie
- * for a signed-in TEST founder. The console's server runs with its clock at `now` (frozen-clock.cjs), as the pages' is.
- * Throws, naming the build step, when there is no console build.
- */
 export async function startAdmin(root, { now, port: ADMIN_PORT }) {
   const dir = join(root, 'apps/admin');
   if (!existsSync(join(dir, '.next/BUILD_ID')))
@@ -92,11 +73,8 @@ export async function startAdmin(root, { now, port: ADMIN_PORT }) {
     res.writeHead(a.status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(a.json));
   });
-  // Fixed ports: the console prints its own settings (EDGE_URL, ADMIN_ORIGIN), so a port drawn per run would change the
-  // shot. One gate run holds them at a time (each CI shard is its own runner).
   const edgePort = await listen(edge, ADMIN_PORT + 1);
   const port = ADMIN_PORT;
-  // The ready check below would accept any server on the port, so make sure it is ours to take.
   const probe = http.createServer();
   await listen(probe, port).catch((error) => {
     edge.close();
@@ -105,8 +83,6 @@ export async function startAdmin(root, { now, port: ADMIN_PORT }) {
   await new Promise((ok) => probe.close(ok));
   const origin = `http://127.0.0.1:${port}`;
   const key = randomBytes(32);
-  // A clean environment: a setting the caller happens to hold (ADMIN_MODULES, LAUNCH_DROP, a posture variable) would
-  // change what the console renders, so only the path and the gate's own values go in.
   const env = {
     PATH: process.env.PATH ?? '',
     HOME: process.env.HOME ?? '',
@@ -117,7 +93,6 @@ export async function startAdmin(root, { now, port: ADMIN_PORT }) {
     ADMIN_SESSION_SECRET: key.toString('base64url'),
     NEXT_TELEMETRY_DISABLED: '1',
     LOOK_GATE_NOW: String(now),
-    // Next to this file, so CI's copy of the gate from main preloads main's clock, never the pull request's.
     NODE_OPTIONS: `--require "${fileURLToPath(new URL('./frozen-clock.cjs', import.meta.url))}"`,
   };
   const command = [join(dir, 'node_modules/next/dist/bin/next'), 'start', '--port', String(port), '--hostname', '127.0.0.1'];
@@ -134,10 +109,7 @@ export async function startAdmin(root, { now, port: ADMIN_PORT }) {
     next.kill('SIGTERM');
     edge.close();
   };
-  // A gate run that throws never reaches stop(): the console must not outlive it and hold the port.
   process.once('exit', () => next.kill('SIGTERM'));
-  // 47310 sits in Linux's ephemeral range, so a loopback connection made between the probe above and the console's own
-  // bind can hold it for a moment (EADDRINUSE, issue #7584). Only that refusal starts the console again, a few times.
   let rebinds = 0;
   for (let i = 0; ; i++) {
     const up = await fetch(`${origin}/login`)

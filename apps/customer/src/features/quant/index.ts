@@ -1,4 +1,3 @@
-// Kept in the order Quant.tsx imported these files, so any stylesheet they bring loads in the same order.
 export { limitsCopy } from './limits-copy';
 export { researchCopy } from './research-copy';
 export { PYTHON_TEMPLATE } from './python-template';
@@ -15,3 +14,4 @@ export { QuantRooms } from './QuantRooms';
 export { PaperOrders } from './PaperOrders';
 export { quantRoute } from './QuantRoutes';
 export { BacktestRoom } from './BacktestRoom';
+export { LiveDeployWizard } from './LiveDeploy';

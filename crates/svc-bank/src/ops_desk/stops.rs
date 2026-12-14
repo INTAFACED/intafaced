@@ -1,12 +1,3 @@
-//! The operator's partner stop as the desk reads and changes it (`partner/partner-stops.ts`: `list`, `historyOf`, `set`)
-//! and what the stops refused, counted (`partner/partner-refusals.ts`: `recent`). The stop itself, asked before every
-//! partner instruction, and the count it writes are slice `partner`'s (`partner::custody::assert_stop_open`).
-//!
-//! No row means never stopped. A change names the revision it was made against; its history row carries the business
-//! key `ops-partner-stop:<partner>:<revision>`, so a retry of the same change replays and a different change on the same
-//! revision refuses `bank.ops_revision_conflict`. The second person's approval is consumed after the checks and before
-//! the write.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::js_trim;
@@ -16,7 +7,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{in_tx, pg, with};
 
-/// `PARTNER_STOP_KINDS`, in their order.
 pub const KINDS: [&str; 5] = [
     "bank_move",
     "card_hold",
@@ -25,7 +15,6 @@ pub const KINDS: [&str; 5] = [
     "card_refund",
 ];
 
-/// `normalKinds`: the known kinds among these, in `KINDS`' order, each once.
 pub fn normal_kinds(kinds: &[String]) -> Vec<String> {
     KINDS
         .iter()
@@ -38,13 +27,10 @@ fn kinds_json(kinds: &[String]) -> Json {
     Json::Array(kinds.iter().map(|k| Json::str(k.clone())).collect())
 }
 
-/// `PartnerStopState`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StopState {
     pub partner_id: String,
-    /// Sorted; empty when nothing is stopped.
     pub stopped_kinds: Vec<String>,
-    /// 0 when the partner has never been stopped.
     pub revision: i64,
     pub reason: Option<String>,
     pub approved_by: Option<String>,
@@ -67,12 +53,10 @@ impl StopState {
         ]
     }
 
-    /// `stopState`, in its schema's key order.
     pub fn json(&self) -> Json {
         Json::Object(self.fields())
     }
 
-    /// `stopState.extend({ replayed })`.
     pub fn json_replayed(&self, replayed: bool) -> Json {
         let mut f = self.fields();
         f.push(("replayed".to_owned(), Json::Bool(replayed)));
@@ -80,7 +64,6 @@ impl StopState {
     }
 }
 
-/// `partnerStopChangeKey`.
 pub fn change_key(partner_id: &str, revision: i64) -> String {
     format!("ops-partner-stop:{partner_id}:{revision}")
 }
@@ -100,7 +83,6 @@ fn state_of(r: &Row) -> Result<StopState, Refusal> {
     })
 }
 
-/// `list`: every partner ever stopped, by id.
 pub fn list(c: &mut impl GenericClient) -> Result<Vec<StopState>, Refusal> {
     c.query(
         &format!("SELECT {STATE_COLS} FROM bank.partner_stops ORDER BY partner_id"),
@@ -132,7 +114,6 @@ fn state(c: &mut impl GenericClient, partner_id: &str) -> Result<StopState, Refu
     }
 }
 
-/// One history row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryRow {
     pub partner_id: String,
@@ -145,7 +126,6 @@ pub struct HistoryRow {
 }
 
 impl HistoryRow {
-    /// `stopState.omit({ updatedAt }).extend({ changeKey, at })`.
     pub fn json(&self) -> Json {
         Json::Object(vec![
             ("partnerId".to_owned(), Json::str(self.partner_id.clone())),
@@ -175,7 +155,6 @@ fn history_of_row(r: &Row) -> Result<HistoryRow, Refusal> {
     })
 }
 
-/// `historyOf`: a partner's changes, newest first.
 pub fn history_of(
     c: &mut impl GenericClient,
     partner_id: &str,
@@ -208,11 +187,9 @@ fn history_at(
     .transpose()
 }
 
-/// `PartnerStopChange` without its consume.
 pub struct Change<'a> {
     pub partner_id: &'a str,
     pub stopped_kinds: &'a [String],
-    /// The revision the operator saw. The change becomes revision + 1.
     pub expected_revision: i64,
     pub reason: &'a str,
 }
@@ -249,11 +226,8 @@ fn replay(
     })
 }
 
-/// `Number.MAX_SAFE_INTEGER`.
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
 
-/// `set`: the change and whether it replays one already made. `consume` spends the second person's approval and names
-/// the approver; it runs only after the reason, the kinds, the replay and the revision are checked.
 pub fn set(
     store: &crate::db::Store,
     change: &Change<'_>,
@@ -332,7 +306,6 @@ pub fn set(
             )
             .map_err(|e| pg(&e))?;
         if inserted.is_empty() {
-            // A first-revision race: no row to lock, and the other change won the key.
             if let Some(raced) = history_at(tx, change.partner_id, revision)? {
                 return replay(&raced, change, &kinds, reason).map(|s| (s, true));
             }
@@ -364,19 +337,15 @@ pub fn set(
     })
 }
 
-/// `PartnerRefusalCount`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefusalCount {
-    /// UTC day, `YYYY-MM-DD`.
     pub day: String,
     pub refused_by: String,
     pub cause: String,
     pub kind: String,
-    /// A count, as a decimal string.
     pub count: String,
 }
 
-/// `PartnerRefusalCounts.recent`: the last `days` UTC days, newest first, and the first day ever counted.
 pub fn recent_refusals(
     c: &mut impl GenericClient,
     days: i32,

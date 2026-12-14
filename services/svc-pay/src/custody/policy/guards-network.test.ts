@@ -7,15 +7,12 @@ import { evaluatePolicy } from './engine.js';
 import { createCustodyPolicyGuards, GUARD_CUSTODY_POLICY_BLOCKED } from './guards.js';
 import type { PolicyRule } from './schemas.js';
 
-// A rule's `networks` names chain networks, so the guard matches it against the withdrawal's network, as
-// `simulate` does, never against the rail id (`crypto-native`).
 const rules: PolicyRule[] = [
   { id: 'block-ethereum', action: 'block', match: { networks: ['ethereum'] } },
   { id: 'allow-other', action: 'allow', match: {} },
 ];
 
 function guardFor(networkId: string) {
-  // Every query answers the published version; only `loadPublishedPolicy` reads the rows.
   const tx = fakeSql<Sql>([{ version: 1, rules }]);
   const guard = createCustodyPolicyGuards({ sql: tx, mode: 'required' });
   const ctx = partial<UserMoneyWithdrawalContext>({

@@ -1,4 +1,3 @@
-// volt-room: /bank/loans
 import type { z } from 'zod';
 import { Button } from '@intafaced/ui/lit';
 import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
@@ -19,11 +18,6 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 type Loan = z.infer<typeof loanSchema>;
 type Health = ProcedureOutput<typeof BANK_LOANS_HEALTH>;
 
-/**
- * `/bank/loans` on the catalogue template: the loan products the bank lists, the person's loans with each one's
- * risk, and the portfolio's loan health. Every figure is the bank's answer; each borrowing, repayment and collateral move
- * opens the money review (`open`), which the Bank's routes draw.
- */
 export function LoansRoom({ open }: { open: (spec: ActionSpec) => void }) {
   const room = useLoansRoom();
   const { limit, setLimit, products, loans, health } = room;
@@ -235,7 +229,6 @@ export function LoansRoom({ open }: { open: (spec: ActionSpec) => void }) {
     />
   );
 }
-/** Each loan's way to its details page: the payoff quote, the projection and the statement (J-bank-11 #1). */
 function LoanDetailLink({ loanId }: { loanId: string }) {
   const { t } = loanDetailCopy.useCopy();
   return (
@@ -246,7 +239,6 @@ function LoanDetailLink({ loanId }: { loanId: string }) {
     </p>
   );
 }
-/** The owner values no listed product carries yet: rate tiers and fixed terms (BK-loan-02). */
 function TermsUnset() {
   const { t } = loanApplyCopy.useCopy();
   return (

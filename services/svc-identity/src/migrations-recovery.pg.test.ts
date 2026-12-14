@@ -7,17 +7,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { postgresAvailable, type TestDatabase } from '@intafaced/db';
 import { createTestDatabase } from './fixture-truncate.testkit.js';
 
-/**
- * Native Postgres proofs for identity migrations and constraints:
- *  - Populated upgrade of `kyc_reviewed_by_ck` preserves historical reviewerless rows
- *    while rejecting any new non-pending write with missing timestamp or blank/null reviewer;
- *    its down migration restores the original constraint atomically.
- *  - Two actual `scripts/migrate.ts` processes cannot both apply or reverse one file;
- *    a failed up or down rolls back both DDL and tracking, including first-run bootstrap.
- *  - Populated reversal runs `0023_org_risk_manager.down.sql` before `0022_org_roles.down.sql`
- *    and preserves all organization memberships under the restored owner/member constraint.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const PKG = join(here, '..');
@@ -112,11 +101,9 @@ if (!available) {
       const beforeDir = copyRealMigrationsUpTo(allUps[kycCkIndex - 1]!);
       tempDirs.push(beforeDir);
 
-      // 1. Apply migrations up to just before kyc_reviewed_by_ck tightening.
       const preUp = await runMigrateProcess(db.url, ['--dir', beforeDir]);
       expect(preUp.code, preUp.stderr).toBe(0);
 
-      // 2. Seed a user and a historical reviewerless approved row (valid under 0001).
       const userId = '11111111-1111-4111-8111-111111111111';
       await db.sql`
         INSERT INTO identity.users (id, handle, email, password_hash, status)
@@ -128,24 +115,20 @@ if (!available) {
         RETURNING id
       `;
 
-      // 3. Upgrade through the real drizzle directory (applies 20261203051957_kyc_reviewed_by_ck.sql).
       const upgrade = await runMigrateProcess(db.url);
       expect(upgrade.code, upgrade.stderr).toBe(0);
 
-      // Historical row stays intact without a fabricated reviewer.
       const [afterUpgrade] = await db.sql<Array<{ status: string; reviewed_by: string | null }>>`
         SELECT status, reviewed_by FROM identity.kyc_records WHERE id = ${historical!.id}
       `;
       expect(afterUpgrade).toEqual({ status: 'approved', reviewed_by: null });
 
-      // New pending rows still work with NULL reviewed_by and reviewed_at.
       const [pending] = await db.sql<Array<{ id: string }>>`
         INSERT INTO identity.kyc_records (user_id, tier, jurisdiction, status)
         VALUES (${userId}, 'full', 'DE', 'pending')
         RETURNING id
       `;
 
-      // All new non-pending writes without timestamp or non-blank reviewer fail with 23514.
       await expect(
         db.sql`
           INSERT INTO identity.kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by)
@@ -174,15 +157,11 @@ if (!available) {
         `,
       ).rejects.toMatchObject({ code: '23514', constraint_name: 'kyc_reviewed_by_ck' });
 
-      // Valid non-pending write with timestamp and non-blank reviewer succeeds.
       await db.sql`
         UPDATE identity.kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = 'op-real'
         WHERE id = ${pending!.id}
       `;
 
-      // 4. Reverse only the kyc_reviewed_by_ck migration via the real runner:
-      //    remove earlier rows from a copy? No: run the down file atomically in a single-file dir
-      //    after keeping only the target row in __migrations, proving atomic down + original constraint restored.
       const downFile = KYC_CK_MIGRATION.replace(/\.sql$/, '.down.sql');
       const onlyCkDir = writeFixtureDir({
         [KYC_CK_MIGRATION]: '',
@@ -194,8 +173,6 @@ if (!available) {
       const downRes = await runMigrateProcess(db.url, ['--down', '--dir', onlyCkDir]);
       expect(downRes.code, downRes.stderr).toBe(0);
 
-      // Original 0001 constraint is back: accepts non-pending with reviewed_at and NULL reviewed_by,
-      // still rejects non-pending with NULL reviewed_at.
       await expect(
         db.sql`
           INSERT INTO identity.kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by)
@@ -227,7 +204,6 @@ if (!available) {
       });
       tempDirs.push(fixtureDir);
 
-      // Two actual processes race on first-run bootstrap + 0001_race_check.sql.
       const [upA, upB] = await Promise.all([
         runMigrateProcess(db.url, ['--dir', fixtureDir]),
         runMigrateProcess(db.url, ['--dir', fixtureDir]),
@@ -240,7 +216,6 @@ if (!available) {
       const tracked = await db.sql<Array<{ name: string }>>`SELECT name FROM identity.__migrations`;
       expect(tracked.map((r) => r.name)).toEqual(['0001_race_check.sql']);
 
-      // Two actual processes race on --down for 0001_race_check.sql.
       const [downA, downB] = await Promise.all([
         runMigrateProcess(db.url, ['--down', '--dir', fixtureDir]),
         runMigrateProcess(db.url, ['--down', '--dir', fixtureDir]),
@@ -255,7 +230,6 @@ if (!available) {
     });
 
     it('failed up rolls back both DDL and first-run tracking-table bootstrap, and failed down rolls back both DDL and tracking', async () => {
-      // Case A: First-run failure rolls back both DDL and identity.__migrations bootstrap.
       const dbFirstRun = await freshDb();
       const firstRunFailDir = writeFixtureDir({
         '0001_first_fail.sql': `
@@ -275,8 +249,6 @@ if (!available) {
       `;
       expect(firstTables).toEqual({ mig: null, ddl: null });
 
-      // Case B: Subsequent up failure (tracking insert trigger) and down failure (tracking delete trigger)
-      // each roll back both DDL and tracking atomically.
       const dbAtomicity = await freshDb();
       const step1Dir = writeFixtureDir({
         '0001_base.sql': `CREATE TABLE identity.atomic_base (id int PRIMARY KEY);`,
@@ -293,7 +265,6 @@ if (!available) {
       });
       tempDirs.push(step2Dir);
 
-      // Block INSERT on identity.__migrations so tracking fails after 0002 DDL runs.
       await dbAtomicity.sql.unsafe(`
         CREATE OR REPLACE FUNCTION identity.abort_mig_write() RETURNS trigger AS $$
         BEGIN
@@ -313,7 +284,6 @@ if (!available) {
       `;
       expect(afterUpFail).toEqual({ tbl: null, count: 1 });
 
-      // Drop INSERT trigger, attach DELETE trigger so down tracking fails after down DDL drops table.
       await dbAtomicity.sql.unsafe(`
         DROP TRIGGER block_mig_insert ON identity.__migrations;
         CREATE TRIGGER block_mig_delete
@@ -338,7 +308,6 @@ if (!available) {
       const upRes = await runMigrateProcess(db.url, ['--dir', upTo0023]);
       expect(upRes.code, upRes.stderr).toBe(0);
 
-      // Populate users, an org, and all four roles (admin, trader, auditor, risk-manager).
       const adminId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
       const traderId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
       const auditorId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -368,7 +337,6 @@ if (!available) {
           (${orgId}, ${riskId}, 'risk-manager')
       `;
 
-      // Reverse only 0023 and 0022 via the real runner so 0021 tables stay intact to inspect.
       await db.sql`
         DELETE FROM identity.__migrations
         WHERE name NOT IN ('0022_org_roles.sql', '0023_org_risk_manager.sql')
@@ -377,7 +345,6 @@ if (!available) {
       expect(downRes.code, downRes.stderr).toBe(0);
       expect(downRes.stdout.indexOf('0023_org_risk_manager.down.sql')).toBeLessThan(downRes.stdout.indexOf('0022_org_roles.down.sql'));
 
-      // All 4 memberships survive with translated roles under the restored owner/member CHECK.
       const members = await db.sql<Array<{ user_id: string; role: string }>>`
         SELECT user_id::text, role
         FROM identity.organization_members
@@ -391,7 +358,6 @@ if (!available) {
         { user_id: riskId, role: 'member' },
       ]);
 
-      // Restored 0021 CHECK refuses admin/trader/auditor/risk-manager now.
       await expect(
         db.sql`
           UPDATE identity.organization_members SET role = 'admin' WHERE org_id = ${orgId} AND user_id = ${adminId}

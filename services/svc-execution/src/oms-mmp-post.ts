@@ -1,36 +1,26 @@
-/**
- * Post both sides of one MMP quote as one live parent.
- * Never leave a one-sided quote. If bid or ask is below owner MQQ, refuse
- * the whole post. Refuse if MQQ is blank. Sizes are caller-supplied ledger
- * amounts; this door never invents size and does not submit to matching.
- */
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 
 export type OmsMmpPostInput = Readonly<{
-  /** Live parent identity for this two-sided quote. */
   parentClientOrderId?: string;
   quoteId?: string;
   symbol?: string;
   bidQuoteId?: string;
   askQuoteId?: string;
-  /** Owner minimum quote quantity as a ledger decimal string. Blank refuses. */
   mqq: string | null | undefined;
-  /** Bid size as a ledger decimal string. Blank refuses. */
   bidSize: string | null | undefined;
-  /** Ask size as a ledger decimal string. Blank refuses. */
   askSize: string | null | undefined;
 }>;
 
-export type OmsMmpPostRefuseReason =
+type OmsMmpPostRefuseReason =
   'missing_parent' | 'missing_quote_id' | 'mqq_blank' | 'mqq_invalid' | 'size_blank' | 'size_invalid' | 'one_sided';
 
-export type OmsMmpPostRefusal = {
+type OmsMmpPostRefusal = {
   readonly ok: false;
   readonly reason: OmsMmpPostRefuseReason;
   readonly detail: string;
 };
 
-export type OmsMmpPostAccepted = {
+type OmsMmpPostAccepted = {
   readonly ok: true;
   readonly posted: true;
   readonly parent: { readonly parentClientOrderId: string };
@@ -38,7 +28,6 @@ export type OmsMmpPostAccepted = {
   readonly symbol: string;
   readonly bidQuoteId: string;
   readonly askQuoteId: string;
-  /** Always both — MMP never posts a one-sided quote. */
   readonly sides: readonly ['bid', 'ask'];
   readonly mqq: string;
   readonly bidSize: string;
@@ -91,11 +80,6 @@ function parseSize(raw: string | null | undefined, label: string): { ok: true; v
   }
 }
 
-/**
- * Post bid and ask together as one live MMP parent.
- * Below-MQQ on either side refuses the whole post — never a one-sided leftover.
- * quoteId / bidQuoteId / askQuoteId are caller-supplied; this door does not invent ids.
- */
 export function postBothSidesMmpQuote(input: OmsMmpPostInput): OmsMmpPostResult {
   const parentClientOrderId = input.parentClientOrderId?.trim() ?? '';
   if (!parentClientOrderId) {

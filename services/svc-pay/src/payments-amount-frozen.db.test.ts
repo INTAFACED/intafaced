@@ -4,22 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 
-/**
- * pay.payments.amount, currency, and rail_adapter are the authorization.
- * 0020 refuses a change to any of them. Capture posts that amount in that
- * currency through that rail, so rewriting currency or rail_adapter would
- * move the ceiling with no compensating payment_events row.
- *
- * The suite stands the schema up the way the other pay migration suites do:
- * every forward file under drizzle/, in order, on a per-run schema. Pay SQL is
- * schema-qualified, so each file is rewritten onto that schema before apply.
- * The database is the local intafaced_test instance. This file does not start
- * Postgres.
- *
- * Amounts are decimal strings inside the SQL. A JavaScript number is never
- * passed for a payment amount.
- */
-
 const URL = process.env.TEST_DATABASE_URL!;
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');

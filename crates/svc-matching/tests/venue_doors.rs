@@ -1,37 +1,3 @@
-//! The `venue` slice's doors, proven with the TypeScript's own tests ported test for test (all under
-//! `services/svc-matching/src/`): `action-approval-consume.test.ts`, `four-eyes-open.test.ts`, `halt.router.test.ts`,
-//! `venue-kill.router.test.ts`, `prelaunch.router.test.ts`, `expire.router.test.ts`, `reduce-only-market.router.test.ts`,
-//! `post-only-market.router.test.ts`, `session.router.test.ts`, `cod-fence.router.test.ts`,
-//! `surveillance.router.test.ts` and `halt-stress.router.test.ts`. Each test is named after the TypeScript `it` it
-//! ports, prefixed with its file's topic. Each request is signed as the TypeScript signs it
-//! (`serviceAuthHeadersForBody`, the body-bound v1 signature) and sent to one `MatchingDoor`, as `app.inject` sends it
-//! to one Fastify app; an approval consumer is injected the way the TypeScript passes `options.approvals`.
-//!
-//! Where the port differs from what a TypeScript file tests, and why:
-//!
-//! - `action-approval-consume.test.ts`'s founder-attestation tests call `consumeMatchingApproval`, a helper no door
-//!   calls: every venue door runs `router.ts`'s own `consumeVenueKill`, which checks the approval's action and target
-//!   (`action_approval.wrong_action`) and a distinct approver (`action_approval.missing`) before the founder
-//!   attestation. Here each case goes through a door, so a mismatched target or action answers `wrong_action` and a
-//!   same-person approver `missing`, as `router.ts` 484-501 answers them; the attestation's own refusals stay
-//!   `not_founders`. The acting operator must be on `MATCHING_OPERATOR_IDS` to reach the consume at all (`router.ts`
-//!   467-472), so each case lists its people.
-//! - The identity client's two tests run against `svc_matching::approval::Identity` over a fake `Fetch`; the client
-//!   itself is `service_kit::approvals::IdentityClient`, whose own tests (`crates/service-kit/src/approvals.rs`) hold
-//!   every reply shape.
-//! - `expire.router.test.ts` mounts a bare `MatchingEngine`, without the wrappers `index.ts` installs. Production
-//!   installs `rulebook-refuse.ts` (`index.ts` 53), whose `delist` refuses without an owner policy, and the delist door
-//!   passes none (`router.ts` 1211). The Rust engine always runs that gate, as production does, so the two delist tests
-//!   that expect `accepted: true` assert the production answer: `delist_policy_missing`, nothing journalled, and
-//!   submits still taken.
-//! - `halt-stress.router.test.ts` calls `engine.restart(marketId)`, a method `halt-law.ts` adds that no door reaches;
-//!   the port has no such call. The halt law it holds (a cold start never reopens a halted market) is asserted here
-//!   through the remount itself.
-//! - `surveillance.router.test.ts`'s `recordOpenSurveillanceCase(engine, ...)` journals an `open_surveillance` record;
-//!   the port keeps no such call, so the record is journalled and the engine starts cold on it, as `hydrateFromJournal`
-//!   reads it.
-//! - Assertions that a constant is its string (`expect(MISSING_OPERATOR).toBe('missing_operator')`) are held by
-//!   `svc_matching::engine::venue::MISSING_OPERATOR` and asserted where they appear.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -73,7 +39,6 @@ const OA: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OB: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const OC: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const OD: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
-/// 2026-08-25T16:00:00.000Z.
 const NOW_SECONDS: i64 = 1_787_673_600;
 
 fn now_ms() -> i64 {
@@ -83,8 +48,6 @@ fn now_ms() -> i64 {
 fn now_s() -> i64 {
     NOW_SECONDS
 }
-
-// ── engines and doors ───────────────────────────────────────────────────
 
 fn engine_on(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
     MatchingEngine::new(EngineParts {
@@ -103,7 +66,6 @@ fn bare_door(engine: MatchingEngine) -> MatchingDoor {
     venue_door(engine, Box::new(Unwired), Vec::new())
 }
 
-/// The door with this approval consumer and operator list.
 fn venue_door(
     engine: MatchingEngine,
     approvals: Box<dyn Approvals>,
@@ -125,7 +87,6 @@ fn venue_door(
     .unwrap()
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require', approvals, operatorIds })`.
 fn door_with(approvals: Box<dyn Approvals>, operators: &str) -> MatchingDoor {
     venue_door(
         engine_on(Box::new(MemoryJournal::new())),
@@ -141,17 +102,13 @@ fn stub() -> Box<dyn Approvals> {
     })
 }
 
-/// The mount most files use: `stubApprovalConsumer('ops-confirm')`, `operatorIds: ['ops-1', 'ops-confirm']`.
 fn mount() -> MatchingDoor {
     door_with(stub(), "ops-1, ops-confirm")
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require' })`: the unwired consumer and nobody an operator.
 fn mount_plain() -> MatchingDoor {
     bare_door(engine_on(Box::new(MemoryJournal::new())))
 }
-
-// ── requests ────────────────────────────────────────────────────────────
 
 struct Answer {
     status: u16,
@@ -242,7 +199,6 @@ fn post(door: &MatchingDoor, url: &str, body: &Json) -> Answer {
     post_as(door, url, body, "svc-trade")
 }
 
-/// A POST with only the content type: no service, no signature.
 fn post_unsigned(door: &MatchingDoor, url: &str, body: &Json) -> Answer {
     let headers = vec![("content-type".to_owned(), "application/json".to_owned())];
     send(door, "POST", url, &body.compact(), &headers)
@@ -260,13 +216,10 @@ fn signed_get(door: &MatchingDoor, url: &str) -> Answer {
     send(door, "GET", url, "", &signed("svc-trade", ""))
 }
 
-// ── bodies ──────────────────────────────────────────────────────────────
-
 fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// `createMarketLifecycleAdmissionProof(snapshot, action)`: the snapshot in its schema's key order, hashed as parsed.
 fn proof_for(market: &str, action: &str) -> Json {
     let observed = "2026-08-25T16:00:00.000Z";
     let snapshot = Json::obj([
@@ -302,7 +255,6 @@ fn proof_for(market: &str, action: &str) -> Json {
     ])
 }
 
-/// `{ ...base, ...over }`: a key over replaces its place, a new one is appended.
 fn merge(base: Json, over: Vec<(&str, Json)>) -> Json {
     let Json::Object(mut fields) = base else {
         panic!("an object")
@@ -316,7 +268,6 @@ fn merge(base: Json, over: Vec<(&str, Json)>) -> Json {
     Json::Object(fields)
 }
 
-/// `submitBody(marketId, over)`: a GTC limit sell of 1 at 100 for `desk`.
 fn submit_body(market: &str, over: Vec<(&str, Json)>) -> Json {
     merge(
         Json::obj([
@@ -352,7 +303,6 @@ fn order(door: &MatchingDoor, market: &str, over: Vec<(&str, Json)>) -> Answer {
     )
 }
 
-/// The operator body with an approval: `{ operatorId, confirmOperatorId, approvalId, operationId }`.
 fn approved(operator: &str, confirm: &str) -> Json {
     Json::obj([
         ("operatorId", s(operator)),
@@ -410,7 +360,6 @@ fn last_record(door: &MatchingDoor) -> Json {
         .clone()
 }
 
-/// A refusal before the engine: 400 with the code and nothing journalled.
 fn refused_400(door: &MatchingDoor, a: &Answer, code: &str) {
     assert_eq!(a.status, 400, "{}", a.body.compact());
     assert_eq!(a.code(), code);
@@ -423,9 +372,6 @@ fn refused_400(door: &MatchingDoor, a: &Answer, code: &str) {
     );
 }
 
-// ── approval consumers ──────────────────────────────────────────────────
-
-/// What a consumer was asked, owned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Asked {
     approval_id: String,
@@ -439,8 +385,6 @@ struct Asked {
 
 type Seen = Arc<Mutex<Vec<Asked>>>;
 
-/// `echoingApproval(actionType, mutate)`: echoes the request, names `requester` and `approver`, attests both founders
-/// unless told otherwise, and records each request.
 struct Echo {
     action: String,
     requester: String,
@@ -490,7 +434,6 @@ impl Approvals for Echo {
     }
 }
 
-/// `sha256:` of `JSON.stringify({ actionType, ...fields })`, computed here rather than by the kit.
 fn expected_hash(payload: &str) -> String {
     let hex: String = Sha256::digest(payload.as_bytes())
         .iter()
@@ -500,8 +443,6 @@ fn expected_hash(payload: &str) -> String {
 }
 
 const FOUNDERS: &str = "founder-a, founder-b";
-
-// ── action-approval-consume.test.ts ─────────────────────────────────────
 
 #[test]
 fn approval_payload_hash_is_stable_for_the_same_halt_market() {
@@ -562,8 +503,6 @@ fn approval_the_door_asks_identity_for_exactly_this_action_target_and_version() 
     );
 }
 
-/// The local stack's `bookProposal` (`tooling/scripts/local-test-gates.mjs`): the open, halt and resume doors ask
-/// identity for exactly the proposal the stack approves, its hashes pinned on both sides (`local-test-gates.test.mjs`).
 #[test]
 fn approval_the_book_doors_ask_for_exactly_the_local_stacks_book_proposal() {
     for (action, hash) in [
@@ -668,7 +607,6 @@ fn approval_typed_in_names_without_approval_ids_refuse() {
     assert!(!flags(&door, MARKET).halted);
 }
 
-/// A fake identity: one reply, and every request it was sent.
 struct FakeIdentity {
     reply: String,
     seen: Mutex<Vec<HttpRequest>>,
@@ -696,7 +634,6 @@ fn halt_request(hash: &str) -> ConsumeInput<'_> {
     }
 }
 
-/// The consumed row identity answers, `over` laid on it, wrapped as tRPC's superjson reply.
 fn identity_reply(hash: &str, action: &str, over: Vec<(&str, Json)>) -> String {
     let row = merge(
         Json::obj([
@@ -811,7 +748,6 @@ fn approval_refuses_a_forged_or_mismatched_founder_attestation() {
         refused_400(&door, &a, code);
         a
     };
-    // The approver attested not a founder.
     let mut e = Echo::new("matching.resume");
     e.founders = (Some(false), Some(true));
     let a = resume(e, "founder-a", FOUNDERS, "action_approval.not_founders");
@@ -819,13 +755,11 @@ fn approval_refuses_a_forged_or_mismatched_founder_attestation() {
         a.text("message"),
         "the founder attestation does not match a distinct founder pair for this action"
     );
-    // The approver is the requester: the door refuses a same-person approval before the attestation.
     let mut e = Echo::new("matching.resume");
     e.requester = "requester".to_owned();
     e.approver = Some(" REQUESTER ".to_owned());
     let a = resume(e, "requester", "requester", "action_approval.missing");
     assert_eq!(a.text("message"), "the approval has no distinct approver");
-    // Another target, another action: the door refuses an approval not for itself before the attestation.
     let mut e = Echo::new("matching.resume");
     e.target = Some("halt:BTC-USDT".to_owned());
     let a = resume(e, "founder-a", FOUNDERS, "action_approval.wrong_action");
@@ -839,7 +773,6 @@ fn approval_refuses_a_forged_or_mismatched_founder_attestation() {
         FOUNDERS,
         "action_approval.wrong_action",
     );
-    // A halt approval bound to the open target.
     let mut e = Echo::new("matching.halt");
     e.founders = (None, None);
     e.target = Some("open:BTC-USDT".to_owned());
@@ -885,7 +818,6 @@ fn approval_refuses_an_approval_another_person_proposed_the_acting_operator_must
     );
     refused_400(&door, &a, "action_approval.operator_not_requester");
     assert!(!door.engine().is_listed(MARKET));
-    // Case and spacing are not a different person.
     let a = post(
         &door,
         &market_url(MARKET, "open"),
@@ -924,8 +856,6 @@ fn approval_leaves_halt_halt_all_reduce_only_and_post_only_working_without_an_at
     }
 }
 
-// ── four-eyes-open.test.ts ──────────────────────────────────────────────
-
 fn four_eyes() -> MatchingDoor {
     door_with(stub(), "ops-1, ops-confirm")
 }
@@ -961,7 +891,6 @@ fn four_eyes_refuses_open_when_the_consumed_approval_is_the_same_person_who_prop
     same.approver = Some("ops-1".to_owned());
     let door = door_with(Box::new(same), "ops-1, ops-confirm");
     let a = post(&door, &market_url(MARKET, "open"), &kill());
-    // The distinct-approver check runs before the founder attestation.
     refused_400(&door, &a, "action_approval.missing");
     assert!(!door.engine().is_listed(MARKET));
 }
@@ -977,8 +906,6 @@ fn four_eyes_opens_the_book_when_a_different_person_approved_it() {
     );
     assert!(door.engine().is_listed(MARKET));
 }
-
-// ── halt.router.test.ts ─────────────────────────────────────────────────
 
 #[test]
 fn halt_http_halt_without_confirm_refuses_no_invented_second_operator() {
@@ -1039,7 +966,6 @@ fn halt_halts_one_market_so_new_submits_refuse_and_another_market_still_takes() 
     assert!(other.flag("accepted"));
 }
 
-/// The journal stamps each record with its `seq`; a test's expected record takes the one the journal gave.
 trait WithSeq {
     fn with_seq_of(self, record: &Json) -> Json;
 }
@@ -1236,8 +1162,6 @@ fn halt_resume_missing_operator_on_resume_is_400_and_leaves_the_halt() {
     assert_eq!(MISSING_OPERATOR, "missing_operator");
 }
 
-// ── venue-kill.router.test.ts ───────────────────────────────────────────
-
 #[test]
 fn venue_kill_http_halt_all_without_confirm_refuses_no_invented_second_operator() {
     let door = mount();
@@ -1379,8 +1303,6 @@ fn venue_kill_missing_operator_on_resume_all_is_400_and_leaves_the_halt() {
     assert_eq!(MISSING_OPERATOR, "missing_operator");
 }
 
-// ── prelaunch.router.test.ts ────────────────────────────────────────────
-
 #[test]
 fn prelaunch_prelaunches_one_market_so_public_submits_refuse_and_another_market_still_takes() {
     let door = mount();
@@ -1516,8 +1438,6 @@ fn prelaunch_same_operator_confirm_refuses_prelaunch_and_open() {
     assert!(flags(&door, MARKET).prelaunch);
 }
 
-// ── expire.router.test.ts ───────────────────────────────────────────────
-
 #[test]
 fn expire_expires_one_market_so_new_submits_refuse_and_another_market_still_takes() {
     let door = mount();
@@ -1592,8 +1512,6 @@ fn expire_unsigned_caller_is_401() {
     );
 }
 
-/// The delisting as production answers it: `rulebook-refuse.ts` (installed by `index.ts`) refuses a delisting with no
-/// owner policy, and the door passes none. The TypeScript test mounts the bare engine and expects `accepted: true`.
 fn delist_refused(door: &MatchingDoor) {
     let journalled = kinds(door);
     let a = post(door, &market_url(MARKET, "delist"), &kill());
@@ -1618,7 +1536,6 @@ fn expire_delists_one_market_so_new_submits_refuse_and_another_market_still_take
     let door = mount();
     assert!(order(&door, MARKET, vec![("orderId", s(O1))]).flag("accepted"));
     delist_refused(&door);
-    // Not delisted, so the market still takes; the other market takes as the TypeScript's does.
     let next = order(&door, MARKET, vec![("orderId", s(O2))]);
     assert!(next.flag("accepted"), "{}", next.body.compact());
     assert!(order(&door, OTHER, vec![("orderId", s(O3))]).flag("accepted"));
@@ -1687,8 +1604,6 @@ fn expire_same_operator_confirm_refuses_expire_and_delist() {
     refused_400(&door, &a, "action_approval.missing");
     assert!(!flags(&door, MARKET).delisted);
 }
-
-// ── reduce-only-market.router.test.ts ───────────────────────────────────
 
 fn reduce_only_book(door: &MatchingDoor) {
     let liq = order(
@@ -1869,8 +1784,6 @@ fn reduce_only_same_operator_confirm_refuses_reduce_only_and_resume() {
     assert!(flags(&door, MARKET).reduce_only);
 }
 
-// ── post-only-market.router.test.ts ─────────────────────────────────────
-
 fn post_only_order(door: &MatchingDoor, id: &str, price: &str) -> Answer {
     order(
         door,
@@ -2018,8 +1931,6 @@ fn post_only_same_operator_confirm_refuses_post_only_and_resume() {
     assert!(flags(&door, MARKET).post_only);
 }
 
-// ── session.router.test.ts ──────────────────────────────────────────────
-
 fn cancellations(a: &Answer) -> Vec<(String, String)> {
     a.array("cancellations")
         .iter()
@@ -2145,7 +2056,6 @@ fn session_svc_execution_may_tag_cod_session_id_on_submit_and_fire_session_dead(
     assert_eq!(cancellations(&dead), pairs(&[(OA, "session_dead")]));
 }
 
-/// A POST naming a service but carrying no signature.
 fn post_named_unsigned(door: &MatchingDoor, url: &str, body: &Json, service: &str) -> Answer {
     let headers = vec![
         ("content-type".to_owned(), "application/json".to_owned()),
@@ -2201,8 +2111,6 @@ fn session_untagged_rest_stays_when_a_session_dies() {
     let depth = get(&door, &format!("/markets/{MARKET}/depth?limit=50"));
     assert_eq!(depth.text("asks.0.1"), "1");
 }
-
-// ── cod-fence.router.test.ts ────────────────────────────────────────────
 
 fn cod_body(over: Vec<(&str, Json)>) -> Json {
     let mut all = vec![("qty", s("1.25")), ("price", s("100.50"))];
@@ -2308,9 +2216,6 @@ fn cod_fence_http_one_market_halt_with_two_operators_applies_fence_does_not_inve
     assert!(flags(&door, MARKET).halted);
 }
 
-// ── surveillance.router.test.ts ─────────────────────────────────────────
-
-/// `recordOpenSurveillanceCase(engine, case)` for each, then the door over an engine started cold on that journal.
 fn mount_with_cases(cases: &[(&str, &str, &str)]) -> MatchingDoor {
     let mut journal = MemoryJournal::new();
     for (account, market, reason) in cases {
@@ -2435,8 +2340,6 @@ fn surveillance_post_fine_refuses_invented_sanction_and_posts_no_amount() {
     assert!(kinds(&door).is_empty());
 }
 
-// ── halt-stress.router.test.ts ──────────────────────────────────────────
-
 const STORM_N: usize = 24;
 const CLIP: &str = "0.25";
 const H_PLACE: &str = O2;
@@ -2551,7 +2454,6 @@ fn halt_stress_process_remount_and_engine_restart_stay_halted_do_not_invent_open
     assert!(!blocked.flag("accepted"));
     assert_eq!(blocked.rejected_code(), "market_halted");
     assert_eq!(blocked.get("fills"), &Json::Array(Vec::new()));
-    // `engine.restart` has no Rust call; the cold start above is the restart, and it left the market halted.
     assert!(flags(&remounted, MARKET).halted);
     let still = stress_order(
         &remounted,
@@ -2684,11 +2586,6 @@ fn halt_stress_burst_of_n_clips_fills_the_taker_once_each_no_double_live_no_inve
     assert!(live_ids(&door).is_empty());
 }
 
-// ── added beyond the TypeScript ─────────────────────────────────────────
-
-/// `consumeVenueKill` checks both people identity recorded against the operator list: an approver without an operator
-/// seat refuses, whoever typed the request. No TypeScript test holds this line (`router.ts`'s
-/// `!isOperator(consumed.requesterId) || !isOperator(approverId)`).
 #[test]
 fn approval_an_approver_off_the_operator_list_refuses_and_nothing_switches() {
     let door = door_with(stub(), "ops-1");

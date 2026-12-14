@@ -3,9 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { ExportsBuilder } from './exports-builder';
 import { PositionsBoard } from './positions-board';
 
-// At a phone's width (390 px) these rooms must not squeeze: the dataset switcher keeps each label whole and scrolls
-// sideways, and the positions table keeps readable column headers and scrolls sideways inside a column that cannot grow
-// past the screen. jsdom draws no layout, so this checks the markup that gives that layout.
 describe('Trade-ops rooms at phone width', () => {
   it('Exports: the dataset switcher keeps its full width inside a box that scrolls sideways', () => {
     const html = renderToStaticMarkup(<ExportsBuilder />);

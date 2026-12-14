@@ -10,9 +10,6 @@ import {
   merchantSettlementAssetsSchema,
 } from './merchant-metrics.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `merchantMetrics.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_MERCHANT_METRICS_SNAPSHOT = defineProcedure({
@@ -53,10 +50,6 @@ export const PAY_MERCHANT_METRICS_SERIES = defineProcedure({
   ],
 });
 
-/**
- * The acquiring partner's terms for this business: reserve rule, who covers a chargeback shortfall, the currencies
- * it offers and its instant payout. A term the partner has not given is `{ known: false }`, never a zero.
- */
 export const PAY_MERCHANT_METRICS_PARTNER_TERMS = defineProcedure({
   ...base,
   name: 'pay.merchantMetrics.partnerTerms',
@@ -72,7 +65,6 @@ export const PAY_MERCHANT_METRICS_PARTNER_TERMS = defineProcedure({
   ],
 });
 
-/** Each asset the business can settle in, with its ledger figures; refuses `pay.settlement_assets_unset` when no list is set. */
 export const PAY_MERCHANT_METRICS_SETTLEMENT_ASSETS = defineProcedure({
   ...base,
   name: 'pay.merchantMetrics.settlementAssets',

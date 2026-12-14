@@ -1,17 +1,9 @@
-/**
- * OMS TCA run — PX-S05 §15 read of EMS fills plus named market observations.
- *
- * Fill VWAP comes only from EMS evidence. Arrival/decision/mid/close/interval
- * benchmarks come only from licensed observations or capture records bound by
- * time/checksum. Missing book, mid, fee asset mix, checksum, or license is
- * UNAVAILABLE — never a fabricated VWAP, arrival, or mark. Does not post ledger.
- */
 import { createHash } from 'node:crypto';
 import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { CaptureLake, midFromCapture, type CaptureRecord } from '@intafaced/venue-adapter';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
 
-export const TCA_METHODOLOGY_VERSION = 'svc-execution.tca.v1' as const;
+const TCA_METHODOLOGY_VERSION = 'svc-execution.tca.v1' as const;
 
 export const TCA_BENCHMARK_CLASSES = [
   'decision',

@@ -1,12 +1,3 @@
-/**
- * What a killed trade module still lets out, and what it must not book.
- *
- * The kill switch allows `orders.cancel`, `orders.cancelAll`, and
- * `orders.massCancel`. This book is the hold arithmetic for that release:
- * a partly filled order releases its remaining hold, and a second cancel-all
- * does not release that hold again. A new order on a killed module is refused
- * before any hold is recorded.
- */
 import type { KillSwitchState } from './kill-switch.js';
 
 export interface OpenOrderHold {
@@ -27,7 +18,6 @@ export class CallerOpenOrders {
     return this.rows.get(id)?.status ?? null;
   }
 
-  /** Release each still-open remaining hold once. A later call returns nothing. */
   releaseRemaining(userId: string): { id: string; amount: string }[] {
     const released: { id: string; amount: string }[] = [];
     for (const row of this.rows.values()) {

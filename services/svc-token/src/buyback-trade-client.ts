@@ -1,23 +1,8 @@
-/**
- * Live placeIocMarketBuy: public orderbook, then an internal HMAC place.
- *
- * USER REST `POST /api/v1/orders` is the wrong door (looks like a customer
- * order). Matching HMAC `POST /markets/:marketId/orders` is published only
- * for svc-trade / svc-execution — svc-token is unmapped. Trade has
- * no `/internal/orders`. Non-empty book therefore refuses unpublished
- * (`token.buyback_job_unset`) instead of posting the user door or inventing
- * a fill from depth. Empty asks → filledQty 0 (`token.buyback_book_empty`).
- * Unset symbol / unreachable orderbook is `token.buyback_job_unset`.
- */
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import { sizeIocBuyFromAsks } from './economics/buyback.js';
 import { TokenError } from './token-service.js';
 import type { BuybackPlaceFill } from './buyback-job.js';
 
-/**
- * Whether the trade service publishes the signed IOC place this client needs.
- * It does not yet: every place below refuses. Flip only with that place wired.
- */
 export const BUYBACK_PLACE_PUBLISHED = false;
 
 export interface TradeIocMarketBuyOpts {
@@ -57,9 +42,7 @@ export function createTradeIocMarketBuy(
         const price = parseAmount(row[0]);
         const qty = parseAmount(row[1]);
         if (price > 0n && qty > 0n) asks.push({ price, qty });
-      } catch {
-        // Skip a malformed level rather than invent a price.
-      }
+      } catch {}
     }
 
     const qty = sizeIocBuyFromAsks(asks, quoteBudget);

@@ -1,7 +1,3 @@
-//! The kit's JetStream consumer end to end over a stand-in server that speaks the JetStream API it uses
-//! (`support/standin.rs`): the durable consumer is made as `subscribe` makes it, a message is worked once and acked
-//! once, a failed work leaves it unacked and nak'd so it comes again, a redelivery after a lost ack is not applied twice,
-//! and an envelope of another subject is refused. `nats_live.rs` runs the same against a real server.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -38,7 +34,6 @@ fn envelope(subject: &str, key: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// Runs `consume` with `work` until `done` holds of the stand-in, then stops it; what it reported.
 fn run(
     server: &StandIn,
     work: &(dyn Fn(&Envelope) -> Result<(), String> + Sync),
@@ -62,7 +57,6 @@ fn run(
             );
         });
         server.until(Duration::from_secs(10), done);
-        // Long enough for a second delivery that should not come.
         std::thread::sleep(Duration::from_millis(400));
         stop.store(true, Ordering::Relaxed);
     });
@@ -89,7 +83,6 @@ fn a_message_is_worked_once_and_acked_once_after_the_work() {
     server.push(SUBJECT, &envelope(SUBJECT, "freeze:1"));
     let calls = Mutex::new(Vec::new());
     let work = |env: &Envelope| {
-        // Not acked yet while the work runs.
         assert!(server.state.lock().unwrap().acks.is_empty());
         calls.lock().unwrap().push(env.idempotency_key.clone());
         Ok(())
@@ -141,7 +134,6 @@ fn a_redelivery_after_a_lost_ack_is_not_applied_twice() {
     let server = StandIn::start();
     server.state.lock().unwrap().lose_acks = 1;
     server.push(SUBJECT, &envelope(SUBJECT, "freeze:1"));
-    // The work's own idempotency: a seen-set under the envelope's business key, as each service keeps in its store.
     let seen = Mutex::new(BTreeSet::new());
     let applied = Mutex::new(0);
     let work = |env: &Envelope| {

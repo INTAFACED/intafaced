@@ -15,18 +15,9 @@ import {
 import { shortId } from '@/lib/desk/desk-model';
 import { ActionOutcome, ConfirmStep } from './support-action-parts';
 
-/**
- * MERGE A DUPLICATE — fold this request into the one that stays.
- *
- * Irreversible: the messages and files move under the surviving request and this one is closed with a link to it. So the
- * panel reads what would move before it offers the button, says plainly that it cannot be undone, and sends only after a
- * second click. Both requests must be open, pending or on hold and belong to the same customer; svc-support is the judge of
- * that and its refusal is shown as it answered. A reason is required and is kept in the log of both requests.
- */
-
 const MERGEABLE = ['open', 'pending', 'on_hold'];
 
-export interface TicketMergeViewProps {
+interface TicketMergeViewProps {
   readonly ticket: Pick<SupportTicket, 'id' | 'status' | 'mergedInto'>;
   readonly form: MergeForm;
   readonly preview: MergePreviewReply | null;
@@ -40,7 +31,7 @@ export interface TicketMergeViewProps {
   readonly onSend: () => void;
 }
 
-export function TicketMergeView(p: TicketMergeViewProps) {
+function TicketMergeView(p: TicketMergeViewProps) {
   const t = p.ticket;
   const read = p.preview?.ok ? p.preview.preview : null;
   const gate = mergeGate(t.id, p.form, read, p.busy);
@@ -211,7 +202,6 @@ export function TicketMerge({ ticket, onDone }: { ticket: SupportTicket; onDone?
     lock.current = true;
     setBusy(true);
     try {
-      // The key is (source, survivor): a retry of this same step cannot merge twice, and svc-support returns the stored result.
       const reply = await postSupportAction({
         action: 'merge',
         ticketId: ticket.id,
@@ -220,7 +210,6 @@ export function TicketMerge({ ticket, onDone }: { ticket: SupportTicket; onDone?
       });
       setOutcome(reply);
       setArmed(false);
-      // Whatever the answer, read the desk again: after "outcome not known" the page must show what is true.
       onDone?.();
     } finally {
       lock.current = false;
@@ -238,7 +227,6 @@ export function TicketMerge({ ticket, onDone }: { ticket: SupportTicket; onDone?
       busy={busy}
       outcome={outcome}
       onField={(patch) => {
-        // A different target or reason is a different decision: the preview read earlier no longer describes it.
         if ('survivorId' in patch) setPreview(null);
         setForm((f) => ({ ...f, ...patch }));
       }}

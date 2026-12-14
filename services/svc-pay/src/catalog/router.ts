@@ -47,14 +47,6 @@ export interface CatalogMountDeps {
   readonly imageRule: ProductImageRule;
 }
 
-/**
- * `merchantCatalog.*`: the business's product catalogue and its prices (M-catalogue-01, M-catalogue-02,
- * M-adv-payments-core-20, the import, test catalogue, copy and availability of M-adv-payments-core-21) and its stores
- * (`merchantStores.*`, M-adv-org-access-05). The business is the caller's own, resolved
- * from the signed principal and never taken from the request. Reads take the merchant read scope; writes take
- * `pay:write`, or `pay:onboard` for an active member of a verified business (`teamMemberCheck`), and then the role
- * table (`products.manage`). Without a database every procedure refuses `pay.merchant_ops_unavailable`.
- */
 export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) {
   const catalog = deps ? new ProductCatalog(deps.sql, deps.imageRule) : null;
   const prices = deps ? new ProductPrices(deps.sql) : null;
@@ -186,7 +178,6 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
         ),
       }),
     }),
-    // M-adv-org-access-05: the business's stores, where its products are sold (`merchantCatalog.availability`).
     merchantStores: router({
       list: mountRecord(
         PAY_MERCHANT_STORES_LIST,

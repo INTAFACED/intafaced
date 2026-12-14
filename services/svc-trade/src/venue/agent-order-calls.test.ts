@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import type { AgentKeyCalls } from '@intafaced/contracts';
 import { StepUpCheckError } from '@intafaced/contracts';
@@ -9,9 +9,14 @@ import { AgentVenueRefusal } from './agent-orders.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 import { InMemoryAgentConnectionStore } from './agent-connection-store.js';
 import { AgentActivity, InMemoryAgentOrderCallStore, activityCsv, outcomeOf } from './agent-order-calls.js';
-
-// The assistant connection's Activity (J-agents-21 #11): identity's call log of the key, every call, joined by request
-// id with what svc-trade answered the assistant's order route; the export holds the same rows.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const USER = '11111111-1111-4111-8111-1111111111d1';
 const OTHER = '11111111-1111-4111-8111-1111111111d2';
@@ -25,7 +30,7 @@ const person = (userId = USER) =>
     scopes: ['trade:read'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date(TEST_NOW_MS + 600_000),
   }) as Principal;
 
 const LOG: AgentKeyCalls = {
@@ -117,7 +122,7 @@ describe('AgentActivity (J-agents-21 #11)', () => {
         clientOrderId: 'buy-1',
         venueOrderId: 'v-9',
         code: null,
-        at: new Date(),
+        at: new Date(TEST_NOW_MS),
       }),
     ).toBe(true);
     await activity.record({
@@ -127,7 +132,7 @@ describe('AgentActivity (J-agents-21 #11)', () => {
       clientOrderId: 'too-big',
       venueOrderId: null,
       code: 'trade.venue.insufficient_balance',
-      at: new Date(),
+      at: new Date(TEST_NOW_MS),
     });
     const view = await activity.list(person(), KEY);
     expect(view.accountId).toBe(ACCOUNT);
@@ -149,7 +154,7 @@ describe('AgentActivity (J-agents-21 #11)', () => {
       clientOrderId: 'buy-1',
       venueOrderId: 'v-9',
       code: null,
-      at: new Date(),
+      at: new Date(TEST_NOW_MS),
     });
     await activity.record({
       requestId: 'r1',
@@ -158,7 +163,7 @@ describe('AgentActivity (J-agents-21 #11)', () => {
       clientOrderId: 'other',
       venueOrderId: null,
       code: 'x',
-      at: new Date(),
+      at: new Date(TEST_NOW_MS),
     });
     expect(log.rows.map((r) => r.clientOrderId)).toEqual(['buy-1']);
   });
@@ -172,7 +177,7 @@ describe('AgentActivity (J-agents-21 #11)', () => {
       clientOrderId: 'theirs',
       venueOrderId: 'v-1',
       code: null,
-      at: new Date(),
+      at: new Date(TEST_NOW_MS),
     });
     const view = await activity.list(person(), KEY);
     expect(view.rows.find((r) => r.requestId === 'r1')?.order).toBeNull();
@@ -228,7 +233,7 @@ describe('AgentActivity (J-agents-21 #11)', () => {
       clientOrderId: 'buy-1',
       venueOrderId: '=v-9',
       code: null,
-      at: new Date(),
+      at: new Date(TEST_NOW_MS),
     });
     const view = await activity.list(person(), KEY);
     const lines = activityCsv(view.rows).trimEnd().split('\n');

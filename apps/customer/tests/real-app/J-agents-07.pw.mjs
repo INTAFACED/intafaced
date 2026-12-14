@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './journey.mjs';
-import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openOwnAgent, tableIn } from './agents.mjs';
+import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openOwnAgent, tableIn, agentPages } from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { api, STACK_PORTS } from './stack.mjs';
 import { agePast } from './test-age.mjs';
@@ -24,7 +24,7 @@ const agents = agentsRun(J);
 test.describe.configure({ mode: 'default' });
 
 const main = (page) => page.getByRole('main');
-const pages = (page) => page.getByRole('group', { name: 'Agent pages' });
+const pages = (page) => agentPages(page);
 const schedule = (page) => main(page).getByRole('form', { name: 'New schedule' });
 const schedules = (page) => tableIn(main(page), 'Schedules');
 const occurrences = (page) => tableIn(main(page), 'Occurrences');
@@ -92,7 +92,7 @@ test(`${J} starts: a verified TEST account with a published agent of its own and
   await limits.getByRole('button', { name: 'Save limits' }).click();
   await expect(limits.getByRole('status')).toHaveText('Limits saved.');
   // Published to the person's own agents.
-  await pages(page).getByRole('button', { name: 'Build', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Build', exact: true }).click();
   await main(page).getByRole('button', { name: 'Publish' }).click();
   const publish = page.getByRole('dialog', { name: 'Publish' });
   await publish.getByRole('checkbox', { name: 'My agents' }).check();

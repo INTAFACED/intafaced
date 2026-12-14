@@ -22,6 +22,8 @@ const SUMMARY = {
   rule: null,
 };
 const rest = vi.fn(async (path: string, _schema?: unknown, _opts?: unknown) => {
+  if (path === '/venue/status') return { ok: true, data: { enabled: false } };
+  if (path === '/venue/account-summary') return { ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: { asset: 'USDC' } } };
   if (path === '/venue/withdrawal-terms')
     return {
       ok: true,
@@ -42,7 +44,6 @@ const rest = vi.fn(async (path: string, _schema?: unknown, _opts?: unknown) => {
         },
       },
     };
-  // The signed withdrawal went out; its answer was lost on the way back (a 502 after the venue may have taken it).
   if (path === '/venue/submit') return { ok: false, reason: 'uncertain', message: 'the answer was lost' };
   throw new Error(`unexpected ${path}`);
 });
@@ -61,10 +62,6 @@ vi.mock('../../money', async (actual) => ({
     </button>
   ),
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { default: PayYourself } = await import('./PayYourself');
 
@@ -112,7 +109,6 @@ describe('Pay yourself when the signed withdrawal’s answer is lost', () => {
     const said = host.querySelector('[data-testid="pay-refusal"]')?.textContent ?? '';
     expect(said).not.toMatch(/Nothing was sent/);
     expect(call).toHaveBeenCalled();
-    // The next press is the same withdrawal: its key is kept until the venue's record of it reads back.
     const preparedKeys = () =>
       rest.mock.calls
         .filter(([p]) => p === '/venue/prepare')

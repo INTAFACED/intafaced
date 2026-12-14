@@ -1,11 +1,3 @@
-/**
- * Domain whitelist on API keys.
- *
- * Empty list = unrestricted (server bots, curl, edge workers).
- * Non-empty = request origin host must match an entry (hostname or full URL).
- * Missing origin with a non-empty list fails closed — a browser key that forgot
- * its Origin header must not open the door.
- */
 export function apiKeyOriginAllowed(whitelist: readonly string[], requestOrigin: string | null | undefined): boolean {
   if (whitelist.length === 0) return true;
   const host = normalizeOriginHost(requestOrigin);
@@ -26,7 +18,6 @@ export function normalizeOriginHost(value: string | null | undefined): string | 
     if (trimmed.includes('://')) {
       return new URL(trimmed).hostname || null;
     }
-    // host[:port][/path] — take host only
     const hostPart = trimmed.split('/')[0] ?? '';
     const host = hostPart.split(':')[0] ?? '';
     return host.length > 0 ? host : null;

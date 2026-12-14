@@ -7,14 +7,6 @@ import { fetchKeys, type KeysDeskView } from '@/lib/identity-ops/keys-browser';
 import { removalIds, rotationCandidates, type KeyState } from '@/lib/identity-ops/keys-model';
 import './desk.css';
 
-/**
- * IDENTITY SIGNING KEYS.
- *
- * Which key signs access tokens now, which previous keys still verify, and the two-founder rotate and remove-old controls.
- * Only key ids are shown: the secrets live in the identity host's settings and are never typed here. A rotation can only go
- * to an id the host already holds a secret for; if there is none, the desk says so instead of offering a blank form.
- */
-
 type Choice = 'rotate' | 'remove';
 
 const ROTATE_NOTE =
@@ -122,14 +114,14 @@ function KeyControls({ state, userId, onChanged }: { state: KeyState; userId: st
   );
 }
 
-export interface KeysDeskViewProps {
+interface KeysDeskViewProps {
   readonly view: KeysDeskView | null;
   readonly loading: boolean;
   readonly userId: string;
   readonly onRefresh: () => void;
 }
 
-export function IdentityKeysDeskView({ view, loading, userId, onRefresh }: KeysDeskViewProps) {
+function IdentityKeysDeskView({ view, loading, userId, onRefresh }: KeysDeskViewProps) {
   const state = view && view.state.kind === 'ok' ? view.state.data : null;
   return (
     <div className="dk" data-testid="identity-keys-desk">

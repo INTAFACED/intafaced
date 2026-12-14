@@ -1,10 +1,5 @@
-/**
- * A short tone the browser makes itself: each note, in hertz, played one after the other, after any still playing. A
- * browser that blocks or has no audio plays nothing. The perp desk's sounds and the alert pop-up play through it.
- */
 const NOTE_SECONDS = 0.11;
 const LOUDNESS = 0.12;
-/** A browser that holds audio back until a press would play a sound late; one later than this is dropped. */
 const LATE_MS = 1_000;
 
 let audio: AudioContext | null = null;
@@ -39,5 +34,4 @@ export async function playTone(notes: readonly number[]): Promise<void> {
   }
 }
 
-/** The alert pop-up's tone. */
 export const ALERT_TONE: readonly number[] = [880, 1175, 880];

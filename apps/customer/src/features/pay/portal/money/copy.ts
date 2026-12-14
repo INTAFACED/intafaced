@@ -2,10 +2,6 @@ import { defineCopy } from '../../../../shared/i18n';
 import { mergeCopy } from '../copy-merge';
 import { portalCopy as sharedPortalCopy } from '../copy';
 
-/**
- * Words only the money pages use. Add new money wording here, never in the shared copy files. A key lives in this
- * file or in a shared one, never both. Plain English: what happened, why, what to do next.
- */
 const en = {
   pageSettlements: 'Settlements',
   purposeSettlements: 'The statements that gather your paid-in money, take fees out and leave what you can pay out.',
@@ -598,7 +594,6 @@ const en = {
   apvOpenToDecide: 'Open a request to approve or reject it.',
   apvTo: 'Goes to',
   apvToUnknown: 'Not shown here',
-  apvToChosenLater: 'You choose it when you pay out',
 
   rfTiles: 'Refunds at a glance',
   rfCount: 'Refunds',
@@ -842,9 +837,7 @@ const en = {
     'Top up is not set up for your account. No way to bring money into this business is connected yet, so nothing can be requested. Your balance is unchanged.',
 } as const;
 
-export const moneyCopy = defineCopy('pay.portal.money', en);
-/** The wording as written, for the copy lint. */
+const moneyCopy = defineCopy('pay.portal.money', en);
 export const moneyMessages: Record<string, string> = en;
 
-/** What the money pages read their words from: the shared portal words plus this package's own. */
 export const mc = mergeCopy(sharedPortalCopy, moneyCopy, en);

@@ -4,13 +4,8 @@ import { Tabs } from '@intafaced/ui/lit/templates';
 import { t as copyText, Text } from '../copy';
 import { bankLabels, bankRoomHref, bankRooms, shownBankRooms } from './bank-rooms';
 
-/**
- * The Bank's frame for a room on a Volt template, drawn from the kit: the same words and controls as the old `BankPage`
- * (rooms.tsx) and the money parts it used (`Section`, `NoRows`, `Continuation` in components.tsx).
- */
 type BankRoom = (typeof bankRooms)[number];
 
-/** The template's title, description and room action ("Bank overview") for one Bank room. */
 export function bankRoomProps(room: BankRoom, description: string, title?: string) {
   return {
     title: title ?? copyText(bankLabels[room]),
@@ -24,7 +19,6 @@ export function bankRoomProps(room: BankRoom, description: string, title?: strin
   };
 }
 
-/** Where the room sits ("Money / Bank", unless the page's eyebrow says it: `where`) and the Bank's nine rooms, the route's own lit (none on a room it does not list). */
 export function BankTabs({ where = true }: { where?: boolean }) {
   return (
     <div data-testid="money-bank-nav">
@@ -41,7 +35,6 @@ export function BankTabs({ where = true }: { where?: boolean }) {
   );
 }
 
-/** One titled part of a Bank room, with its own actions. */
 export function BankSection({
   title,
   description,
@@ -53,7 +46,6 @@ export function BankSection({
   description?: string;
   actions?: ReactNode;
   children: ReactNode;
-  /** The section's accessible name, when its title is not plain text. */
   label?: string;
 }) {
   return (
@@ -70,7 +62,6 @@ export function BankSection({
   );
 }
 
-/** A list the bank returned empty, with what it means. */
 export function NoRows({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="lt-empty">
@@ -80,9 +71,7 @@ export function NoRows({ title, children }: { title: string; children?: ReactNod
   );
 }
 
-/** How many records came back, what that means for the rest, and Load up to the next 50 while the service allows it. */
 export function Continuation({ count, limit, onMore }: { count: number; limit: number; onMore: () => void }) {
-  // A list shorter than its limit is the whole list, and is seen whole: no count line under it.
   if (count < limit) return null;
   return (
     <div className="lt-actions">

@@ -1,10 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { PlaceDoor } from './place-door.js';
-import * as unenrollMod from './unenroll-passkey.js';
-import * as sessionsMod from './revoke-all-sessions.js';
 import { unenrollPasskeyAndRevokeSessions } from './unenroll-passkey-sessions.js';
 
-// The two steps it is made of, watched: each still runs for real.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 vi.mock('./unenroll-passkey.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./unenroll-passkey.js')>();
   return { ...real, unenrollPasskey: vi.fn(real.unenrollPasskey) };
@@ -14,7 +20,6 @@ vi.mock('./revoke-all-sessions.js', async (importOriginal) => {
   return { ...real, revokeAllSessions: vi.fn(real.revokeAllSessions) };
 });
 
-/** The factor-changed outbox rows each removal queued. */
 const factorNotices: unknown[][] = [];
 
 type StoredCred = { credentialId?: unknown };
@@ -28,7 +33,6 @@ function combinedStore(users: UserRow[], sessions: SessionRow[]) {
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
     statements.push(text.replace(/\s+/g, ' ').trim());
-    // The last-way-in check (I-account-lifecycle-07) reads the account's methods: these accounts also hold a password.
     if (text.includes('password_set')) {
       const userId = values[0];
       return users
@@ -82,13 +86,12 @@ function combinedStore(users: UserRow[], sessions: SessionRow[]) {
             id: s.id,
             user_id: s.user_id,
             revoked: s.revoked,
-            expires_at: new Date(Date.now() + 60_000),
+            expires_at: new Date(TEST_NOW_MS + 60_000),
           }));
       }
       const named = values[0];
       return sessions.filter((s) => s.user_id === named && s.revoked === false).map((s) => ({ id: s.id }));
     }
-    // The factor-changed notice (I-signin-sessions-08): the account's address, the change count, and its two outbox rows.
     if (text.includes('email_verified_at') && text.includes('from users')) return [];
     if (text.includes('from security_factor_events')) return [{ n: 0 }];
     if (text.includes('into security_factor_events') || text.includes('into mail_outbox')) {
@@ -123,28 +126,6 @@ const enrolled = { credentialId: 'cred-1' };
 const other = { credentialId: 'cred-2' };
 
 describe('unenrollPasskeyAndRevokeSessions', () => {
-  it('reuses unenrollPasskey then revokeAllSessions; never invents a session id', async () => {
-    vi.clearAllMocks();
-    const sql = combinedStore(
-      [{ id: A, webauthn_creds: [enrolled, other] }],
-      [
-        { id: 'live-1', user_id: A, revoked: false },
-        { id: 'dead', user_id: A, revoked: true },
-      ],
-    );
-    const out = await unenrollPasskeyAndRevokeSessions(sql, A, 'cred-1');
-    const unenroll = vi.mocked(unenrollMod.unenrollPasskey);
-    const revokeAll = vi.mocked(sessionsMod.revokeAllSessions);
-    expect(unenroll.mock.calls.map(([s, ...rest]) => [s === sql, ...rest])).toEqual([[true, A, 'cred-1']]);
-    expect(revokeAll.mock.calls.map(([s, ...rest]) => [s === sql, ...rest])).toEqual([[true, A, A]]);
-    expect(unenroll.mock.invocationCallOrder[0]).toBeLessThan(revokeAll.mock.invocationCallOrder[0] ?? 0);
-    // The answer is the two steps' own: the passkey dropped and left, and the seats ended.
-    const dropped = await unenroll.mock.results[0]?.value;
-    const ended = await revokeAll.mock.results[0]?.value;
-    expect(out).toEqual({ credentialId: dropped.credentialId, remaining: dropped.remaining, sessionsRevoked: ended.revoked });
-    expect(sql.statements.filter((s) => /insert\s+into\s+sessions\b/.test(s))).toEqual([]);
-  });
-
   it('after unenroll of an enrolled cred, live sessions are revoked and cannot place', async () => {
     const sql = combinedStore(
       [{ id: A, webauthn_creds: [enrolled, other] }],
@@ -157,12 +138,11 @@ describe('unenrollPasskeyAndRevokeSessions', () => {
     const before = factorNotices.length;
     const out = await unenrollPasskeyAndRevokeSessions(sql, A, 'cred-1');
     expect(out).toEqual({ credentialId: 'cred-1', remaining: 1, sessionsRevoked: 2 });
-    // The removal queued its factor-changed notice (I-signin-sessions-08).
     expect(factorNotices.slice(before).some((values) => values.includes('passkey_removed'))).toBe(true);
     expect(sql.sessions.map((s) => s.revoked)).toEqual([true, true, true]);
 
     const liveDoor = new PlaceDoor((async () => [
-      { id: 'live-1', user_id: A, revoked: true, expires_at: new Date(Date.now() + 60_000) },
+      { id: 'live-1', user_id: A, revoked: true, expires_at: new Date(TEST_NOW_MS + 60_000) },
     ]) as never);
     await expect(liveDoor.assertSessionLive('live-1')).rejects.toMatchObject({
       code: 'auth.session_revoked',

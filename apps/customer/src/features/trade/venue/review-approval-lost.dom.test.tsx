@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderIntent, VenuePreview, VenueUp } from '../venue-api';
 import type { ActionResult, VenueAccount } from './VenueKit';
+import { TestVenueProvider } from './venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,11 +55,9 @@ const ORDER: OrderIntent = {
 };
 const accepted = { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF } as const;
 
-// The door: one stored action per key, its first signature kept, and the venue's answers queued per send.
 type Stored = { signer: unknown; nonce: string; signature: string | null; lastOutcome: unknown };
 const stored = new Map<string, Stored>();
 const answers: unknown[] = [];
-// The venue's own record of the builder approval: none until an approval send reaches it.
 let venueApproval = '0';
 const venue = {
   prepare: vi.fn(async (input: { intent: { kind: string; clientOrderKey?: string }; actionKey?: string; signer: unknown }) => {
@@ -90,13 +89,11 @@ const venue = {
     const outcome = answers.shift();
     if (!outcome) throw new Error('TEST: no venue answer queued');
     row.lastOutcome = outcome;
-    // An approval the venue accepted is on its record from then on.
     if (actionKey !== ORDER.clientOrderKey && (outcome as { definite: boolean }).definite) venueApproval = '1';
     return { ok: true, data: { actionKey, outcome, readBack: null } };
   }),
 };
 const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: `0xsig${wallet.sign.mock.calls.length}` })) };
-vi.mock('./venue-words', async (actual) => ({ ...(await actual<typeof import('./venue-words')>()), useVenueApi: () => venue }));
 const connect = async () => ({ ok: true });
 vi.mock('../../protocol', async (actual) => ({
   ...(await actual<typeof import('../../protocol')>()),
@@ -107,7 +104,6 @@ vi.mock('../../protocol', async (actual) => ({
 const { useVenueActions } = await import('./VenueKit');
 const { ReviewDialog } = await import('./VenueReview');
 
-/** One order review on the desk: its approval read is the venue's record, read again on reload. */
 function Desk() {
   const { run } = useVenueActions(OWNER, null);
   const [approval, setApproval] = useState(venueApproval);
@@ -150,7 +146,13 @@ beforeEach(async () => {
   venue.prepare.mockClear();
   venue.submit.mockClear();
   wallet.sign.mockClear();
-  await act(async () => root.render(<Desk />));
+  await act(async () =>
+    root.render(
+      <TestVenueProvider api={venue}>
+        <Desk />
+      </TestVenueProvider>,
+    ),
+  );
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -159,6 +161,7 @@ afterEach(() => {
 
 const button = (name: string) => [...host.ownerDocument.querySelectorAll('button')].find((b) => b.textContent === name);
 const outcomes = () => [...host.ownerDocument.querySelectorAll('[data-testid="venue-outcome"]')].map((n) => n.textContent ?? '');
+const mainButtons = () => [...host.ownerDocument.querySelectorAll('button[data-tone="primary"]')].map((b) => b.textContent);
 const press = async (name: string) => {
   const b = button(name);
   if (!b) throw new Error(`TEST: no ${name} button`);
@@ -167,7 +170,6 @@ const press = async (name: string) => {
 
 describe('the order review after a lost answer to the builder fee approval (#13526)', () => {
   it('Approve sends the same signed approval again, and the order is placed without closing the review', async () => {
-    // The first approval is signed and sent; the venue's answer to it is lost.
     answers.push({ definite: false, reason: 'timeout' });
     await press('Approve our builder fee in your wallet');
     expect(wallet.sign).toHaveBeenCalledTimes(1);
@@ -176,8 +178,8 @@ describe('the order review after a lost answer to the builder fee approval (#135
       'Not known: the venue gave no definite answer to the builder fee approval. Its approval record is read again until it shows; press Approve to send the same signed approval again, with nothing new to sign. Your order is not sent.',
     ]);
     expect(venue.submit.mock.calls.map(([key]) => key)).not.toContain(ORDER.clientOrderKey);
+    expect(mainButtons()).toEqual(['Approve our builder fee in your wallet']);
 
-    // Approve again: the same key and the same signed bytes go to the venue, with no new wallet prompt.
     answers.push(accepted);
     await press('Approve our builder fee in your wallet');
     expect(wallet.sign).toHaveBeenCalledTimes(1);
@@ -186,10 +188,15 @@ describe('the order review after a lost answer to the builder fee approval (#135
     expect(second![0]).toBe(first![0]);
     expect(second![1]).toEqual(first![1]);
     expect(outcomes()[0]).toBe('Our builder fee is approved. Your order is not sent: press Open long to send it.');
+    expect(mainButtons()).toEqual(['Open long']);
 
-    // The venue's record now shows the approval: Open long sends the order from this same review.
+    let sign!: (signed: { status: string; signature: string }) => void;
+    wallet.sign.mockImplementationOnce(() => new Promise((resolve) => (sign = resolve)));
     answers.push(accepted);
     await press('Open long');
+    expect(outcomes()).toEqual([]);
+    await act(async () => sign({ status: 'signed', signature: '0xsigorder' }));
+    expect(outcomes()).toEqual(['The venue accepted it.']);
     expect(wallet.sign).toHaveBeenCalledTimes(2);
     expect(venue.submit).toHaveBeenCalledTimes(3);
     expect(venue.submit.mock.calls[2]![0]).toBe(ORDER.clientOrderKey);
@@ -203,8 +210,6 @@ describe('the order review after a lost answer to the builder fee approval (#135
     expect(venue.submit).toHaveBeenCalledTimes(2);
     expect(venue.submit.mock.calls[1]![1]).toEqual(venue.submit.mock.calls[0]![1]);
 
-    // Open long, with the approval still not on the venue's record, asks for the approval first: the same bytes once
-    // more, and no order is sent while the venue gives no answer.
     answers.push({ definite: false, reason: 'already_submitted' });
     await press('Open long');
     expect(wallet.sign).toHaveBeenCalledTimes(1);

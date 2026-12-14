@@ -1,6 +1,5 @@
 import { Skeleton } from '@/components/merchants/ui';
 
-/** Shown while a Merchants page reads its numbers. Loading is not an empty list and not zero. */
 export default function Loading() {
   return (
     <div className="mp-page" aria-busy="true">

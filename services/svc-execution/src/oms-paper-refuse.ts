@@ -1,11 +1,4 @@
-/**
- * Live algo slice is oms-slice.ts (twap|vwap|pov). Paper stays paper.
- * Trailing / sniper / family twap|vwap|pov files are EXTRA — refuse rather
- * than dual-implement. Never invent a live child from a paper parent.
- * Mill paper/slice/family files are not recut. router.ts is not recut.
- */
-
-export type OmsPaperRefuseReason = 'paper_unsupported';
+type OmsPaperRefuseReason = 'paper_unsupported';
 
 export type OmsPaperUnsupportedRefuse = {
   readonly ok: false;

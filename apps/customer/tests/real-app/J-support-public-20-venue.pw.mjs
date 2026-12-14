@@ -82,7 +82,7 @@ async function request(browser) {
   const walletKey = testWalletKey();
   const owner = privateKeyToAccount(walletKey).address.toLowerCase();
   await testDeposit(owner, 'USDC', '50', `deposit:${J}:${owner}:${RUN}`);
-  await openVenuePage(page, who, '/trade/convert', walletKey);
+  await openVenuePage(page, who, '/trade/journal', walletKey);
   await page.context().close();
   const client = await api(who);
   const res = await client.post('/api/support/trpc/create', {
@@ -177,7 +177,7 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
   try {
     const depositRef = `deposit:${J}:${owner}:${RUN}:link`;
     expect(await testDeposit(owner, 'USDC', '50', depositRef)).toBe(true);
-    await openVenuePage(page, who, '/trade/convert', walletKey);
+    await openVenuePage(page, who, '/trade/journal', walletKey);
     const client = await api(who);
     const runs = { label: `${J} ${RUN} link`, key: `j20l:${RUN}` };
     const ticket = await openRequest(who, runs, 'linked');
@@ -218,7 +218,7 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
     const strangerOwner = privateKeyToAccount(strangerKey).address.toLowerCase();
     const strangerDeposit = `deposit:${J}:${strangerOwner}:${RUN}:link`;
     expect(await testDeposit(strangerOwner, 'USDC', '50', strangerDeposit)).toBe(true);
-    await openVenuePage(other, stranger, '/trade/convert', strangerKey);
+    await openVenuePage(other, stranger, '/trade/journal', strangerKey);
     await other.context().close();
     const theirs = await venueOrderOf(stranger, strangerKey, symbol, 'mo');
     expect(theirs.outcome).toMatchObject({ definite: true, accepted: true });
@@ -306,7 +306,7 @@ test(`${J} #7 an account freeze asked from the request is recorded by the identi
   const owner = privateKeyToAccount(walletKey).address.toLowerCase();
   fundOnTestChain(owner, 'stable');
   await testDeposit(owner, 'USDC', '50', `deposit:${J}:${owner}:${RUN}`);
-  await openVenuePage(page, who, '/trade/convert', walletKey);
+  await openVenuePage(page, who, '/trade/journal', walletKey);
   const ownFunds = async () => ({
     wallet: (await chainBalance(TOKEN_USD.address, owner)).toString(),
     venue: await venueBalance(owner, 'USDC'),
@@ -748,7 +748,11 @@ test(`${J} #8 the customer reads a plain status, no promised time and no staff-o
   await expect(main.getByRole('heading', { name: ticket.subject })).toBeVisible();
   await expect(main.getByTestId('support-status').first()).toHaveText(/^(Open|Awaiting your reply|Solved)$/);
   await expect(main.getByText(note)).toHaveCount(0);
-  await expect(main.getByText(/within \d|by \d{1,2}:\d{2}|due|expected (by|on)|\d+ (hours|days)/i)).toHaveCount(0);
+  // The lengths the customer may allow a read for ("24 hours") are their own choice, never a promise to them.
+  const promised = /within \d|by \d{1,2}:\d{2}|due|expected (by|on)|\d+ (hours|days)/i;
+  const lengths = main.getByTestId('support-read-access').getByLabel('Allow for', { exact: true }).locator('option');
+  await expect(lengths).toHaveText(['15 minutes', '1 hour', '24 hours', '7 days']);
+  await expect(main.getByText(promised).and(page.locator(':not([data-testid="support-read-access"] select > option)'))).toHaveCount(0);
   const client = await api(who);
   const read = await client.get(query('get', { ticketId: ticket.id }));
   expect(JSON.stringify(read.body)).not.toContain(note);
@@ -815,7 +819,7 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
   const walletKey = testWalletKey();
   const owner = privateKeyToAccount(walletKey).address.toLowerCase();
   await testDeposit(owner, 'USDC', '50', `deposit:${J}:${owner}:${RUN}:read-grant`);
-  await openVenuePage(page, who, '/trade/convert', walletKey);
+  await openVenuePage(page, who, '/trade/journal', walletKey);
   const client = await api(who);
   // Their withdrawal that "has not arrived": TEST 5 USDC from their venue account to their own wallet, signed by it.
   const { withdrawalKey, nonce } = await venueWithdrawalOf(who, walletKey, passkey, 'g');
@@ -861,16 +865,28 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
   // The customer, in the app, grants support a read for one hour from their own request, opened from Help.
   await openOwnRequest(page, subject);
   await expect(page).toHaveURL(new RegExp(`/support/tickets/${ticket.id}$`));
-  const section = page.getByTestId('support-read-access');
+  const main = page.locator('main');
+  const section = main.getByTestId('support-read-access');
+  const checkAgain = async () => {
+    await main.getByTestId('support-detail-head').locator('button[aria-haspopup="dialog"]').click();
+    const about = page.getByRole('dialog', { name: 'About this request', exact: true });
+    await about.getByRole('button', { name: 'Check for new replies', exact: true }).click();
+    await about.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  };
   await expect(section.getByTestId('support-read-grant')).toHaveAttribute('data-state', 'none');
-  await expect(section.getByText('Nothing has been read', { exact: true })).toBeVisible();
+  await expect(section.getByText('Nothing has been read.', { exact: true })).toBeVisible();
   await section.getByLabel('Allow for', { exact: true }).selectOption('3600');
-  await section.getByRole('button', { name: 'Review allowing support to read', exact: true }).click();
+  // The withdrawal the desk linked stands in the conversation, as the customer's own venue account has it.
+  const linked = main.getByTestId('support-linked-record');
+  await expect(linked).toHaveAttribute('data-kind', 'withdrawal');
+  await expect(linked).toHaveAttribute('data-state', 'done');
+  await expect(linked).toContainText('5 USDC');
+  await section.getByRole('button', { name: 'Allow', exact: true }).click();
   const before = Date.now();
-  await page.getByRole('button', { name: 'Allow', exact: true }).click();
-  await expect(page.getByText('Support may now read them for the time you picked', { exact: true })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Allow', exact: true }).click();
   const line = section.getByTestId('support-read-grant');
   await expect(line).toHaveAttribute('data-state', 'active');
+  await expect(line).toContainText('Support may now read them for the time you picked');
   const granted = await access();
   expect(granted.grant).toMatchObject({ ticketId: ticket.id, active: true });
   // For the set time the customer picked: one hour from when they allowed it.
@@ -910,7 +926,7 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
   ]);
   expect(listed.reads[1].readAt).toBe(balance.readAt);
   expect(listed.reads[0].readAt).toBe(destination.readAt);
-  await section.getByRole('button', { name: 'Check again', exact: true }).click();
+  await checkAgain();
   const rows = section.getByTestId('support-read-row');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAttribute('data-kind', 'destination');
@@ -936,7 +952,7 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
     expect(res.text, kind).toContain('expired');
   }
   expect((await access()).reads).toEqual(listed.reads);
-  await section.getByRole('button', { name: 'Check again', exact: true }).click();
+  await checkAgain();
   await expect(line).toHaveAttribute('data-state', 'ended');
   await expect(rows).toHaveCount(2);
 });

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Send globally: the words the live flow adds to the shared Pay copy. Plain money words; no partner or vendor names.
 const en = {
   loading: 'Loading…',
   loadFailed: 'We couldn’t load this. Try again in a minute.',

@@ -1,15 +1,12 @@
 import type { HistoryQuery } from '../trade-api';
 
-/** The page sizes the order history offers; the service answers at most this many orders per page. */
 export const PAGE_SIZES = [20, 50, 100] as const;
 const DEFAULT_PAGE_SIZE = 20;
 
-/** The order-history filters as the address holds them (`/trade/orders?side=buy&status=canceled&from=2026-10-01`). */
 export interface HistoryParams {
   readonly side: string;
   readonly status: string;
   readonly type: string;
-  /** Calendar days in the person's own time, `YYYY-MM-DD`; blank is no bound. */
   readonly from: string;
   readonly to: string;
   readonly size: number;
@@ -38,8 +35,7 @@ export function writeParams(params: HistoryParams): string {
   return text === '' ? '' : `?${text}`;
 }
 
-/** Midnight at the start of a `YYYY-MM-DD` day in the person's own time, or null when it names no real day. */
-export function dayStart(day: string): Date | null {
+function dayStart(day: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   if (!match) return null;
   const [year, month, date] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
@@ -50,10 +46,6 @@ export function dayStart(day: string): Date | null {
 export type QueryOutcome =
   { readonly ok: true; readonly query: HistoryQuery } | { readonly ok: false; readonly problem: 'from' | 'to' | 'range' };
 
-/**
- * The service query for these filters. Side, state and type go as written, so the service refuses one it does not know
- * (in words on the page); a date this page cannot read is refused here, before anything is sent. `to` includes its whole day.
- */
 export function toQuery(params: HistoryParams, before?: string): QueryOutcome {
   const from = params.from === '' ? null : dayStart(params.from);
   if (params.from !== '' && from === null) return { ok: false, problem: 'from' };
@@ -75,7 +67,6 @@ export function toQuery(params: HistoryParams, before?: string): QueryOutcome {
   };
 }
 
-/** Add a page to what is shown, never showing one order twice (a page that repeats an order is a service fault). */
 export function appendPage<T extends { id: string }>(shown: readonly T[], page: readonly T[]): { rows: T[]; repeated: number } {
   const seen = new Set(shown.map((row) => row.id));
   const fresh = page.filter((row) => !seen.has(row.id));

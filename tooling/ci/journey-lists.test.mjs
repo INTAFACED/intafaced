@@ -1,7 +1,3 @@
-// What a new or renamed journey file or helper must keep true in the lists and titles the CI tools read (CANARY and
-// STACK_HELPERS in journey-touch.mjs, journey titles): each was a push lost to a red Doctrine gates job (project-state#3684).
-// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).
-// node --test tooling/ci/journey-lists.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +10,6 @@ import { JOURNEY_DIR, journeyFiles, sourceTitles } from '../scripts/journey-shar
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 test('a canary journey split over files runs whole: each of its files is on CANARY', () => {
-  // The verdict reads a missing step as red when its baseline file ran (J-home-ia-01, #8310; #8320, run 43600611635).
   const real = checkoutJourneyTexts(ROOT);
   const ids = new Set(CANARY.map((f) => f.replace(/\.pw\.mjs$/, '')));
   const split = [...real.keys()].filter((f) => [...ids].some((id) => f.startsWith(`${id}-`) && f.endsWith('.pw.mjs')));
@@ -27,8 +22,6 @@ test('a canary journey split over files runs whole: each of its files is on CANA
 test('STACK_HELPERS holds every helper that code outside the journey files names, so the rest reach only journeys', () => {
   const helpers = readdirSync(join(ROOT, JOURNEY_DIR)).filter((f) => f.endsWith('.mjs') && !f.endsWith('.pw.mjs'));
   assert.ok(helpers.includes('venue-reads.mjs') && helpers.includes('journey.mjs'), 'sanity');
-  // The tracked files that name one (git grep, so the tree isn't read into memory), less what never runs a helper: docs,
-  // Markdown, unit tests, the reach map's data, and a CI check outside the journeys run.
   const naming = execFileSync(
     'git',
     ['grep', '-lIzF', ...helpers.flatMap((h) => ['-e', h]), '--', '.', `:!${JOURNEY_DIR}`, ':!docs', ':!*.md'],
@@ -37,13 +30,8 @@ test('STACK_HELPERS holds every helper that code outside the journey files names
     .split('\0')
     .filter(Boolean)
     .filter((f) => !/\.(test|spec)\./.test(f))
-    // This classifier names helpers only as its own data.
     .filter((f) => !['tooling/ci/journey-reach-map.json', 'tooling/ci/journey-touch.mjs'].includes(f))
-    // The futures selector contract reads the helpers' source as text and lists them as its sources; it never runs
-    // them, and a change to one is caught by its own staleness test (apps/customer/scripts/futures-selectors.test.mjs).
     .filter((f) => !f.startsWith('apps/customer/scripts/futures-selectors.'))
-    // A lint rule names a helper only in its message (garden/no-stale-read names navigation.mjs as the fix); the lint
-    // never runs it, so a change to the helper can't break the rule or the stack.
     .filter((f) => !f.startsWith('tooling/lint/'))
     .filter((f) => !f.startsWith('tooling/ci/') || JOURNEY_CI.includes(f))
     .filter((f) => statSync(join(ROOT, f)).size < 4e6)
@@ -58,7 +46,6 @@ test('STACK_HELPERS holds every helper that code outside the journey files names
         `${h} is named by ${by.slice(0, 3).join(', ')}: add it to STACK_HELPERS in tooling/ci/journey-touch.mjs`,
       );
   }
-  // Planted: the same matcher finds a stack script naming a helper by path.
   const planted = [['tooling/scripts/x.mjs', "import '../../apps/customer/tests/real-app/venue-reads.mjs';"]];
   assert.deepEqual(named('venue-reads.mjs', planted), ['tooling/scripts/x.mjs']);
   for (const h of ['venue-reads.mjs', 'look-fixtures.mjs']) assert.equal(STACK_HELPERS.includes(h), false, h);

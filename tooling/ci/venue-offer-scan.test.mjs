@@ -8,8 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { GATES } from './gates.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-// The scan is loaded inside each test, so this file loads on the code before the scan existed and fails there by the
-// first test's own assertion: no gate in CI compared the screens with the real adapter (#13125).
 let loaded = null;
 const load = async () => {
   if (!loaded) {
@@ -48,10 +46,9 @@ test('CI runs the venue offer scan: green on the repo, red on a planted screen t
     rmSync(tree, { recursive: true, force: true });
   }
 });
-const EXIT_LINES = 'apps/customer/src/screens/trade/futures/ExitLines.tsx';
+const EXIT_LINES = 'apps/customer/src/features/trade/screen/futures/ExitLines.tsx';
 const ACCOUNT_MODE = 'apps/customer/src/features/trade/account/AccountMode.tsx';
 
-/** One adapter refusing `kinds`, with `code` as its sources. */
 const adapter = (kinds, code = '') => ({
   name: 'packages/venue-x',
   notOffered: Object.fromEntries(kinds.map((k) => [k, `${k} is not offered`])),
@@ -66,8 +63,6 @@ test('the repo: every real adapter is found, and every screen that sends a refus
   assert.ok(Object.keys(hl.notOffered).length > 0, 'its NOT_OFFERED kinds are read');
   const { failures, checked, notes } = scanOffers(repo);
   assert.deepEqual(failures, []);
-  // Every send of a refused kind is accounted for, checked or held, so a scan that finds nothing can't pass. Which kinds
-  // are refused moves as the adapter is built, so this counts the sends rather than naming one screen.
   const refused = new Set(Object.keys(hl.notOffered));
   const sends = repo.screens.flatMap((s) => [...sentKinds(s.code, refused)].map((k) => `${s.file}: ${k}`));
   assert.ok(sends.length > 0, 'the screens send kinds the adapter refuses today');
@@ -78,7 +73,6 @@ test('the repo: every real adapter is found, and every screen that sends a refus
 test("today's main without the in-flight lines fails on each open case, naming the screen, the kind and the fix", async () => {
   const { repo, IN_FLIGHT, scanOffers } = await load();
   const { failures } = scanOffers({ ...repo, inFlight: [] });
-  // Once an in-flight kind is built, its line holds nothing back: then this counts only the lines still open.
   const open = IN_FLIGHT.filter((l) => repo.adapters.some((a) => Object.hasOwn(a.notOffered, l.kind)));
   assert.equal(failures.length, open.length, failures.join('\n'));
   const accountMode = failures.find((f) => f.startsWith(`${ACCOUNT_MODE} offers set_account_mode`));
@@ -91,11 +85,7 @@ test("today's main without the in-flight lines fails on each open case, naming t
 
 test('the past mistake: a stop or target moved by a move_trigger without the venue saying it moves triggers in place fails', async () => {
   const { repo, scanOffers } = await load();
-  // The dragged line and the exit order's Edit move through our door (`moveTrigger`, svc-trade protections.ts `move`),
-  // which reads movesTriggersInPlace itself and, where the venue moves none in place, places anew and cancels the old
-  // (protections.test.ts "#13878"; J-derivatives-32 #3 and #4 on such a venue): no screen sends a move_trigger.
   assert.equal(scanOffers(repo).failures.filter((f) => / offers move_trigger,/.test(f)).length, 0);
-  // A screen that signed a move_trigger itself, unchecked, is the mistake the beta showed: it fails.
   const planted = screen(
     EXIT_LINES,
     "export const drop = (run, id, to) => run({ kind: 'move_trigger', symbol: 'BTC-PERP', venueClientOrderId: id, triggerPrice: to, price: to });\n",
@@ -104,7 +94,7 @@ test('the past mistake: a stop or target moved by a move_trigger without the ven
   assert.equal(failures.length, 1, failures.join('\n'));
   assert.match(
     failures[0],
-    /^apps\/customer\/src\/screens\/trade\/futures\/ExitLines\.tsx offers move_trigger, which packages\/venue-hyperliquid refuses/,
+    /^apps\/customer\/src\/features\/trade\/screen\/futures\/ExitLines\.tsx offers move_trigger, which packages\/venue-hyperliquid refuses/,
   );
   assert.match(failures[0], /without checking the venue descriptor's movesTriggersInPlace first/);
 });
@@ -136,9 +126,7 @@ test('the same control passes once it checks the descriptor, directly or through
   const child = screen('a/Reverse.tsx', `type P = { together: boolean };\n${send}`);
   const parent = screen('a/Blotter.tsx', '<Reverse together={ordersPerAction >= 2} />');
   assert.deepEqual(scanOffers({ adapters: [adapter(kinds)], screens: [child, parent], inFlight: [] }).failures, []);
-  // The prop alone, with no caller setting it from the descriptor, checks nothing.
   assert.equal(scanOffers({ adapters: [adapter(kinds)], screens: [child], inFlight: [] }).failures.length, 1);
-  // A name in a comment checks nothing either.
   const commented = screen('a/Ticket.tsx', `// status.ordersPerAction\n/* ordersPerAction */ ${send}`);
   assert.equal(scanOffers({ adapters: [adapter(kinds)], screens: [commented], inFlight: [] }).failures.length, 1);
 });

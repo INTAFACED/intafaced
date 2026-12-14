@@ -4,7 +4,6 @@ import { ServiceDeskView } from '@/components/bank-service/desk';
 import { readServiceDesk } from '@/lib/bank-service/read';
 import '@/components/desk.css';
 
-/** Ramp metrics and direct debit mandates, as the partner reports them (J-bank-28 #3 #4). Read only. */
 export const dynamic = 'force-dynamic';
 
 export default async function BankServicePage() {

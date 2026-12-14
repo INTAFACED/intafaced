@@ -8,13 +8,8 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 export { canTryAgain as canRetry } from '../../../shared/failure-words';
 
-/** A service sometimes answers with its own refusal code as the message ("token.params_invalid"). */
 const RAW_CODE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
 const EMBEDDED_KEY = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)*\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*\b/gi;
-/**
- * A failed read in the kit's refusal shape, in the same words the shared Failure uses: "not connected" for the gateway's
- * unwired answer, the typed refusal's plain sentences for a coded answer, and the reason's own words otherwise.
- */
 export function failureRefusal(result: Failed, locale: UiLocale): Refusal {
   const { t } = uiCopy.forLocale(locale);
   if (isServiceNotConnected(result.code)) return { variant: 'parked', title: t('not_mounted'), body: t('serviceNotConnected') };

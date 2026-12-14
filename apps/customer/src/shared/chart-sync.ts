@@ -1,13 +1,3 @@
-/**
- * Charts that follow each other: a pointer over one puts the crosshair at the same time on the others, and a pan or zoom on
- * one moves the others to the same dates. Each chart names its group and which of the two it follows; a chart follows
- * another only when both are in the same group and both have that part on, so a chart with the part off neither leads nor
- * follows. The charts are the library's own objects, typed here by the few calls this hook makes, so it knows no screen
- * (garden/no-effect-in-product).
- *
- * What each chart was last told is marked on its element, for a check to read: `data-crosshair` (the time under the
- * pointer, in epoch seconds, or empty) and `data-range` (the dates in view, `from-to` in epoch seconds).
- */
 import { useEffect, useRef } from 'react';
 
 type CrosshairMove = { time?: number; point?: { x: number; y: number } };
@@ -32,13 +22,11 @@ export interface SyncChartHost {
 export interface SyncedChart {
   id: string;
   host: SyncChartHost | null;
-  /** The group the chart is in; null, it follows nothing and leads nothing. */
   group: string | null;
   crosshair: boolean;
   range: boolean;
 }
 
-/** The charts that follow `from` for one part: the others in its group with the part on, when it has the part on too. */
 export function syncFollowers(charts: readonly SyncedChart[], from: string, part: 'crosshair' | 'range'): SyncedChart[] {
   const leader = charts.find((one) => one.id === from);
   if (!leader || leader.group === null || !leader[part]) return [];
@@ -57,9 +45,7 @@ const numberOf = (host: object | null) => {
 };
 
 export function useSyncedCharts(charts: readonly SyncedChart[]): void {
-  // Subscribed again only when a chart, its host, its group or a switch changes; never on every draw.
   const key = charts.map((one) => `${one.id}:${numberOf(one.host)}:${one.group ?? ''}:${one.crosshair}:${one.range}`).join('|');
-  // Read when the key changes, so the charts read are the ones the key names.
   const latest = useRef(charts);
   latest.current = charts;
   useEffect(() => {
@@ -78,7 +64,6 @@ export function useSyncedCharts(charts: readonly SyncedChart[]): void {
             if (!other.host) continue;
             if (param.time === undefined || !param.point) other.host.chart.clearCrosshairPosition();
             else {
-              // No price at this height on that chart: it takes no crosshair, never a price made up.
               const price = other.host.main.coordinateToPrice(param.point.y);
               if (price !== null) other.host.chart.setCrosshairPosition(price, param.time, other.host.main as never);
             }

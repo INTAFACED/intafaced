@@ -3,10 +3,6 @@ import { knownRefusalCodes, registerNotLive, registerRefusals } from '../refusal
 import { reason } from '../chrome/copy';
 import { mc } from './copy';
 
-/**
- * Plain words for the service codes only the money pages meet. A code that already has words (here or in another
- * package) is skipped, so two packages can never make this module load fail.
- */
 const words: Record<string, Parameters<typeof mc.t>[0]> = {
   'pay.settlement_not_payable': 'rSettlementNotPayable',
   'pay.settlement_in_flight': 'rSettlementInFlight',
@@ -60,7 +56,6 @@ registerRefusals(
   ),
 );
 
-/** The codes that mean conversion is switched off for this account (the service starts with it off). */
 const CONVERSION_OFF = ['pay.conversion_venue_unconfigured', 'pay.conversion_unavailable', 'pay.conversion_slippage_unconfigured'] as const;
 registerNotLive(Object.fromEntries(CONVERSION_OFF.map((code) => [code, () => reason('reasonService')])));
 
@@ -73,6 +68,5 @@ export function isConversionOff(result: Extract<ApiResult<unknown>, { ok: false 
   );
 }
 
-/** No top-up rail is wired for this business (svc-pay merchant-pay-dev-out/top-up.ts): a not-live card naming that. */
 export const TOP_UP_OFF = 'pay.topup_unconfigured';
 registerNotLive({ [TOP_UP_OFF]: () => mc.t('rTopUpUnconfigured') });

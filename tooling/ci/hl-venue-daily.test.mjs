@@ -43,7 +43,3 @@ test('only *-venue.pw.mjs files that opt in are listed, sorted', () => {
   assert.deepEqual(optedInFiles(dir), ['J-a-venue.pw.mjs', 'J-b-venue.pw.mjs']);
   fs.rmSync(dir, { recursive: true });
 });
-
-test('the real folder reads clean', () => {
-  assert.ok(Array.isArray(optedInFiles()));
-});

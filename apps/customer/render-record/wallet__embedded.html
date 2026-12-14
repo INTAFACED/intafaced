@@ -47,13 +47,15 @@
 <span class="web3-chip" data-chip="wallet">No wallet connected</span>
 </div>
 <div class="tb-right web3-keys">
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
@@ -68,7 +70,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="lt-room" data-template="flow" data-state="refused" data-mode="simple">
+<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
 <div>
 <h1 class="lt-title">My wallet</h1>
@@ -86,15 +88,25 @@
 </ol>
 <div class="lt-grid lt-grid-flow">
 <div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step" data-holds-state="">
-<div class="lt-refusal" data-refusal="unreachable" role="alert">
-<p class="lt-refusal-title">Your wallet could not be read</p>
-<p class="lt-refusal-body">Nothing was changed. Try again in a moment.</p>
-<a class="lt-button lt-button-secondary" href="/wallet/embedded">Try again</a>
-</div>
+<section class="lt-region" data-region="step" aria-label="This step">
+<section data-panel="embedded-wallet">
+<p data-embedded-provider="true">Your wallet’s key is kept by TEST passkey provider. Only you can sign with it, after your passkey.</p>
+<p>There is no seed phrase. Your passkey on your device is what lets you sign.</p>
+</section>
+</section>
+<section class="lt-region" data-region="actions" aria-label="Actions">
+<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Create with a passkey</button>
 </section>
 </div>
 <div class="lt-col-side">
+<section class="lt-region" data-region="summary" aria-label="Summary">
+<div>
+<h2>What you get</h2>
+<p>One wallet per person. Pressing Create again gives the same wallet.</p>
+<p>Your key never reaches INTAFACED. Every signature is yours, after your passkey.</p>
+<p>On a new device, the same wallet signs once your passkey or recovery passkey passes.</p>
+</div>
+</section>
 </div>
 </div>
 </div>

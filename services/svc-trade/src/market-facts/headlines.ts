@@ -13,30 +13,21 @@ export interface HeadlinesReader {
   headlines(query: { asset: string; name?: string | undefined }): Promise<Headlines>;
 }
 
-/** `TRADE_HEADLINES_SOURCE`: blank refuses by name; `rss` reads the public feeds below, which take no key and no sign-up. */
 export const HEADLINES_SOURCES = ['', 'rss'] as const;
 export type HeadlinesSourceName = (typeof HEADLINES_SOURCES)[number];
 
 export interface Feed {
-  /** The site, as a headline names it. */
   readonly name: string;
   readonly url: string;
 }
 
-/** Two crypto news sites' public RSS feeds. */
 const PUBLIC_FEEDS: readonly Feed[] = [
   { name: 'Cointelegraph', url: 'https://cointelegraph.com/rss' },
   { name: 'Decrypt', url: 'https://decrypt.co/feed' },
 ];
 
-/** News moves fast but not by the second: the feeds are read again after five minutes. */
 const FEEDS_TTL_MS = 5 * 60_000;
-/** A feed that fails keeps its last read for up to an hour, still dated when read. */
 const FEEDS_STALE_MS = 60 * 60_000;
-/**
- * The most of one feed's body read before it is given up as unread: both feeds measured under 60 KB on
- * 6 Dec 2026, so half a megabyte is well above either, and a huge or endless body costs no more memory than this.
- */
 const FEED_BYTES_MAX = 512 * 1024;
 
 interface Item {
@@ -64,10 +55,6 @@ export function headlinesReader(
   return source === 'rss' ? rssHeadlines(deps) : unsetHeadlines;
 }
 
-/**
- * The feeds' latest items, read together and kept in memory, so a desk full of readers costs each site one read every
- * five minutes. A coin's headlines are those naming it, by its symbol or its name, in the headline or its categories.
- */
 export function rssHeadlines({
   fetch = outsideFetch,
   now = Date.now,
@@ -85,7 +72,6 @@ export function rssHeadlines({
       if (items.length === 0) throw new Error('answered no items');
       kept.set(feed.url, { at: now(), items });
     } catch {
-      // The last read stands in for up to an hour; the answer marks the feed unread either way.
       const last = kept.get(feed.url);
       if (last && now() - last.at >= FEEDS_STALE_MS) kept.delete(feed.url);
     }
@@ -137,10 +123,6 @@ export function rssHeadlines({
   };
 }
 
-/**
- * Whether a headline names the coin: its symbol as a whole word in capitals (three letters or more, so "OP" never
- * matches "op-ed"), or its name as a whole word in any case. A venue's thousand-coin symbol (`kPEPE`) names PEPE.
- */
 function matcher(asset: string, name: string | undefined): (item: Item) => boolean {
   const symbol = /^k[A-Z0-9]{2,}$/.test(asset) ? asset.slice(1) : asset;
   const tests: RegExp[] = [];
@@ -151,7 +133,6 @@ function matcher(asset: string, name: string | undefined): (item: Item) => boole
   return (item) => [item.title, ...item.categories].some((text) => tests.some((test) => test.test(text)));
 }
 
-/** The body as text, refused once it is over `max` bytes, by its declared length or as it streams in. */
 async function cappedText(response: Response, max: number): Promise<string> {
   const declared = Number(response.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > max) {
@@ -190,7 +171,6 @@ function siteOf(feedUrl: string): string {
   return `${url.protocol}//${url.host}/`;
 }
 
-/** The items of an RSS 2.0 feed: headline, link, time and categories; an item missing any of the first three is left out. */
 export function parseRss(xml: string, source: string): Item[] {
   const items: Item[] = [];
   for (const [, body = ''] of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/g)) {
@@ -219,7 +199,6 @@ function cdata(text: string): string {
   return text.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1');
 }
 
-/** The article's own address, without the feed's campaign tags. */
 function withoutTracking(link: string): string {
   try {
     const url = new URL(link);

@@ -44,7 +44,6 @@ test('#11060: an unknown action, an option the action does not take, or a value 
     refused(() => parseArgs(['perp', '--size', bad]), /must be a positive decimal/);
   refused(() => parseArgs(['close', '--pct', '101']), /whole percent from 1 to 100/);
   refused(() => parseArgs(['close', '--pct', '12.5']), /whole percent from 1 to 100/);
-  // A lost answer is run again under the same draft, so the same keys: only a plain draft id is taken.
   assert.equal(parseArgs(['perp', '--draft', 'mwysw055']).draft, 'mwysw055');
   for (const bad of ['MWY', 'a:b', 'x'.repeat(17)]) refused(() => parseArgs(['perp', '--draft', bad]), /--draft must be/);
 });

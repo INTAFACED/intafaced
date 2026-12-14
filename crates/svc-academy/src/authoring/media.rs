@@ -1,8 +1,3 @@
-//! A course item's video, caption files and handouts (`curriculum/media.ts` `CourseMedia`). An upload is an intent (the
-//! declared file against the owner's limits, a signed PUT to our own store), the browser's PUT, and a confirm that reads
-//! the stored object back whole (size, SHA-256, first 16 bytes) through [`ReadBack`]. Only a ready file gets a viewing
-//! address. Captions are one SRT or WebVTT file per video and language, stored as cues. No money moves here.
-
 use std::io::Read as _;
 use std::time::Duration;
 
@@ -21,7 +16,6 @@ use crate::errors::{AcademyError, Refusal};
 const MEDIA_SHOWN: i64 = 50;
 const READ_BACK_BASE_MS: u64 = 60_000;
 
-/// `FILE_SIGNATURES`, in their order.
 pub const SIGNATURES: [(&str, usize, &[u8]); 7] = [
     ("video/webm", 0, &[0x1a, 0x45, 0xdf, 0xa3]),
     ("video/mp4", 4, &[0x66, 0x74, 0x79, 0x70]),
@@ -43,7 +37,6 @@ fn signature(content_type: &str) -> Option<(usize, &'static [u8])> {
         .map(|(_, o, b)| (*o, *b))
 }
 
-/// `signatureMatches`.
 pub fn signature_matches(head: &[u8], offset: usize, bytes: &[u8]) -> bool {
     bytes
         .iter()
@@ -58,7 +51,6 @@ fn sniff(head: &[u8]) -> Option<&'static str> {
         .map(|(t, _, _)| *t)
 }
 
-/// What a read-back saw: the status, how many bytes (stopping past the declared size), the first 16 and the SHA-256.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Back {
     pub status: u16,
@@ -67,13 +59,10 @@ pub struct Back {
     pub sha256: String,
 }
 
-/// `ReadBackFn`: the stored object read back whole through a signed GET.
 pub trait ReadBack: Send + Sync {
     fn read_back(&self, url: &str, declared: u64) -> Result<Back, Refusal>;
 }
 
-/// `readBackOverHttp`: streamed, hashed as it arrives, stopping one chunk past the declared size; a minute plus a second
-/// per MiB declared.
 pub struct HttpReadBack;
 
 impl ReadBack for HttpReadBack {
@@ -82,6 +71,7 @@ impl ReadBack for HttpReadBack {
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(Duration::from_millis(timeout)))
+            .tls_config(service_kit::http::tls_config())
             .build()
             .new_agent();
         let failed = |e: &dyn std::fmt::Display| Refusal::Internal {
@@ -118,7 +108,6 @@ impl ReadBack for HttpReadBack {
     }
 }
 
-/// `UploadLimits`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Limits {
     pub max_bytes: Option<i64>,
@@ -158,7 +147,6 @@ impl Limits {
     }
 }
 
-/// `CourseMedia`'s parts.
 pub struct Media<'a> {
     pub pool: &'a Store,
     pub storage: Option<&'a Storage>,
@@ -211,7 +199,6 @@ fn require_storage(s: Option<&Storage>) -> Result<&Storage, Refusal> {
 }
 
 impl Media<'_> {
-    /// `viewUrl`: a ready file's short-lived address; null while storage or its URL lifetime is not set.
     fn view_url(&self, key: &str, now: i64) -> Result<Option<String>, Refusal> {
         let Some(s) = self.storage.filter(|s| s.configured()) else {
             return Ok(None);
@@ -242,7 +229,6 @@ impl Media<'_> {
         ]))
     }
 
-    /// `item(itemId)`.
     fn item(&self, item_id: &str) -> Result<(String, String), Refusal> {
         let Some(r) = sql::client(self.pool, |c| {
             first(
@@ -280,7 +266,6 @@ impl Media<'_> {
         .transpose()
     }
 
-    /// `itemMedia`.
     pub fn item_media(&self, item_id: &str, now: i64) -> Result<Json, Refusal> {
         self.item(item_id)?;
         let video = self.current_video(item_id)?;
@@ -346,7 +331,6 @@ impl Media<'_> {
         ]))
     }
 
-    /// `intent`: the owner's limits and the checkable types before the item is read.
     pub fn intent(&self, input: &Value, operator: &str, now: i64) -> Result<Json, Refusal> {
         let kind = text(input, "kind");
         let content_type = text(input, "contentType");
@@ -411,7 +395,6 @@ impl Media<'_> {
         ]))
     }
 
-    /// `confirm`.
     pub fn confirm(&self, media_id: &str, now: i64) -> Result<Json, Refusal> {
         let Some(r) = sql::client(self.pool, |c| {
             first(
@@ -501,7 +484,6 @@ impl Media<'_> {
         self.media_json(&row_of(&ready)?, now)
     }
 
-    /// `setCaptions`: a malformed line comes back with nothing stored.
     pub fn set_captions(&self, input: &Value, operator: &str, now: i64) -> Result<Json, Refusal> {
         let item_id = text(input, "itemId");
         self.item(item_id)?;

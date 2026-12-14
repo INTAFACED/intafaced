@@ -19,20 +19,11 @@ const erc1271Abi = [
   },
 ] as const;
 
-/**
- * The most gas an ownership read may burn on the node. `owner()` and `isValidSignature` are views on contracts anyone can
- * write, so an unbounded call could spend the node's whole call gas cap on every public request.
- */
-export const OWNER_READ_GAS = 100_000n;
-export const ERC1271_READ_GAS = 300_000n;
+const OWNER_READ_GAS = 100_000n;
+const ERC1271_READ_GAS = 300_000n;
 
-/**
- * A call the contract answered by reverting: it has no such function, which is an answer, not an outage. A node error
- * that merely looks like a revert (-32603, a timeout, a 5xx) is not one: `isExecutionRevert` tells them apart.
- */
 const contractSaidNo = (err: unknown): boolean => isExecutionRevert(err);
 
-/** The decoded answer, or null when the contract returned nothing or something that is not that function's answer. */
 function decoded<T>(decode: () => T): T | null {
   try {
     return decode();
@@ -41,15 +32,10 @@ function decoded<T>(decode: () => T): T | null {
   }
 }
 
-/**
- * The ownership reads over the service's own public client. An unreachable chain refuses with the chain's own code (never
- * read as "no owner"); a contract that has no `owner()` answers null, which the proof refuses as `owner_unknown`.
- */
 export function ownershipChain(chain: ProtocolChain, identity: ChainIdentityReader = chainIdentityReader(chain)): OwnershipChain {
   const rpc = chain.config.rpcUrl;
   return {
     chainId: chain.config.chainId,
-    // Issuing and verifying both write a row labelled with this genesis, so it is read afresh each time.
     identity: () => identity({ fresh: true }),
     async owner(token: Address) {
       if (!(await chain.isDeployed(token)))

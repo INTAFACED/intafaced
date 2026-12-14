@@ -10,15 +10,6 @@ import { TradeError, type AmendOrderOutcome, type AmendOutcomeCode, type AmendPr
 import { TradeService, type AmendOrderInput } from './trade-service.js';
 import { committedFillQty, isAmendAheadOfFill, type NativeAmendContext } from './trade-service/order-change.js';
 
-/**
- * Native amend on the existing PATCH door.
- *
- * TRD-0504: amend may only REDUCE the remaining quantity. A larger quantity
- * is `trade.amend_qty_up` and must go through replace. `expectedRemaining`
- * or `expectedVersion` that does not match the engine is `trade.amend_stale`.
- *
- * Installed onto `TradeService.prototype` so the class file never moves.
- */
 type AmendHost = {
   readonly sql: Sql;
   readonly ledger: LedgerClient;
@@ -50,10 +41,6 @@ type AmendHost = {
   ) => AmendOrderOutcome;
 };
 
-/**
- * An option amend's own engine fields, passed with the one call that sends them (#8579). Never put them on the shared
- * MatchingClient: one service has one client, so a swapped `amend` leaks one order's fields into every other amend.
- */
 export type OptionEngineFields = { readonly strike: string | null; readonly expiry: string | null };
 
 function asHost(svc: object): AmendHost {
@@ -75,7 +62,6 @@ async function amendOrderWithQtyUp(
     if (!order || order.userId !== principal.userId) {
       throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
     }
-    // A buyback order is IOC and its hold lives in the buyback account: refuse before the engine is asked to change it.
     if (isBuybackUser(order.userId)) {
       return host.amendOutcome(order, 'NOT_AMENDABLE', BUYBACK_INVALID, false, false, null);
     }

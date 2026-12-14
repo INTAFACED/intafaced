@@ -1,10 +1,3 @@
-/**
- * GET /payments page.
- *
- * The wire body is `{ items, nextCursor }`. `nextCursor` is null on the last
- * page. Amounts stay decimal strings. A missing pricing snapshot stays null:
- * the client does not invent a fee.
- */
 import type { PayResponse } from './client.js';
 
 const AMOUNT = /^\d+(\.\d{1,18})?$/;
@@ -31,7 +24,6 @@ export interface PayPayment {
   readonly capturedAmount: string;
   readonly refundedAmount: string;
   readonly createdAt: string;
-  /** Stored fee row, a narrow `{ fee }` read, or null when no fee was stored. */
   readonly pricingSnapshot: Readonly<Record<string, unknown>> | null;
   readonly failure: PayFailure | null;
 }
@@ -63,7 +55,6 @@ function nullableString(value: unknown, label: string): string | null {
   return value;
 }
 
-/** Money on the snapshot. Basis points stay integers and are not amounts. */
 const SNAPSHOT_MONEY = ['flatFee', 'bookedFee', 'reserveAmount'] as const;
 
 function pricingSnapshot(value: unknown): Readonly<Record<string, unknown>> | null {
@@ -120,7 +111,6 @@ function parsePayment(value: unknown, index: number): PayPayment {
 
 const PAGE_SHAPE = 'GET /payments returns { items, nextCursor }';
 
-/** Accept a 200 body that is a page. A bare array is refused. */
 export function parsePaymentPage(body: unknown): PayPaymentPage {
   if (Array.isArray(body) || !isRecord(body) || !Array.isArray(body.items) || !Object.hasOwn(body, 'nextCursor')) {
     throw new Error(PAGE_SHAPE);

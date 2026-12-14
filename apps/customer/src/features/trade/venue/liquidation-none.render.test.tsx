@@ -11,7 +11,6 @@ import { Known } from './VenueKit';
 
 const NONE = { known: false, none: true };
 
-/** What the door answers for a cross long of 0.01 ETH at 20x, before it is placed and once it has filled. */
 const REVIEW = venuePreviewSchema.parse({
   symbol: 'ETH-PERP',
   kind: 'perpetual',

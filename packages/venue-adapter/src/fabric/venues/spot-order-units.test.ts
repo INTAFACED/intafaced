@@ -4,7 +4,6 @@ import { BybitSpotTrade, mapBybitSpotOrder } from './bybit-spot-trade.js';
 import { mapOkxSpotOrder, OkxSpotTrade } from './okx-spot-trade.js';
 import type { HttpPort, HttpRequestInit, HttpResponse } from '../transport.js';
 
-// Synthetic transport fixtures only: no credentials or requests reach a venue.
 const CLOCK = () => 1_700_000_000_000;
 const AMOUNT = parseAmount('0.25');
 const okxRow = (overrides: Record<string, unknown> = {}) => ({

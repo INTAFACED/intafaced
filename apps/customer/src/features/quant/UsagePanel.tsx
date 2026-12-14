@@ -7,16 +7,11 @@ import { limitText, readTime } from './limit-words';
 import { limitWords } from './LimitsRoom';
 import { QUANT_QUOTA_GET } from '@intafaced/contracts/quant-quota-procedures';
 
-/**
- * The usage view (AL-limits-01): each resource with what the account holds, counted from the stored rows, against its
- * plan's limit, or "not set" when the owner has not set it. A profile is a name, not a price.
- */
 export function UsagePanel({ revision }: { revision: number }) {
   const api = useApi();
   const { t, requestedLocale } = usageCopy.useCopy();
   const limits = limitsCopy.useCopy();
   const words = limitWords(limits.t);
-  // Storage is counted in bytes; every other resource is a count.
   const amount = (resource: string, value: string) => limitText(value, resource === 'storage' ? 'bytes' : 'count', words);
   const usage = useResource((signal) => api.call(QUANT_QUOTA_GET, undefined, { signal }), `quant-usage:${revision}`);
   return (
@@ -61,7 +56,6 @@ export function UsagePanel({ revision }: { revision: number }) {
                 </table>
               </div>
               <p className="lt-hint">{t('asOf', { at: readTime(data.asOf, requestedLocale) })}</p>
-              {/* The sandbox limits each run meets are on their own page (J-algo-dev-12 #4). */}
               <a className="lt-link" href="/quant/limits" data-testid="quant-usage-limits-link">
                 {limits.t('openLimits')}
               </a>

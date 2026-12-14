@@ -1,10 +1,3 @@
-/**
- * quant.backtest honesty policy — D-S-18 / ADR 2026-08-04-predict-quant-connect-law.
- *
- * Contract + refusal only. A backtest is a claim about the past; surfaces must
- * refuse render when framing rules are not met — never invent costs or OOS.
- */
-
 export type OutOfSampleVerdict = 'pass' | 'fail' | 'inconclusive';
 
 export type BacktestCostModel = {
@@ -16,7 +9,6 @@ export type BacktestCostModel = {
 export type BacktestRenderInput = {
   readonly outOfSampleVerdict: OutOfSampleVerdict | null;
   readonly costs: BacktestCostModel;
-  /** How many parameter/strategy variants were tried — must be >= 1 when rendering. */
   readonly variantCount: number | null;
 };
 
@@ -30,7 +22,6 @@ export type ReturnsLeaderboardInput = {
   readonly surface: 'backtest' | 'copy' | 'marketplace';
 };
 
-/** Out-of-sample is mandatory — null verdict does not render. */
 export function gateBacktestRender(input: BacktestRenderInput): BacktestRenderGate {
   if (input.outOfSampleVerdict === null) {
     return { ok: false, reason: 'no_out_of_sample_verdict' };
@@ -44,7 +35,6 @@ export function gateBacktestRender(input: BacktestRenderInput): BacktestRenderGa
   return { ok: true };
 }
 
-/** §8 / §29 — no returns-ranked leaderboard in any room. */
 export function gateReturnsLeaderboard(input: ReturnsLeaderboardInput): BacktestRenderGate {
   if (input.rankedByHistoricalReturn) {
     return { ok: false, reason: 'returns_leaderboard' };
@@ -59,7 +49,6 @@ export type LiveVsBacktestCompareInput = {
   readonly backtestLabelWeight: 'normal' | 'muted' | null;
 };
 
-/** Live P&L beside backtest requires equal visual weight on both labels. */
 export function gateLiveVsBacktestCompare(input: LiveVsBacktestCompareInput): BacktestRenderGate {
   if (!input.showsLivePnl || !input.showsBacktestPnl) {
     return { ok: true };

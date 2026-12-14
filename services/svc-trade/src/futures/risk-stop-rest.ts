@@ -1,10 +1,3 @@
-/**
- * Caller doors for a position's pre-liquidation stop (D-margin-04, `./risk-stop.ts`).
- *
- * GET reads the stop with the position's margin ratio now and the mark the stop closes at; PUT `{ level, clientRequestId }`
- * sets it (`level` a percent as a decimal string, null clears it). Both read only the signed account; another user's
- * position is the same 404 as a missing one.
- */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
 import type { EdgeRequest } from '@intafaced/contracts';
@@ -14,7 +7,7 @@ import type { RiskStopService } from './risk-stop.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 
-export const RISK_STOP_PATH = '/api/v1/positions/:id/risk-stop';
+const RISK_STOP_PATH = '/api/v1/positions/:id/risk-stop';
 
 export interface RiskStopRestDeps {
   readonly edgeSecret: string;

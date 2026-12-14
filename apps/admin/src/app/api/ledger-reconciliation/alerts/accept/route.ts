@@ -4,15 +4,6 @@ import { explainRefusal } from '@/lib/refusal-copy';
 import { handleStep } from '@/lib/desk/step-route';
 import { acceptExecute, alertWritesParked } from '@/lib/recon-alerts/treasury';
 
-/**
- * Accept one reconciliation discrepancy with two founders (svc-ops `alerts.accept`, OPS-reconciliation-04, J-ops-console-07 #9).
- *
- * The first founder proposes at identity with a note and the evidence hash they read; a different founder approves that exact
- * alert, note and hash; the run goes to svc-ops on the treasury transport, which recomputes the hash from the stored evidence,
- * spends the approval once and freezes the evidence. A blank note is refused here before identity is asked, so no approval is
- * made for it.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
@@ -22,8 +13,6 @@ export async function POST(request: Request) {
   if (session instanceof Response) return session;
   return handleStep(request, session, {
     kinds: ['ops.reconciliation_alert.accept'],
-    // svc-ops spends an approval only for the founder who proposed it, and records the treasury credential's holder as that
-    // founder, so only the holder may propose or run. Approving goes to identity as the second founder, who never holds it.
     check: (body) => {
       if (body.step !== 'propose' && body.step !== 'execute') return null;
       if (body.request?.kind === 'ops.reconciliation_alert.accept' && body.request.reason === '')

@@ -1,6 +1,7 @@
-export { feeTierFetcher, feeTierSchema, type FeeTier, type FeeTierPass } from './fee-tier';
+export { feeTierFetcher, type FeeTier, type FeeTierPass } from './fee-tier';
 export { helpHref } from './help-guards';
-export { kbArticleText } from './kb-text';
+export { kbArticleText, kbPlainText } from './kb-text';
+export { MONEY_ARTICLE_ID, MoneyTerms } from './help/MoneyTerms';
 export {
   maintenancePhase,
   type Notice,
@@ -11,3 +12,5 @@ export {
 } from './notices-api';
 export { type ShareSurface } from '../../shared/share-visit';
 export { countryOptions } from './sign-up';
+export { OfficialChannels } from './loaders';
+export { VenueTierView } from './VenueFees';

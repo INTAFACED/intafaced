@@ -1,23 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiResult } from './api';
 
-/** One page of a cursor-paged list, as a service answers it: the items and the cursor for the next page, if any. */
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** What a list view renders. `more` is the state of the "Load more" button, kept apart so a failed second page never hides the first. */
 export type ListState<T> =
   | { status: 'loading' }
   | { status: 'failed'; failure: Failed }
   | { status: 'ready'; items: T[]; hasMore: boolean; more: 'idle' | 'loading' | Failed };
 
-/**
- * A service's cursor-paged list kept on screen (garden/no-effect-in-product), as the pay portal's lists read it (B3):
- * newest first, one page at a time, appended in order. The cursor is opaque and is handed back exactly as received. A
- * new `key` (a filter changed) starts again from the first page; `reload(true)` reads it again quietly, keeping the rows
- * on screen and leaving them as they were if the read fails.
- */
 export function useCursorList<T>(
   load: (cursor: string | undefined, signal: AbortSignal) => Promise<ApiResult<Page<T>>>,
   key: string,
@@ -36,7 +28,6 @@ export function useCursorList<T>(
   useEffect(() => {
     const controller = new AbortController();
     const mine = ++generation.current;
-    // A background refresh keeps the rows on screen; a failed one leaves them as they were.
     const quiet = silent.current;
     silent.current = false;
     if (!quiet) setState({ status: 'loading' });

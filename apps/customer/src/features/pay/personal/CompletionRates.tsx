@@ -1,19 +1,16 @@
 import { useId, useState } from 'react';
 import { Button, Select, TextArea } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../../shared/api';
+import { shortReference } from '../../../shared/reference';
 import { useResource } from '../../../shared/resource';
 import { PayFailure, PaySection, PayState } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import type { CompletionAppeal, Trade } from '../schemas';
 import { completionCopy } from './completion-copy';
 import { CompletionRatesByPeriod } from './completion-rates-view';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { dayDate, stamp } from '../../../shared/time';
 
-/**
- * The person's own completion rate on their trading page, and their one appeal: an order they were a party to that
- * reached escrow and ended cancelled or disputed, with a reason. Support decides it; the page shows what the service
- * holds, never a guess.
- */
 export function OwnCompletion({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   return userId ? <OwnCompletionOf pay={pay} userId={userId} /> : null;
 }
@@ -49,13 +46,13 @@ function OwnCompletionOf({ pay, userId }: { pay: PersonalPayApi; userId: string 
 }
 
 function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
-  const { t, requestedLocale } = completionCopy.useCopy();
-  const day = dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, requestedLocale);
+  const { t } = completionCopy.useCopy();
+  const { timeZone } = usePreferences();
   const text =
     appeal.status === 'submitted'
-      ? t('appealSubmitted', { id: appeal.tradeId, due: day.format(new Date(appeal.reviewDueAt)) })
+      ? t('appealSubmitted', { id: shortReference(appeal.tradeId), due: stamp(appeal.reviewDueAt, timeZone) })
       : t(appeal.status === 'accepted' ? 'appealAccepted' : 'appealRejected', {
-          id: appeal.tradeId,
+          id: shortReference(appeal.tradeId),
           reason: appeal.decisionReason ?? '',
         });
   return (
@@ -67,9 +64,8 @@ function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
 }
 
 function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }) {
-  const { t, requestedLocale } = completionCopy.useCopy();
+  const { t } = completionCopy.useCopy();
   const formId = useId();
-  // The orders an appeal can name: cancelled or disputed after escrow (the ones the rate counts against the person).
   const orders = useResource(
     async (signal): Promise<ApiResult<Trade[]>> => {
       const [cancelled, disputed] = await Promise.all([
@@ -86,7 +82,7 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<CompletionAppeal>, { ok: false }> | null>(null);
-  const day = dateTimeFormatter({ dateStyle: 'medium' }, requestedLocale);
+  const { timeZone } = usePreferences();
   const ready = tradeId !== '' && reason.trim() !== '' && !busy;
   const send = async () => {
     if (!ready) return;
@@ -113,7 +109,6 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
           >
             <h3 id={formId}>{t('appealForm')}</h3>
             <p className="lt-muted">{t('appealOnce')}</p>
-            {/* The kit's select is named by its own word only (aria-labelledby), never by every option's text. */}
             <Select
               label={t('appealOrder')}
               value={tradeId}
@@ -124,9 +119,9 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
                 ...list.map((trade) => ({
                   value: trade.id,
                   label: t('appealOrderOption', {
-                    id: trade.id,
+                    id: shortReference(trade.id),
                     status: t(trade.status === 'disputed' ? 'disputed' : 'cancelled'),
-                    when: day.format(new Date(trade.createdAt)),
+                    when: dayDate(trade.createdAt, timeZone),
                   }),
                 })),
               ]}

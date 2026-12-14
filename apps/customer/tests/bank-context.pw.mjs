@@ -207,8 +207,6 @@ test('same full URL events retain valid review and exactly one original decimal 
   await expect(page.getByRole('dialog')).toContainText('Confirmed by the service');
   expect(state.posts.length).toBe(1);
   expect(state.posts[0].body.amount === exact).toBe(true);
-  // This is the mounted Transfer factory's nonempty private initial value.
-  // It is not a rendered field: replay must retain its original wire source.
   expect(state.posts[0].body.fromSpaceId === from).toBe(true);
   expect(await journal(page)).toBe('[]');
   expect(state.unexpected).toBe(0);
@@ -468,7 +466,6 @@ for (const outcome of ['known', 'unknown', 'malformed', 'refusal'])
     await aba(page, 'mixed');
     release();
     await expect.poll(() => returned).toBe(true);
-    // Allow the real response.text()/Zod parser and lock callback to finish.
     await expect.poll(async () => (await page.evaluate(() => navigator.locks.query())).held.length).toBe(0);
     expect((await journal(page)) === original).toBe(true);
     await expect(page.getByText('Confirmed by the service', { exact: true })).toHaveCount(0);

@@ -1,6 +1,3 @@
-// garden/no-box-own-read on planted customer files: a door read naming an owner fires and names `ownRead`, in
-// venue-api.ts's `read` and any `api.rest('/venue/…')`; `ownRead`, a read with no owner, a door record listed to stay on
-// the box, a test file, and a `read` outside venue-api.ts do not.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +12,6 @@ const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden(no-box-own-read)';
 const VENUE_API = 'apps/customer/src/features/trade/venue-api.ts';
 
-/** Each planted file's findings of this rule, as `file:line message`. */
 function findings(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-box-own-read-'));

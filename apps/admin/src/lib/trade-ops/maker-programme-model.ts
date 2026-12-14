@@ -1,16 +1,3 @@
-/**
- * The maker incentive programme's terms and members and the launch-liquidity plan per market, as values
- * (J-cex-spot-20 #8; RC-cex-spot-06, RC-cex-spot-09). Pure: no imports, no I/O.
- *
- * This file exists twice, byte for byte: `services/svc-trade/src/admin/maker-programme-model.ts` (the rule, applied
- * when svc-trade writes a version) and `apps/admin/src/lib/trade-ops/maker-programme-model.ts` (the console refuses a
- * blank by name before anything is filed, and binds the approval to the same body). The console's test reads both and
- * fails when they differ.
- *
- * Every value travels as a string as the operator typed it; null or blank is "not set" and refuses by name. Nothing is
- * filled in. Decimals stay strings; no value here is money held or moved.
- */
-
 export const MAKER_PROGRAMME_TERM_UNSET = 'trade.maker_programme_term_unset';
 export const MAKER_PROGRAMME_TERM_INVALID = 'trade.maker_programme_term_invalid';
 export const MAKER_PROGRAMME_MEMBER_UNSET = 'trade.maker_programme_member_unset';
@@ -23,18 +10,14 @@ export const LAUNCH_PLAN_MAKER_UNKNOWN = 'trade.launch_plan_maker_unknown';
 export const MAKER_TERMS_ACTION_TYPE = 'trade.maker_programme_terms';
 export const MAKER_MEMBER_ACTION_TYPE = 'trade.maker_programme_member';
 export const LAUNCH_PLAN_ACTION_TYPE = 'trade.launch_liquidity_plan';
-/** The approval target of a terms version: there is one programme. */
 export const MAKER_TERMS_TARGET = 'maker-programme';
 
 export type Typed = string | null;
 
 export interface TierInput {
   readonly name: Typed;
-  /** 30-day maker volume a member needs for this tier (quote units). */
   readonly minMakerVolume30d: Typed;
-  /** Share of the period quoting within the obligations, in percent. */
   readonly minUptimePct: Typed;
-  /** Widest spread at the minimum depth for this tier, in bps. */
   readonly maxSpreadAtDepthBps: Typed;
   readonly rebateBps: Typed;
 }
@@ -101,7 +84,6 @@ const realDate = (v: string): boolean => {
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
   return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
 };
-/** The programme's terms as svc-trade stores and binds them, or the refusal naming the first blank or bad term. */
 export function checkTerms(input: TermsInput): Checked<TermsInput> {
   const unset = (name: string): Checked<TermsInput> => ({
     ok: false,
@@ -159,7 +141,6 @@ export function checkTerms(input: TermsInput): Checked<TermsInput> {
   return { ok: true, value };
 }
 
-/** A member's admission as svc-trade binds it, or the refusal naming its first blank. Tiers are checked by the writer. */
 export function checkMember(input: MemberInput): Checked<MemberInput> {
   const unset = (name: string): Checked<MemberInput> => ({ ok: false, code: MAKER_PROGRAMME_MEMBER_UNSET, message: `${name} is not set` });
   const bad = (message: string): Checked<MemberInput> => ({ ok: false, code: MAKER_PROGRAMME_MEMBER_INVALID, message });
@@ -179,10 +160,6 @@ export function checkMember(input: MemberInput): Checked<MemberInput> {
   return { ok: true, value };
 }
 
-/**
- * A launch-liquidity plan as svc-trade binds it, or the refusal naming its first blank. Makers, and the inventory band's
- * order (low at most high, compared exactly with the ledger's own decimal parser), are checked by svc-trade's writer.
- */
 export function checkPlan(input: PlanInput): Checked<PlanInput> {
   const unset = (name: string): Checked<PlanInput> => ({
     ok: false,
@@ -243,7 +220,6 @@ export function checkPlan(input: PlanInput): Checked<PlanInput> {
   return { ok: true, value };
 }
 
-/** The approval bodies. Both sides hash exactly these with their canonical JSON (sorted keys). */
 export function termsApprovalBody(expectedVersion: string, terms: TermsInput) {
   return { actionType: MAKER_TERMS_ACTION_TYPE, target: MAKER_TERMS_TARGET, expectedVersion, terms };
 }

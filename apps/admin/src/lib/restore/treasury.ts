@@ -2,16 +2,6 @@ import 'server-only';
 import { edgeCall, explainRefusal, type FounderCallContext, type FounderCallResult, type RefusalView } from '@/lib/desk';
 import { treasuryHolder, treasuryReadTransport, treasuryWriteTransport } from '@/lib/ledger';
 
-/**
- * The restore desk's treasury hops (OPS-ledger-desk-05, J-ops-console-08 #5-#7).
- *
- * Start, step, stamp and finalize write svc-ops' restore record, so svc-ops asks for `admin:treasury`, which a founder session
- * never carries: they go on the treasury transport, as holds and reconciliation alerts do. svc-ops records the credential's
- * holder as the one who ran the step, so this console sends them only while the signed-in founder is that holder, and
- * otherwise says so and sends nothing. The reads stay on the founder's own session (`admin:read`).
- */
-
-/** Why this founder cannot write the restore record from this console, or null when they can. */
 export function restoreWritesParked(ctx: FounderCallContext): RefusalView | null {
   const transport = treasuryReadTransport();
   if ('reason' in transport) return { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: transport.reason };
@@ -35,7 +25,6 @@ export function restoreWritesParked(ctx: FounderCallContext): RefusalView | null
   return null;
 }
 
-/** One svc-ops restore write on the treasury transport. Call `restoreWritesParked` first. */
 export async function restoreTreasuryCall<T>(
   founderUserId: string,
   procedure: string,

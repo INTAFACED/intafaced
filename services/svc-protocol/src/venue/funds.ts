@@ -10,20 +10,6 @@ import { VENUE_BAD_AMOUNT, VENUE_INSUFFICIENT_FREE, VENUE_UNSET } from '@intafac
 import { isZeroAddress } from '../chain/availability.js';
 import { planApproval } from '../amm/build.js';
 
-/**
- * Moving a wallet's own tokens into and out of the trading venue (D-bridge-chain-04, J-dex-protocol-05 #9).
- *
- * The venue is the SovereignVenue contract (`contracts/venue/SovereignVenue.sol`): `deposit` and `withdraw` move the
- * caller's own tokens, and its public mappings hold each account's balance and what its open orders reserve. That balance
- * is the contract's state, read from the chain at one block; this service keeps no copy of it and posts nothing to the
- * ledger. It only builds unsigned calls: the person's own wallet signs and sends them.
- *
- * Refusals, before any call is built:
- * - `protocol.venue_unset`: no venue address is set (`PROTOCOL_VENUE_ADDRESS`, an owner setting). Nothing is read.
- * - `protocol.venue_bad_amount`: zero, or finer than the token's own decimals (the venue moves whole token units only).
- * - `protocol.venue_insufficient_free`: a withdrawal above the free amount (balance less what open orders reserve). The
- *   contract would revert `Insufficient` and leave everything in place; this says so first, naming the free amount.
- */
 export class VenueFundsRefusal extends Error {
   constructor(
     readonly code: string,
@@ -50,16 +36,13 @@ const TOKEN_ABI = parseAbi([
   'function allowance(address owner, address spender) view returns (uint256)',
 ]);
 
-/** The venue's own precision: every amount inside it has 18 decimals, whatever the token's. */
 const VENUE_DECIMALS = 18;
 
 export type VenueChain = Pick<PublicClient, 'readContract' | 'getChainId' | 'getBlockNumber'>;
 
 export interface VenueFundsDeps {
   chain: () => VenueChain;
-  /** `PROTOCOL_VENUE_ADDRESS`. Null or zero refuses `protocol.venue_unset`. */
   venue: () => Address | null;
-  /** Whether `token` reverts a direct change of a non-zero allowance (so the approval is reset to zero first). */
   directApproveReverts?: (token: Address, owner: Address, spender: Address, amount: bigint) => Promise<boolean>;
 }
 
@@ -115,7 +98,6 @@ async function read(chain: VenueChain, venue: Address, account: Address): Promis
 
 const show = (wad: bigint) => formatUnits(wad, VENUE_DECIMALS);
 
-/** Free is the balance less what open orders reserve. The contract keeps reserved within the balance. */
 function freeOf(asset: { total: bigint; reserved: bigint }): bigint {
   const free = asset.total - asset.reserved;
   if (free < 0n) throw new Error(`the venue reports more reserved (${asset.reserved}) than held (${asset.total})`);
@@ -132,7 +114,6 @@ function assetRow(side: ProtocolVenueSide, a: Reading['assets'][ProtocolVenueSid
   };
 }
 
-/** `protocol.venue.balances`: the account's two venue balances, total, reserved and free, at one block. */
 export async function venueBalances(deps: VenueFundsDeps, accountInput: string): Promise<ProtocolVenueBalances> {
   const venue = requireVenue(deps.venue());
   const r = await read(deps.chain(), venue, getAddress(accountInput));
@@ -145,11 +126,7 @@ export async function venueBalances(deps: VenueFundsDeps, accountInput: string):
   };
 }
 
-/**
- * The amount in the venue's 18 decimals, and the same amount in the token's own units (what moves between the wallet and
- * the contract). Refuses zero, and an amount finer than the token's decimals: the contract would revert `BadAmount`.
- */
-export function venueAmount(amount: string, tokenDecimals: number): { wad: bigint; units: bigint } {
+function venueAmount(amount: string, tokenDecimals: number): { wad: bigint; units: bigint } {
   const wad = parseUnits(amount, VENUE_DECIMALS);
   if (wad <= 0n) throw new VenueFundsRefusal(VENUE_BAD_AMOUNT, 'the amount must be more than zero.');
   if (tokenDecimals !== 18 && tokenDecimals !== 6)
@@ -171,10 +148,6 @@ function label(a: { symbol: string | null; token: Address }): string {
   return a.symbol ?? a.token;
 }
 
-/**
- * `protocol.venue.buildDeposit`: the token approval the venue needs to pull the amount (none when the allowance covers
- * it), then `deposit`. Unsigned; nothing is sent.
- */
 export async function buildVenueDeposit(deps: VenueFundsDeps, input: ProtocolVenueBuildInput): Promise<ProtocolVenueBuild> {
   const venue = requireVenue(deps.venue());
   const chain = deps.chain();
@@ -214,10 +187,6 @@ export async function buildVenueDeposit(deps: VenueFundsDeps, input: ProtocolVen
   };
 }
 
-/**
- * `protocol.venue.buildWithdraw`: `withdraw` for an amount within the free balance. Above it refuses
- * `protocol.venue_insufficient_free`, naming the free amount, before any call is built.
- */
 export async function buildVenueWithdraw(deps: VenueFundsDeps, input: ProtocolVenueBuildInput): Promise<ProtocolVenueBuild> {
   const venue = requireVenue(deps.venue());
   const account = getAddress(input.account);

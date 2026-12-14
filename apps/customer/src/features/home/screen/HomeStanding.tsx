@@ -1,43 +1,40 @@
-import { Suspense, createContext, useContext, type ReactNode } from 'react';
-import { Surface } from '@intafaced/ui/lit';
+import { Suspense, createContext, useContext, useMemo, type ReactNode } from 'react';
+import { Key } from '@intafaced/ui/app';
 import { networkLabel } from '../../protocol';
 import { APP_CHAIN_ID } from '../../protocol';
 import { WalletProvider } from '../../protocol';
-import { useTradingAddress } from '../../trade';
+import { useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress } from '../../trade';
 import { WalletBar } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { useVenueMode } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
+import { useResource } from '../../../shared/resource';
+import { HeroNumber } from '../../../shared/hero-number';
+import { useSession } from '../../session';
 import { lazyRoom } from '../../../shared/lazy-room';
 import { usePartnerStanding, useStanding } from '../../money';
-import { StandingTotal } from '../../money';
+import { StandingTotal, type DrawnFace, type PartnerRead } from '../../money';
 import { standingCopy } from '../../money';
+import { commandCopy } from './command-copy';
+import { spendableFrom, type Spendable } from './pay-yourself';
+import { StepCard } from './StepCard';
+import { tradingAccounts } from './trading-accounts';
 
 const PayYourself = lazyRoom(() => import('./PayYourself'));
 
-/**
- * The launch model on Home (OWNER 226; J-home-ia-01 #1): with svc-trade's user-venue door on, Home's total is where the
- * person stands, read from their wallet, venue account and partner account, exactly as Assets reads and values them
- * (`useStanding`, `StandingTotal`). Null while the door is off or its first answer is on its way: Home then shows today's
- * total, as Assets does.
- */
 export function useLaunchVenue(): VenueUp | null {
   const venue = useVenueMode();
   return venue.mode === 'on' && venue.status.available ? venue.status : null;
 }
 
-/** Where the person stands, read once for the whole page: the hero draws the total, the side column Spendable now. */
 type Read = {
   status: VenueUp;
   owner: string | null;
   standing?: ReturnType<typeof useStanding>;
+  before?: { partner: ReturnType<typeof usePartnerStanding>; accounts: 'reading' | 'unread' | 'none' | 'held' };
 };
 const StandingContext = createContext<Read | null>(null);
 
-/**
- * The wallet and the standing read for everything inside it: Home's hero and its side column share one read. Without
- * the launch model (`status` null) it draws its children as they are.
- */
 export function StandingScope({ status, children }: { status: VenueUp | null; children: ReactNode }) {
   if (!status) return <>{children}</>;
   const chainId = status.chainId ?? APP_CHAIN_ID;
@@ -51,8 +48,9 @@ export function StandingScope({ status, children }: { status: VenueUp | null; ch
 }
 
 function Owner({ status, chainId, children }: { status: VenueUp; chainId: number; children: ReactNode }) {
+  useOwnMadeWalletConnectedOnEveryDevice();
   const owner = useTradingAddress();
-  if (!owner) return <StandingContext.Provider value={{ status, owner: null }}>{children}</StandingContext.Provider>;
+  if (!owner) return <NoOwnerRead status={status}>{children}</NoOwnerRead>;
   return (
     <OwnerRead owner={owner} status={status} chainId={chainId}>
       {children}
@@ -60,119 +58,152 @@ function Owner({ status, chainId, children }: { status: VenueUp; chainId: number
   );
 }
 
+function NoOwnerRead({ status, children }: { status: VenueUp; children: ReactNode }) {
+  const { api, userId } = useSession();
+  const { displayCurrency } = usePreferences();
+  const partner = usePartnerStanding(displayCurrency === 'BTC' ? 'BTC' : 'USD');
+  const { resource } = useResource((signal) => tradingAccounts(api, signal), `home-accounts:${userId}`);
+  const accounts =
+    resource.status === 'loading'
+      ? ('reading' as const)
+      : resource.status === 'failed'
+        ? ('unread' as const)
+        : resource.data.owners.length > 0
+          ? ('held' as const)
+          : resource.data.ownUnread
+            ? ('unread' as const)
+            : ('none' as const);
+  return <StandingContext.Provider value={{ status, owner: null, before: { partner, accounts } }}>{children}</StandingContext.Provider>;
+}
+
 function OwnerRead({ owner, status, chainId, children }: { owner: string; status: VenueUp; chainId: number; children: ReactNode }) {
   const { displayCurrency } = usePreferences();
   const standing = useStanding(
     owner,
     chainId,
-    { network: networkLabel(chainId).name, venue: status.venue.displayName, venueTest: status.test },
+    { network: networkLabel(chainId).name, venue: status.venue.displayName, venueTest: status.test, deposit: status.deposit ?? null },
     displayCurrency === 'BTC' ? 'BTC' : 'USD',
   );
   return <StandingContext.Provider value={{ status, owner, standing }}>{children}</StandingContext.Provider>;
 }
 
-/** Where the person stands, as Home's hero reads it (inside a `StandingScope`); null before a wallet or without the launch model. */
 export function useHomeStanding(): ReturnType<typeof useStanding>['standing'] | null {
   return useContext(StandingContext)?.standing?.standing ?? null;
 }
 
-/** The total where the person stands (inside a `StandingScope`): before a wallet, the partner's part and Connect. */
-export function StandingFigure({
-  hidden,
-  pro = false,
-  headline = false,
-  change,
-  foldLead,
-}: {
-  hidden: boolean;
-  pro?: boolean;
-  /** Simple Home: the figure, today's change and the parts line, every other line in the total's own fold. */
-  headline?: boolean;
-  change?: ReactNode;
-  foldLead?: ReactNode;
-}) {
+export const useHomeOwner = (): string | null => useContext(StandingContext)?.owner ?? null;
+
+const noPartner = (partner: PartnerRead) => partner.state === 'none' || (partner.state === 'unread' && partner.verify === true);
+
+export function useHomeStart(): { state: 'reading' | 'new' | 'known'; connect: boolean } {
+  const read = useContext(StandingContext);
+  if (read?.standing) {
+    const { standing, partner } = read.standing;
+    const nothing = standing.parts.every(
+      (part) =>
+        (part.state === 'read' && part.rows.length === 0 && part.missing.length === 0) || (part.id === 'partner' && noPartner(partner)),
+    );
+    const waiting = standing.reading && standing.totalUsd === null;
+    return { state: nothing ? 'new' : waiting ? 'reading' : 'known', connect: false };
+  }
+  if (!read?.before) return { state: 'known', connect: false };
+  const { accounts, partner } = read.before;
+  if (accounts === 'reading' || partner.partner.state === 'reading') return { state: 'reading', connect: false };
+  return { state: accounts === 'none' && noPartner(partner.partner) ? 'new' : 'known', connect: true };
+}
+
+export function ConnectCard() {
   const { t } = standingCopy.useCopy();
+  const command = commandCopy.useCopy();
+  return (
+    <StepCard
+      testId="home-standing-connect"
+      icon="key"
+      title={command.t('Connect your wallet')}
+      sub={t('Connect first')}
+      end={
+        <span className="hm-connect app-label app-t2">
+          <WalletBar
+            drawKey={(key) => (
+              <Key key={key.id} variant="grey" href={key.href} disabled={key.busy} onClick={key.onPress}>
+                {key.label}
+              </Key>
+            )}
+          />
+        </span>
+      }
+    />
+  );
+}
+
+export function StandingFigure({ hidden, drawn, change }: { hidden: boolean; drawn: DrawnFace; change?: ReactNode }) {
   const { displayCurrency } = usePreferences();
   const read = useContext(StandingContext);
+  const { state } = useHomeStart();
   if (!read) return null;
-  if (!read.owner || !read.standing)
-    return (
-      <>
-        <PartnerBeforeWallet hidden={hidden} pro={pro} headline={headline} foldLead={foldLead} />
-        <div data-testid="home-standing-connect" className="lt-stack">
-          <p className="lt-hint">{t('Connect first')}</p>
-          <WalletBar />
-        </div>
-      </>
-    );
+  if (!read.standing) return <BeforeWallet read={read} hidden={hidden} drawn={drawn} state={state} />;
   return (
     <StandingTotal
       standing={read.standing.standing}
       pricesFailed={read.standing.pricesFailed}
       displayCurrency={displayCurrency}
       hidden={hidden}
-      pro={pro}
       testId="home-standing"
-      face={headline ? 'headline' : 'full'}
+      drawn={drawn}
       change={change}
-      foldLead={foldLead}
+      holdsNothing={state === 'new'}
     />
   );
 }
 
-/** J-bank-31: Spendable now and Pay yourself (inside a `StandingScope`), loaded with its own copy once a wallet is read. */
-export function StandingSpendable({ hidden, panel, fold = false }: { hidden: boolean; panel?: string; fold?: boolean }) {
+export function useHomeSpendable(): Spendable | null {
+  const read = useContext(StandingContext)?.standing;
+  return useMemo(() => (read ? spendableFrom(read) : null), [read]);
+}
+
+export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean; waiting?: ReactNode }) {
   const read = useContext(StandingContext);
   if (!read?.owner || !read.standing || hidden) return null;
   const { partner, venue, wallet } = read.standing;
-  const body = (
-    <Suspense fallback={null}>
-      <PayYourself owner={read.owner} status={read.status} partner={partner} venue={venue} wallet={wallet} fold={fold} />
+  return (
+    <Suspense fallback={waiting}>
+      <PayYourself owner={read.owner} status={read.status} partner={partner} venue={venue} wallet={wallet} />
     </Suspense>
   );
-  return panel ? <Surface className={panel}>{body}</Surface> : body;
 }
 
-/** Home Pro's total: the figure and Spendable now together, as one block. */
-export function HomeStanding({ status, hidden, pro = false }: { status: VenueUp; hidden: boolean; pro?: boolean }) {
-  return (
-    <StandingScope status={status}>
-      <StandingFigure hidden={hidden} pro={pro} />
-      <StandingSpendable hidden={hidden} />
-    </StandingScope>
-  );
-}
-
-/**
- * Before a wallet is connected: the partner account needs no wallet to be read, so a person whose money the
- * partner holds sees its total at once, the part named with its source and time, exactly as Assets shows it. The wallet
- * and the venue account are not in it until a wallet is connected, and the line under it says so. Nothing while the
- * partner holds none of this person's money or its first answer is on its way.
- */
-function PartnerBeforeWallet({
+function BeforeWallet({
+  read,
   hidden,
-  pro,
-  headline,
-  foldLead,
+  drawn,
+  state,
 }: {
+  read: Read;
   hidden: boolean;
-  pro: boolean;
-  headline: boolean;
-  foldLead?: ReactNode;
+  drawn: DrawnFace;
+  state: ReturnType<typeof useHomeStart>['state'];
 }) {
   const { displayCurrency } = usePreferences();
-  const { partner, standing, pricesFailed } = usePartnerStanding(displayCurrency === 'BTC' ? 'BTC' : 'USD');
-  if (partner.state === 'none' || partner.state === 'reading') return null;
+  if (!read.before) return null;
+  const { partner, standing, pricesFailed } = read.before.partner;
+  if (state !== 'known' || noPartner(partner))
+    return (
+      <div className="hm-where">
+        {drawn.head(read.status.test)}
+        <div data-testid="home-total" className="app-hero" aria-busy={state === 'reading' || undefined}>
+          {state === 'new' ? drawn.figure({ value: '0', unit: 'usd' }) : <HeroNumber value={null} unit="usd" hidden={hidden} />}
+        </div>
+        {drawn.sheet(null)}
+      </div>
+    );
   return (
     <StandingTotal
       standing={standing}
       pricesFailed={pricesFailed}
       displayCurrency={displayCurrency}
       hidden={hidden}
-      pro={pro}
       testId="home-standing-before-wallet"
-      face={headline ? 'headline' : 'full'}
-      foldLead={foldLead}
+      drawn={drawn}
     />
   );
 }
