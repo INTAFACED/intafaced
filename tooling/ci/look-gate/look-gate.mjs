@@ -130,6 +130,22 @@ export async function parkPointer(page) {
 
 function serve(dir, reports, port) {
   const headers = securityHeaders({ reportUri: REPORT_PATH });
+  const cache = new Map();
+  const readCached = (pathname) => {
+    let entry = cache.get(pathname);
+    if (entry !== undefined) return entry;
+    let target;
+    try {
+      target = resolve(dir, `.${decodeURIComponent(pathname)}`);
+    } catch {
+      return { status: 400 };
+    }
+    if (!target.startsWith(dir + sep) && target !== dir) return { status: 403 };
+    if (!existsSync(target) || statSync(target).isDirectory()) target = join(dir, 'index.html');
+    entry = { status: 200, type: MIME[extname(target)] ?? 'application/octet-stream', body: readFileSync(target) };
+    cache.set(pathname, entry);
+    return entry;
+  };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (url.pathname === REPORT_PATH && req.method === 'POST') {
@@ -151,16 +167,10 @@ function serve(dir, reports, port) {
       res.writeHead(503, { ...headers, 'content-type': 'application/json' }).end(JSON.stringify(REFUSAL));
       return;
     }
-    let target;
-    try {
-      target = resolve(dir, `.${decodeURIComponent(url.pathname)}`);
-    } catch {
-      return void res.writeHead(400, headers).end();
-    }
-    if (!target.startsWith(dir + sep) && target !== dir) return void res.writeHead(403, headers).end();
-    if (!existsSync(target) || statSync(target).isDirectory()) target = join(dir, 'index.html');
-    res.writeHead(200, { ...headers, 'content-type': MIME[extname(target)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
-    res.end(readFileSync(target));
+    const entry = readCached(url.pathname);
+    if (entry.status !== 200) return void res.writeHead(entry.status, headers).end();
+    res.writeHead(200, { ...headers, 'content-type': entry.type, 'cache-control': 'no-store' });
+    res.end(entry.body);
   });
   return new Promise((ok, fail) => {
     server.once('error', (error) => fail(new Error(`the look gate needs port ${port}: ${error.message}`)));
