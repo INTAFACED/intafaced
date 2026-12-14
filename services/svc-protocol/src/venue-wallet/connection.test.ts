@@ -554,6 +554,56 @@ describe('venueWallet.* mounted', () => {
     });
   });
 
+  // Catches: an expired connection of the account's own made wallet admitting withdrawals and orders; the made-wallet path must keep the expiry check.
+  it('the account’s made wallet, once connected, is refused after its connection expires until it signs again (J-wallet-09 #4, #15954)', async () => {
+    const d = deps();
+    const embeddedStore = new MemoryEmbeddedWalletStore();
+    await embeddedStore.insert({
+      userId: ALICE,
+      idempotencyKey: `wallet:embedded:${ALICE}`,
+      provider: 'turnkey',
+      providerWalletId: 'w-alice',
+      address: OTHER.address,
+      test: false,
+      createdAt: T0,
+    });
+    const embedded: EmbeddedWalletRouterDeps = {
+      store: embeddedStore,
+      setting: () => ({ kind: 'unset' }),
+      paid: new MemoryPaidSignatureStore(),
+      paidCeiling: () => 1000,
+    };
+    const alice = caller(d, signedIn(ALICE), embedded);
+    const trade = caller(d, serviceCtx('svc-trade'), embedded);
+    const connect = async () => {
+      const issued = await alice.venueWallet.challenge({ address: OTHER.address, origin: ORIGIN });
+      await alice.venueWallet.open({ challenge: issued.challenge, signature: await OTHER.signMessage({ message: issued.message }) });
+      return issued;
+    };
+
+    const first = await connect();
+    await expect(trade.venueWallet.check({ userId: ALICE, address: OTHER.address })).resolves.toEqual({
+      address: OTHER.address,
+      live: true,
+      expiresAt: first.expiresAt,
+    });
+
+    vi.setSystemTime(Date.parse(first.expiresAt));
+    await expect(trade.venueWallet.check({ userId: ALICE, address: OTHER.address })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: expect.stringMatching(/^protocol\.venue_connection_expired:/),
+    });
+    expect((await alice.venueWallet.status()).made).toEqual({ address: OTHER.address, status: 'expired' });
+
+    const again = await connect();
+    await expect(trade.venueWallet.check({ userId: ALICE, address: OTHER.address })).resolves.toEqual({
+      address: OTHER.address,
+      live: true,
+      expiresAt: again.expiresAt,
+    });
+    expect((await alice.venueWallet.status()).made).toEqual({ address: OTHER.address, status: 'live' });
+  });
+
   it('venueWallet.screen is service-only (svc-trade), screens unconnected addresses, and refuses listed or blank lists (#12774)', async () => {
     let list = walletSanctionsFromSetting(LISTED.address, 'test');
     const d = deps({ sanctions: () => list });
