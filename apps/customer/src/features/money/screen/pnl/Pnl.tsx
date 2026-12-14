@@ -1395,7 +1395,6 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const head = (
     <div className="app-c12 app-pagehead">
       <h1 className="app-title">{t('Profit and loss')}</h1>
-      <span className="app-label app-t2">{t('Pnl page words')}</span>
     </div>
   );
   const methodCard = (

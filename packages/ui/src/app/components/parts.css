@@ -350,6 +350,11 @@ button.app-avatar {
   align-items: baseline;
   gap: var(--app-sp-2);
 }
+/* a heading that is a link: its press reaches a thumb's 44 without moving the heading */
+.app-panel__head .app-head > a {
+  padding-block: calc((var(--app-hit) - 1lh) / 2);
+  margin-block: calc((var(--app-hit) - 1lh) / 2 * -1);
+}
 .app-panel__count {
   font-size: var(--app-t-label);
   font-weight: var(--app-w-label);

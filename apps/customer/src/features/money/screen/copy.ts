@@ -145,7 +145,6 @@ const messages = {
 
   'Profit and loss': 'Profit and loss',
   'Pnl indicator label': 'Indicator, not tax advice. It is worked out from your own trades and is not a tax form.',
-  'Pnl page words': 'What your trades made or lost.',
   'Pnl indicator tag': 'Indicator, not tax advice',
   'Open on the desk': 'Open on the desk',
   'Pnl method rule':
@@ -410,7 +409,7 @@ const messages = {
   'Price unsure': 'We could not confirm the save. The figures are being read again; check them before trying once more.',
   'Missing cost unreadable': 'Lots with no cost can’t be listed right now, so no price can be entered. Try again in a minute.',
   'No trades to measure yet': 'No trades to measure yet.',
-  'No trades to measure body': 'Once you buy and sell on the exchange, your result shows here.',
+  'No trades to measure body': 'Your first trade starts it.',
   'Place a trade': 'Place a trade',
   'Back to Money': 'Back to Money',
   Method: 'Method',
@@ -436,7 +435,7 @@ const messages = {
   'Next trade': 'Your first trade',
   'Next trade sub': 'Buy or sell on the desk, in a small amount first.',
   'Open the desk': 'Open the desk',
-  'Open ghost': 'Each coin you hold shows what it cost and what it made.',
+  'Open ghost': 'Nothing open yet.',
   'Closed ghost': 'What you sold or closed, and what it made, after fees.',
   Open: 'Open',
   Closed: 'Closed',

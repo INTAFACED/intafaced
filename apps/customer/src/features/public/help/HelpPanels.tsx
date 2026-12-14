@@ -216,7 +216,7 @@ export function TalkToAPerson({
   const [asking, setAsking] = useState(false);
   const heading = useId();
   const prompt = useId();
-  const send = { name: t('sendRequest'), sub: t('sendRequestSub'), lead: lead('chat'), chevron: true };
+  const send = { name: t('sendRequest'), lead: lead('chat'), chevron: true };
   return (
     <aside data-testid="contact-card" className="app-panel" aria-labelledby={heading}>
       <div className="app-panel__head">

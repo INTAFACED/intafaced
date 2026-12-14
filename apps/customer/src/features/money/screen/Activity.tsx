@@ -65,7 +65,7 @@ function Reading({ mode }: { mode: VenueMode }) {
   const { t } = activityPageCopy.useCopy();
   return (
     <>
-      <PageHead title={t('Activity')} words={t('Words')} lede={t('Lede')} />
+      <PageHead title={t('Activity')} words={t('Words')} />
       <section className="app-c8 app-panel" aria-label={t('All activity')}>
         <div className="app-panel__head">
           <h2 className="app-head">{t('All activity')}</h2>

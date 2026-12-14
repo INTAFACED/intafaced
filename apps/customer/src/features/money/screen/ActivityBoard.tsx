@@ -232,7 +232,6 @@ export function ActivityBoard({
     <PageHead
       title={t('Activity')}
       words={bySource ? t('Words') : t('Words ledger')}
-      lede={empty ? undefined : t('Lede')}
       aside={empty ? undefined : read.asOf ? t('Times in', { zone, time: when(read.asOf).time }) : t('Times only', { zone })}
     />
   );
