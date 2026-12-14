@@ -48,10 +48,8 @@ export const moveCopy = defineCopy('money.move', {
   'Line up to': 'Up to {amount}',
   'Reference copy': 'Copy reference',
   'Reference copied': 'Copied',
-  'Line network fee deposit':
-    'INTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays {network}’s network fee, in {gas}.',
-  'Line network fee deposit no gas':
-    'INTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays {network}’s network fee.',
+  'Line network fee deposit': 'No INTAFACED fee. {network} network fee paid in {gas}.',
+  'Line network fee deposit no gas': 'No INTAFACED fee. {network} network fee applies.',
   'Line arrives': 'Arrives',
   'Line arrives confirmations': { one: 'After {count} confirmation on {network}', other: 'After {count} confirmations on {network}' },
   'Line arrives none': 'When the venue credits it',
@@ -70,10 +68,8 @@ export const moveCopy = defineCopy('money.move', {
   'Line record': 'Pay yourself record',
   'Line record failed': 'Not saved: {detail}',
   'Deposit address title': 'Send to this address',
-  'Deposit address lead':
-    'Send only {asset} on {network} to this address, from a wallet you control. It is credited to your trading account at {venue}.',
-  'Receive address lead':
-    'Send only {asset} on {network} to your own wallet, at this address. Then deposit it from your wallet: {venue} credits the wallet a deposit comes from, so a deposit sent straight from another wallet would not reach your trading account.',
+  'Deposit address lead': 'Send only {asset} on {network} from a wallet you control. Credits {venue}.',
+  'Receive address lead': 'Send {asset} on {network} to your wallet first, then deposit here so {venue} credits your account.',
   'Receive address next': 'Next: deposit from your wallet',
   'Deposit address copy': 'Copy address',
   'Deposit address copied': 'Copied',
@@ -90,8 +86,7 @@ export const moveCopy = defineCopy('money.move', {
   'Need connection': 'Your wallet is not connected to your trading account.',
   'Connect expired': 'Your wallet’s connection to your trading account has expired.',
   'Connect title': 'Connect your wallet first',
-  'Connect body':
-    'Connect it once by signing a message in your wallet; signing moves no money. Your {amount} {asset} is kept and goes on from here.',
+  'Connect body': 'Sign once in your wallet to connect; nothing moves. Your {amount} {asset} is kept.',
   'Connect busy': 'Waiting for your wallet…',
   'Connect declined': 'Nothing was connected. Press Connect to try again.',
   'Connect hidden': 'Connecting a wallet to your account is not in this build, so nothing can move.',
