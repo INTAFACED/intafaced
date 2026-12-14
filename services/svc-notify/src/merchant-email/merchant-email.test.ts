@@ -211,7 +211,7 @@ describe('merchant email through the notify pipeline', () => {
     const h = harness(spy, { outOfAppEnabled: false });
     await confirm(h.targets, USER);
     const money = await deliverMerchantEmail({ notify: h.notify }, refund());
-    const team = await deliverMerchantEmail({ notify: h.notify }, invite());
+    const team = await deliverMerchantEmail({ notify: h.notify, now: () => new Date(TEST_NOW_MS) }, invite());
     expect(money).toMatchObject({ status: 'refused', code: 'channel.disabled' });
     expect(team).toMatchObject({ status: 'refused', code: 'channel.disabled' });
     expect(spy.sent).toEqual([]);
@@ -222,7 +222,7 @@ describe('merchant email through the notify pipeline', () => {
     const h = harness(spy);
     await confirm(h.targets, USER);
     await h.muteStore.setMuted(USER, 'email', true);
-    const skipped = await deliverMerchantEmail({ notify: h.notify }, invite());
+    const skipped = await deliverMerchantEmail({ notify: h.notify, now: () => new Date(TEST_NOW_MS) }, invite());
     expect(skipped).toMatchObject({ status: 'preference_off' });
     expect(spy.sent).toEqual([]);
     const money = await deliverMerchantEmail({ notify: h.notify }, refund({ eventId: 'evt-refund-muted' }));

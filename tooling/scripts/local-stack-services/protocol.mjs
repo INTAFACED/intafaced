@@ -12,7 +12,7 @@ import {
   SECOND_GATE_URL,
   TEST_CHAIN_ID,
 } from '../local-test-chain.mjs';
-import { userVenueKind, walletProviderNodes } from '../local-test-venue.mjs';
+import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../local-test-venue.mjs';
 
 function routerV2Parts() {
   const file = chainRecordPath();
@@ -66,6 +66,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       PROTOCOL_WALLET_SESSION_TTL_SECONDS: '3600',
       PROTOCOL_WALLET_SESSION_ORIGINS: [CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, ...(PUBLIC_ORIGIN ? [PUBLIC_ORIGIN] : [])].join(','),
       PROTOCOL_VENUE_CONNECTION_TTL_SECONDS: venueConnectionTtl(process.env.LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS),
+      ...(['hl-testnet', 'hl-recorded'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
+        ? { PROTOCOL_VENUE_CHAIN_ID: String(HL_TESTNET_WALLET_NODE.chainId) }
+        : {}),
       ...(process.env.LOCAL_STACK_TEST_REGION_SERVED === 'off' ? { INTAFACED_TEST_BUSINESS_BLOCKS: 'TEST:AA' } : {}),
       ...(process.env.LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS === 'off'
         ? {}
