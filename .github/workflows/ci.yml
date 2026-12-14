@@ -1199,7 +1199,6 @@ jobs:
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
       LOCAL_STACK_CUSTODY_LAYER: 'off'
       LOCAL_STACK_PROFILE: phone-desk
-      LOCAL_STACK_TURBO_CACHE: '1'
       LOCAL_STACK_USER_VENUE: 'on'
       LOCAL_STACK_TEST_MARKETS: 'off'
       LOCAL_STACK_VALUATION_PRICES: test
@@ -1236,18 +1235,6 @@ jobs:
           git archive FETCH_HEAD tooling/ci tooling/bench tooling/uiproof | tar -x -C "$RUNNER_TEMP/main"
           if [[ "$PR_HEAD_REF" == revert/auto-* ]]; then git fetch --no-tags --quiet origin "$PR_HEAD_SHA"; fi
           pnpm install --frozen-lockfile
-      - name: Restore main's turbo cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
-      - name: Restore this pull request's turbo cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-pr-${{ runner.os }}-
       # The Rust services' release binaries, from the cache Real-app journeys keeps (its key and path, so main's entry is
       # found): `start` checks each against the hash of its own inputs kept beside it (stack-bin-inputs.sha256) and builds
       # again any that does not match, so a copy built from other source is never started. Building them all took 219 s
@@ -1270,15 +1257,11 @@ jobs:
       - name: Start the pull request's stack (TEST funds only)
         run: |
           set -euo pipefail
-          (
-            while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
-            pnpm turbo run build --output-logs=errors-only --filter=@intafaced/customer^...
-            VITE_TEAM_URL="https://127.0.0.1:3101" pnpm --filter @intafaced/customer exec vite build
-          )
+          pnpm --filter @intafaced/customer^... --filter @intafaced/svc-edge... --filter @intafaced/svc-identity... --filter @intafaced/svc-trade... --filter @intafaced/svc-ws... build
+          VITE_TEAM_URL="https://127.0.0.1:3101" pnpm --filter @intafaced/customer exec vite build
           rm -rf "$RUNNER_TEMP/customer-dist"
           mv apps/customer/dist "$RUNNER_TEMP/customer-dist"
-          LOCAL_STACK_CUSTOMER_DIST="$RUNNER_TEMP/customer-dist" node tooling/scripts/local-test-stack.mjs start --no-admin
-          node tooling/scripts/local-test-gates.mjs apply
+          LOCAL_STACK_CUSTOMER_DIST="$RUNNER_TEMP/customer-dist" LOCAL_STACK_BACKEND_PREBUILT=1 node tooling/scripts/local-test-stack.mjs start --no-admin
       - name: Phone desk cold ceiling (rules from main)
         run: |
           guard=tooling/ci/phone-cold.mjs

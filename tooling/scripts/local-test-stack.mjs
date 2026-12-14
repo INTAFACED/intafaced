@@ -1031,20 +1031,6 @@ function activeBackendPkgs() {
   return BACKEND_PKGS.filter((s) => !profileOff(s.replace(/^svc-/, '')));
 }
 
-function turboBuildEnv() {
-  const extra = { TURBO_TELEMETRY_DISABLED: '1' };
-  if (process.env.LOCAL_STACK_TURBO_CACHE !== '1') return extra;
-  const script = path.join(REPO, 'tooling', 'ci', 'test-env.sh');
-  if (!fs.existsSync(script)) return extra;
-  const r = spawnSync('bash', [script], { cwd: REPO, encoding: 'utf8' });
-  if (r.status !== 0) return extra;
-  for (const line of r.stdout.split('\n')) {
-    const eq = line.indexOf('=');
-    if (eq > 0) extra[line.slice(0, eq)] = line.slice(eq + 1);
-  }
-  return extra;
-}
-
 function buildPlan(rebuild, act = activeCustomerDist()) {
   const head = gitHead();
   const stamp = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
@@ -1207,11 +1193,7 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
   }
   if (backend === 'missing') {
     say(`  build: ${missing.length} service(s) not built yet (${missing.map((m) => m.replace('svc-', '')).join(', ')})…`);
-    runPnpm(
-      ['turbo', 'run', 'build', '--output-logs=errors-only', ...missing.flatMap((s) => [`--filter=@intafaced/${s}...`])],
-      'build-backend-missing',
-      turboBuildEnv(),
-    );
+    runPnpm([...missing.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend-missing');
     writePrivate(
       P.buildStamp,
       JSON.stringify({ ...stamp, head, repo: REPO, edits, builtAt: stamp.builtAt ?? new Date().toISOString(), ...settingsStamp }, null, 2),
@@ -1228,13 +1210,11 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
       (a, b) => sourceUnchangedSince(a, b, BACKEND_SOURCE_PATHS),
     );
   const backendPkgs = activeBackendPkgs();
-  say(`  build: ${backendPkgs.length} backend service(s) and packages…`);
-  if (backendPkgs.length) {
-    runPnpm(
-      ['turbo', 'run', 'build', '--output-logs=errors-only', ...backendPkgs.flatMap((s) => [`--filter=@intafaced/${s}...`])],
-      'build-backend',
-      turboBuildEnv(),
-    );
+  if (process.env.LOCAL_STACK_BACKEND_PREBUILT === '1' && missing.length === 0) {
+    say(`  build: ${backendPkgs.length} backend service(s) already prebuilt`);
+  } else if (backendPkgs.length) {
+    say(`  build: ${backendPkgs.length} backend service(s) and packages…`);
+    runPnpm([...backendPkgs.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend');
   }
   if (!override) {
     say('  build: customer app…');
