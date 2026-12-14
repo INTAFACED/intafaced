@@ -7,28 +7,23 @@ import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { savePreferences } from '../../../../shared/preferences';
 import { FlattenHold, type FlattenHoldHandle } from './VenueFlatten';
 import { closeWorstPrice } from './VenueFuturesDesk';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const venueReads = vi.hoisted(() => ({
+const venueReads = {
   positions: [] as unknown[],
   orders: [] as unknown[],
   byClientId: null as unknown,
   protections: [] as unknown[],
   asOf: '2026-11-28T05:00:00.000Z',
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    useVenueApi: () => ({
-      positions: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.positions } }),
-      openOrders: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.orders } }),
-      orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.byClientId } }),
-      protections: () => Promise.resolve({ ok: true, data: { protections: venueReads.protections } }),
-    }),
-  };
-});
+};
+const venueApiProps = {
+  positions: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.positions } }),
+  openOrders: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.orders } }),
+  orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.byClientId } }),
+  protections: () => Promise.resolve({ ok: true, data: { protections: venueReads.protections } }),
+};
 
 const market = (symbol: string) => ({ symbol, orderTypes: ['market', 'limit'], tickSize: '0.1', lotSize: '0.001' }) as VenueMarket;
 const position = (symbol: string, side: 'long' | 'short', size: string) =>
@@ -106,20 +101,22 @@ function render(
   venueReads.orders = orders;
   act(() =>
     root.render(
-      <FlattenHold
-        positions={positions}
-        orders={orders}
-        markets={[market('BTC-PERP'), market('ETH-PERP'), market('SOL-PERP')]}
-        owner={OWNER}
-        run={run}
-        closeSlippageBps={1000}
-        closeWorst={closeWorstPrice}
-        cancelsPerAction={cancelsPerAction}
-        heldKey={heldKey}
-        venueName="TEST venue"
-        onSettled={onSettled}
-        handle={handle}
-      />,
+      <TestVenueProvider api={venueApiProps}>
+        <FlattenHold
+          positions={positions}
+          orders={orders}
+          markets={[market('BTC-PERP'), market('ETH-PERP'), market('SOL-PERP')]}
+          owner={OWNER}
+          run={run}
+          closeSlippageBps={1000}
+          closeWorst={closeWorstPrice}
+          cancelsPerAction={cancelsPerAction}
+          heldKey={heldKey}
+          venueName="TEST venue"
+          onSettled={onSettled}
+          handle={handle}
+        />
+      </TestVenueProvider>,
     ),
   );
 }
