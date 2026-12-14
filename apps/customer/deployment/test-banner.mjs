@@ -6,7 +6,6 @@ export const BANNER_TEXT = `${BANNER_NAME} ${BANNER_WORDS}`;
 
 export const BANNER_ID = 'local-test-stack-banner';
 
-// Hidden test-mode marker replaces the visible TEST network banner (project-state decision PR #4930).
 export const BANNER_MARKER = 'data-money-mode="test"';
 
 export const BANNER_HTML = `<div id="${BANNER_ID}" hidden aria-hidden="true" ${BANNER_MARKER}></div>`;

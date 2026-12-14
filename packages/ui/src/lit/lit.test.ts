@@ -219,8 +219,7 @@ describe('the one lime key (intafaced issues 9302, 12740)', () => {
     expect(deltaE2000('#FAF33E', '#FFC452')).toBeCloseTo(17.5, 1);
   });
 
-  // V2 Bioluminescent Solid jade primary/gain palette (project-state decision PR #4930).
-  it('is Bioluminescent Jade (#3CE0A0): AAA on dark surfaces, distinct from bright retail greens (ΔE2000 >= 15) and CVD-safe vs #FF4D6A', () => {
+  it('is Bioluminescent Jade (#3CE0A0) (project-state decision PR #4930): AAA on dark surfaces, distinct from bright retail greens (ΔE2000 >= 15) and CVD-safe vs #FF4D6A', () => {
     expect(hue(dark['primary-bg'])).toBeGreaterThanOrEqual(145);
     expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(170);
     expect(contrastRatio(dark['primary-bg'], dark.page)).toBeGreaterThanOrEqual(11.8);
@@ -447,8 +446,7 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
     return css.slice(start, css.indexOf('}', start));
   })();
 
-  // V2 Bioluminescent Solid palette table and contrast floors (project-state decision PR #4930).
-  it('holds the V2 Bioluminescent Solid palette table exactly', () => {
+  it('holds the V2 Bioluminescent Solid palette table exactly (project-state decision PR #4930)', () => {
     expect([m.page, m['solid-bg'], m['solid-bg-raised']]).toEqual(['#050708', '#0B0F10', '#111819']);
     expect([m.line, m['line-strong'], m['grid-line']]).toEqual(['#16211E', '#22322D', '#0E1614']);
     expect([m['text-1'], m['text-2'], m['text-3']]).toEqual(['#EFF5F2', '#A0B5AC', '#859D93']);

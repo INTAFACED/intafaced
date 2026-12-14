@@ -131,8 +131,8 @@ describe('the 3:1 control edge (issue 15637)', () => {
     expect([...appReadsDeep(shadow)]).toContain('control-edge');
   });
 
-  // Catches: regression of V2 Bioluminescent Solid Geist faces, solid surfaces, solid cents, 0px testbar, 17px hero currency, and emerald e3 specular hairline (project-state decision PR #4930).
-  it('enforces V2 Bioluminescent Solid type weights, solid cents, 17px hero currency and emerald e3 specular top hairline', () => {
+  // Catches: regression of V2 Bioluminescent Solid Geist faces, solid surfaces, solid cents, 0px testbar, 17px hero currency, and emerald e3 specular hairline.
+  it('enforces V2 Bioluminescent Solid type weights, solid cents, 17px hero currency and emerald e3 specular top hairline (project-state decision PR #4930)', () => {
     expect(all.get('font-ui')?.startsWith("'Geist Variable'")).toBe(true);
     expect(all.get('font-mono')?.startsWith("'Geist Mono Variable'")).toBe(true);
     expect(all.get('testbar-h')).toBe('0px');

@@ -297,7 +297,6 @@ const TILES: Partial<RoleMap> = {
   'solid-rim-dim': 'rgba(239, 245, 242, 0)',
 };
 
-// V2 Bioluminescent Solid palette (project-state decision PR #4930).
 export const limeA: Partial<RoleMap> = {
   page: '#050708',
   'page-2': '#050708',

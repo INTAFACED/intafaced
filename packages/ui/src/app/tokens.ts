@@ -36,7 +36,6 @@ export const roles: readonly AppToken[] = [
     "a field's, switch's, tick box's or outline key's resting edge: opaque, 3:1 or more on page, panel and raised (WCAG 1.4.11)",
   ],
   ['veil', mix(app('page'), 60, 'transparent'), 'under a sheet or the search'],
-  // V2 Bioluminescent Solid Geist typography and solid full-weight cents scoped to [data-system='app'] (project-state decision PR #4930).
   [
     'font-ui',
     "'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",

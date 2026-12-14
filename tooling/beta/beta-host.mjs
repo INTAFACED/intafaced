@@ -40,7 +40,6 @@ export { BETA_SLOT };
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
 export const MAILBOX_PORT = 6290;
 const MAILBOX_LINK = `http://localhost:${MAILBOX_PORT}/`;
-// Hidden test-mode marker on the beta page (project-state decision PR #4930).
 const BANNER_MARK = 'data-money-mode="test"';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 export function reservedHost(host) {
