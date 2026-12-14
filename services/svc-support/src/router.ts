@@ -246,7 +246,7 @@ export function createSupportRouter(
     ...guestProcedures(guests, mapError),
     ...kbSegmentProcedures(kbSegmentCap),
     ...verificationCheckProcedures(checks, reads),
-    ...ticketLinkProcedures(links, mapError),
+    ...ticketLinkProcedures(links),
     ...officialChannelProcedures(officialChannels),
     safety: safetyRouter(safety),
 
