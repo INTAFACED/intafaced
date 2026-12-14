@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -16,6 +16,15 @@ import { PayError, type PayService } from '../payment-service.js';
 import { MERCHANT_WATCH_METRICS_PATH, registerMerchantWatchMetricsRoutes } from '../agents/merchant-watch-metrics-routes.js';
 import { registerSubscriptionCycleRoutes } from './internal-cycle-routes.js';
 import type { SubscriptionService } from './subscription-service.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'a-pay-subscription-reachability-edge-secret-long';
 const INTERNAL_SECRET = 'a-pay-subscription-reachability-internal-secret';
@@ -35,7 +44,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['pay:read', 'pay:write'],
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -125,7 +134,7 @@ async function get(
 describe('the subscription cycle surface is mounted and reachable', () => {
   it('pause reaches the service through the mounted route', async () => {
     const pauseSubscription = vi.fn(async () =>
-      subRecord({ status: 'paused', pausedAt: new Date(), stalledAt: new Date(), stallReason: 'operator_pause' }),
+      subRecord({ status: 'paused', pausedAt: new Date(TEST_NOW_MS), stalledAt: new Date(TEST_NOW_MS), stallReason: 'operator_pause' }),
     );
     const app = await mountTrpc({ getSubscription: async () => subRecord(), pauseSubscription });
 
@@ -141,7 +150,7 @@ describe('the subscription cycle surface is mounted and reachable', () => {
   it('resume reaches the service AND returns the re-spaced projected end', async () => {
     const projectedEnd = new Date('2026-11-01T00:00:00.000Z');
     const resumeSubscription = vi.fn(async () => ({
-      subscription: subRecord({ anchorAt: new Date('2026-05-01T00:00:00.000Z'), anchorOccurrence: 4, resumedAt: new Date() }),
+      subscription: subRecord({ anchorAt: new Date('2026-05-01T00:00:00.000Z'), anchorOccurrence: 4, resumedAt: new Date(TEST_NOW_MS) }),
       projectedEnd,
     }));
     const app = await mountTrpc({ getSubscription: async () => subRecord({ status: 'paused' }), resumeSubscription });

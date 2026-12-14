@@ -1,9 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import { procedureCallers, type Context } from '@intafaced/contracts';
 import { OutreachError } from './outreach/config.js';
 import { OpsService } from './ops-service.js';
 import { createOpsRouter } from './router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const PUBLIC = [
   'health',
@@ -25,7 +34,7 @@ const session = {
   scopes: [...SESSION_SCOPES],
   tier: 'full',
   mfa: true,
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date(TEST_NOW_MS + 60_000),
 } as Principal;
 const key = { ...session, kid: 'key-1' } as Principal;
 

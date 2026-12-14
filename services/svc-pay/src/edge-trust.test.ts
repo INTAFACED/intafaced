@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import {
   encodeForwardedPrincipal,
   encodePrincipal,
@@ -11,6 +11,15 @@ import {
 import { PayError, type PayService } from './payment-service.js';
 import { registerPublicPayRest } from './public-rest.js';
 import { MemoryRestIdempotencyStore } from './rest-idempotency.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 type Principal = Parameters<typeof encodeForwardedPrincipal>[0];
 
@@ -28,7 +37,7 @@ const principal = (): Principal =>
     scopes: ['pay:read'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date(TEST_NOW_MS + 600_000),
   }) as Principal;
 
 const notFound = new PayError('not found', 'pay.payment_not_found');

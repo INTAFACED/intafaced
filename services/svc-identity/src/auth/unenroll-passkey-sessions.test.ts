@@ -1,6 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { PlaceDoor } from './place-door.js';
 import { unenrollPasskeyAndRevokeSessions } from './unenroll-passkey-sessions.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 vi.mock('./unenroll-passkey.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./unenroll-passkey.js')>();
@@ -77,7 +86,7 @@ function combinedStore(users: UserRow[], sessions: SessionRow[]) {
             id: s.id,
             user_id: s.user_id,
             revoked: s.revoked,
-            expires_at: new Date(Date.now() + 60_000),
+            expires_at: new Date(TEST_NOW_MS + 60_000),
           }));
       }
       const named = values[0];
@@ -133,7 +142,7 @@ describe('unenrollPasskeyAndRevokeSessions', () => {
     expect(sql.sessions.map((s) => s.revoked)).toEqual([true, true, true]);
 
     const liveDoor = new PlaceDoor((async () => [
-      { id: 'live-1', user_id: A, revoked: true, expires_at: new Date(Date.now() + 60_000) },
+      { id: 'live-1', user_id: A, revoked: true, expires_at: new Date(TEST_NOW_MS + 60_000) },
     ]) as never);
     await expect(liveDoor.assertSessionLive('live-1')).rejects.toMatchObject({
       code: 'auth.session_revoked',
