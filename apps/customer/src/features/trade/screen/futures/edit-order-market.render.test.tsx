@@ -5,14 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import { Blotter } from './VenueBlotter';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { preview } = vi.hoisted(() => ({ preview: vi.fn() }));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return { ...real, useVenueApi: () => ({ preview }) };
-});
+const preview = vi.fn();
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const BTC = { symbol: 'BTC-PERP', kind: 'perpetual', tickSize: '1', lotSize: '0.0001', baseAsset: 'BTC' } as VenueMarket;
@@ -75,19 +72,21 @@ describe("an order is edited on its own contract's tick and lot while the desk s
     };
     await act(async () =>
       root.render(
-        <Blotter
-          status={status}
-          market={BTC}
-          perps={[BTC, ETH]}
-          owner={OWNER}
-          account={account}
-          run={() => Promise.resolve({ kind: 'rejected' })}
-          onBreakeven={() => {}}
-          breakevenBusy={false}
-          breakevenNote={() => null}
-          desk={{ onTrade: () => {} }}
-          only="orders"
-        />,
+        <TestVenueProvider api={{ preview }}>
+          <Blotter
+            status={status}
+            market={BTC}
+            perps={[BTC, ETH]}
+            owner={OWNER}
+            account={account}
+            run={() => Promise.resolve({ kind: 'rejected' })}
+            onBreakeven={() => {}}
+            breakevenBusy={false}
+            breakevenNote={() => null}
+            desk={{ onTrade: () => {} }}
+            only="orders"
+          />
+        </TestVenueProvider>,
       ),
     );
     await act(async () => void button('Edit')!.click());

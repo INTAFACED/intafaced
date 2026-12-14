@@ -47,3 +47,35 @@ it("draws the logo menu and the account in a room's own bar while there is one, 
   act(() => root.unmount());
   host.remove();
 });
+
+// Catches: /trade top bar regressing to "Log in", a Sparkle icon, a solid silhouette avatar, or a dead sun theme toggle; TopBar portals into desk slots outside Shell's standard chrome.
+it('renders Bell, initials avatar, and Sign in on /trade without Sparkle or theme toggle (project-state decision PR #4930, project-state decision PR #4936)', async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const signedInApi = {
+    query: () => new Promise(() => undefined),
+    call: async () => ({ ok: true as const, data: { userId: 'u-1', handle: 'trader' } }),
+  };
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: signedInApi }}>
+        <TopBar door="Trade" path="/trade/futures" onSignOut={() => undefined} />
+        <header data-testid="room-bar">
+          <span ref={barSlot.links} />
+          <span ref={barSlot.notices} />
+          <span ref={barSlot.account} />
+        </header>
+      </TestSessionProvider>,
+    ),
+  );
+  await act(async () => undefined);
+  const bar = host.querySelector('[data-testid="room-bar"]')!;
+  expect(bar.querySelector('[data-testid="tb-bell"] svg.lucide-bell')?.tagName.toLowerCase()).toBe('svg');
+  expect(bar.querySelector('svg.lucide-sparkles, svg.lucide-sun')).toBeNull();
+  expect(bar.querySelector('button.app-avatar')?.textContent).toBe('TR');
+  expect(bar.querySelector('.tb-account > .tb-icon-button')).toBeNull();
+  act(() => bar.querySelector<HTMLButtonElement>('button[aria-label="Main navigation"]')!.click());
+  expect([...bar.querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toEqual(['/home', '/money', '/uc/account', '/help']);
+  act(() => root.unmount());
+  host.remove();
+});

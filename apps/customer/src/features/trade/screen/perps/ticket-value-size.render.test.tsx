@@ -11,63 +11,19 @@ import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
-  ASOF: '2026-11-25T00:00:00Z',
-  mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
-    markets: VenueMarket[];
-    best: { bid: string | null; ask: string | null };
-    unpolled: string[];
-  },
-  preview: vi.fn(),
-  bestPrices: vi.fn(),
-  run: vi.fn(),
-  held: { positions: [] as unknown[] },
-}));
+const ASOF = '2026-11-25T00:00:00Z';
+const mockState: {
+  markets: VenueMarket[];
+  best: { bid: string | null; ask: string | null };
+  unpolled: string[];
+} = { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] };
+const preview = vi.fn();
+const bestPrices = vi.fn();
+const run = vi.fn();
+const held = { positions: [] as unknown[] };
 
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
-
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => ({ status: 'empty' }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  const empty = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => '0x1111111111111111111111111111111111111111',
-    useVenueAccount: () => ({
-      balances: empty,
-      positions: { ...empty, data: { asOf: ASOF, value: held.positions } },
-      openOrders: empty,
-      fills: empty,
-      reload: vi.fn(),
-    }),
-    useVenueActions: () => ({ run, resend: vi.fn() }),
-    useVenueApi: () => ({
-      preview,
-      bestPrices,
-      markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
-      positions: async () => ({ ok: true, data: { asOf: ASOF, value: held.positions } }),
-      openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: [] } }),
-      protections: async () => ({ ok: true, data: { protections: [] } }),
-    }),
-  };
-});
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('../futures/VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('../futures/VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('../futures/VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('../futures/VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
+const emptyRead = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -162,6 +118,25 @@ function render(orders: DeskOrderDefaults = {}) {
   act(() =>
     mounted.render(
       <TestVenueProvider
+        owner="0x1111111111111111111111111111111111111111"
+        risk
+        resource
+        wallet={{}}
+        account={{
+          balances: emptyRead,
+          positions: { ...emptyRead, data: { asOf: ASOF, value: held.positions } },
+          openOrders: emptyRead,
+          fills: emptyRead,
+        }}
+        actions={{ run, resend: vi.fn() }}
+        api={{
+          preview,
+          bestPrices,
+          markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
+          positions: async () => ({ ok: true, data: { asOf: ASOF, value: held.positions } }),
+          openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: [] } }),
+          protections: async () => ({ ok: true, data: { protections: [] } }),
+        }}
         read={(_fn: unknown, key: string) => {
           if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
           if (key === 'venue-gated-list')
