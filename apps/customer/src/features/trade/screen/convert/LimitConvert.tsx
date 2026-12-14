@@ -138,7 +138,7 @@ export function LimitConvert({
           <QuickKeys
             label={t('Quick amounts')}
             keys={['100', '250', '500'].map((preset) => ({
-              id: `limit-${preset}`,
+              id: `preset-${preset}`,
               label: preset,
               onPress: () => setAmount(preset),
             }))}
