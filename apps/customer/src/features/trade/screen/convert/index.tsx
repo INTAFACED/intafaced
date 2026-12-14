@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Door, Held, Icon, Key, Seg, SheetFootEnd, TextField, What, Coin } from '@intafaced/ui/app';
+import { Amount, Door, Held, Icon, Key, Seg, SheetFootEnd, StatusWord, TextField, What, Coin } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';
 import { classifyRefusal, defaultPoller, refusalCopy, useMarkets, useTicker, type MarketRow, num } from '../../../../data';
 import { TradingHoldReason } from '../../../account';
@@ -46,6 +46,56 @@ import { VenueTradeChecking } from '../venue-trade/VenueTrade';
 import { VenueConvertRoom } from './VenueConvert';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
+const QUICK_CONVERT_AMOUNTS = ['100', '250', '500'] as const;
+
+export function ConvertReceiptSheet({ result, market, onDone }: { result: Fill; market: MarketRow; onDone: () => void }) {
+  const { t } = convertCopy.useCopy();
+  const bt = buyCopy.useCopy().t;
+  const heroDecimals = Math.min(8, Math.max(2, (result.outAmount.split('.')[1] ?? '').length));
+  return (
+    <SheetFrame testId="cvt-receipt" label={t('Convert')} marks={{ 'data-focus-sheet': 'v2-solid' }}>
+      <div className="app-tradesheet__flow" role="status">
+        <SheetHead title={bt('Receipt')} />
+        <SheetBody>
+          <div className="app-receipt">
+            <span className="app-receipt__mark" data-obsidian-check="true" aria-hidden="true">
+              <Icon name="check" />
+            </span>
+            <h3 data-testid="buy-receipt__title" className="app-title">
+              {t('Converted {from} to {to}', {
+                from: `${num.exact(result.inAmount)} ${result.inAsset}`,
+                to: `${num.exact(result.outAmount)} ${result.outAsset}`,
+              })}
+            </h3>
+            <div className="app-hero app-num">
+              <Amount value={result.outAmount} decimals={heroDecimals} currency={result.outAsset} />
+            </div>
+          </div>
+          <div className="app-box">
+            <SheetLines
+              lines={[
+                { label: t('Paid'), value: `${num.exact(result.inAmount)} ${result.inAsset}`, testId: 'cvt-paid' },
+                {
+                  label: t('Received'),
+                  value: `${num.exact(result.outAmount)} ${result.outAsset}`,
+                  testId: 'cvt-received',
+                },
+                { label: t('Rate'), value: num.priceIn(result.fillPrice, market.quote) },
+                { label: t('Status'), value: <StatusWord tone="done">{t('Settled')}</StatusWord> },
+              ]}
+            />
+          </div>
+          <Door href={ACTIVITY_HREF}>{t('View activity')}</Door>
+        </SheetBody>
+        <div className="app-sheet__foot">
+          <Key variant="grey" wide="receipt-back" onClick={onDone}>
+            {t('Done')}
+          </Key>
+        </div>
+      </div>
+    </SheetFrame>
+  );
+}
 
 type T = ReturnType<typeof convertCopy.useCopy>['t'];
 
@@ -83,7 +133,7 @@ function CardState({ testId = 'cvt-card', busy, children }: { testId?: string; b
   const { t } = convertCopy.useCopy();
   const bt = buyCopy.useCopy().t;
   return (
-    <SheetFrame testId={testId} label={t('Convert')} busy={busy}>
+    <SheetFrame testId={testId} label={t('Convert')} busy={busy} marks={{ 'data-focus-sheet': 'v2-solid' }}>
       <SheetHead title={bt('Trade')} />
       <TradeTabs chosen="convert" label={bt('Buy or sell')} words={{ buy: bt('Buy'), sell: bt('Sell'), convert: t('Convert') }} />
       <SheetBody>{children}</SheetBody>
@@ -472,51 +522,15 @@ function ConvertCard({
 
   if (result)
     return (
-      <SheetFrame testId="cvt-receipt" label={t('Convert')}>
-        <div className="app-tradesheet__flow" role="status">
-          <SheetHead title={bt('Receipt')} />
-          <SheetBody>
-            <div className="app-receipt">
-              <span className="app-receipt__mark" aria-hidden="true">
-                <Icon name="check" />
-              </span>
-              <h3 data-testid="buy-receipt__title" className="app-title">
-                {t('Converted {from} to {to}', {
-                  from: `${num.exact(result.inAmount)} ${result.inAsset}`,
-                  to: `${num.exact(result.outAmount)} ${result.outAsset}`,
-                })}
-              </h3>
-            </div>
-            <div className="app-box">
-              <SheetLines
-                lines={[
-                  { label: t('Paid'), value: `${num.exact(result.inAmount)} ${result.inAsset}`, testId: 'cvt-paid' },
-                  {
-                    label: t('Received'),
-                    value: `${num.exact(result.outAmount)} ${result.outAsset}`,
-                    testId: 'cvt-received',
-                  },
-                  { label: t('Rate'), value: num.priceIn(result.fillPrice, market.quote) },
-                ]}
-              />
-            </div>
-            <Door href={ACTIVITY_HREF}>{t('View activity')}</Door>
-          </SheetBody>
-          <div className="app-sheet__foot">
-            <Key
-              variant="grey"
-              wide="receipt-back"
-              onClick={() => {
-                setResult(null);
-                setAmount('');
-                setAttempt(null);
-              }}
-            >
-              {t('Done')}
-            </Key>
-          </div>
-        </div>
-      </SheetFrame>
+      <ConvertReceiptSheet
+        result={result}
+        market={market}
+        onDone={() => {
+          setResult(null);
+          setAmount('');
+          setAttempt(null);
+        }}
+      />
     );
 
   const typed = (raw: string) => {
@@ -527,7 +541,7 @@ function ConvertCard({
   const youGet = quote ? `${num.coin(quote.outAmount)} ${quote.outAsset}` : '—';
 
   return (
-    <SheetFrame testId="cvt-card" label={t('Convert')} marks={{ 'data-look': 'app' }}>
+    <SheetFrame testId="cvt-card" label={t('Convert')} marks={{ 'data-look': 'app', 'data-focus-sheet': 'v2-solid' }}>
       <SheetHead
         testId="cvt-card__head"
         title={bt('Trade')}
@@ -586,22 +600,33 @@ function ConvertCard({
                   </li>
                 </ul>
               </div>
-              <AmountEntry
-                label={t('Amount to convert')}
-                unit={from}
-                value={amount}
-                onChange={typed}
-                onBlur={() => {
-                  if (amount.endsWith('.')) setAmount(amount.slice(0, -1));
-                }}
-                invalid={Boolean(inlineError)}
-                hint={inlineError ?? undefined}
-                hintRole="alert"
-                disabled={signedOut}
-              />
+              <div data-entry-role="entry-hero">
+                <AmountEntry
+                  label={t('Amount to convert')}
+                  unit={from}
+                  value={amount}
+                  onChange={typed}
+                  onBlur={() => {
+                    if (amount.endsWith('.')) setAmount(amount.slice(0, -1));
+                  }}
+                  invalid={Boolean(inlineError)}
+                  hint={inlineError ?? undefined}
+                  hintRole="alert"
+                  disabled={signedOut}
+                />
+              </div>
               <QuickKeys
                 label={t('Quick amounts')}
-                keys={[available.state === 'ready' && !signedOut ? { id: 'max', label: t('Max'), onPress: onMax } : null]}
+                keys={[
+                  ...(edge.side === 'buy' && !signedOut
+                    ? QUICK_CONVERT_AMOUNTS.map((preset) => ({
+                        id: `cvt-${preset}`,
+                        label: preset,
+                        onPress: () => typed(preset),
+                      }))
+                    : []),
+                  available.state === 'ready' && !signedOut ? { id: 'max', label: t('Max'), onPress: onMax } : null,
+                ]}
               />
             </div>
 
