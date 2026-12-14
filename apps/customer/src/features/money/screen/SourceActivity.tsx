@@ -4,7 +4,7 @@ import { APP_CHAIN_ID, usePolled, WalletProvider } from '../../protocol';
 import { WalletBar, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
-import { Coin, Door, Icon, Key, PLine, Row, Rows, Tag as AppTag, type IconName } from '@intafaced/ui/app';
+import { Coin, Door, Icon, Key, PLine, Row, Rows, type IconName } from '@intafaced/ui/app';
 import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
 import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
 import { buyHref } from './links';
@@ -255,7 +255,7 @@ function SourceNote({
   part,
   words,
   onRetry,
-  test = false,
+  test: _test = false,
 }: {
   kind: SourceLine['source'];
   part: Part;
@@ -282,12 +282,6 @@ function SourceNote({
         <>
           {' '}
           <Door onPress={onRetry}>{t('Try again')}</Door>
-        </>
-      ) : null}
-      {test && part.state === 'read' ? (
-        <>
-          {' '}
-          <AppTag test>{t('TEST')}</AppTag>
         </>
       ) : null}
     </p>
@@ -414,7 +408,7 @@ function RecentRow({
   t,
   hidden,
   zone,
-  test,
+  test: _test,
 }: {
   line: SourceLine;
   t: T;
@@ -435,7 +429,6 @@ function RecentRow({
             <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
           </>
         }
-        trailing={test ? <AppTag test>{t('TEST')}</AppTag> : undefined}
         value={<span className={trend === 'gain' ? 'app-gain' : undefined}>{hidden ? '••••' : amount}</span>}
         note={stateWord(line, t)}
         masked
@@ -450,7 +443,7 @@ function LineRow({
   t,
   hidden,
   zone,
-  test,
+  test: _test,
 }: {
   line: SourceLine;
   group: readonly SourceLine[];
@@ -508,12 +501,6 @@ function LineRow({
               ) : null}
               <span data-testid="money-act__source" className="app-label app-t2" data-source={line.source}>
                 {sourceLabel(line, t)}
-                {test ? (
-                  <>
-                    {' '}
-                    <AppTag test>{t('TEST')}</AppTag>
-                  </>
-                ) : null}
               </span>
               <span data-testid="money-act__ref" className="app-label app-t3 app-actwrap">
                 {t('Source reference {ref}', { ref: line.ref })}

@@ -158,7 +158,6 @@ const messages = {
   'More order types on the desk': 'More order types on the desk',
   'Add to buy': 'Add {asset} to buy',
   'Nothing to sell': 'No {coin} to sell',
-  TEST: 'TEST',
   'From your wallet': 'From your wallet to your trading account',
   'Buy {coin} first': 'Buy {coin} first',
   'Our fee': 'Our fee',

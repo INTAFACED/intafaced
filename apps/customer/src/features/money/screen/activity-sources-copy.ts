@@ -5,7 +5,6 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   'From wallet': 'Your wallet on {name}',
   'From venue': 'Your venue account on {name}',
   'From partner': 'Your account at {name}',
-  TEST: 'TEST',
   'Export title': 'Export your activity',
   '{amount} base units of {asset}': '{amount} base units of {asset}',
   'Wallet read': 'Your wallet’s token transfers, read from the chain at block {height}.',

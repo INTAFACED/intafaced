@@ -34,10 +34,10 @@ describe('Where you stand: a TEST part names its TEST adapter (J-home-ia-11 #3)'
       { id: 'partner', label: 'Real partner bank', read },
     ]);
     const part = (id: string) => html.match(new RegExp(`<li[^>]*data-part="${id}"[^]*?</li>`))?.[0] ?? '';
-    expect(part('wallet')).toMatch(/data-testid="standing-part-test">TEST</);
-    expect(part('wallet')).toMatch(/data-testid="standing-part-adapter">from the TEST adapter Local test chain</);
-    expect(part('venue')).toMatch(/data-testid="standing-part-test">TEST</);
-    expect(part('venue')).toMatch(/data-testid="standing-part-adapter">from the TEST adapter TEST venue simulator</);
+    expect(part('wallet')).not.toContain('standing-part-test');
+    expect(part('wallet')).toMatch(/data-testid="standing-part-adapter">from Local test chain</);
+    expect(part('venue')).not.toContain('standing-part-test');
+    expect(part('venue')).toMatch(/data-testid="standing-part-adapter">from TEST venue simulator</);
     expect(part('partner')).not.toContain('standing-part-test');
     expect(part('partner')).not.toContain('standing-part-adapter');
   });

@@ -50,7 +50,7 @@ export const MARKET_RULE_WORDS = {
   event_halt_open: 'No new open on {symbol} until the venue resumes it.',
   event_halt_reopened: 'The venue resumed {symbol} at {reopened}.',
   event_split:
-    '{venue} reports a TEST {ratio} for 1 split on {symbol} at {at}: every order on it was cancelled and every position settled at the mark price {price}. The venue reopened it at {reopened}.',
+    '{venue} reports a {ratio} for 1 split on {symbol} at {at}: every order on it was cancelled and every position settled at the mark price {price}. The venue reopened it at {reopened}.',
 } as const;
 
 export const futuresVenueCopy = defineCopy('trade.futures.venue', {

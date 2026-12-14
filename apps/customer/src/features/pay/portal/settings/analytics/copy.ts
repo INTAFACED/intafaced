@@ -71,7 +71,7 @@ const en = {
   tileSucceeded: 'Succeeded',
   tileFinished: 'Finished',
   declineRateIs: '{rate}%',
-  declineRateTest: '{rate}% TEST',
+  declineRateTest: '{rate}%',
   declineRateRounded: 'Rounded down to two decimal places.',
   declineRateNote: 'Declined ÷ finished. A payment still open counts in neither.',
   declinesNone: 'No finished payments in this period',

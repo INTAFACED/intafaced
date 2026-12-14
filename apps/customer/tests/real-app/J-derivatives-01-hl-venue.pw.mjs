@@ -73,7 +73,7 @@ test(`${J} #4 picks a contract: a strip with family, settle asset, contract size
   await expect(pick).toHaveAttribute('aria-pressed', 'true');
   const strip = page.getByTestId('venue-contract-strip');
   await expect(strip.getByRole('heading')).toContainText(SYMBOL);
-  await expect(strip.getByTestId('venue-test')).toHaveText('TEST');
+  await expect(strip.getByTestId('venue-test')).toHaveCount(0);
   // The venue's own record of the contract: a perpetual, its settle asset, and a contract size, mark and funding it reads.
   expect(market.kind).toBe('perpetual');
   await expect(strip.getByTestId('venue-family')).toHaveText('Perpetual');

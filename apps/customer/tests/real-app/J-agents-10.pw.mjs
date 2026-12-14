@@ -173,7 +173,7 @@ test(`${J} #4 reads a research answer: the source, the observation time, the ass
   expect(Date.parse(provenance.observedAt)).toBeLessThanOrEqual(Date.now());
   // The data's environment is said: this stack's data is TEST, never a live market.
   expect(provenance.environment).toBe('TEST');
-  await expect(sources.getByTestId('research-environment')).toHaveText('TEST data from the test stack, not a live market');
+  await expect(sources.getByTestId('research-environment')).toHaveText('Sandbox data, not a live market');
   // The assumptions the answer takes as given.
   const assumptions = sources.getByRole('definition').filter({ hasText: 'may have moved since' });
   await expect(assumptions).toContainText('Only the markets your question names were read.');

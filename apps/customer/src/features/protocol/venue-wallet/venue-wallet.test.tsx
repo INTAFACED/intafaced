@@ -114,13 +114,13 @@ describe('the venue account (J-wallet-09 #3, #5)', () => {
     };
     const pending = renderToStaticMarkup(<WithdrawalView amount="10" record={base} t={t} />);
     expect(pending).toContain('Pending');
-    expect(pending).toMatch(/data-testid="venue-fee">1 TEST USDC</);
+    expect(pending).toMatch(/data-testid="venue-fee">1 USDC</);
     expect(pending).toMatch(/data-testid="network-fee">not known</);
     const done = renderToStaticMarkup(
       <WithdrawalView amount="10" record={{ ...base, status: 'done', networkFee: { known: true, value: '0.25' } }} t={t} />,
     );
     expect(done).toContain('Done');
-    expect(done).toMatch(/data-testid="network-fee">0.25 TEST USDC</);
+    expect(done).toMatch(/data-testid="network-fee">0.25 USDC</);
     expect(renderToStaticMarkup(<WithdrawalView amount="10" record={null} t={t} />)).toContain('Not known: the venue is checking it');
   });
 });
@@ -165,7 +165,7 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
 
   it('the terms are the venue’s own: its minimum and confirmations in words, or "publishes no" when it names none', () => {
     const html = renderToStaticMarkup(<DepositTerms route={route} t={t} />);
-    expect(html).toContain('Deposits under 5 TEST USDC are not credited by the venue.');
+    expect(html).toContain('Deposits under 5 USDC are not credited by the venue.');
     expect(html).toContain('The venue credits a deposit after 3 confirmations on TEST chain.');
     expect(html).toContain('Your wallet signs each deposit');
     const bare = renderToStaticMarkup(<DepositTerms route={{ ...route, minimum: null, confirmations: null, network: null }} t={t} />);

@@ -211,7 +211,7 @@ export function ProfitLock({
           <dl>
             <div>
               <dt>{t('amount')}</dt>
-              <dd data-testid="profit-lock-amount">{plainDecimal(withdrawal.amount)} TEST USDC</dd>
+              <dd data-testid="profit-lock-amount">{plainDecimal(withdrawal.amount)} USDC</dd>
             </div>
             <div>
               <dt>{t('to')}</dt>
@@ -219,13 +219,11 @@ export function ProfitLock({
             </div>
             <div>
               <dt>{t('fee')}</dt>
-              <dd data-testid="profit-lock-fee">
-                {withdrawal.fee.known ? `${plainDecimal(withdrawal.fee.value)} TEST USDC` : t('notKnown')}
-              </dd>
+              <dd data-testid="profit-lock-fee">{withdrawal.fee.known ? `${plainDecimal(withdrawal.fee.value)} USDC` : t('notKnown')}</dd>
             </div>
             <div>
               <dt>{t('withdrawable')}</dt>
-              <dd data-testid="profit-lock-withdrawable">{plainDecimal(withdrawal.withdrawable)} TEST USDC</dd>
+              <dd data-testid="profit-lock-withdrawable">{plainDecimal(withdrawal.withdrawable)} USDC</dd>
             </div>
           </dl>
           <p>{t('withdrawableNote', { free: plainDecimal(withdrawal.free) })}</p>

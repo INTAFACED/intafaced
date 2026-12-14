@@ -255,6 +255,15 @@ export const GATES = [
       'while run by hand (intafaced#13710, #14157, #12178, #11952, #6467). Under a second.',
   },
   {
+    id: 'no-visible-test-ui',
+    script: 'tooling/ci/no-visible-test-ui.mjs',
+    doctrine: 'zero visible "TEST" anywhere in customer UI (project-state decision PR #4930, project-state decision PR #4936)',
+    why:
+      'refuses customer-visible "TEST" text, tags, badges, pills, banners, prefixes and copy across apps/customer/src and ' +
+      'packages/ui/src/app/components/{shell,sheet}.tsx while preserving hidden data-money-mode="test", VITE_MONEY, ' +
+      'isTestBuild(), and all backend/env real-money isolation checks. Refuses an empty tree.',
+  },
+  {
     id: 'app-values',
     script: 'tooling/ci/app-values.mjs',
     doctrine: 'the APP design system: every value from its tokens (intafaced#15046)',

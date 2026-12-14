@@ -487,7 +487,7 @@ test(`${J} #1 opens Journal: every closed perp trade, one row per round trip fro
   const storedAt = await rowOf(page, A).getAttribute('data-stored-at');
   expect(Date.parse(storedAt)).toBeGreaterThan(Date.parse(A.closedAt));
   for (const t of [B, A, CL, CS]) await expect(rowOf(page, t)).toHaveAttribute('data-source', 'venue');
-  await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(room.getByTestId('venue-test')).toHaveCount(0);
   run.write({ storedAt });
   await stepPicture();
 });
