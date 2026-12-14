@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEMO_ROOMS, connectDemoWallet } from '../../../apps/customer/tests/demo-world/page.mjs';
-import { decodePng } from './png.mjs';
+import { decodePng, encodePng } from './png.mjs';
 import {
   CLIPPED_COPY,
   DESK_STATES,
@@ -23,6 +23,8 @@ import {
   fontFindings,
   measure,
   parkPointer,
+  picturesDiffer,
+  sameBuildDir,
   serveSides,
   venueTargets,
 } from './look-gate.mjs';
@@ -564,4 +566,35 @@ test('serveSides: before and after share one origin without mixing files, and re
     server.close();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// Catches: sameBuildDir falsely skipping a changed build or picturesDiffer missing a 1-pixel change on the buffer fast-path.
+test('sameBuildDir and picturesDiffer fast-path identical bytes and catch 1-byte / 1-pixel planted faults', () => {
+  const root = mkdtempSync(join(tmpdir(), 'look-gate-same-'));
+  const a = join(root, 'a');
+  const b = join(root, 'b');
+  try {
+    mkdirSync(join(a, 'assets'), { recursive: true });
+    mkdirSync(join(b, 'assets'), { recursive: true });
+    writeFileSync(join(a, 'index.html'), '<html>same</html>');
+    writeFileSync(join(b, 'index.html'), '<html>same</html>');
+    writeFileSync(join(a, 'assets', 'app.js'), 'console.log(1);');
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(1);');
+    assert.equal(sameBuildDir(a, b), true);
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(2);');
+    assert.equal(sameBuildDir(a, b), false, '1-byte content diff must not skip');
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(1);');
+    writeFileSync(join(b, 'assets', 'extra.js'), 'export {};');
+    assert.equal(sameBuildDir(a, b), false, 'added file must not skip');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  const pngA = encodePng({ width: 2, height: 1, data: new Uint8Array([10, 20, 30, 255, 40, 50, 60, 255]) });
+  const pngSame = Buffer.from(pngA);
+  const pngDiff = encodePng({ width: 2, height: 1, data: new Uint8Array([10, 20, 30, 255, 80, 50, 60, 255]) });
+  assert.deepEqual(picturesDiffer(pngA, pngSame), { differ: false, differing: 0, diff: null });
+  const changed = picturesDiffer(pngA, pngDiff);
+  assert.equal(changed.differ, true);
+  assert.equal(changed.differing, 1);
+  assert.ok(Buffer.isBuffer(changed.diff));
 });
