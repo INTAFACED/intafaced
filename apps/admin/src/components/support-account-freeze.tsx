@@ -10,7 +10,7 @@ import { FREEZE_REASON_MAX } from '@/lib/support/model';
 import type { SupportAccountFreezesView } from '@/lib/support/types';
 import { ActionOutcome, ConfirmStep } from './support-action-parts';
 
-export interface AccountFreezeViewProps {
+interface AccountFreezeViewProps {
   readonly ticket: Pick<SupportTicket, 'id' | 'status'>;
   readonly records: SupportAccountFreezesView | null;
   readonly reading: boolean;
@@ -56,7 +56,7 @@ function FreezeRecords({ records, reading }: { records: SupportAccountFreezesVie
   );
 }
 
-export function AccountFreezeView(p: AccountFreezeViewProps) {
+function AccountFreezeView(p: AccountFreezeViewProps) {
   const closed = p.ticket.status === 'closed';
   const reason = p.reason.trim();
   const why =

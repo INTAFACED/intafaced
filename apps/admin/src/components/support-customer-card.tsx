@@ -31,14 +31,14 @@ function orderWords(view: SupportCustomerView | null): { order: string; why: str
 
 const KIND_WORDS: Readonly<Record<TicketLinkKind, string>> = { order: 'Order', withdrawal: 'Withdrawal', deposit: 'Deposit' };
 
-export interface LinkForm {
+interface LinkForm {
   readonly kind: TicketLinkKind;
   readonly recordId: string;
 }
 
-export const emptyLinkForm: LinkForm = { kind: 'order', recordId: '' };
+const emptyLinkForm: LinkForm = { kind: 'order', recordId: '' };
 
-export interface CustomerCardViewProps {
+interface CustomerCardViewProps {
   readonly view: SupportCustomerView | null;
   readonly reading: boolean;
   readonly form: LinkForm;
@@ -78,7 +78,7 @@ function LinkedRecords({ view }: { view: SupportCustomerView }) {
   );
 }
 
-export function CustomerCardView(p: CustomerCardViewProps) {
+function CustomerCardView(p: CustomerCardViewProps) {
   const { view, reading } = p;
   const words = accountWords(view);
   const related = orderWords(view);
