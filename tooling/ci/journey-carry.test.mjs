@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { CARRY_CODE_FILES, carriedHeads, quietDelta, stripComments, supersededRuns } from './journey-carry.mjs';
+import { CARRY_CODE_FILES, carriedHeads, quietDelta, scopedDirtyFiles, stripComments, supersededRuns } from './journey-carry.mjs';
+import { CANARY } from './journey-touch.mjs';
 
 const same = (a, b) => stripComments(a) !== null && stripComments(a) === stripComments(b);
 
@@ -208,4 +209,131 @@ test('stripComments: a comment a bundler reads is code, so changing it is a code
 test('stripComments: a regular expression after `default` or `extends` is read as one (CI review note on #11098)', () => {
   assert.ok(!same('export default /[//]x/.test(a) ? 1 : 2', 'export default /[//]x/.test(a) ? 3 : 2'));
   assert.ok(!same('class A extends /[//]/.constructor {}', 'class B extends /[//]/.constructor {}'));
+});
+
+test('scopedDirtyFiles & carriedHeads (project-state#4915): mapped code delta carries every other journey, unsafe/unknown fails closed', async () => {
+  const map = {
+    journeys: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs', 'J-c-01.pw.mjs', 'J-d-01.pw.mjs', ...CANARY],
+    customer: {
+      'apps/customer/src/features/a/Page.tsx': [0],
+      'apps/customer/src/features/b/Page.tsx': [1],
+      'apps/customer/src/features/c/Page.tsx': [2],
+    },
+    importers: {
+      'apps/customer/src/features/a/page.css': ['apps/customer/src/features/a/Page.tsx'],
+    },
+    services: { 'services/svc-ledger': [1] },
+    packages: { 'packages/contracts': [2] },
+    consumers: { 'packages/contracts': ['apps/customer'] },
+    full: { 'J-d-01.pw.mjs': 'incomplete' },
+    busLogged: true,
+  };
+  const d1 = scopedDirtyFiles([{ filename: 'apps/customer/src/features/a/Page.tsx', status: 'modified' }], map);
+  assert.deepEqual([...d1].sort(), ['J-a-01.pw.mjs', 'J-d-01.pw.mjs', ...CANARY].sort());
+  const dJudge = scopedDirtyFiles([{ filename: 'tooling/ci/proven-steps.json', status: 'modified' }], map);
+  assert.equal(dJudge.size, 0, 'judge-only change affects zero runtime journeys');
+  const dCss = scopedDirtyFiles([{ filename: 'apps/customer/src/features/a/page.css', status: 'modified' }], map, {
+    head: { texts: new Map([['apps/customer/src/features/a/page.css', '.a { color: red; }']]), based: new Set(), dirs: new Map() },
+  });
+  assert.deepEqual([...dCss].sort(), ['J-a-01.pw.mjs', 'J-d-01.pw.mjs', ...CANARY].sort());
+  const dSvc = scopedDirtyFiles([{ filename: 'services/svc-ledger/src/post.ts', status: 'modified' }], map, { subscribes: () => false });
+  assert.deepEqual([...dSvc].sort(), ['J-b-01.pw.mjs', 'J-d-01.pw.mjs', ...CANARY].sort());
+  const dPkg = scopedDirtyFiles([{ filename: 'packages/contracts/src/a.ts', status: 'modified' }], map);
+  assert.deepEqual([...dPkg].sort(), ['J-c-01.pw.mjs', 'J-d-01.pw.mjs', ...CANARY].sort());
+  assert.equal(scopedDirtyFiles([{ filename: 'packages/ui/src/app/parts.css', status: 'modified' }], map), null, 'shared UI fails closed');
+  assert.equal(
+    scopedDirtyFiles([{ filename: 'apps/customer/src/app/Shell.tsx', status: 'modified' }], map),
+    null,
+    'app shell fails closed',
+  );
+  assert.equal(
+    scopedDirtyFiles([{ filename: 'apps/customer/src/features/a/New.tsx', status: 'added' }], map),
+    null,
+    'added runtime file fails closed',
+  );
+  assert.equal(
+    scopedDirtyFiles([{ filename: 'apps/customer/src/features/a/Page.tsx', status: 'removed' }], map),
+    null,
+    'removed runtime file fails closed',
+  );
+  assert.equal(
+    scopedDirtyFiles(
+      [
+        {
+          filename: 'apps/customer/src/features/a/Page2.tsx',
+          previous_filename: 'apps/customer/src/features/a/Page.tsx',
+          status: 'renamed',
+        },
+      ],
+      map,
+    ),
+    null,
+    'renamed runtime file fails closed',
+  );
+  assert.equal(
+    scopedDirtyFiles([{ filename: 'apps/customer/src/features/unmapped/X.tsx', status: 'modified' }], map),
+    null,
+    'unmapped customer file fails closed',
+  );
+  assert.equal(
+    scopedDirtyFiles(
+      Array.from({ length: 300 }, (_, i) => ({ filename: `docs/f-${i}.md`, status: 'modified' })),
+      map,
+    ),
+    null,
+    'truncated compare fails closed',
+  );
+
+  const c1 = '1'.repeat(40);
+  const c2 = '2'.repeat(40);
+  const head = '3'.repeat(40);
+  const res = await carriedHeads({
+    head,
+    commits: [c1, c2, head],
+    compare: async (a) =>
+      a === c2
+        ? { status: 'ahead', files: [{ filename: 'apps/customer/src/features/a/Page.tsx', status: 'modified' }] }
+        : { status: 'ahead', files: [{ filename: 'packages/ui/src/app/parts.css', status: 'modified' }] },
+    text: async () => 'export const x = 1;',
+    map,
+  });
+  assert.deepEqual(res.heads, []);
+  assert.deepEqual(res.scoped, [{ sha: c2, excluded: ['J-a-01.pw.mjs', 'J-d-01.pw.mjs', ...CANARY].sort() }]);
+  assert.equal(res.complete, true);
+
+  const runs = [
+    {
+      id: 10,
+      head_sha: c1,
+      status: 'in_progress',
+      event: 'pull_request',
+      path: '.github/workflows/real-app-journeys.yml',
+      head_branch: 'fix/x',
+      repository: { full_name: 'INTAFACED/intafaced' },
+      head_repository: { full_name: 'INTAFACED/intafaced' },
+    },
+    {
+      id: 11,
+      head_sha: c2,
+      status: 'in_progress',
+      event: 'pull_request',
+      path: '.github/workflows/real-app-journeys.yml',
+      head_branch: 'fix/x',
+      repository: { full_name: 'INTAFACED/intafaced' },
+      head_repository: { full_name: 'INTAFACED/intafaced' },
+    },
+  ];
+  assert.deepEqual(
+    supersededRuns(runs, {
+      head,
+      carried: res.heads,
+      scoped: res.scoped,
+      complete: res.complete,
+      self: 99,
+      repo: 'INTAFACED/intafaced',
+      branch: 'fix/x',
+    }),
+    [10],
+    'scoped ancestor run is kept, uncarried ancestor run is stopped',
+  );
 });

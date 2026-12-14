@@ -4919,3 +4919,100 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
   assert.equal(truncated.ok, false, '300-file truncated compare fails closed');
   assert.match(truncated.lines.join('\n'), /300-file compare limit/);
 });
+
+test('scoped carry in judgeTouchedRun & judgeSteps (project-state#4915): carries untouched clean journeys, requires excluded on head, keeps non-excluded flakes failing', async () => {
+  const OLD = '1'.repeat(40);
+  const rOld = run(10, { head_sha: OLD, status: 'completed', conclusion: 'success' });
+  const rOldFail = run(11, { head_sha: OLD, status: 'completed', conclusion: 'failure' });
+  const rHead = run(20, { head_sha: HEAD, status: 'completed', conclusion: 'success' });
+  const scoped = [{ sha: OLD, excluded: ['J-a-01.pw.mjs'] }];
+  const ok = await judgeTouchedRun({
+    sha: HEAD,
+    repo: REPO,
+    files: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'],
+    runs: [rOld, rHead],
+    reportOf: reports({
+      10: { states: { 'J-a-01#1': 'passed', 'J-b-01#1': 'passed' }, ran: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'] },
+      20: { states: { 'J-a-01#1': 'passed' }, ran: ['J-a-01.pw.mjs'] },
+    }),
+    verdictOf: async () => ({ red: [], failing: 0, missing: [] }),
+    scoped,
+  });
+  assert.equal(ok.ok, true, ok.lines.join('\n'));
+
+  const missingExcluded = await judgeTouchedRun({
+    sha: HEAD,
+    repo: REPO,
+    files: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'],
+    runs: [rOld],
+    reportOf: reports({
+      10: { states: { 'J-a-01#1': 'passed', 'J-b-01#1': 'passed' }, ran: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'] },
+    }),
+    verdictOf: async () => ({ red: [], failing: 0, missing: [] }),
+    scoped,
+  });
+  assert.equal(missingExcluded.ok, false, 'excluded journey must not be covered by scoped ancestor');
+  assert.match(missingExcluded.lines.join('\n'), /J-a-01\.pw\.mjs/);
+
+  const flakyUntouched = await judgeTouchedRun({
+    sha: HEAD,
+    repo: REPO,
+    files: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'],
+    runs: [{ ...rOld, run_attempt: 2 }, rHead],
+    reportOf: reports({
+      10: {
+        states: { 'J-a-01#1': 'passed', 'J-b-01#1': 'passed' },
+        ran: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'],
+        earlier: [{ attempt: 1, states: { 'J-b-01#1': 'failed' } }],
+      },
+      20: { states: { 'J-a-01#1': 'passed' }, ran: ['J-a-01.pw.mjs'] },
+    }),
+    verdictOf: async (rep) => ({
+      red: rep.states?.['J-b-01#1'] === 'failed' ? [{ step: 'J-b-01#1', why: 'failed' }] : [],
+      failing: 0,
+      missing: [],
+    }),
+    scoped,
+  });
+  assert.equal(flakyUntouched.ok, false, 'flake in an untouched journey on a carried run still fails the seal');
+
+  const failedOldNotCarried = await judgeTouchedRun({
+    sha: HEAD,
+    repo: REPO,
+    files: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'],
+    runs: [rOldFail, rHead],
+    reportOf: reports({
+      11: { states: { 'J-b-01#1': 'failed' }, ran: ['J-b-01.pw.mjs'] },
+      20: { states: { 'J-a-01#1': 'passed', 'J-b-01#1': 'passed' }, ran: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'] },
+    }),
+    verdictOf: async (rep) => ({
+      red: rep.states?.['J-b-01#1'] === 'failed' ? [{ step: 'J-b-01#1', why: 'failed' }] : [],
+      failing: 0,
+      missing: [],
+    }),
+    scoped,
+  });
+  assert.equal(failedOldNotCarried.ok, true, 'a failed run on a scoped ancestor is not carried when head re-runs everything clean');
+
+  const stepUntouched = await judgeSteps({
+    sha: HEAD,
+    repo: REPO,
+    title: 'fix: J-b-01 #1',
+    body: '',
+    runs: [rOld],
+    reportOf: reports({ 10: { states: { 'J-b-01#1': 'passed' } } }),
+    scoped,
+  });
+  assert.equal(stepUntouched.ok, true, 'named step in untouched journey carries from scoped clean run');
+
+  const stepExcluded = await judgeSteps({
+    sha: HEAD,
+    repo: REPO,
+    title: 'fix: J-a-01 #1',
+    body: '',
+    runs: [rOld],
+    reportOf: reports({ 10: { states: { 'J-a-01#1': 'passed' } } }),
+    scoped,
+  });
+  assert.equal(stepExcluded.ok, false, 'named step in excluded journey never carries from scoped ancestor');
+});
