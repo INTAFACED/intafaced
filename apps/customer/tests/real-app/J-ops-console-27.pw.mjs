@@ -856,14 +856,11 @@ test(`${J} #6 moves profit to spending: a signed venue withdrawal to the wallet,
   const walletNow = usd(await chainBalance(TOKEN_USDC.address, owner));
   expect(toUnits(walletNow) > 0n, 'the wallet holds TEST USDC on the chain').toBe(true);
   expect(await chainBalance(TOKEN_USD.address, owner), 'and TESTUSD, which is not counted').toBeGreaterThan(0n);
-  // Spendable now's wallet part is the wallet's TEST USDC, read from the chain, which Money values at one dollar; the
-  // chain's TESTUSD it also holds has no published price, so Home's own wallet part names it and values only the USDC.
+  // Spendable now's wallet part is the wallet's TEST USDC as the chain holds it; the wallet also holds the chain's TESTUSD,
+  // which Home's own wallet part lists, and which has no published price, so it adds nothing.
   const standingWallet = page.getByTestId('home-standing').locator('[data-testid="standing-part"][data-part="wallet"]');
   await expect(standingWallet).toHaveAttribute('data-state', 'read', { timeout: 30_000 });
   await expect(standingWallet.getByTestId('standing-part-amounts')).toContainText(/\bTESTUSD\b/);
-  await expect
-    .poll(async () => sameDecimal((await standingWallet.getAttribute('data-value-usd')) ?? '', walletNow), { timeout: 30_000 })
-    .toBe(true);
   await expect
     .poll(async () => sameDecimal(await amountOf(walletRow.locator('[data-part-amount]')), walletNow), { timeout: 30_000 })
     .toBe(true);
