@@ -1,81 +1,108 @@
-/*
- * Sign-in and sign-up's one layout, "rail" (the owner's pick in the design round, 2 Dec): the desk. The stage is a
- * rail at the start, its facts one per line; the form beside it at its reading width, the pair centred as one block.
- * On a phone the rail follows the form. Every word, field and action keeps its order for a screen reader.
- *
- * It takes the redesign's desk grammar, set through the kit's own tokens on the page's wrapper (never a kit part
- * restyled): the control's corner on panels and tiles, 2.25rem controls, the desk's type scale (the coin room's own
- * sizes, in rem: no old token name) and tighter gaps, and
- * the form's title row drawn as a panel head over a hairline. The selector names both the stage and the template so
- * it outranks the kit's own auth-page rules (`[data-stage='start']` in packages/ui).
- */
+/* Unified V2 Bioluminescent Solid focus sheet layout for /login and /register (project-state decision PR #4930, PR #4936). */
 
-/* ---- the desk's density ---- */
-.lt-page-grid[data-stage][data-template] {
-  --lit-radius-panel: var(--lit-radius-control);
-  --lit-radius-tile: var(--lit-radius-control);
-  --lit-gap-item: var(--if-space-2-5);
-  --lit-pad-panel: var(--if-space-5);
-  --lit-type-title-size: 1.0625rem;
-  --lit-type-heading-size: 0.8125rem;
-  --lit-type-body-size: 0.75rem;
-  gap: var(--if-space-2);
+[data-system='app'].auth-focus {
+  display: grid;
+  gap: var(--app-sp-5);
+  min-block-size: auto;
+  max-inline-size: var(--app-sheet-w-wide);
+  margin-inline: auto;
+  padding-block: var(--app-sp-5);
+  padding-inline: var(--app-margin-phone);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
 }
-.lt-page-grid[data-stage][data-template] .lt-auth-panel,
-.lt-page-grid[data-stage][data-template] .lt-auth-stage {
-  padding: var(--lit-pad-panel);
-  gap: var(--lit-gap-item);
+
+[data-system='app'].auth-focus .auth-focus__title {
+  margin: 0;
+  font-size: var(--app-t-title);
+  line-height: var(--app-lh-title);
+  font-weight: var(--app-w-title);
 }
-.lt-page-grid[data-stage][data-template] .lt-auth-panel > header {
-  gap: var(--if-space-1);
-  margin-inline: calc(-1 * var(--lit-pad-panel));
-  padding-inline: var(--lit-pad-panel);
-  padding-block-end: var(--lit-gap-item);
-  border-block-end: 1px solid var(--lit-line);
+
+[data-system='app'].auth-focus .auth-focus__subhead {
+  margin: 0;
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-head);
 }
-.lt-page-grid[data-stage][data-template] .lt-display {
-  font-weight: var(--lit-type-hero-weight);
-  font-size: clamp(1.53125rem, 2.2cqi, 2.1875rem);
+
+[data-system='app'].auth-focus li {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
 }
-.lt-page-grid[data-stage][data-template] .lt-auth-stage .lt-tile-row[data-min] {
+
+.auth-focus__sheet {
+  display: grid;
+  gap: var(--app-sp-4);
+  padding: var(--app-sp-4);
+  min-inline-size: 0;
+}
+
+.auth-focus__head {
+  display: grid;
+  gap: var(--app-sp-1);
+  padding-block-end: var(--app-sp-3);
+  border-block-end: var(--app-hairline) solid var(--app-line);
+}
+
+.auth-focus__section {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding-block-start: var(--app-sp-4);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+  min-inline-size: 0;
+}
+
+.auth-focus__stack {
+  display: grid;
+  gap: var(--app-sp-3);
+  min-inline-size: 0;
+}
+
+.auth-focus__aside {
+  display: grid;
+  gap: var(--app-sp-4);
+  align-content: start;
+  padding: var(--app-sp-5);
+  min-inline-size: 0;
+}
+
+.auth-focus__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+}
+
+.auth-focus__row {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--if-space-2);
+  gap: var(--app-sp-2);
 }
 
-/* The code sign-in is its own section of the form: a hairline head across the panel, as a desk panel's section has. */
-.lt-page-grid[data-stage][data-template] .lt-auth-panel section[aria-labelledby] {
-  margin-inline: calc(-1 * var(--lit-pad-panel));
-  padding-inline: var(--lit-pad-panel);
-  padding-block-start: var(--lit-gap-item);
-  border-block-start: 1px solid var(--lit-line);
-}
-/* A native select draws its own inner padding; at the desk's control height it keeps the inputs' height. */
-.lt-page-grid[data-stage][data-template] .lt-auth-panel select {
-  block-size: var(--lit-control-h);
-  padding-block: 0;
+.auth-focus__row > button {
+  white-space: normal;
+  text-align: center;
+  block-size: auto;
+  min-block-size: var(--app-key-h);
+  padding-block: var(--app-sp-2);
 }
 
-/* On a phone the ways to continue stack, so each keeps its words on one line. */
-@container lt-page (max-width: 35rem) {
-  .lt-page-grid[data-stage][data-template] .lt-auth-panel .lt-tile-row[data-min='narrow'] {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.auth-focus__or {
+  margin: 0;
+  text-align: center;
+  color: var(--app-text-3);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
 }
 
-/* ---- the rail ---- */
-@container lt-page (min-width: 56rem) {
-  .lt-page-grid[data-stage][data-template] {
-    grid-template-columns: minmax(17.5rem, 22.75rem) minmax(0, 40.25rem);
-    justify-content: center;
-    align-items: stretch;
+@media (min-width: 820px) {
+  [data-system='app'].auth-focus {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    padding-inline: var(--app-margin-laptop);
   }
-  .lt-page-grid[data-stage][data-template] .lt-auth-stage {
-    justify-content: flex-start;
-  }
-  .lt-page-grid[data-stage][data-template] > .lt-page-col:first-child {
-    align-content: start;
-  }
-  .lt-page-grid[data-stage][data-template] .lt-auth-panel {
-    max-inline-size: none;
+
+  .auth-focus__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
