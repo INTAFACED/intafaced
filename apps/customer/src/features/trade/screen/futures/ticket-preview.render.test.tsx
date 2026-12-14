@@ -19,7 +19,7 @@ afterEach(() => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const world = vi.hoisted(() => ({
+const world = {
   markets: [] as unknown[],
   owner: null as string | null,
   wallets: [] as { info: { uuid: string; name: string } }[],
@@ -30,63 +30,9 @@ const world = vi.hoisted(() => ({
   leverageChange: null as unknown,
   leverageSet: null as unknown,
   builder: null as VenueUp['builder'],
-}));
-
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => ({ status: 'empty' }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-
-vi.mock('../../../protocol', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return {
-    ...real,
-    useWallet: () =>
-      world.wrongNetwork
-        ? {
-            status: 'connected',
-            address: '0x1111111111111111111111111111111111111111',
-            chainId: 84532,
-            guard: { ok: false, code: 'chain_mismatch', configured: 421614, observed: 84532 },
-            wallets: world.wallets,
-            connect: world.connect,
-            switchNetwork: world.switchNetwork,
-            problem: null,
-          }
-        : { status: 'disconnected', address: null, wallets: world.wallets, connect: world.connect, problem: null },
-  };
-});
-
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => world.owner,
-    useVenueAccount: () => ({
-      balances: { data: null, failure: null, reload: vi.fn() },
-      positions: { data: null, failure: null, reload: vi.fn() },
-      openOrders: { data: null, failure: null, reload: vi.fn() },
-      fills: { data: null, failure: null, reload: vi.fn() },
-    }),
-    useVenueActions: () => ({ run: world.run, resend: vi.fn() }),
-    useVenueApi: () => ({}),
-  };
-});
-
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
+};
+const EMPTY_READ = { data: null, failure: null, reload: vi.fn() };
 const quietApi = { call: () => new Promise(() => {}) };
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
 vi.mock('../desk/VenueMarketData', () => ({ VenueMarketPanel: () => null }));
 
 const STATUS: VenueUp = {
@@ -157,6 +103,26 @@ function render() {
   act(() =>
     mounted.render(
       <TestVenueProvider
+        owner={world.owner}
+        wallet={
+          world.wrongNetwork
+            ? {
+                status: 'connected',
+                address: '0x1111111111111111111111111111111111111111',
+                chainId: 84532,
+                guard: { ok: false, code: 'chain_mismatch', configured: 421614, observed: 84532 },
+                wallets: world.wallets,
+                connect: world.connect,
+                switchNetwork: world.switchNetwork,
+                problem: null,
+              }
+            : { status: 'disconnected', address: null, wallets: world.wallets, connect: world.connect, problem: null }
+        }
+        risk
+        resource
+        actions={{ run: world.run, resend: vi.fn() }}
+        api={{}}
+        account={{ balances: EMPTY_READ, positions: EMPTY_READ, openOrders: EMPTY_READ, fills: EMPTY_READ }}
         read={(_fn: unknown, key: string) => {
           if (key === 'venue-markets')
             return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
@@ -205,6 +171,26 @@ function renderFramed() {
   act(() =>
     mounted.render(
       <TestVenueProvider
+        owner={world.owner}
+        wallet={
+          world.wrongNetwork
+            ? {
+                status: 'connected',
+                address: '0x1111111111111111111111111111111111111111',
+                chainId: 84532,
+                guard: { ok: false, code: 'chain_mismatch', configured: 421614, observed: 84532 },
+                wallets: world.wallets,
+                connect: world.connect,
+                switchNetwork: world.switchNetwork,
+                problem: null,
+              }
+            : { status: 'disconnected', address: null, wallets: world.wallets, connect: world.connect, problem: null }
+        }
+        risk
+        resource
+        actions={{ run: world.run, resend: vi.fn() }}
+        api={{}}
+        account={{ balances: EMPTY_READ, positions: EMPTY_READ, openOrders: EMPTY_READ, fills: EMPTY_READ }}
         read={(_fn: unknown, key: string) => {
           if (key === 'venue-markets')
             return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };

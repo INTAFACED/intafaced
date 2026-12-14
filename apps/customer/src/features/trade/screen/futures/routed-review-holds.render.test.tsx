@@ -7,6 +7,7 @@ import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { chooseType, ticketField } from './ticket.test-util';
 import { TestSessionProvider } from '../../../session';
+import type { DailyLossView } from '../../risk/daily-loss-source';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,47 +28,8 @@ const { ASOF, mockState, preview, bestPrices, routePreview, run, createProtectio
 }));
 
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
+const emptyRead = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => (loss.view === null ? { status: 'empty' } : { status: 'ready', data: loss.view }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  const empty = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => '0x1111111111111111111111111111111111111111',
-    useVenueAccount: () => ({ balances: empty, positions: empty, openOrders: empty, fills: empty, reload: vi.fn() }),
-    useVenueActions: () => ({ run, resend: vi.fn() }),
-    useVenueApi: () => ({
-      preview,
-      bestPrices,
-      routePreview,
-      createProtection,
-      protectionAgent: async () => ({ ok: true, data: { approved: true } }),
-      markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
-    }),
-  };
-});
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', async (original) => ({
-  ...(await original<typeof import('./VenueRoutes')>()),
-  VenueRoutes: () => null,
-  PrimaryLeverageRoutes: () => null,
-}));
 vi.mock('./VenueProtect', async (original) => ({
   ...(await original<typeof import('./VenueProtect')>()),
   useExitSigner: () => () => ({ signer: { role: 'agent', address: '0x2222222222222222222222222222222222222222' } }),
@@ -192,6 +154,22 @@ function render(status: VenueUp = STATUS) {
   act(() =>
     mounted.render(
       <TestVenueProvider
+        owner="0x1111111111111111111111111111111111111111"
+        resource
+        wallet={{}}
+        risk={{
+          dailyLoss: loss.view === null ? { status: 'empty' } : { status: 'ready', data: loss.view as DailyLossView, asOf: 0 },
+        }}
+        account={{ balances: emptyRead, positions: emptyRead, openOrders: emptyRead, fills: emptyRead }}
+        actions={{ run, resend: vi.fn() }}
+        api={{
+          preview,
+          bestPrices,
+          routePreview,
+          createProtection,
+          protectionAgent: async () => ({ ok: true, data: { approved: true } }),
+          markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
+        }}
         read={(_fn: unknown, key: string) => {
           if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
           if (key === 'venue-gated-list')

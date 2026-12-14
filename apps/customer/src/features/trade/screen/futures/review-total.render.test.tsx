@@ -9,52 +9,10 @@ import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, preview, bestPrices } = vi.hoisted(() => ({
-  ASOF: '2026-12-03T00:00:00Z',
-  preview: vi.fn(),
-  bestPrices: vi.fn(),
-}));
-
-vi.mock('../../../../shared/hold-in-view', () => ({ holdInView: vi.fn(() => () => {}) }));
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => ({ status: 'empty' }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  const empty = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => '0x1111111111111111111111111111111111111111',
-    useVenueAccount: () => ({
-      balances: {
-        data: { asOf: ASOF, value: [{ asset: 'USDC', free: '2500', locked: '0', total: '2500' }] },
-        failure: null,
-        reload: vi.fn(),
-      },
-      positions: empty,
-      openOrders: empty,
-      fills: empty,
-      approval: { data: { asOf: ASOF, value: '0.5' }, failure: null, reload: vi.fn() },
-      reload: vi.fn(),
-    }),
-    useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    useVenueApi: () => ({ preview, bestPrices, markets: async () => ({ ok: true, data: { asOf: ASOF, value: [XEXB] } }) }),
-  };
-});
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
+const ASOF = '2026-12-03T00:00:00Z';
+const preview = vi.fn();
+const bestPrices = vi.fn();
+const EMPTY_LIST = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -120,6 +78,23 @@ function render() {
   act(() =>
     mounted.render(
       <TestVenueProvider
+        owner="0x1111111111111111111111111111111111111111"
+        wallet={{}}
+        risk
+        resource
+        actions={{ run: vi.fn(), resend: vi.fn() }}
+        api={{ preview, bestPrices, markets: async () => ({ ok: true, data: { asOf: ASOF, value: [XEXB] } }) }}
+        account={{
+          balances: {
+            data: { asOf: ASOF, value: [{ asset: 'USDC', free: '2500', locked: '0', total: '2500' }] },
+            failure: null,
+            reload: vi.fn(),
+          },
+          positions: EMPTY_LIST,
+          openOrders: EMPTY_LIST,
+          fills: EMPTY_LIST,
+          approval: { data: { asOf: ASOF, value: '0.5' }, failure: null, reload: vi.fn() },
+        }}
         read={(_fn: unknown, key: string) => {
           if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
           if (key === 'venue-gated-list') {
