@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { median, percentile, verdict } from './desk-perf.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { combineParts, median, percentile, verdict } from './desk-perf.mjs';
 import { BUSY_PATHS, TRADES_PER_READ, busyAnswer, nudge, scale } from './busy-feed.mjs';
 
 const book = {
@@ -97,4 +101,108 @@ test('median and percentile', () => {
     ),
     95,
   );
+});
+
+// Catches: sharded desk-perf part merging silently dropping a missing/duplicate/inconsistent trial part or diverging from serial verdict/proof checks (types and lint cannot catch shard-aggregation logic bugs).
+test('combineParts matches serial verdict, catches planted regression/proof failure, and fails closed on missing or inconsistent parts', () => {
+  const slow = { ...base, firstDataMs: 4000 };
+  const planted = { ...base, longTaskMs: 8000, frameP95Ms: 120 };
+  const parts = [
+    { part: '3', kind: 'pair', index: 2, base, head: { ...base, firstDataMs: 2100 } },
+    { part: '1', kind: 'pair', index: 0, base, head: base },
+    { part: '2', kind: 'pair', index: 1, base: slow, head: { ...slow, firstDataMs: 4400 } },
+    { part: 'prove', kind: 'prove', planted },
+  ];
+  const ok = combineParts(parts, { trials: 3, prove: true });
+  assert.equal(ok.skipped, false);
+  assert.equal(ok.verdict.failed, false);
+  assert.equal(ok.proof.failed, true);
+  assert.deepEqual(ok.runs.before, [base, slow, base]);
+
+  const regressed = combineParts(
+    [
+      { part: '1', base, head: { ...base, firstDataMs: 5000 } },
+      { part: '2', base, head: { ...base, firstDataMs: 5000 } },
+      { part: '3', base, head: base },
+      { part: 'prove', planted },
+    ],
+    { trials: 3, prove: true },
+  );
+  assert.equal(regressed.verdict.failed, true);
+
+  const missedPlant = combineParts(
+    [
+      { part: '1', base, head: base },
+      { part: '2', base, head: base },
+      { part: '3', base, head: base },
+      { part: 'prove', planted: base },
+    ],
+    { trials: 3, prove: true },
+  );
+  assert.equal(missedPlant.proof.failed, false);
+
+  const skipped = combineParts(
+    [
+      { part: '1', skipped: true, files: 12 },
+      { part: '2', skipped: true, files: 12 },
+      { part: 'prove', skipped: true, files: 12 },
+    ],
+    { trials: 2, prove: true },
+  );
+  assert.deepEqual(skipped, { skipped: true, files: 12 });
+
+  assert.throws(() => combineParts(parts.slice(0, 3), { trials: 3, prove: true }), /missing trial part\(s\): prove/);
+  assert.throws(() => combineParts([...parts, { part: '1', base, head: base }], { trials: 3, prove: true }), /duplicate part 1/);
+  assert.throws(
+    () =>
+      combineParts(
+        [
+          { part: '1', skipped: true, files: 12 },
+          { part: '2', base, head: base },
+        ],
+        { trials: 2, prove: false },
+      ),
+    /inconsistent skip/,
+  );
+});
+
+// Catches: CLI --combine exiting 0 on a regressed desk or uncaught planted fault instead of returning exit 1 / 2 and writing desk-perf.json (unit tests on combineParts alone do not cover CLI flag parsing or exit codes).
+test('CLI --combine writes desk-perf.json and exits 0 on pass, 1 on regression, 2 on missed planted fault', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'desk-perf-combine-'));
+  try {
+    const out = join(dir, 'out');
+    const write = (name, obj) => writeFileSync(join(dir, name), JSON.stringify(obj));
+    const planted = { ...base, longTaskMs: 8000, frameP95Ms: 120 };
+    write('desk-perf-part-1.json', { part: '1', base, head: base });
+    write('desk-perf-part-2.json', { part: '2', base, head: base });
+    write('desk-perf-part-prove.json', { part: 'prove', planted });
+    execFileSync(process.execPath, ['tooling/ci/desk-perf/desk-perf.mjs', '--combine', dir, '--trials', '2', '--prove', '--out', out], {
+      stdio: 'pipe',
+    });
+    const saved = JSON.parse(readFileSync(join(out, 'desk-perf.json'), 'utf8'));
+    assert.equal(saved.verdict.failed, false);
+    assert.equal(saved.proof.failed, true);
+
+    write('desk-perf-part-prove.json', { part: 'prove', planted: base });
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, ['tooling/ci/desk-perf/desk-perf.mjs', '--combine', dir, '--trials', '2', '--prove'], {
+          stdio: 'pipe',
+        }),
+      (e) => e.status === 2 && /did not catch its planted fault/.test(String(e.stderr)),
+    );
+
+    write('desk-perf-part-prove.json', { part: 'prove', planted });
+    write('desk-perf-part-1.json', { part: '1', base, head: { ...base, firstDataMs: 6000 } });
+    write('desk-perf-part-2.json', { part: '2', base, head: { ...base, firstDataMs: 6000 } });
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, ['tooling/ci/desk-perf/desk-perf.mjs', '--combine', dir, '--trials', '2', '--prove'], {
+          stdio: 'pipe',
+        }),
+      (e) => e.status === 1 && /first data \(ms\)/.test(String(e.stderr)),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

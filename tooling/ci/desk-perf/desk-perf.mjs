@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -222,13 +222,15 @@ async function trial(browser, origin, { plant = false } = {}) {
 }
 
 function args(argv) {
-  const opts = { trials: TRIALS, prove: false, plant: false, always: false, out: null };
+  const opts = { trials: TRIALS, prove: false, plant: false, always: false, out: null, part: null, combine: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--before') opts.before = argv[++i];
     else if (a === '--after') opts.after = argv[++i];
     else if (a === '--trials') opts.trials = Number(argv[++i]);
     else if (a === '--out') opts.out = argv[++i];
+    else if (a === '--part') opts.part = argv[++i];
+    else if (a === '--combine') opts.combine = argv[++i];
     else if (a === '--prove') opts.prove = true;
     else if (a === '--plant') opts.plant = true;
     else if (a === '--always') opts.always = true;
@@ -237,9 +239,83 @@ function args(argv) {
   return opts;
 }
 
+export function combineParts(parts, { trials = TRIALS, prove = false } = {}) {
+  const expected = [...Array.from({ length: trials }, (_, i) => String(i + 1)), ...(prove ? ['prove'] : [])];
+  const byPart = new Map();
+  for (const p of parts) {
+    const key = String(p?.part ?? '');
+    if (!key) throw new Error('desk-perf: part record is missing a part key');
+    if (byPart.has(key)) throw new Error(`desk-perf: duplicate part ${key}`);
+    byPart.set(key, p);
+  }
+  const missing = expected.filter((k) => !byPart.has(k));
+  if (missing.length) throw new Error(`desk-perf: missing trial part(s): ${missing.join(', ')}`);
+  const selected = expected.map((k) => byPart.get(k));
+  if (selected.every((p) => p.skipped === true)) return { skipped: true, files: selected[0].files ?? 0 };
+  if (selected.some((p) => p.skipped === true)) throw new Error('desk-perf: inconsistent skip state across trial parts');
+  const pairs = [];
+  for (let i = 1; i <= trials; i++) {
+    const p = byPart.get(String(i));
+    if (!p.base || !p.head) throw new Error(`desk-perf: part ${i} is missing base or head trial`);
+    pairs.push({ base: p.base, head: p.head });
+  }
+  const runs = { before: pairs.map((p) => p.base), after: pairs.map((p) => p.head) };
+  const base = summary(runs.before);
+  const head = summary(runs.after);
+  const result = verdict(pairs);
+  let proof = null;
+  if (prove) {
+    const provePart = byPart.get('prove');
+    if (!provePart?.planted) throw new Error('desk-perf: prove part is missing planted trial');
+    proof = verdict(runs.before.map((b) => ({ base: b, head: provePart.planted })));
+  }
+  return { skipped: false, base, head, runs, verdict: result, proof };
+}
+
+function reportVerdict({ trials, base, head, runs, verdict: result, proof, out }) {
+  console.log(`\nThe perp desk, median of ${trials} trials each, base against head:\n${table(result)}`);
+  if (proof) {
+    console.log(`\nThe planted fault (a ${PLANT_MS} ms busy loop in each book update) against the same base:\n${table(proof)}`);
+  }
+  if (out) {
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, 'desk-perf.json'), JSON.stringify({ base, head, runs, verdict: result, proof }, null, 2));
+  }
+  if (proof && !proof.failed) {
+    console.error('::error title=Perp desk speed::the measure did not catch its planted fault, so its verdict proves nothing');
+    return 2;
+  }
+  if (result.failed) {
+    for (const r of result.rows.filter((r) => r.failed))
+      console.error(`::error title=Perp desk speed::${r.label}: head ${round(r.head)} is more than ${RATIO} times base ${round(r.base)}`);
+    return 1;
+  }
+  console.log('\n✓ the perp desk is no slower than base');
+  return 0;
+}
+
+function runCombine(opts) {
+  const files = readdirSync(opts.combine)
+    .filter((f) => /^desk-perf-part-.+\.json$/.test(f))
+    .sort();
+  const parts = files.map((f) => JSON.parse(readFileSync(join(opts.combine, f), 'utf8')));
+  const combined = combineParts(parts, { trials: opts.trials, prove: opts.prove });
+  if (combined.skipped) {
+    console.log(`Head's desk loads the same ${combined.files} built files as base: nothing changed to measure.`);
+    return 0;
+  }
+  return reportVerdict({ trials: opts.trials, ...combined, out: opts.out });
+}
+
 async function main(opts) {
+  if (opts.combine) return runCombine(opts);
   assertHeadlessBrowserAllowed();
   if (!opts.before || !opts.after) throw new Error('desk-perf: --before and --after name the two built Customer apps');
+  if (opts.part !== null) {
+    const validPair = /^[1-9]\d*$/.test(opts.part) && Number(opts.part) <= opts.trials;
+    if (opts.part !== 'prove' && !validPair) throw new Error(`desk-perf: --part must be 1..${opts.trials} or prove, got ${opts.part}`);
+    if (!opts.out) throw new Error('desk-perf: --part requires --out');
+  }
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch();
   const sides = { before: await serve(opts.before), after: await serve(opts.after) };
@@ -248,6 +324,41 @@ async function main(opts) {
     const files = { before: await deskFiles(browser, sides.before.origin), after: await deskFiles(browser, sides.after.origin) };
     if (!opts.always && !opts.plant && JSON.stringify(files.before) === JSON.stringify(files.after)) {
       console.log(`Head's desk loads the same ${files.after.length} built files as base: nothing changed to measure.`);
+      if (opts.part !== null) {
+        mkdirSync(opts.out, { recursive: true });
+        writeFileSync(
+          join(opts.out, `desk-perf-part-${opts.part}.json`),
+          JSON.stringify({ part: opts.part, skipped: true, files: files.after.length }, null, 2),
+        );
+      }
+      return 0;
+    }
+    if (opts.part === 'prove') {
+      const planted = await trial(browser, sides.after.origin, { plant: true });
+      console.log(
+        `planted trial: first data ${round(planted.firstDataMs)} ms, long tasks ${round(planted.longTaskMs)} ms (${planted.longTasks}), ` +
+          `p95 frame ${round(planted.frameP95Ms)} ms over ${planted.frames} frames, ${planted.busyReads} busy reads`,
+      );
+      mkdirSync(opts.out, { recursive: true });
+      writeFileSync(join(opts.out, 'desk-perf-part-prove.json'), JSON.stringify({ part: 'prove', kind: 'prove', planted }, null, 2));
+      return 0;
+    }
+    if (opts.part !== null) {
+      const i = Number(opts.part) - 1;
+      const pair = {};
+      for (const side of i % 2 ? ['after', 'before'] : ['before', 'after']) {
+        const t = await trial(browser, sides[side].origin, { plant: opts.plant && side === 'after' });
+        pair[side === 'before' ? 'base' : 'head'] = t;
+        console.log(
+          `${side === 'before' ? 'base' : 'head'} trial ${i + 1}: first data ${round(t.firstDataMs)} ms, long tasks ${round(t.longTaskMs)} ms (${t.longTasks}), ` +
+            `p95 frame ${round(t.frameP95Ms)} ms over ${t.frames} frames, ${t.busyReads} busy reads`,
+        );
+      }
+      mkdirSync(opts.out, { recursive: true });
+      writeFileSync(
+        join(opts.out, `desk-perf-part-${opts.part}.json`),
+        JSON.stringify({ part: opts.part, kind: 'pair', index: i, ...pair }, null, 2),
+      );
       return 0;
     }
     for (let i = 0; i < opts.trials; i++) {
@@ -263,28 +374,12 @@ async function main(opts) {
     const base = summary(runs.before);
     const head = summary(runs.after);
     const result = verdict(runs.before.map((b, i) => ({ base: b, head: runs.after[i] })));
-    console.log(`\nThe perp desk, median of ${opts.trials} trials each, base against head:\n${table(result)}`);
     let proof = null;
     if (opts.prove) {
       const planted = await trial(browser, sides.after.origin, { plant: true });
       proof = verdict(runs.before.map((b) => ({ base: b, head: planted })));
-      console.log(`\nThe planted fault (a ${PLANT_MS} ms busy loop in each book update) against the same base:\n${table(proof)}`);
     }
-    if (opts.out) {
-      mkdirSync(opts.out, { recursive: true });
-      writeFileSync(join(opts.out, 'desk-perf.json'), JSON.stringify({ base, head, runs, verdict: result, proof }, null, 2));
-    }
-    if (proof && !proof.failed) {
-      console.error('::error title=Perp desk speed::the measure did not catch its planted fault, so its verdict proves nothing');
-      return 2;
-    }
-    if (result.failed) {
-      for (const r of result.rows.filter((r) => r.failed))
-        console.error(`::error title=Perp desk speed::${r.label}: head ${round(r.head)} is more than ${RATIO} times base ${round(r.base)}`);
-      return 1;
-    }
-    console.log('\n✓ the perp desk is no slower than base');
-    return 0;
+    return reportVerdict({ trials: opts.trials, base, head, runs, verdict: result, proof, out: opts.out });
   } finally {
     for (const s of Object.values(sides)) s.server.close();
     await browser.close();
