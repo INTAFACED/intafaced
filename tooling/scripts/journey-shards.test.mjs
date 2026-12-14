@@ -354,9 +354,9 @@ test('the planner as the workflow calls it prints shards that hold every real jo
   assert.equal(new Set(printed).size, printed.length);
 });
 
-test("a pull request's run takes the shards its target asks, at most 60, and is never the full suite (project-state#3377, #3035)", () => {
+test("a pull request's run takes the shards its target asks, at most 90, and is never the full suite (project-state#3377, #3035, #4915)", () => {
   const min = 60_000;
-  assert.equal(PR_MAX_SHARDS, 60);
+  assert.equal(PR_MAX_SHARDS, 90);
   const timed = (n, each) => {
     const files = Array.from({ length: n }, (_, i) => `J-x-${String(i).padStart(3, '0')}.pw.mjs`);
     return { files, durations: new Map(files.map((f) => [f, each * min])) };
@@ -370,7 +370,7 @@ test("a pull request's run takes the shards its target asks, at most 60, and is 
   assert.equal(targetedShards(bounded.files, bounded.durations, 10 * min), TARGETED_MAX_SHARDS, 'a run by hand keeps its cap');
   const big = timed(400, 5);
   assert.equal(targetedShards(big.files, big.durations, 15 * min), MAX_SHARDS, 'a run by hand: planned as a full run');
-  assert.equal(targetedShards(big.files, big.durations, 15 * min, undefined, true), 60, "a pull request's run: 60");
+  assert.equal(targetedShards(big.files, big.durations, 15 * min, undefined, true), 90, "a pull request's run: 90");
   assert.equal(
     targetedShards(timed(60, 5).files, timed(60, 5).durations, 15 * min, undefined, true),
     20,
