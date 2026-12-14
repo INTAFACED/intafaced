@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PROTOCOL_PREDICT_ADDRESS } from '@intafaced/contracts/protocol-procedures';
 import { authoredRefusal } from '../../../shared/api';
 import { TestSessionProvider } from '../../session';
 import { TestWalletProvider } from './WalletProvider';
@@ -11,7 +12,6 @@ const ME = '0x1111111111111111111111111111111111111111';
 const SMART = '0x2222222222222222222222222222222222222222';
 const wallet = { status: 'connected' as const, address: ME as string | null, guard: { ok: true } as { ok: boolean } | null, wallets: [] };
 const predictAccount = vi.fn();
-vi.mock('../api', () => ({ createProtocolApi: () => ({ predictAccount }) }));
 const venueStatus = vi.fn();
 const venueSubs = vi.fn();
 type RestOptions = { query?: Record<string, string | undefined>; signal?: AbortSignal };
@@ -20,7 +20,11 @@ const rest = (path: string, _schema: unknown, options: RestOptions = {}) => {
   if (path === '/venue/sub-accounts') return venueSubs(options.query?.owner, options.signal);
   throw new Error(`unexpected ${path}`);
 };
-const session = { userId: 'u1' as string | null, api: { rest } };
+const call = (record: { path: string }, input: { owner?: string }, options?: { signal?: AbortSignal }) => {
+  if (record.path === PROTOCOL_PREDICT_ADDRESS.path) return predictAccount(input.owner, options?.signal);
+  throw new Error(`unexpected ${record.path}`);
+};
+const session = { userId: 'u1' as string | null, api: { rest, call } };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root;

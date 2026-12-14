@@ -10,18 +10,29 @@ import { setDefaultPoller, type Poller } from '../../../data/poll';
 import { TestSessionProvider } from '../../session';
 import { CompareTools } from './CompareTools';
 
-const world = vi.hoisted(() => ({ candles: new Map<string, unknown>() }));
-vi.mock('../../trade/screen/chart/candles', async (original) => ({
-  ...(await original<typeof import('../../trade')>()),
-  useChartCandles: (symbol: string) => world.candles.get(symbol),
-}));
+const world = { candles: new Map<string, { status: 'ready'; data: Candle[]; asOf: number }>() };
 vi.mock('../../../shared/box-colours', () => ({ boxColours: () => () => '#112233' }));
 const READY_OWNER = { status: 'ready' as const, data: { compareCap: 3 }, asOf: 0 };
 const LOADING = { status: 'loading' as const };
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function ohlcvFor(symbol: string) {
+  const entry = world.candles.get(symbol);
+  if (!entry) return LOADING;
+  const sig = JSON.stringify(entry);
+  const prev = snapCache.get(symbol);
+  if (prev && prev.sig === sig) return prev.value;
+  const value = { status: 'ready' as const, data: entry.data.map((c) => [c.t, c.o, c.h, c.l, c.c, c.v]), asOf: entry.asOf };
+  snapCache.set(symbol, { sig, value });
+  return value;
+}
 const testPoller: Poller = {
   source: ((key: string) => ({
     subscribe: () => () => undefined,
-    getSnapshot: () => (key.startsWith('chart-owner-values') ? READY_OWNER : LOADING),
+    getSnapshot: () => {
+      if (key.startsWith('chart-owner-values')) return READY_OWNER;
+      if (key.startsWith('desk-candles:')) return ohlcvFor(key.split(':')[1]!);
+      return LOADING;
+    },
   })) as Poller['source'],
   refresh: () => undefined,
   recordExternalRequest: () => undefined,
@@ -66,6 +77,8 @@ const BTC = bars([50_000, 51_000, 52_000, 53_000]);
 beforeEach(() => {
   setDefaultPoller(testPoller);
   vi.useFakeTimers();
+  vi.setSystemTime(START + 3 * MINUTE);
+  snapCache.clear();
   element = document.createElement('div');
   container = document.createElement('div');
   document.body.append(element, container);

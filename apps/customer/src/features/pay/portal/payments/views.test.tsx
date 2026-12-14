@@ -1,15 +1,6 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { dayDate } from '../../../../shared/time';
-let respondRole: boolean | null = null;
-vi.mock('../access/MerchantAccess', async (original) => {
-  const real = await original<typeof import('../access/MerchantAccess')>();
-  return {
-    ...real,
-    useOptionalMerchantAccess: () =>
-      respondRole === null ? null : { can: (need: string) => (need === 'disputes.respond' ? respondRole : true) },
-  };
-});
 import type { ReactElement } from 'react';
 import type { Resource } from '../../../../shared/resource';
 import { CustomerDetailView } from './Customers';

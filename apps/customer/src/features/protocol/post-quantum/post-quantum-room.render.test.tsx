@@ -3,35 +3,25 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PROTOCOL_PQ_ACCOUNT_STATUS, PROTOCOL_PQ_WITHDRAWAL_ADDRESSES } from '@intafaced/contracts/protocol-pq-account-procedures';
+import { PostQuantumRoom } from './PostQuantumRoom';
+import { TestSessionProvider } from '../../session';
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const hex = (c: string, n: number) => `0x${c.repeat(n)}`;
 const ACCOUNT = { address: hex('b', 40), mainKey: hex('1', 64), backupKey: hex('2', 64), chainId: 998 };
 const WAITED = hex('c', 40);
 const WAITING = hex('d', 40);
-const state = vi.hoisted(() => ({ read: 'off' as 'off' | 'on' | 'failed', limit: 'ok' as 'ok' | 'failed' }));
-const failed = { ok: false, reason: 'error', code: 'TEST.down' };
+const state = { read: 'off' as 'off' | 'on' | 'failed', limit: 'ok' as 'ok' | 'failed' };
+const failed = { ok: false as const, reason: 'error' as const, code: 'TEST.down' };
 
-vi.mock('../../trade', () => ({
-  venueApi: () => ({
-    agents: async () => ({ ok: true, data: { value: [] } }),
-    departures: async () => ({
-      ok: true,
-      data: { value: [{ departureId: 'd1', destination: WAITED, amount: '20', accountFee: '1', leftAt: '2026-12-01T10:00:00.000Z' }] },
-    }),
-  }),
-}));
-vi.mock('../embedded-wallet/trading-session', () => ({
-  createTradingSessionApi: () => ({
-    door: async () => ({ ok: true, data: { enabled: true, available: true, test: true, venue: { id: 'TEST-venue' } } }),
-  }),
-}));
-vi.mock('./post-quantum-api', () => ({
-  createPostQuantumApi: () => ({
-    status: async () =>
-      state.read === 'failed' ? failed : { ok: true, data: { available: true, account: state.read === 'on' ? ACCOUNT : null } },
-    withdrawalAddresses: async () =>
-      state.limit === 'failed'
+const sessionApi = {
+  call: async (record: { path: string }) => {
+    if (record.path === PROTOCOL_PQ_ACCOUNT_STATUS.path)
+      return state.read === 'failed' ? failed : { ok: true, data: { available: true, account: state.read === 'on' ? ACCOUNT : null } };
+    if (record.path === PROTOCOL_PQ_WITHDRAWAL_ADDRESSES.path)
+      return state.limit === 'failed'
         ? failed
         : {
             ok: true,
@@ -45,19 +35,27 @@ vi.mock('./post-quantum-api', () => ({
                 { address: WAITING, usableAt: '99999999999' },
               ],
             },
-          },
-  }),
-  createPqMoneyApi: () => ({
-    balances: async () => ({ ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [{ asset: 'USDC', total: '78' }] } }),
-    arrivals: async () => ({
-      ok: true,
-      data: { value: [{ arrivalId: 'a1', kind: 'transfer_in', amount: '99', accountFee: '1', arrivedAt: '2026-11-30T10:00:00.000Z' }] },
-    }),
-  }),
-}));
-
-import { PostQuantumRoom } from './PostQuantumRoom';
-import { TestSessionProvider } from '../../session';
+          };
+    return { ok: true, data: { value: [] } };
+  },
+  rest: async (path: string) => {
+    if (path === '/venue/status') return { ok: true, data: { enabled: true, available: true, test: true, venue: { id: 'TEST-venue' } } };
+    if (path === '/venue/agents') return { ok: true, data: { value: [] } };
+    if (path === '/venue/departures')
+      return {
+        ok: true,
+        data: { value: [{ departureId: 'd1', destination: WAITED, amount: '20', accountFee: '1', leftAt: '2026-12-01T10:00:00.000Z' }] },
+      };
+    if (path === '/venue/balances')
+      return { ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [{ asset: 'USDC', total: '78' }] } };
+    if (path === '/venue/arrivals')
+      return {
+        ok: true,
+        data: { value: [{ arrivalId: 'a1', kind: 'transfer_in', amount: '99', accountFee: '1', arrivedAt: '2026-11-30T10:00:00.000Z' }] },
+      };
+    return { ok: true, data: { value: [] } };
+  },
+};
 
 const browser = (): { setURL: (url: string) => void } => Reflect.get(window, 'happyDOM');
 
@@ -79,7 +77,7 @@ async function open(read: typeof state.read, limit: typeof state.limit = 'ok') {
   root = createRoot(host);
   await act(async () =>
     root.render(
-      <TestSessionProvider value={{ userId: 'u-15109', api: { rest: async () => ({ ok: true, data: { value: [] } }) } }}>
+      <TestSessionProvider value={{ userId: 'u-15109', api: sessionApi }}>
         <PostQuantumRoom />
       </TestSessionProvider>,
     ),
