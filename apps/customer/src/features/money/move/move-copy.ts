@@ -88,6 +88,13 @@ export const moveCopy = defineCopy('money.move', {
   'Need wallet door': 'Connect your wallet',
   'Connect account door': 'Connect to my account',
   'Need connection': 'Your wallet is not connected to your trading account.',
+  'Connect expired': 'Your wallet’s connection to your trading account has expired.',
+  'Connect title': 'Connect your wallet first',
+  'Connect body':
+    'Connect it once by signing a message in your wallet; signing moves no money. Your {amount} {asset} is kept and goes on from here.',
+  'Connect busy': 'Waiting for your wallet…',
+  'Connect declined': 'Nothing was connected. Press Connect to try again.',
+  'Connect hidden': 'Connecting a wallet to your account is not in this build, so nothing can move.',
   'Venue off': 'The trading account can’t be reached right now, so nothing can move to or from it.',
   'Pay in unset': 'The partner’s pay-in address is not set, so nothing can be paid to your spending account.',
   'Pay unread': 'Your spending account couldn’t be read.',
