@@ -62,7 +62,7 @@ export type EmbeddedWalletSetting =
   | { readonly kind: 'unwired'; readonly id: EmbeddedWalletProviderId }
   | { readonly kind: 'ready'; readonly adapter: EmbeddedWalletProviderAdapter; readonly testRoute?: EmbeddedWalletTestRoute };
 
-export const TEST_PROVIDER_DISPLAY_NAME = 'TEST wallet provider';
+export const TEST_PROVIDER_DISPLAY_NAME = 'Passkey wallet provider';
 const PROVIDER_TIMEOUT_MS = 8000;
 
 export interface IdentityProvisionAuth {

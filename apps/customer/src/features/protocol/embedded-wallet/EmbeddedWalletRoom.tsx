@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { Tag } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
@@ -72,12 +71,7 @@ export function EmbeddedWalletRoom() {
                     <div>
                       <dt>{t('walletAddress')}</dt>
                       <dd>
-                        <span data-embedded-address>{wallet.address}</span>{' '}
-                        {wallet.test ? (
-                          <Tag tone="neutral" data-test-label>
-                            TEST
-                          </Tag>
-                        ) : null}
+                        <span data-embedded-address>{wallet.address}</span>
                       </dd>
                     </div>
                     <div>
@@ -89,7 +83,6 @@ export function EmbeddedWalletRoom() {
                       <dd data-embedded-wallet-id>{wallet.providerWalletId}</dd>
                     </div>
                   </dl>
-                  {wallet.test ? <p>{t('testWallet')}</p> : null}
                   <p data-embedded-record>{t('recordNote', { provider: name })}</p>
                   <section aria-label={t('venueTitle')}>
                     <h2>{t('venueTitle')}</h2>
