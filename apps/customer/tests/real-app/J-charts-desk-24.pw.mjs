@@ -568,16 +568,16 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
       .locator('[data-slot="key-value-row"]')
       .filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) })
       .locator('dd');
-  await expect(kv('Net price')).toHaveText(/^You pay 3,660(\.0+)? TEST$/);
+  await expect(kv('Net price')).toHaveText(/^You pay 3,660(\.0+)? DEMO$/);
   await expect(kv('Best result')).toHaveText('Unlimited');
-  await expect(kv('Worst result')).toHaveText(/^−3,660(\.0+)? TEST$/);
-  await expect(kv('Break-even')).toHaveText(/^66,830(\.0+)? TEST$/);
-  // Each price at expiry's result is (max(price − strike, 0) − premium) × size × contract size, every figure TEST.
+  await expect(kv('Worst result')).toHaveText(/^−3,660(\.0+)? DEMO$/);
+  await expect(kv('Break-even')).toHaveText(/^66,830(\.0+)? DEMO$/);
+  // Each price at expiry's result is (max(price − strike, 0) − premium) × size × contract size, every figure DEMO.
   const rows = payoff.getByRole('table', { name: 'Result at expiry', exact: true }).locator('tbody tr');
   await expect(rows).toHaveCount(3);
   const figureOf = (text) =>
     text
-      .replace(/TEST|[,+\s]/g, '')
+      .replace(/DEMO|[,+\s]/g, '')
       .replace('−', '-')
       .replace(/(\.\d*?)0+$/, '$1')
       .replace(/\.$/, '');
@@ -590,8 +590,8 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     const cells = rows.nth(i).getByRole('cell');
     await expect(cells).toHaveCount(3);
     const [spotText, resultText, wordText] = await cells.allInnerTexts();
-    expect(spotText).toContain('TEST');
-    expect(resultText).toContain('TEST');
+    expect(spotText).toContain('DEMO');
+    expect(resultText).toContain('DEMO');
     expect([figureOf(spotText), figureOf(resultText), wordText.trim()], `payoff row ${i + 1}`).toEqual([spot, result, word]);
   }
   // The chart follows the picked contract: the chart panel turns into that contract's own chart, named by its strike and
@@ -599,7 +599,7 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
   const contractChart = page.getByTestId('perps-chart').getByTestId('perps-contract-chart');
   await expect(contractChart).toBeVisible();
   await expect(contractChart.getByRole('heading', { level: 2 })).toHaveText(/^BTC .*\b65,000 Call$/);
-  await expect(contractChart.getByTestId('perps-contract-quote')).toHaveText('Bid 1,830 TEST · Ask 1,890 TEST');
+  await expect(contractChart.getByTestId('perps-contract-quote')).toHaveText('Bid 1,830 DEMO · Ask 1,890 DEMO');
   await stepPicture(page);
 });
 
