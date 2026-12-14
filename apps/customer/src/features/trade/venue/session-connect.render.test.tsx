@@ -17,12 +17,7 @@ const world = vi.hoisted(() => ({
   started: [] as unknown[],
 }));
 const sign = vi.fn();
-
-vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../../protocol', async (original) => ({
-  ...(await original<typeof import('../../protocol')>()),
-  useWallet: () => ({ status: 'connected', address: OWNER, guard: null, sign }),
-}));
+const wallet = { status: 'connected' as const, address: OWNER, guard: null, sign };
 
 const ok = (data: unknown) => Promise.resolve({ ok: true, data });
 const no = (code: string, message: string) => Promise.resolve({ ok: false, reason: 'error', code, message });
@@ -95,6 +90,7 @@ import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { useVenueActions } from './VenueKit';
 import { ProtectDialog } from '../screen/futures/VenueProtect';
 import { TestSessionProvider } from '../../session';
+import { TestWalletProvider } from '../../protocol';
 
 const STATUS = {
   enabled: true,
@@ -126,9 +122,11 @@ beforeEach(async () => {
   await act(async () =>
     root.render(
       <TestSessionProvider value={{ userId: 'u-12802', api }}>
-        <DeskSessionProvider owner={OWNER} status={STATUS}>
-          <DeskSessionLine />
-        </DeskSessionProvider>
+        <TestWalletProvider value={wallet}>
+          <DeskSessionProvider owner={OWNER} status={STATUS}>
+            <DeskSessionLine />
+          </DeskSessionProvider>
+        </TestWalletProvider>
       </TestSessionProvider>,
     ),
   );
@@ -207,7 +205,9 @@ describe('a wallet whose connection to the account ran out during a trading sess
     await act(async () =>
       root.render(
         <TestSessionProvider value={{ userId: 'u-12802', api }}>
-          <Desk />
+          <TestWalletProvider value={wallet}>
+            <Desk />
+          </TestWalletProvider>
         </TestSessionProvider>,
       ),
     );
@@ -260,7 +260,9 @@ describe('a take profit from a wallet whose connection to the account ran out', 
     await act(async () =>
       root.render(
         <TestSessionProvider value={{ userId: 'u-12802', api }}>
-          <ProtectDialog {...props} />
+          <TestWalletProvider value={wallet}>
+            <ProtectDialog {...props} />
+          </TestWalletProvider>
         </TestSessionProvider>,
       ),
     );
