@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { reachesRust, rustCrates } from './ci-affected.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const posix = (p) => p.replace(/\\/g, '/');
@@ -46,7 +47,7 @@ export function scopeArgs(scope, graph) {
 }
 
 export const SPLIT = ['svc-bank', 'svc-ledger', 'svc-agents', 'svc-academy'];
-export const SHARDS = { 'svc-bank': 3, 'svc-ledger': 2, 'svc-agents': 2 };
+export const SHARDS = { 'svc-bank': 3, 'svc-ledger': 4, 'svc-agents': 2 };
 export const PARTS = [...SPLIT, 'rest'];
 export const CI_PARTS = [...SPLIT.flatMap((c) => (SHARDS[c] ? Array.from({ length: SHARDS[c] }, (_, i) => `${c}-${i + 1}`) : [c])), 'rest'];
 const ALL_PARTS = new Set([...PARTS, ...CI_PARTS]);
@@ -180,18 +181,124 @@ function runPart(argv) {
   }
 }
 
+export const BASE_MTIME_SEC = 1_700_000_000;
+const CACHE_MANIFEST_REL = 'target/debug/.cache-file-hashes.json';
+
+function maxMtimeSec(dir) {
+  if (!existsSync(dir)) return 0;
+  let max = 0;
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const full = join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile()) {
+        const s = statSync(full).mtimeMs / 1000;
+        if (s > max) max = s;
+      }
+    }
+  };
+  walk(dir);
+  return max;
+}
+
+export function syncRustMtimes({
+  root = ROOT,
+  files,
+  manifestPath = join(root, CACHE_MANIFEST_REL),
+  fingerprintDir = join(root, 'target/debug/.fingerprint'),
+  nowSec = Math.ceil(Date.now() / 1000),
+} = {}) {
+  const hasManifest = existsSync(manifestPath);
+  const hasFingerprints = existsSync(fingerprintDir) && readdirSync(fingerprintDir).length > 0;
+  let prev = null;
+  if (hasManifest) {
+    try {
+      prev = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    } catch {
+      prev = null;
+    }
+  }
+  const failClosed = hasFingerprints && !prev;
+  const targetMax = hasFingerprints ? Math.ceil(maxMtimeSec(fingerprintDir)) : 0;
+  const freshMtime = Math.max(nowSec, targetMax) + 2;
+  const next = {};
+  let unchanged = 0;
+  let changed = 0;
+  let deleted = 0;
+
+  for (const rel of files) {
+    const full = join(root, rel);
+    if (!existsSync(full)) continue;
+    const sha = createHash('sha256').update(readFileSync(full)).digest('hex');
+    if (failClosed) {
+      utimesSync(full, freshMtime, freshMtime);
+      next[rel] = { sha, mtime: freshMtime };
+      changed++;
+    } else if (!prev) {
+      utimesSync(full, BASE_MTIME_SEC, BASE_MTIME_SEC);
+      next[rel] = { sha, mtime: BASE_MTIME_SEC };
+      unchanged++;
+    } else if (prev[rel] && prev[rel].sha === sha && Number.isFinite(prev[rel].mtime)) {
+      utimesSync(full, prev[rel].mtime, prev[rel].mtime);
+      next[rel] = { sha, mtime: prev[rel].mtime };
+      unchanged++;
+    } else {
+      utimesSync(full, freshMtime, freshMtime);
+      next[rel] = { sha, mtime: freshMtime };
+      changed++;
+    }
+  }
+
+  if (prev) {
+    const touchedManifests = new Set();
+    for (const rel of Object.keys(prev)) {
+      if (rel in next) continue;
+      deleted++;
+      const m = /^(crates\/(?:vendor\/)?[^/]+)\//.exec(rel);
+      if (m) touchedManifests.add(`${m[1]}/Cargo.toml`);
+      touchedManifests.add('Cargo.toml');
+    }
+    for (const rel of touchedManifests) {
+      const full = join(root, rel);
+      if (existsSync(full)) {
+        utimesSync(full, freshMtime, freshMtime);
+        if (next[rel]) next[rel].mtime = freshMtime;
+      }
+    }
+  }
+
+  mkdirSync(dirname(manifestPath), { recursive: true });
+  writeFileSync(manifestPath, JSON.stringify(next));
+  return { unchanged, changed, deleted, failClosed, total: Object.keys(next).length };
+}
+
+function trackedRustInputs(root = ROOT) {
+  const crates = rustCrates(root);
+  const out = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return out
+    .split(/\r?\n/)
+    .filter((f) => f && reachesRust(f, crates))
+    .sort();
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const argv = process.argv.slice(2);
   if (argv[0] === '--run-part') runPart(argv.slice(1));
-  else if (argv[0] === '--cache-meta') {
-    const info = partInfo(argv[1]);
+  else if (argv[0] === '--sync-mtimes') {
+    const r = syncRustMtimes({ root: ROOT, files: trackedRustInputs(ROOT) });
+    console.log(
+      `rust-scope: synced mtimes for ${r.total} Rust input(s) (${r.unchanged} unchanged, ${r.changed} changed, ${r.deleted} deleted${r.failClosed ? ', fail-closed' : ''})`,
+    );
+  } else if (argv[0] === '--cache-meta') {
+    const cacheGroup = argv[1] === 'check' ? 'check' : partInfo(argv[1]).cacheGroup;
+    const saveCache = argv[1] === 'check' ? true : partInfo(argv[1]).saveCache;
     const os = process.env.RUNNER_OS || process.platform;
     const sha = process.env.GITHUB_SHA || 'local';
     const hash = lockHash();
-    console.log(`cache_group=${info.cacheGroup}`);
-    console.log(`save_cache=${info.saveCache}`);
-    console.log(`cache_key=rust-main-${os}-${info.cacheGroup}-${hash}-${sha}`);
-    console.log(`cache_restore=rust-main-${os}-${info.cacheGroup}-${hash}-`);
+    console.log(`cache_group=${cacheGroup}`);
+    console.log(`save_cache=${saveCache}`);
+    console.log(`cache_key=rust-main-v2-${os}-${cacheGroup}-${hash}-${sha}`);
+    console.log(`cache_restore=rust-main-v2-${os}-${cacheGroup}-${hash}-`);
   } else {
     const part = argv[0] === '--part' ? argv[1] : undefined;
     const scope = (part === undefined ? argv : argv.slice(2)).join(' ');
