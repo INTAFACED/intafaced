@@ -5,7 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit, targetedInfra, targetedShards } from './closure-reuse.mjs';
+import {
+  evaluateClosure,
+  isMainCiCode,
+  isMetaGateInput,
+  isMovedGlobalForCommit,
+  isPrRunGreenForReuse,
+  parseMergedWithMain,
+  targetedInfra,
+  targetedShards,
+} from './closure-reuse.mjs';
 import { sliceShard } from './run-targeted-tests.mjs';
 import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests, scopeFilesForGraph } from './workspace-graph.mjs';
 import { parse } from 'yaml';
@@ -832,4 +841,222 @@ test('narrowed tooling and docs resolve to exact Vitest readers instead of full 
   });
   assert.equal(collidingTooling.toolingMode, 'targeted', 'colliding look-gate edits still run their overlapping tooling test');
   assert.ok(collidingTooling.toolingFiles.includes('tooling/ci/look-gate/look-gate.test.mjs'));
+
+  assert.equal(isPrRunGreenForReuse({ status: 'completed', conclusion: 'success' }, []), true);
+  assert.equal(
+    isPrRunGreenForReuse({ status: 'in_progress', conclusion: null }, [
+      { name: 'Affected tests', status: 'completed', conclusion: 'success' },
+      { name: 'Merged with main', status: 'completed', conclusion: 'success' },
+      { name: 'CI jobs', status: 'completed', conclusion: 'success' },
+      { name: 'Start the seal', status: 'in_progress', conclusion: null },
+    ]),
+    true,
+    'in-progress PR run whose only remaining job is Start the seal with CI jobs green is reusable',
+  );
+  assert.equal(
+    isPrRunGreenForReuse({ status: 'in_progress', conclusion: null }, [
+      { name: 'Tests (12/46)', status: 'in_progress', conclusion: null },
+      { name: 'CI jobs', status: 'completed', conclusion: 'success' },
+      { name: 'Start the seal', status: 'in_progress', conclusion: null },
+    ]),
+    false,
+    'planted fault: in-progress test job must never be reused',
+  );
+  assert.equal(
+    isPrRunGreenForReuse({ status: 'in_progress', conclusion: null }, [
+      { name: 'Tests (12/46)', status: 'completed', conclusion: 'failure' },
+      { name: 'CI jobs', status: 'completed', conclusion: 'success' },
+      { name: 'Start the seal', status: 'in_progress', conclusion: null },
+    ]),
+    false,
+    'planted fault: failed test job must never be reused',
+  );
+  assert.equal(
+    isPrRunGreenForReuse({ status: 'in_progress', conclusion: null }, [
+      { name: 'Affected tests', status: 'completed', conclusion: 'success' },
+      { name: 'Start the seal', status: 'in_progress', conclusion: null },
+    ]),
+    false,
+    'planted fault: missing completed CI jobs must never be reused',
+  );
+
+  const aSha = 'a'.repeat(40);
+  const bSha = 'b'.repeat(40);
+  assert.deepEqual(
+    parseMergedWithMain(
+      `main moved from ${aSha} to ${bSha} since this change was tested\nthe change and main as it is now pass together\n`,
+    ),
+    { from: aSha, base: bSha },
+  );
+  assert.deepEqual(
+    parseMergedWithMain(
+      `main moved from ${aSha} to ${bSha} since this change was tested\nboth reach 0 test files, 0 browser specs and the types of nothing\n`,
+    ),
+    { from: aSha, base: bSha },
+  );
+  assert.equal(
+    parseMergedWithMain(
+      `main moved from ${aSha} to ${bSha} since this change was tested\n::notice title=Main fails this alone::x\nthe change and main as it is now pass together\n`,
+    ),
+    null,
+    'planted fault: excused Merged with main failures must not advance testsBase',
+  );
+  assert.equal(
+    parseMergedWithMain(`main moved from ${aSha} to ${bSha} since this change was tested\n2 failed together\n`),
+    null,
+    'planted fault: failed Merged with main must not advance testsBase',
+  );
+
+  const mergedContent = {
+    'apps/customer/package.json': JSON.stringify({ name: '@intafaced/customer', dependencies: { '@intafaced/ui': 'workspace:*' } }),
+    'apps/customer/src/perps.ts': 'export const perps = 1;',
+    'apps/customer/src/perps.test.ts': "import { perps } from './perps'; export const t = perps;",
+    'services/svc-ledger/package.json': JSON.stringify({ name: '@intafaced/svc-ledger', dependencies: {} }),
+    'services/svc-ledger/src/ledger.ts': 'export const ledger = 1;',
+    'services/svc-ledger/src/ledger.test.ts': "import { ledger } from './ledger'; export const t = ledger;",
+  };
+  const mergedGraph = buildRepoImportGraph({ files: Object.keys(mergedContent), read: (f) => mergedContent[f] ?? '' });
+  const mergedCovered = new Set(['apps/customer', 'packages/ui']);
+
+  const mergedReuse = evaluateClosure({
+    baseSha: 'p1',
+    commits: [
+      {
+        sha: 'h7',
+        parent: 'p1',
+        files: ['apps/customer/src/perps.test.ts'],
+        prInfo: {
+          ok: true,
+          runId: 601,
+          pr: { number: 15877 },
+          testsBase: 'p0',
+          mergedBase: 'p1',
+          gatesOk: true,
+          gatesBase: 'p0',
+          toolingOk: true,
+        },
+        movedFiles: ['apps/customer/src/perps.ts'],
+        mergedCoveredDelta: ['apps/customer/src/perps.ts'],
+        postMergedMovedFiles: [],
+        mergedBlobsVerified: true,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['apps/customer/src/perps.test.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph: mergedGraph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored: new Set(),
+    readerFiles: {},
+    mergedCoveredPkgs: mergedCovered,
+  });
+  assert.equal(mergedReuse.testsMode, 'reuse', 'Merged with main clean pass on apps/customer reuses without re-running');
+  assert.equal(mergedReuse.buildMode, 'reuse');
+
+  const mergedOutsideService = evaluateClosure({
+    baseSha: 'p1',
+    commits: [
+      {
+        sha: 'h8',
+        parent: 'p1',
+        files: ['services/svc-ledger/src/ledger.test.ts'],
+        prInfo: {
+          ok: true,
+          runId: 602,
+          pr: { number: 15878 },
+          testsBase: 'p0',
+          mergedBase: 'p1',
+          gatesOk: true,
+          gatesBase: 'p0',
+          toolingOk: true,
+        },
+        movedFiles: ['services/svc-ledger/src/ledger.ts'],
+        mergedCoveredDelta: ['services/svc-ledger/src/ledger.ts'],
+        postMergedMovedFiles: [],
+        mergedBlobsVerified: true,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['services/svc-ledger/src/ledger.test.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph: mergedGraph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored: new Set(),
+    readerFiles: {},
+    mergedCoveredPkgs: mergedCovered,
+  });
+  assert.equal(mergedOutsideService.testsMode, 'targeted', 'planted fault: service outside merged-tests coverage still runs interaction');
+  assert.deepEqual(mergedOutsideService.targetedTests, ['services/svc-ledger/src/ledger.test.ts']);
+
+  const mergedConfigDelta = evaluateClosure({
+    baseSha: 'p1',
+    commits: [
+      {
+        sha: 'h9',
+        parent: 'p1',
+        files: ['apps/customer/src/perps.test.ts'],
+        prInfo: {
+          ok: true,
+          runId: 603,
+          pr: { number: 15879 },
+          testsBase: 'p0',
+          mergedBase: 'p1',
+          gatesOk: true,
+          gatesBase: 'p0',
+          toolingOk: true,
+        },
+        movedFiles: ['apps/customer/package.json'],
+        mergedCoveredDelta: ['apps/customer/package.json'],
+        postMergedMovedFiles: [],
+        mergedBlobsVerified: true,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['apps/customer/src/perps.test.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph: mergedGraph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored: new Set(),
+    readerFiles: {},
+    mergedCoveredPkgs: mergedCovered,
+  });
+  assert.equal(mergedConfigDelta.testsMode, 'targeted', 'planted fault: package config in mergedCoveredDelta must not be skipped');
+
+  const mergedUnverified = evaluateClosure({
+    baseSha: 'p1',
+    commits: [
+      {
+        sha: 'h10',
+        parent: 'p1',
+        files: ['apps/customer/src/perps.test.ts'],
+        prInfo: {
+          ok: true,
+          runId: 604,
+          pr: { number: 15880 },
+          testsBase: 'p0',
+          mergedBase: 'p1',
+          gatesOk: true,
+          gatesBase: 'p0',
+          toolingOk: true,
+        },
+        movedFiles: ['apps/customer/src/perps.ts'],
+        mergedCoveredDelta: ['apps/customer/src/perps.ts'],
+        postMergedMovedFiles: [],
+        mergedBlobsVerified: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['apps/customer/src/perps.test.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph: mergedGraph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored: new Set(),
+    readerFiles: {},
+    mergedCoveredPkgs: mergedCovered,
+  });
+  assert.equal(mergedUnverified.testsMode, 'targeted', 'planted fault: unverified merged tree must not skip interaction');
 });
