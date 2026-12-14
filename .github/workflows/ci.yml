@@ -817,7 +817,7 @@ jobs:
       fail-fast: false
       matrix:
         # prettier-ignore
-        part: [svc-bank-1, svc-bank-2, svc-bank-3, svc-ledger-1, svc-ledger-2, svc-agents-1, svc-agents-2, svc-academy, rest]
+        part: [svc-bank-1, svc-bank-2, svc-bank-3, svc-ledger-1, svc-ledger-2, svc-ledger-3, svc-ledger-4, svc-agents-1, svc-agents-2, svc-academy, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 20 # one part, one after another all took about 21 min on 22 Nov; sharded parts finish in ~2 min
     # svc-tax's Postgres stores and its `migrate` command are tested against a real database, each test in a throwaway
@@ -874,8 +874,12 @@ jobs:
             target/debug/deps
             target/debug/build
             target/debug/.fingerprint
+            target/debug/.cache-file-hashes.json
           key: ${{ steps.scope.outputs.cache_key }}
           restore-keys: ${{ steps.scope.outputs.cache_restore }}
+      - name: Sync Rust source mtimes to restored Cargo cache
+        if: env.RUST_PART != ''
+        run: node tooling/ci/rust-scope.mjs --sync-mtimes
       # The service database is thrown away with the job, so it skips crash durability (fsync, synchronous_commit,
       # full_page_writes), which no test exercises: a test can't crash the server. Each database test makes and migrates
       # its own database, and those writes waited on the disk: locally svc-ledger's freeze_pg took 61s with it, 2.6s without.
@@ -899,6 +903,7 @@ jobs:
             target/debug/deps
             target/debug/build
             target/debug/.fingerprint
+            target/debug/.cache-file-hashes.json
           key: ${{ steps.scope.outputs.cache_key }}
 
   rust-check:
@@ -936,11 +941,13 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version && cargo clippy --version
       - name: Which crates
+        id: scope
         env:
           RUST_CRATES: ${{ needs.changes.outputs.rust_crates }}
         run: |
           scope=$(node tooling/ci/rust-scope.mjs $RUST_CRATES)
           echo "RUST_SCOPE=$scope" >> "$GITHUB_ENV"
+          node tooling/ci/rust-scope.mjs --cache-meta check >> "$GITHUB_OUTPUT"
           echo "touched: ${RUST_CRATES:-none}; the run checks: $scope"
       - name: Restore main's Cargo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -952,12 +959,29 @@ jobs:
             target/debug/deps
             target/debug/build
             target/debug/.fingerprint
-          key: rust-main-check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: rust-main-check-${{ runner.os }}-
+            target/debug/.cache-file-hashes.json
+          key: ${{ steps.scope.outputs.cache_key }}
+          restore-keys: ${{ steps.scope.outputs.cache_restore }}
+      - name: Sync Rust source mtimes to restored Cargo cache
+        run: node tooling/ci/rust-scope.mjs --sync-mtimes
       - name: Test Postgres skips crash durability
         run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
       - name: Format and clippy
         run: cargo fmt --all --check && cargo clippy $RUST_SCOPE --all-targets --locked -- -D warnings
+      - name: Save main's Cargo cache
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/deps
+            target/debug/build
+            target/debug/.fingerprint
+            target/debug/.cache-file-hashes.json
+          key: ${{ steps.scope.outputs.cache_key }}
       - name: rust:check fails on a planted clippy warning, a planted failing test and an unlisted test file
         run: |
           plant() {
@@ -991,19 +1015,6 @@ jobs:
             || { cat "$RUNNER_TEMP/planted-gate.log"; echo "::error::record-posting --check failed the planted grant, but not for it"; exit 1; }
           git checkout -- "$gate"
           echo "record-posting --check failed the planted grant, as it must"
-      - name: Save main's Cargo cache
-        if: github.event_name != 'pull_request'
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            target/debug/deps
-            target/debug/build
-            target/debug/.fingerprint
-          key: rust-main-check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
 
   # The Rust check's one verdict: green only when every part above is (a part that failed, was cancelled or never ran
   # fails it). The seal reads this job by its name (ci-jobs-seal.mjs CI_JOBS `Rust`).
