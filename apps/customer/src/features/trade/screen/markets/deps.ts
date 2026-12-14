@@ -1,4 +1,5 @@
 export {
+  besideArrow,
   direction,
   fmtPct,
   refusalCopy,

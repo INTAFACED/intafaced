@@ -2,6 +2,7 @@
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { venueStatusSchema, type VenueMarket } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import type { TicketHandle } from './VenueSideForm';
@@ -45,7 +46,14 @@ vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useConnectWallet: () => async () => ({ ok: true }),
 }));
-vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 
 const { VenueSideForm } = await import('./VenueSideForm');
 
@@ -84,6 +92,7 @@ const handle = createRef<TicketHandle>();
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   preview.mockClear();
   sessionStorage.clear();
   host = document.createElement('div');
@@ -93,6 +102,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setDefaultPoller(null);
 });
 
 async function ticket(

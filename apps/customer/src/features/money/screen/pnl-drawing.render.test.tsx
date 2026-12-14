@@ -1,35 +1,53 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
+import { setDefaultPoller, type Poller } from '../../../data/poll';
+import { TestResourceProvider, type Resource } from '../../../shared/resource';
+import { TestWalletProvider } from '../../protocol';
+import { TestSessionProvider } from '../../session';
 import type { LotBook } from './pnl-model';
 import type { PerpRead } from './pnl-perps-source';
-
-const reads = vi.hoisted(() => ({
-  book: { status: 'empty' } as unknown,
-  value: { status: 'loading' } as unknown,
-  perps: { status: 'none' } as unknown,
-}));
-vi.mock('./pnl-source', async (original) => ({
-  ...(await original<typeof import('./pnl-source')>()),
-  useLotBook: () => reads.book,
-  useMissingBasis: () => ({ status: 'loading' }),
-  useBasisOverride: () => ({}),
-  useSaveLotChoice: () => async () => ({ ok: true }),
-  useVenuePrices: () => new Map(),
-  usePnlOverTime: () => ({ status: 'loading' }),
-  useValueOverTime: () => reads.value,
-}));
-vi.mock('./pnl-perps-source', () => ({ useVenuePerps: () => reads.perps }));
-vi.mock('./portfolio-source', async (original) => ({
-  ...(await original<typeof import('./portfolio-source')>()),
-  useMoneyPortfolio: () => ({ status: 'loading' }),
-}));
-vi.mock('./deps', async (original) => ({
-  ...(await original<typeof import('./deps')>()),
-  useTickers: () => ({ status: 'loading' }),
-}));
-
 import Pnl from './pnl/Pnl';
+
+const OWNER = '0x1111111111111111111111111111111111111111';
+const LOADING = { status: 'loading' as const };
+const reads: { book: unknown; value: unknown; perps: PerpRead } = {
+  book: { status: 'empty' },
+  value: LOADING,
+  perps: { status: 'none' },
+};
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key.startsWith('tax-lot-book:')) return reads.book;
+      if (key.startsWith('bank-value-over-time:')) return reads.value;
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const reload = () => undefined;
+const sessionApi = { rest: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
+const testWallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 84532,
+  guard: null,
+  connected: null,
+  wallets: [],
+  problem: null,
+  connect: async () => undefined,
+  disconnect: () => undefined,
+  switchNetwork: async () => undefined,
+  sign: async () => ({ status: 'rejected' as const }),
+};
+
+beforeEach(() => setDefaultPoller(testPoller));
+afterEach(() => setDefaultPoller(null));
 
 const BOOK: LotBook = {
   method: 'FIFO',
@@ -86,7 +104,27 @@ const TRADING: PerpRead = {
   },
 };
 
-const page = () => renderToString(<Pnl />);
+const perpsResource = (): Resource<unknown> => {
+  if (reads.perps.status === 'ready') return { status: 'ready', data: { book: reads.perps.data, asOf: reads.perps.asOf } };
+  if (reads.perps.status === 'none') return { status: 'ready', data: null };
+  if (reads.perps.status === 'failed') return { status: 'failed', failure: { ok: false, reason: 'error', message: reads.perps.message } };
+  return LOADING;
+};
+const page = () =>
+  renderToString(
+    <TestSessionProvider value={{ userId: 'u-pnl', api: sessionApi }}>
+      <TestWalletProvider value={testWallet}>
+        <TestResourceProvider
+          value={<T,>(_load: unknown, key: string) => ({
+            resource: (typeof key === 'string' && key.startsWith('pnl-perps:') ? perpsResource() : LOADING) as Resource<T>,
+            reload,
+          })}
+        >
+          <Pnl />
+        </TestResourceProvider>
+      </TestWalletProvider>
+    </TestSessionProvider>,
+  );
 const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
 describe('/money/pnl counts the venue’s perpetuals', () => {

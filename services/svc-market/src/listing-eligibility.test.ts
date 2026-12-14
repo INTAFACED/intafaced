@@ -268,7 +268,7 @@ describe('svc-market listing eligibility', () => {
           active += 1;
           peak = Math.max(peak, active);
           if (active === 2) bothStarted();
-          await Promise.race([started, new Promise((resolve) => setTimeout(resolve, 1_000))]);
+          await started;
           active -= 1;
           throw new Error('stake outage');
         },
@@ -290,7 +290,7 @@ describe('svc-market listing eligibility', () => {
       const later = new Promise<void>((resolve) => (laterDone = resolve));
       const reading = new VendorService(sql, {
         async entitlementOf(userId: string): Promise<VendorEntitlement> {
-          if (userId === VENDOR_USER) await Promise.race([later, new Promise((resolve) => setTimeout(resolve, 2_000))]);
+          if (userId === VENDOR_USER) await later;
           finished.push(userId);
           if (userId === OTHER_USER) laterDone();
           return { tierName: 'Operator', vendorSlots: 1 };
@@ -318,16 +318,23 @@ describe('svc-market listing eligibility', () => {
   describe('bounded, non-starving discovery', () => {
     const user = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-    function delayedStakes(ineligible: Set<string>) {
+    function delayedStakes(ineligible: Set<string>, barrierOn = 0) {
       const calls: string[] = [];
       let active = 0;
       let peak = 0;
+      let release: (() => void) | null = null;
+      let arrived = 0;
+      const gate = barrierOn > 1 ? new Promise<void>((r) => (release = r)) : null;
       const source: SlotEntitlementSource = {
         async entitlementOf(userId: string): Promise<VendorEntitlement> {
           calls.push(userId);
           active += 1;
           peak = Math.max(peak, active);
-          await new Promise((resolve) => setTimeout(resolve, 5));
+          if (gate && arrived < barrierOn) {
+            arrived += 1;
+            if (arrived === barrierOn) release?.();
+            await gate;
+          }
           active -= 1;
           return { tierName: ineligible.has(userId) ? 'Base' : 'Operator', vendorSlots: ineligible.has(userId) ? 0 : 1 };
         },
@@ -362,7 +369,7 @@ describe('svc-market listing eligibility', () => {
     it('fills a page from later candidates and still checks each window in parallel', async () => {
       for (let i = 1; i <= 2; i += 1) await listedVendor(user(i), 1);
       const eligible = [await listedVendor(user(3), 1), await listedVendor(user(4), 1)];
-      const stake = delayedStakes(new Set([user(1), user(2)]));
+      const stake = delayedStakes(new Set([user(1), user(2)]), 2);
       const reading = new VendorService(sql, stake.source);
       const page = await reading.listedVendorsPage({ limit: 2 });
       expect(page.vendors.map((v) => v.id)).toEqual(eligible);

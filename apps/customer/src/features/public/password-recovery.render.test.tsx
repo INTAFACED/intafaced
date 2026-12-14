@@ -1,27 +1,39 @@
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('../more', async (original) => {
-  const real = await original<typeof import('../more')>();
-  return { ...real, useSupportContact: () => ({ ...real.useSupportContact(), status: 'ready' as const }) };
-});
-
-const partnerDesk = vi.hoisted(() => ({ read: { ok: true, joinUrl: null, partnerTerms: null, revision: 0 } as const as unknown }));
-vi.mock('./partner-settings', async (original) => {
-  const real = await original<typeof import('./partner-settings')>();
-  return {
-    ...real,
-    usePartnerSettings: () =>
-      real.mergePartnerSettings(partnerDesk.read as Parameters<typeof real.mergePartnerSettings>[0], import.meta.env.VITE_JOIN_URL),
-  };
-});
-
+import { TestResourceProvider, type Resource } from '../../shared/resource';
 import { SessionProvider } from '../session';
 import { PasswordRecovery } from './PasswordRecovery';
 import { PartnerPage } from './PartnerPage';
 import { PublicRoutes } from './PublicRoutes';
 
-const html = (node: React.ReactNode) => renderToString(<SessionProvider>{node}</SessionProvider>);
+type PartnerDeskRead = { ok: true; joinUrl: string | null; partnerTerms: string | null; revision: number } | { ok: false };
+const partnerDesk: { read: PartnerDeskRead } = { read: { ok: true, joinUrl: null, partnerTerms: null, revision: 0 } };
+const emptySupport = { email: null, phone: null, chatHours: null, replyTime: null };
+const reload = () => undefined;
+
+const partnerResource = (): Resource<unknown> =>
+  partnerDesk.read.ok
+    ? {
+        status: 'ready',
+        data: { joinUrl: partnerDesk.read.joinUrl, partnerTerms: partnerDesk.read.partnerTerms, revision: partnerDesk.read.revision },
+      }
+    : { status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'unreachable' } };
+
+const loadingResult = { resource: { status: 'loading' as const }, reload };
+const html = (node: React.ReactNode) =>
+  renderToString(
+    <SessionProvider>
+      <TestResourceProvider
+        value={<T,>(_load: unknown, key: string) => {
+          if (key === 'support-contact-channels') return { resource: { status: 'ready', data: emptySupport } as Resource<T>, reload };
+          if (typeof key === 'string' && key.startsWith('partner-settings:')) return { resource: partnerResource() as Resource<T>, reload };
+          return loadingResult;
+        }}
+      >
+        {node}
+      </TestResourceProvider>
+    </SessionProvider>,
+  );
 const TEST_ADDRESS = 'support@example.test';
 afterEach(() => {
   vi.unstubAllEnvs();

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useContext } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,28 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const OWNER = '0x1111111111111111111111111111111111111111';
 const USER = 'u-spot-session';
 
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  const { createContext } = await import('react');
-  const frame = createContext(false);
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <frame.Provider value={true}>{children}</frame.Provider>,
-    useOwner: () => (useContext(frame) ? OWNER : null),
-    useVenueApi: () => ({
-      markets: async () => ({ ok: true, data: { venueId: 'test-hl', asOf: '2026-11-27T10:00:00.000Z', value: [MARKET] } }),
-    }),
-  };
-});
-vi.mock('../../venue/venue-words', async (original) => {
-  const real = await original<typeof import('../../venue/venue-words')>();
-  return { ...real, useVenueApi: () => ({ submit: vi.fn() }) };
-});
-vi.mock('../../../protocol', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return { ...real, useWallet: () => ({ status: 'connected', address: OWNER, guard: null, sign: vi.fn() }) };
-});
-vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 function rest(path: string): Promise<unknown> {
   if (path === '/venue/session')
     return Promise.resolve({ ok: true, data: { venueId: 'test-hl', owner: OWNER, current: null, asOf: '2026-11-27T10:00:00.000Z' } });
@@ -44,6 +22,8 @@ vi.mock('./VenueSpotDesk', async () => {
 import { venueStatusSchema } from '../../venue-api';
 import { VenueSpotGate } from './VenueSpotGate';
 import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+import { setDefaultPoller } from '../../../../data/poll';
 
 const MARKET = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC' };
 const STATUS = {
@@ -61,6 +41,7 @@ const STATUS = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
+  setDefaultPoller(null);
   sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
@@ -68,6 +49,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
+  setDefaultPoller(null);
   host.remove();
 });
 
@@ -81,7 +63,15 @@ describe('the spot desk on a venue whose orders a session key signs', () => {
     await act(async () =>
       mounted.render(
         <TestSessionProvider value={{ userId: USER, api: { rest, call } }}>
-          <VenueSpotGate mode={mode} pair="PURR-USDC" fallback={<p>today</p>} />
+          <TestVenueProvider
+            api={{
+              markets: async () => ({ ok: true, data: { venueId: 'test-hl', asOf: '2026-11-27T10:00:00.000Z', value: [MARKET] } }),
+              submit: vi.fn(),
+            }}
+            wallet={{ status: 'connected', address: OWNER, guard: null, wallets: [], sign: vi.fn() }}
+          >
+            <VenueSpotGate mode={mode} pair="PURR-USDC" fallback={<p>today</p>} />
+          </TestVenueProvider>
         </TestSessionProvider>,
       ),
     );

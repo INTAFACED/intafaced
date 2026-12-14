@@ -4,7 +4,7 @@ import { AssetIcon, Button } from '@intafaced/ui/lit';
 import { Meter, Skeleton, Sparkline, type Column } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../../session';
 import { isHiddenPath } from '../../../../app/feature-registry';
-import { direction, fmtPct, fmtPrice, type Decimal, type MarketRow as MarketData, type TickerRow } from '../../../../data';
+import { besideArrow, direction, fmtPct, fmtPrice, type Decimal, type MarketRow as MarketData, type TickerRow } from '../../../../data';
 import { usePreferences } from '../../../../shared/preferences';
 import { assetName, marketsCopy } from './copy';
 import { partialWindowStart, sinceLabel } from './window';
@@ -106,9 +106,10 @@ function Link({ href, children }: { href: string | null; children: ReactNode }) 
 }
 
 function ChangeCell({ ticker }: { ticker: TickerRow | undefined }) {
-  const change = fmtPct(ticker?.changePct24h);
   const dir = direction(ticker?.changePct24h) ?? 'flat';
   const arrow = ticker?.changePct24h == null || dir === 'flat' ? null : dir;
+  const raw = fmtPct(ticker?.changePct24h, { signed: !arrow });
+  const change = arrow ? besideArrow(raw) : raw;
   return (
     <>
       <span data-slot="pct" data-direction={dir} data-dir={dir === 'flat' ? undefined : dir} dir="ltr" data-ltr="">

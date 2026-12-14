@@ -1,17 +1,17 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TestSessionProvider } from '../session';
+import { View } from './View';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('../trade', () => ({ useVenueMode: () => ({ mode: 'off' }) }));
-vi.mock('../notifications', async () => {
-  const { Panel } = await import('@intafaced/ui/app');
-  return { SettingsWays: ({ title }: { title: string }) => <Panel title={title} /> };
-});
-
-import { View } from './View';
+const pendingApi = {
+  call: () => new Promise(() => undefined),
+  rest: (path: string) =>
+    path === '/venue/status' ? Promise.resolve({ ok: true, data: { enabled: false, available: false } }) : new Promise(() => undefined),
+};
 
 let host: HTMLDivElement;
 let root: Root;
@@ -30,7 +30,13 @@ describe('Settings (/view)', () => {
   // Catches: /view drifting from the drawn Settings screen: its head, its panels in order, its choices as native controls a
   // test finds by their labels, the dark-only theme, and Quick sizes one tap away in its sheet.
   it('is the drawn screen: Settings as its head, the drawn panels, each choice a native control by its label, and dark only', () => {
-    act(() => root.render(<View />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={{ userId: 'u-1', api: pendingApi }}>
+          <View />
+        </TestSessionProvider>,
+      ),
+    );
     const scope = host.querySelector('[data-system="app"]');
     expect(scope?.querySelector('h1')?.textContent).toBe('Settings');
     expect([...(scope?.querySelectorAll('section.app-panel h2') ?? [])].map((h) => h.textContent)).toEqual([

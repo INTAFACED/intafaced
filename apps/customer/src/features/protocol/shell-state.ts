@@ -4,8 +4,15 @@ export type ShellName = 'exchange' | 'web3';
 const keys: Record<ShellName, string> = { exchange: 'if.shell.exchange', web3: 'if.shell.web3' };
 const SHELL_DEFAULT: Record<ShellName, string> = { exchange: '/', web3: '/dex' };
 
+const EXCHANGE_WALLET_PATHS: ReadonlySet<string> = new Set([
+  WALLET_SECTIONS.overview,
+  WALLET_SECTIONS.venue,
+  WALLET_SECTIONS.embedded,
+  WALLET_SECTIONS.send,
+]);
+
 export function inExchangeFrame(path: string): boolean {
-  return path === WALLET_SECTIONS.venue || path === WALLET_SECTIONS.overview;
+  return EXCHANGE_WALLET_PATHS.has(path);
 }
 
 function shellOf(path: string): ShellName {

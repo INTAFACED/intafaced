@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HeldKey } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import { DEVICE_SESSION_KEY_PREFIX, forgetDeviceSessionKeys, tabKeyStore } from '../../../../shared/device-session-key';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
@@ -16,30 +18,17 @@ const ASOF = '2026-12-01T00:00:00Z';
 const mockState: {
   markets: unknown[];
   positions: unknown[];
-  live: HeldKey | null;
-} = { markets: [], positions: [], live: null };
+} = { markets: [], positions: [] };
 const breakeven = vi.fn();
 const EMPTY_LIST = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
-
-vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useConnectWallet: () => async () => ({ ok: true }),
-}));
-vi.mock('../../venue/VenueSession', async (original) => {
-  const real = await original<typeof import('../../venue/VenueSession')>();
-  return {
-    ...real,
-    useDeskSession: (...args: Parameters<typeof real.useDeskSession>) => {
-      const session = real.useDeskSession(...args);
-      const live = mockState.live;
-      return live ? { ...session, on: true, read: true, signing: { tradesSignedBy: 'session_key' as const, live } } : session;
-    },
-  };
+const EMPTY_SNAP = { status: 'empty' as const };
+const testPoller = Object.assign({} as Poller, {
+  source: () => ({ subscribe: () => () => undefined, getSnapshot: () => EMPTY_SNAP }),
+  refresh: () => undefined,
+  invalidate: () => undefined,
+  recordExternalRequest: () => undefined,
+  dispose: () => undefined,
 });
-vi.mock('../../../../data/venue-market-states', async (original) => ({
-  ...(await original<typeof import('../../../../data/venue-market-states')>()),
-  useVenueTickers: () => ({ status: 'empty' }),
-}));
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -58,6 +47,8 @@ let first = '';
 let second = '';
 
 beforeEach(async () => {
+  setDefaultPoller(testPoller);
+  forgetDeviceSessionKeys();
   host = document.createElement('div');
   document.body.append(host);
   const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
@@ -66,13 +57,14 @@ beforeEach(async () => {
   second = recorded.markets.find((m) => m.kind === 'perpetual' && m.symbol !== first)!.symbol;
   mockState.markets = recorded.markets;
   mockState.positions = [held, { ...held, symbol: second }];
-  mockState.live = null;
   breakeven.mockReset();
 });
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
   host.remove();
+  forgetDeviceSessionKeys();
+  setDefaultPoller(null);
 });
 
 const row = (symbol: string) => host.querySelector<HTMLElement>(`[data-testid="venue-positions"] tr[data-symbol="${symbol}"]`)!;
@@ -139,12 +131,34 @@ describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
 describe('Breakeven signs with the trading session when one is on (J-derivatives-32 #5, #13873)', () => {
   it("asks the door for the session key's actions, never the wallet's", async () => {
     const live = '0x2222222222222222222222222222222222222222';
-    mockState.live = { address: live, privateKey: `0x${'3'.repeat(64)}`, nextTicket: 0, pendingOrder: null };
+    const owner = '0x1111111111111111111111111111111111111111';
+    const held: HeldKey = { address: live, privateKey: `0x${'3'.repeat(64)}`, nextTicket: 1, pendingOrder: null };
+    tabKeyStore().setItem(`${DEVICE_SESSION_KEY_PREFIX}u-1`, JSON.stringify(held));
+    const sessionStatus: VenueUp = { ...STATUS, tradesSignedBy: 'session_key' };
+    const sessionApi = {
+      rest: (path: string) =>
+        path === '/venue/session'
+          ? Promise.resolve({
+              ok: true,
+              data: {
+                venueId: 'hyperliquid',
+                owner,
+                current: {
+                  state: 'live',
+                  agentAddress: live,
+                  actionKey: 'session-key:1',
+                  expiresAt: '2099-01-01T00:00:00.000Z',
+                },
+                asOf: ASOF,
+              },
+            })
+          : new Promise(() => undefined),
+    };
     root = createRoot(host);
-    act(() =>
+    await act(async () =>
       root!.render(
         <TestVenueProvider
-          owner="0x1111111111111111111111111111111111111111"
+          owner={owner}
           wallet={{}}
           risk
           resource
@@ -167,8 +181,8 @@ describe('Breakeven signs with the trading session when one is on (J-derivatives
             return { data: null, failure: null, reload: vi.fn() };
           }}
         >
-          <TestSessionProvider value={{ api: {}, userId: null }}>
-            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />
+          <TestSessionProvider value={{ api: sessionApi, userId: 'u-1' }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: sessionStatus, reload: vi.fn() }} symbol={first} frame={flatFrame} />
           </TestSessionProvider>
         </TestVenueProvider>,
       ),

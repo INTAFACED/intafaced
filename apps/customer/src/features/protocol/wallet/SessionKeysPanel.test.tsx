@@ -2,6 +2,15 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  PROTOCOL_BUILD_REVOKE_ALL_SESSIONS,
+  PROTOCOL_BUILD_SESSION_GRANT,
+  PROTOCOL_BUILD_SESSION_REVOKE,
+  PROTOCOL_PREDICT_ADDRESS,
+  PROTOCOL_REPRESENTATION_ACCEPT,
+  PROTOCOL_REPRESENTATION_STATUS,
+  PROTOCOL_SESSIONS_LIST,
+} from '@intafaced/contracts/protocol-procedures';
 import { SessionKeysPanel } from './SessionKeysPanel';
 import { parseReceipt } from './receipt';
 import { TestSessionProvider } from '../../session';
@@ -46,7 +55,18 @@ const api = {
   representationStatus: vi.fn(),
   representationAccept: vi.fn(),
 };
-vi.mock('../api', () => ({ createProtocolApi: () => api }));
+const sessionApi = {
+  call: (record: { path: string }, input: Record<string, unknown>, options?: { signal?: AbortSignal }) => {
+    if (record.path === PROTOCOL_PREDICT_ADDRESS.path) return api.predictAccount(input.owner, options?.signal);
+    if (record.path === PROTOCOL_SESSIONS_LIST.path) return api.sessionsList(input.account, options?.signal);
+    if (record.path === PROTOCOL_BUILD_SESSION_REVOKE.path) return api.buildSessionRevoke(input);
+    if (record.path === PROTOCOL_BUILD_REVOKE_ALL_SESSIONS.path) return api.buildRevokeAllSessions(input);
+    if (record.path === PROTOCOL_BUILD_SESSION_GRANT.path) return api.buildSessionGrant(input);
+    if (record.path === PROTOCOL_REPRESENTATION_STATUS.path) return api.representationStatus(input.address, options?.signal);
+    if (record.path === PROTOCOL_REPRESENTATION_ACCEPT.path) return api.representationAccept(input);
+    throw new Error(`unexpected ${record.path}`);
+  },
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -68,7 +88,7 @@ const mount = async () => {
   await act(async () => {
     root.render(
       <TestWalletProvider value={wallet}>
-        <TestSessionProvider value={{ api: {} }}>
+        <TestSessionProvider value={{ api: sessionApi }}>
           <SessionKeysPanel />
         </TestSessionProvider>
       </TestWalletProvider>,

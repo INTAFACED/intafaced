@@ -185,6 +185,76 @@ jobs:
           pnpm turbo run build --filter=@intafaced/customer^...
           pnpm --filter @intafaced/customer exec vite build
           if [ "${{ matrix.side }}" = parent ]; then git rev-parse HEAD > apps/customer/dist/look-built-from.txt; fi
+      - name: Check look runtime dependency cache
+        id: after-runtime-lookup
+        if: matrix.side == 'after' && (steps.after-dist-cache.outputs.cache-hit != 'true' || steps.after-i18n-cache.outputs.cache-hit != 'true')
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .look-runtime-cache
+          key: look-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'apps/customer/package.json') }}
+          lookup-only: true
+      - name: Pack look runtime dependencies
+        if: matrix.side == 'after' && (steps.after-dist-cache.outputs.cache-hit != 'true' || steps.after-i18n-cache.outputs.cache-hit != 'true') && steps.after-runtime-lookup.outputs.cache-hit != 'true'
+        run: |
+          node -e '
+          const fs = require("fs");
+          const path = require("path");
+          const outDir = path.resolve(".look-runtime-cache");
+          const roots = ["@playwright/test", "@axe-core/playwright", "tsx", "viem", "react"];
+          const pnpmRoot = path.resolve("node_modules/.pnpm");
+          const seen = new Set();
+          const addEntry = (entryName) => {
+            if (!entryName || seen.has(entryName)) return;
+            const entryDir = path.join(pnpmRoot, entryName);
+            if (!fs.existsSync(entryDir)) return;
+            seen.add(entryName);
+            const nm = path.join(entryDir, "node_modules");
+            if (!fs.existsSync(nm)) return;
+            const scan = (dir) => {
+              for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, d.name);
+                if (d.name.startsWith("@") && d.isDirectory()) { scan(full); continue; }
+                if (d.isSymbolicLink()) {
+                  const m = fs.realpathSync(full).match(/\/node_modules\/\.pnpm\/([^/]+)/);
+                  if (m) addEntry(m[1]);
+                }
+              }
+            };
+            scan(nm);
+          };
+          for (const r of roots) {
+            for (const rel of ["node_modules", "apps/customer/node_modules"]) {
+              const p = path.resolve(rel, r);
+              if (fs.existsSync(p)) {
+                const m = fs.realpathSync(p).match(/\/node_modules\/\.pnpm\/([^/]+)/);
+                if (m) addEntry(m[1]);
+              }
+            }
+          }
+          fs.rmSync(outDir, { recursive: true, force: true });
+          fs.mkdirSync(path.join(outDir, "node_modules/.pnpm"), { recursive: true });
+          fs.mkdirSync(path.join(outDir, "apps/customer/node_modules"), { recursive: true });
+          for (const entry of seen) {
+            fs.cpSync(path.join(pnpmRoot, entry), path.join(outDir, "node_modules/.pnpm", entry), { recursive: true, verbatimSymlinks: true });
+          }
+          for (const r of roots) {
+            for (const rel of ["node_modules", "apps/customer/node_modules"]) {
+              const src = path.resolve(rel, r);
+              if (fs.existsSync(src)) {
+                const dst = path.join(outDir, rel, r);
+                fs.mkdirSync(path.dirname(dst), { recursive: true });
+                fs.symlinkSync(fs.readlinkSync(src), dst);
+              }
+            }
+          }
+          '
+      - name: Save look runtime dependencies
+        if: matrix.side == 'after' && (steps.after-dist-cache.outputs.cache-hit != 'true' || steps.after-i18n-cache.outputs.cache-hit != 'true') && steps.after-runtime-lookup.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .look-runtime-cache
+          key: look-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'apps/customer/package.json') }}
       - name: Save cached i18n build at the head
         if: matrix.side == 'after' && steps.after-i18n-cache.outputs.cache-hit != 'true' && steps.after-sha.outputs.i18n_key != ''
         continue-on-error: true
@@ -192,6 +262,28 @@ jobs:
         with:
           path: packages/i18n/dist
           key: ${{ steps.after-sha.outputs.i18n_key }}
+      - name: Pack main's Look gate and Perp desk rules once
+        if: matrix.side == 'before'
+        run: |
+          git fetch --no-tags --depth=1 --filter=blob:none origin main
+          out="$RUNNER_TEMP/look-rules"
+          rm -rf "$out" && mkdir -p "$out"
+          if git show origin/main:tooling/ci/look-gate/look-gate.mjs 2>/dev/null | grep -q "'--pr'"; then
+            mkdir -p "$out/look-gate"
+            git archive origin/main tooling/ci/look-gate | tar -x --strip-components=3 -C "$out/look-gate"
+            git archive origin/main tooling/ci/exact-revert.mjs | tar -x --strip-components=2 -C "$out/look-gate"
+          fi
+          if git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
+            mkdir -p "$out/desk-perf"
+            git archive origin/main tooling/ci/desk-perf | tar -x --strip-components=3 -C "$out/desk-perf"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.side == 'before'
+        with:
+          name: look-dist-rules
+          path: ${{ runner.temp }}/look-rules
+          retention-days: 1
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: ${{ matrix.side == 'parent' }}
         with:
@@ -262,15 +354,112 @@ jobs:
         with:
           ref: ${{ inputs.after || github.sha }}
           fetch-depth: ${{ startsWith(github.event.pull_request.head.ref || '', 'revert/auto-') && 0 || 1 }}
-          filter: ${{ startsWith(github.event.pull_request.head.ref || '', 'revert/auto-') && 'blob:none' || '' }}
+          filter: blob:none
+          sparse-checkout: |
+            .github/actions/browser
+            tooling/ci
+            tooling/uiproof
+            tooling/shots/recording
+            apps/customer
+            apps/admin/src/app
+            packages/i18n
+            services/svc-support/drizzle
           persist-credentials: false
+      - name: Restore look runtime dependencies
+        id: runtime-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .look-runtime-cache
+          key: look-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'apps/customer/package.json') }}
+      - name: Place look runtime dependencies
+        if: steps.runtime-cache.outputs.cache-hit == 'true'
+        run: |
+          mv .look-runtime-cache/node_modules node_modules
+          mv .look-runtime-cache/apps/customer/node_modules apps/customer/node_modules
+          rm -rf .look-runtime-cache
+          if ! command -v pnpm >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/look-bin"
+            printf '#!/usr/bin/env bash\nif [ "$1" = exec ] && [ "$2" = playwright ]; then shift 2; exec node "$PWD/node_modules/@playwright/test/cli.js" "$@"; fi\nexit 127\n' > "$RUNNER_TEMP/look-bin/pnpm"
+            chmod +x "$RUNNER_TEMP/look-bin/pnpm"
+            echo "$RUNNER_TEMP/look-bin" >> "$GITHUB_PATH"
+          fi
+      - name: Expand tree for dependency install
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        run: git sparse-checkout disable
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: pnpm
+          cache: ${{ steps.runtime-cache.outputs.cache-hit != 'true' && 'pnpm' || '' }}
       - name: Install
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts --filter @intafaced/customer... --filter .
+      - name: Pack look runtime dependencies
+        if: matrix.shard == 1 && steps.runtime-cache.outputs.cache-hit != 'true'
+        run: |
+          node -e '
+          const fs = require("fs");
+          const path = require("path");
+          const outDir = path.resolve(".look-runtime-cache");
+          const roots = ["@playwright/test", "@axe-core/playwright", "tsx", "viem", "react"];
+          const pnpmRoot = path.resolve("node_modules/.pnpm");
+          const seen = new Set();
+          const addEntry = (entryName) => {
+            if (!entryName || seen.has(entryName)) return;
+            const entryDir = path.join(pnpmRoot, entryName);
+            if (!fs.existsSync(entryDir)) return;
+            seen.add(entryName);
+            const nm = path.join(entryDir, "node_modules");
+            if (!fs.existsSync(nm)) return;
+            const scan = (dir) => {
+              for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, d.name);
+                if (d.name.startsWith("@") && d.isDirectory()) { scan(full); continue; }
+                if (d.isSymbolicLink()) {
+                  const m = fs.realpathSync(full).match(/\/node_modules\/\.pnpm\/([^/]+)/);
+                  if (m) addEntry(m[1]);
+                }
+              }
+            };
+            scan(nm);
+          };
+          for (const r of roots) {
+            for (const rel of ["node_modules", "apps/customer/node_modules"]) {
+              const p = path.resolve(rel, r);
+              if (fs.existsSync(p)) {
+                const m = fs.realpathSync(p).match(/\/node_modules\/\.pnpm\/([^/]+)/);
+                if (m) addEntry(m[1]);
+              }
+            }
+          }
+          fs.rmSync(outDir, { recursive: true, force: true });
+          fs.mkdirSync(path.join(outDir, "node_modules/.pnpm"), { recursive: true });
+          fs.mkdirSync(path.join(outDir, "apps/customer/node_modules"), { recursive: true });
+          for (const entry of seen) {
+            fs.cpSync(path.join(pnpmRoot, entry), path.join(outDir, "node_modules/.pnpm", entry), { recursive: true, verbatimSymlinks: true });
+          }
+          for (const r of roots) {
+            for (const rel of ["node_modules", "apps/customer/node_modules"]) {
+              const src = path.resolve(rel, r);
+              if (fs.existsSync(src)) {
+                const dst = path.join(outDir, rel, r);
+                fs.mkdirSync(path.dirname(dst), { recursive: true });
+                fs.symlinkSync(fs.readlinkSync(src), dst);
+              }
+            }
+          }
+          '
+      - name: Save look runtime dependencies
+        if: matrix.shard == 1 && steps.runtime-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .look-runtime-cache
+          key: look-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'apps/customer/package.json') }}
+      - name: Clean packed runtime staging
+        if: matrix.shard == 1 && steps.runtime-cache.outputs.cache-hit != 'true'
+        run: rm -rf .look-runtime-cache
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
@@ -289,16 +478,22 @@ jobs:
       # The pull request's own copy runs only while main's has no `--pr` (the pull request that adds it).
       - name: Take the gate from main
         run: |
-          git fetch --no-tags --depth=1 --filter=blob:none origin main
-          if git show origin/main:tooling/ci/look-gate/look-gate.mjs 2>/dev/null | grep -q "'--pr'"; then
-            mkdir -p tooling/ci/.look-gate-main
-            git archive origin/main tooling/ci/look-gate | tar -x --strip-components=3 -C tooling/ci/.look-gate-main
-            # Main's proof of main-bisect's revert, beside main's gate (revert.mjs reads it there first).
-            git archive origin/main tooling/ci/exact-revert.mjs | tar -x --strip-components=2 -C tooling/ci/.look-gate-main
+          if [ -f "$RUNNER_TEMP/look-art/look-dist-rules/look-gate/look-gate.mjs" ]; then
+            rm -rf tooling/ci/.look-gate-main
+            cp -R "$RUNNER_TEMP/look-art/look-dist-rules/look-gate" tooling/ci/.look-gate-main
             echo "GATE=tooling/ci/.look-gate-main/look-gate.mjs" >> "$GITHUB_ENV"
           else
-            echo "::notice::main's look gate has no --pr yet; running this pull request's copy"
-            echo "GATE=tooling/ci/look-gate/look-gate.mjs" >> "$GITHUB_ENV"
+            git fetch --no-tags --depth=1 --filter=blob:none origin main
+            if git show origin/main:tooling/ci/look-gate/look-gate.mjs 2>/dev/null | grep -q "'--pr'"; then
+              mkdir -p tooling/ci/.look-gate-main
+              git archive origin/main tooling/ci/look-gate | tar -x --strip-components=3 -C tooling/ci/.look-gate-main
+              # Main's proof of main-bisect's revert, beside main's gate (revert.mjs reads it there first).
+              git archive origin/main tooling/ci/exact-revert.mjs | tar -x --strip-components=2 -C tooling/ci/.look-gate-main
+              echo "GATE=tooling/ci/.look-gate-main/look-gate.mjs" >> "$GITHUB_ENV"
+            else
+              echo "::notice::main's look gate has no --pr yet; running this pull request's copy"
+              echo "GATE=tooling/ci/look-gate/look-gate.mjs" >> "$GITHUB_ENV"
+            fi
           fi
 
       - name: Self-test
@@ -343,13 +538,45 @@ jobs:
         with:
           ref: ${{ inputs.after || github.sha }}
           fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            .github/actions/browser
+            tooling/ci/desk-perf
+            tooling/ci/look-gate
+            tooling/uiproof
+            tooling/shots/recording
+            apps/customer
+            services/svc-support/drizzle
           persist-credentials: false
+      - name: Restore look runtime dependencies
+        id: runtime-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .look-runtime-cache
+          key: look-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'apps/customer/package.json') }}
+      - name: Place look runtime dependencies
+        if: steps.runtime-cache.outputs.cache-hit == 'true'
+        run: |
+          mv .look-runtime-cache/node_modules node_modules
+          mv .look-runtime-cache/apps/customer/node_modules apps/customer/node_modules
+          rm -rf .look-runtime-cache
+          if ! command -v pnpm >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/look-bin"
+            printf '#!/usr/bin/env bash\nif [ "$1" = exec ] && [ "$2" = playwright ]; then shift 2; exec node "$PWD/node_modules/@playwright/test/cli.js" "$@"; fi\nexit 127\n' > "$RUNNER_TEMP/look-bin/pnpm"
+            chmod +x "$RUNNER_TEMP/look-bin/pnpm"
+            echo "$RUNNER_TEMP/look-bin" >> "$GITHUB_PATH"
+          fi
+      - name: Expand tree for dependency install
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        run: git sparse-checkout disable
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: pnpm
+          cache: ${{ steps.runtime-cache.outputs.cache-hit != 'true' && 'pnpm' || '' }}
       - name: Install
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts --filter @intafaced/customer... --filter .
       - name: Install the browser
         timeout-minutes: 15
@@ -365,15 +592,21 @@ jobs:
       # request's merge commit, or by hand the branch it was started on (its `after` may be main, which has none yet).
       - name: Take the measure from main
         run: |
-          git fetch --no-tags --depth=1 --filter=blob:none origin main
-          from=origin/main
-          if ! git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
-            from="$GITHUB_SHA"
-            echo "::notice::main has no perp desk measure yet; running the copy at $from"
+          if [ -f "$RUNNER_TEMP/look-art/look-dist-rules/desk-perf/desk-perf.mjs" ]; then
+            rm -rf tooling/ci/.desk-perf-main
+            cp -R "$RUNNER_TEMP/look-art/look-dist-rules/desk-perf" tooling/ci/.desk-perf-main
+            echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
+          else
+            git fetch --no-tags --depth=1 --filter=blob:none origin main
+            from=origin/main
+            if ! git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
+              from="$GITHUB_SHA"
+              echo "::notice::main has no perp desk measure yet; running the copy at $from"
+            fi
+            mkdir -p tooling/ci/.desk-perf-main
+            git archive "$from" tooling/ci/desk-perf | tar -x --strip-components=3 -C tooling/ci/.desk-perf-main
+            echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
           fi
-          mkdir -p tooling/ci/.desk-perf-main
-          git archive "$from" tooling/ci/desk-perf | tar -x --strip-components=3 -C tooling/ci/.desk-perf-main
-          echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
 
       # By hand (`before`, `after`) it always measures, so main can be replayed against itself.
       - name: Perp desk speed, base against head

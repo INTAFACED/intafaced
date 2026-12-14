@@ -15,6 +15,7 @@ export function appTab(door: Door | undefined, path: string): AppTab | undefined
   const pathname = path.split(/[?#]/)[0] ?? path;
   if (under(pathname, ['/notifications'])) return undefined;
   if (under(pathname, ['/coin'])) return 'home';
+  if (under(pathname, ['/wallet'])) return 'money';
   if (door === 'Home') return 'home';
   if (door === 'Money' || door === 'Pay') return 'money';
   if (door === 'Trade') return 'trade';
