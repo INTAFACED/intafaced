@@ -592,7 +592,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 });
 
 describe('/trade/futures on a test venue', () => {
-  // Catches: a "TEST" badge, title or venue name back on the futures ticket (#15928): customer screens show no visible "TEST", isolation stays on the record; nothing in types or lint reads what the desk draws.
+  // Catches: a "TEST" badge, title or venue name back on the futures ticket: customer screens show no visible "TEST", isolation stays on the record; nothing in types or lint reads what the desk draws.
   it('the ticket shows no visible "TEST" while the venue record keeps test: true (#15928)', () => {
     const status: VenueUp = {
       ...(mockState.mode as { status: VenueUp }).status,
