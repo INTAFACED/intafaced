@@ -141,6 +141,7 @@ test(`${J} #1 reads the contract strip and Funding tab: current rate, countdown,
   expect(f.rate).toBe(fromUnits(toUnits(inputs.premium) + toUnits(inputs.interestRate)));
   expect(toUnits(f.rate)).toBeLessThanOrEqual(toUnits(inputs.rateCap));
   await expect(line(tab, 'premium')).toHaveAttribute('data-value', inputs.premium);
+  await expect(line(tab, 'premium')).toHaveText(percent(inputs.premium));
   await expect(line(tab, 'interest')).toHaveAttribute('data-value', inputs.interestRate);
   await expect(line(tab, 'interest')).toHaveText(percent(inputs.interestRate));
   await expect(line(tab, 'cap')).toHaveAttribute('data-value', inputs.rateCap);
