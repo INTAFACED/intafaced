@@ -86,9 +86,18 @@ const openAnswer = (message = recoveryClaimMessage({ userId: OWNER, heirUserId: 
   },
 });
 
-const settle = () => act(() => new Promise<void>((resolve) => setImmediate(resolve)));
+const settle = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
 async function settleUntil(done: () => boolean) {
-  for (const started = Date.now(); !done() && Date.now() - started < 5000;) await settle();
+  await vi.waitFor(
+    async () => {
+      await settle();
+      expect(done()).toBe(true);
+    },
+    { timeout: 5000, interval: 5 },
+  );
 }
 async function show(list: unknown) {
   world.estates = { ok: true, data: { estates: list } };

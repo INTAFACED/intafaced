@@ -3,11 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Loadable } from '../../data/types';
 import type { MaintenanceWindow, MarketMode, PublishedPostmortem, StatusPage as StatusPageRead } from './status';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 let load: Loadable<MarketMode[]> = { status: 'loading' };
 let maintenanceLoad: Loadable<MaintenanceWindow[]> = { status: 'loading' };
 let pageLoad: Loadable<StatusPageRead> = { status: 'loading' };

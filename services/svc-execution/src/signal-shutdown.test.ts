@@ -80,9 +80,7 @@ describe('finishSignalShutdown', () => {
       await vi.waitFor(() => {
         expect(order.at(-1)).toBe('exit:1');
       });
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
       expect(order).toEqual(['stop', 'close', 'exit:1']);
       expect(unhandled).toEqual([]);
     } finally {

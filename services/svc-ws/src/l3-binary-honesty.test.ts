@@ -206,7 +206,7 @@ describe('L3 / binary subscribe honesty', () => {
     expect(depth.closed).toBeNull();
 
     const tape = connect(`market=${MARKET}&channel=trades`);
-    await new Promise((r) => setTimeout(r, 40));
+    await vi.waitFor(() => expect(tradeHub.connections).toBe(1));
     tradeHub.ingest({
       marketId: MARKET,
       price: '30100.5',

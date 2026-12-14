@@ -82,10 +82,12 @@ export function SpotTables({
         onChange={(x) => setTab(x as SpotTab)}
       />
       <OutcomeLine result={lastResult} owner={owner} />
-      <a className="lt-link" data-testid="venue-history-link" href="/trade/orders?product=venue">
-        {words('historyTitle')}
-      </a>
-      <VenueStatement status={status} owner={owner} />
+      <div className="xd-bottom-tools">
+        <a className="lt-link" data-testid="venue-history-link" href="/trade/orders?product=venue">
+          {words('historyTitle')}
+        </a>
+        <VenueStatement status={status} owner={owner} />
+      </div>
       <TabPanel id="venue-bottom" value="open" current={tab}>
         <OrdersTable
           orders={account.openOrders.data}

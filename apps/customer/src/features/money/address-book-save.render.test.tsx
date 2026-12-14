@@ -4,10 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Destination, WithdrawAsset } from './contracts';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const mutate = vi.fn();
 const query = vi.fn();
 vi.mock('../session', async (original) => ({

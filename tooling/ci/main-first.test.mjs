@@ -261,7 +261,7 @@ test('the release fits its 10-minute limit on a crowded window: candidates read 
   let peak = 0;
   const jobsOf = async (id) => {
     peak = Math.max(peak, ++inFlight);
-    await new Promise((r) => setImmediate(r));
+    await Promise.resolve();
     inFlight--;
     return touch('completed', false, deferredIds.has(id));
   };
@@ -276,7 +276,7 @@ test('the release fits its 10-minute limit on a crowded window: candidates read 
   const gone = [];
   const timed = async (id) => {
     if (t > 60_000) readAfter++;
-    await new Promise((r) => setImmediate(r));
+    await Promise.resolve();
     t += 1_000;
     return touch('completed', false, deferredIds.has(id));
   };
@@ -297,7 +297,7 @@ test('the release fits its 10-minute limit on a crowded window: candidates read 
   let refusedYet = false;
   const refusing = async (id) => {
     if (refusedYet) after++;
-    await new Promise((r) => setImmediate(r));
+    await Promise.resolve();
     if (id === 5100) {
       refusedYet = true;
       throw new Error('GitHub 429 on /actions/runs/5100/jobs: stopping, not retrying');

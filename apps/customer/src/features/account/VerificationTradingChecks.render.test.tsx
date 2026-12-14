@@ -43,7 +43,10 @@ import { VerificationTradingChecks } from './VerificationTradingChecks';
 let host: HTMLDivElement;
 let root: Root | null = null;
 let done = 0;
-const tick = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+const tick = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
 async function open() {
   root = createRoot(host);
   const mounted = root;

@@ -82,7 +82,9 @@ function tickerRow(market: string, last: string): TickerRow {
   };
 }
 
-const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 64; i += 1) await Promise.resolve();
+};
 
 interface Rig {
   depth: DepthHub;

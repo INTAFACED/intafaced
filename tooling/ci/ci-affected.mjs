@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
-import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { SPLIT, needsEvm, needsJava, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
@@ -63,7 +62,7 @@ export function narrowed(files, { reach, tree } = {}) {
   if (!candidates.length) return [];
   if (reach === undefined) reach = reachOf(tree ?? rootTree());
   if (!reach) return [];
-  return candidates.filter((f) => !covers(reach.tests, f) && journeyTouch([f], undefined, null, null, reach.journeys).mode === 'none');
+  return candidates.filter((f) => !covers(reach.tests, f));
 }
 
 export function narrowCandidates(files) {

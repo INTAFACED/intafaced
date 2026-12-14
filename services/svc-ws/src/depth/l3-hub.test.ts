@@ -7,7 +7,9 @@ import { CLOSE_TRY_LATER, type DepthSink } from './hub.js';
 
 const MARKET = 'BTC-USDT';
 
-const drainQueued = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+async function drainQueued(): Promise<void> {
+  for (let i = 0; i < 8; i += 1) await Promise.resolve();
+}
 
 const native: NativeL3Queue = {
   level: 'L3',
@@ -1538,7 +1540,7 @@ describe('L3 empty delivery and visit retention', () => {
     });
     const sink = new RecordingSink();
     hub.attach(MARKET, sink);
-    await new Promise((r) => setImmediate(r));
+    await drainQueued();
     expect(JSON.parse(sink.frames[0]!).type).toBe('snapshot');
     sink.bufferedBytes = 1001;
     source.queue = { level: 'L3', marketId: MARKET, bids: [], asks: [] };
@@ -1562,7 +1564,7 @@ describe('L3 empty delivery and visit retention', () => {
     });
     const sink = new RecordingSink();
     hub.attach(MARKET, sink);
-    await new Promise((r) => setImmediate(r));
+    await drainQueued();
     sink.bufferedBytes = 1001;
     source.queue = { level: 'L3', marketId: MARKET, bids: [], asks: [] };
     await hub.tick();
@@ -1593,7 +1595,7 @@ describe('L3 empty delivery and visit retention', () => {
       vi.unstubAllGlobals();
     }
     for (let i = 0; i < 20; i++) hub.attach(`unknown-${i}`, new RecordingSink());
-    await new Promise((r) => setImmediate(r));
+    await drainQueued();
     expect(hub.connections).toBe(0);
     expect(maps.map((map) => map.size)).toEqual(maps.map(() => 0));
   });

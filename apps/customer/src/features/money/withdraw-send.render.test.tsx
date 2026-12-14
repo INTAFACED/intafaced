@@ -12,11 +12,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const mutate = vi.fn();
 const query = vi.fn();
 const noRewards = { ok: true, data: { rewards: [], totals: [], more: false } };
