@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SavedScreen } from '@intafaced/contracts/watchlists-preferences';
 import type { VenueMarket, VenueUp } from '../../venue-api';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { DeskScanner, type ScanKept } from './DeskScanner';
 import { TestSessionProvider } from '../../../session';
 
@@ -37,20 +38,28 @@ const ticker = (symbol: string, changePct: string, quoteVolume: string) => ({
   spread: null,
   changePct,
 });
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({
-    status: 'ready',
-    asOf: 0,
-    data: {
-      value: {
-        'BTC-PERP': ticker('BTC-PERP', '0.02', '9000000'),
-        'ETH-PERP': ticker('ETH-PERP', '-0.03', '5000000'),
-        'SOL-PERP': ticker('SOL-PERP', '0.08', '1000000'),
-      },
+const VENUE_TICKERS_SNAP = {
+  status: 'ready' as const,
+  asOf: 0,
+  data: {
+    value: {
+      'BTC-PERP': ticker('BTC-PERP', '0.02', '9000000'),
+      'ETH-PERP': ticker('ETH-PERP', '-0.03', '5000000'),
+      'SOL-PERP': ticker('SOL-PERP', '0.08', '1000000'),
     },
+  },
+};
+const EMPTY_SNAP = { status: 'empty' as const };
+const testPoller = Object.assign({} as Poller, {
+  source: (key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => (key.includes('venue-tickers') ? VENUE_TICKERS_SNAP : EMPTY_SNAP),
   }),
-}));
+  refresh: () => undefined,
+  invalidate: () => undefined,
+  recordExternalRequest: () => undefined,
+  dispose: () => undefined,
+});
 
 const perp = (base: string, rate?: string) =>
   ({
@@ -80,6 +89,7 @@ const mount = () => {
   );
 };
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   host = document.createElement('div');
   document.body.append(host);
   state.screens = [];
@@ -89,6 +99,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   document.body.innerHTML = '';
+  setDefaultPoller(null);
 });
 
 const rows = () => [...host.querySelectorAll<HTMLElement>('tbody tr[data-symbol]')].map((row) => row.dataset.symbol!.replace('-PERP', ''));

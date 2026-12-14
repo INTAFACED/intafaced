@@ -1,11 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-vi.mock('./components', async (original) => {
-  const real = await original<typeof import('./components')>();
-  return { ...real, useBankRecord: vi.fn(real.useBankRecord) };
-});
+import { TestResourceProvider } from '../../shared/resource';
+import { TestSessionProvider } from '../session';
 import { CalendarRoom, ItemList, Sources } from './calendar/Calendar';
-import { useBankRecord } from './components';
 import { type CalendarItem, type CalendarView } from './contracts';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 
@@ -65,9 +62,9 @@ describe('the money calendar', () => {
   });
 
   it('a partial source cannot certify an empty month (#9749)', () => {
-    vi.mocked(useBankRecord).mockReturnValueOnce({
+    const resourceOverride = () => ({
       resource: {
-        status: 'ready',
+        status: 'ready' as const,
         data: view({
           items: [],
           sources: [{ source: 'standing_orders', state: 'ok', count: 0, code: null, complete: false }],
@@ -75,7 +72,13 @@ describe('the money calendar', () => {
       },
       reload: vi.fn(),
     });
-    const html = renderToStaticMarkup(<CalendarRoom />);
+    const html = renderToStaticMarkup(
+      <TestSessionProvider value={{ userId: 'u1', api: {} }}>
+        <TestResourceProvider value={resourceOverride as never}>
+          <CalendarRoom />
+        </TestResourceProvider>
+      </TestSessionProvider>,
+    );
     expect(html).toContain('Only the first 50 records were read');
     expect(html).not.toContain('Nothing is dated in');
     expect(html).toContain('Nothing to show here.');

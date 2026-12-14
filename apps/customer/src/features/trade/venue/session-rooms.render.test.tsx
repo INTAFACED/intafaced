@@ -26,28 +26,36 @@ const world = vi.hoisted(() => ({
 }));
 const walletSign = vi.fn();
 
-vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../use-venue-mode', () => ({ useVenueMode: () => ({ mode: 'on', status: world.status, reload: () => undefined }) }));
-vi.mock('../../protocol', async (original) => {
-  const real = await original<typeof import('../../protocol')>();
-  return { ...real, useWallet: () => ({ status: 'connected', address: OWNER, guard: null, sign: walletSign }) };
-});
-vi.mock('./VenueKit', async (original) => {
-  const real = await original<typeof import('./VenueKit')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => null,
-  };
-});
-vi.mock('./volt/VoltVenue', async (original) => {
-  const real = await original<typeof import('./volt/VoltVenue')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => null,
-  };
-});
+import { setDefaultPoller, type Poller } from '../../../data/poll';
+import { freshKey, TestWalletProvider } from '../../protocol';
+import { TestSessionProvider } from '../../session';
+import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
+import { VenueOrdersPanel } from '../orders/VenueOrders';
+import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
+import { VenueRisk } from '../risk/VenueRisk';
+import { loadOrdersPanel } from '../../money';
+
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const testWallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 421614,
+  guard: null,
+  connected: null,
+  wallets: [],
+  problem: null,
+  connect: async () => undefined,
+  disconnect: () => undefined,
+  switchNetwork: async () => undefined,
+  sign: walletSign,
+};
 
 const typedData = {
   domain: { name: 'Exchange', version: '1', chainId: 1337, verifyingContract: '0x0000000000000000000000000000000000000000' },
@@ -81,6 +89,7 @@ const asOf = (value: unknown) => ({ ok: true, data: { venueId: 'test-hl', asOf: 
 const refused = { ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' };
 
 function rest(path: string, _schema: unknown, options: { body?: unknown } = {}): Promise<unknown> {
+  if (path === '/venue/status') return Promise.resolve({ ok: true, data: world.status });
   world.calls.push({ path, body: options.body });
   switch (path) {
     case '/venue/session':
@@ -120,14 +129,7 @@ function rest(path: string, _schema: unknown, options: { body?: unknown } = {}):
       return Promise.resolve(refused);
   }
 }
-vi.mock('../../session/session', () => ({ useSession: () => ({ userId: USER, api: { rest, call: () => Promise.resolve(refused) } }) }));
-
-import { freshKey } from '../../protocol';
-import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
-import { VenueOrdersPanel } from '../orders/VenueOrders';
-import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
-import { VenueRisk } from '../risk/VenueRisk';
-import { loadOrdersPanel } from '../../money';
+const sessionApi = { rest, call: () => Promise.resolve(refused) };
 
 const STATUS = {
   enabled: true,
@@ -144,6 +146,7 @@ const STATUS = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   forgetDeviceSessionKeys();
   world.status = STATUS;
   world.current = null;
@@ -157,6 +160,7 @@ afterEach(() => {
   root = null;
   host.remove();
   document.body.innerHTML = '';
+  setDefaultPoller(null);
 });
 
 async function liveSession(validUntil: string | null = null) {
@@ -175,7 +179,13 @@ async function liveSession(validUntil: string | null = null) {
 async function show(node: React.ReactNode) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(node));
+  await act(async () =>
+    mounted.render(
+      <TestWalletProvider value={testWallet}>
+        <TestSessionProvider value={{ userId: USER, api: sessionApi }}>{node}</TestSessionProvider>
+      </TestWalletProvider>,
+    ),
+  );
 }
 const buttons = (text: string) => [...document.body.querySelectorAll('button')].filter((b) => b.textContent?.trim() === text);
 async function press(text: string, which: 'first' | 'last' = 'first') {

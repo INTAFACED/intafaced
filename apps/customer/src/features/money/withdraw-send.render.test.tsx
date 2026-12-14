@@ -2,6 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestResourceProvider } from '../../shared/resource';
+import { TestSessionProvider } from '../session';
 import type { Destination, WithdrawAsset } from './contracts';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -16,30 +18,18 @@ const mutate = vi.fn();
 const query = vi.fn();
 const noRewards = { ok: true, data: { rewards: [], totals: [], more: false } };
 const route = (module: string, ...rest: unknown[]) => (module === 'campaigns' ? Promise.resolve(noRewards) : query(module, ...rest));
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({
-    userId: 'u1',
-    api: {
-      mutate,
-      query: route,
-      call: (record: { kind: string; module: string; path: string; output: unknown }, input: unknown, options?: unknown) =>
-        (record.kind === 'query' ? route : mutate)(record.module, record.path, input, record.output, options),
-    },
-  }),
-}));
+const sessionApi = {
+  mutate,
+  query: route,
+  call: (record: { kind: string; module: string; path: string; output: unknown }, input: unknown, options?: unknown) =>
+    (record.kind === 'query' ? route : mutate)(record.module, record.path, input, record.output, options),
+};
 const mint = vi.fn();
 vi.mock('./withdraw-step-up', async (original) => ({
   ...(await original<typeof import('./withdraw-step-up')>()),
   mintWithdrawToken: (...args: unknown[]) => mint(...args),
 }));
 const reloads = { held: 0 };
-vi.mock('./holdings', () => ({
-  useHoldings: () => ({
-    resource: { status: 'ready', data: { assets: [{ assetId: 'USDT', available: '300' }], spaces: [], holdings: [] } },
-    reload: () => void (reloads.held += 1),
-  }),
-}));
 const WALLET = '0x52908400098527886E0F7030069857D2E4169EE7';
 const ROW: Destination = {
   destinationId: '22222222-2222-4222-8222-222222222222',
@@ -64,14 +54,14 @@ const ASSETS: WithdrawAsset[] = [
     defaultNetworkId: 'ethereum',
   },
 ];
-vi.mock('./components', async (original) => {
-  const real = await original<typeof import('./components')>();
-  const useBankRead = (procedure: string) =>
-    procedure === 'ramps.destinations.networks'
-      ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }
-      : { resource: { status: 'ready', data: [ROW] }, reload: () => undefined };
-  return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
-});
+const HOLDINGS_RES = {
+  resource: { status: 'ready' as const, data: { assets: [{ assetId: 'USDT', available: '300' }], spaces: [], holdings: [] } },
+  reload: () => void (reloads.held += 1),
+};
+const NETWORKS_RES = { resource: { status: 'ready' as const, data: ASSETS }, reload: () => undefined };
+const ROWS_RES = { resource: { status: 'ready' as const, data: [ROW] }, reload: () => undefined };
+const REWARDS_RES = { resource: { status: 'ready' as const, data: noRewards.data }, reload: () => undefined };
+const LOADING_RES = { resource: { status: 'loading' as const }, reload: () => undefined };
 import { WithdrawForm } from './WithdrawForm';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -85,6 +75,17 @@ const LIMITS = {
   maxNow: '100',
 };
 const RULES = { assetId: 'USDT', networkId: 'ethereum', minimum: '10', maximum: '1000', step: '0.5', tag: 'none' };
+const LIMITS_RES = { resource: { status: 'ready' as const, data: LIMITS }, reload: () => undefined };
+const RULES_RES = { resource: { status: 'ready' as const, data: RULES }, reload: () => undefined };
+const resourceOverride = (_load: unknown, key: string) => {
+  if (key.endsWith(':holdings')) return HOLDINGS_RES;
+  if (key.includes(':ramps.destinations.networks:')) return NETWORKS_RES;
+  if (key.includes(':ramps.destinations.list:')) return ROWS_RES;
+  if (key.startsWith('withdraw-limits:')) return LIMITS_RES;
+  if (key.startsWith('withdraw-network-rules:')) return RULES_RES;
+  if (key === 'withdraw-locked-rewards') return REWARDS_RES;
+  return LOADING_RES;
+};
 const reads = (rules: unknown = { ok: true, data: RULES }, limits: unknown = { ok: true, data: LIMITS }) =>
   query.mockImplementation(async (_module: string, procedure: string) => (procedure === 'withdrawal.networkRules' ? rules : limits));
 const quoteFor = (amount: string, over: Record<string, unknown> = {}) => ({
@@ -127,7 +128,15 @@ afterEach(() => {
 async function mount() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<WithdrawForm />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u1', api: sessionApi }}>
+        <TestResourceProvider value={resourceOverride as never}>
+          <WithdrawForm />
+        </TestResourceProvider>
+      </TestSessionProvider>,
+    ),
+  );
 }
 function field(label: string): HTMLInputElement | HTMLSelectElement {
   const found = [...document.querySelectorAll('label.lt-field')].find((l) => l.querySelector('span')?.textContent === label);

@@ -33,7 +33,6 @@ const en = {
   walletAddress: 'Address',
   walletProvider: 'Kept by',
   walletId: 'Wallet id at {provider}',
-  testWallet: 'A TEST wallet on a test stack. It holds nothing real.',
   recordNote: 'INTAFACED records this address and {provider}’s id for the wallet. It holds no key and cannot sign for you.',
   venueTitle: 'Venue account',
   venueConnect: 'Connect to the venue',

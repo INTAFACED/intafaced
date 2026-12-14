@@ -309,7 +309,7 @@ describe('svc-p2p customer depth', () => {
       scopes: ['p2p:read'],
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     } as Principal;
     const raw = encodePrincipal(viewer);
     const board = createP2pRouter(p2p, instruments).createCaller(
@@ -356,7 +356,7 @@ describe('svc-p2p customer depth', () => {
       scopes: ['p2p:read'],
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     } as Principal);
     const board = createP2pRouter(p2p, instruments).createCaller(
       edge({
@@ -530,7 +530,7 @@ describe('svc-p2p customer depth', () => {
         scopes,
         tier: 'basic',
         mfa: false,
-        expiresAt: new Date(Date.now() + 60_000),
+        expiresAt: new Date('2099-01-01T00:00:00Z'),
       } as Principal;
       const raw = encodePrincipal(principal);
       return edge({

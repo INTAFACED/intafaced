@@ -3,8 +3,7 @@ import { act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
-const session = vi.hoisted(() => ({ userId: 'u1', session: { accessToken: 'TEST' }, api: { canWrite: () => true } }));
-vi.mock('../session', async (original) => ({ ...(await original<typeof import('../session')>()), useSession: () => session }));
+const session = { userId: 'u1', session: { accessToken: 'TEST' }, api: { canWrite: () => true } };
 const restored = vi.hoisted(() => ({ finish: () => {} }));
 vi.mock('./pending-outcomes', async (original) => ({
   ...(await original<typeof import('./pending-outcomes')>()),
@@ -17,6 +16,7 @@ vi.mock('./rooms', () => ({
     return <a href="/verification">Verify now</a>;
   },
 }));
+import { TestSessionProvider } from '../session';
 import { MoneyRoutes } from './MoneyRoutes';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -26,7 +26,13 @@ it('a bank room stays the same room when the search for an unconfirmed write fin
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(<MoneyRoutes path="/bank/cards" />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={session as never}>
+        <MoneyRoutes path="/bank/cards" />
+      </TestSessionProvider>,
+    ),
+  );
   const link = host.querySelector('a');
   expect(link).not.toBeNull();
   await act(async () => restored.finish());
