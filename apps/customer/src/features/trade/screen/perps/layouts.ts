@@ -283,13 +283,22 @@ export function phoneChartOf(desk: DeskWorkspaceV2, deskMarket: DeskLinkContext)
 export function unshownChart(desk: DeskWorkspaceV2, chart: PhoneChart | null, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
   if (!chart || !desk.panels.some((panel) => panel.id === chart.added)) return desk;
   const kept = desk.panels.filter((panel) => panel.id !== chart.added);
-  const grids = new Map(chart.saved.panels.map((panel) => [panel.id, panel.grid]));
-  if (kept.length !== grids.size || !kept.every((panel) => grids.has(panel.id))) return removePanel(desk, chart.added, deskMarket);
-  return {
-    ...desk,
-    panels: kept.map((panel) => ({ ...panel, grid: grids.get(panel.id)! })),
-    ...(desk.links ? { links: leaveGroup(desk.links, chart.added) } : {}),
-  };
+  const saved = new Map(chart.saved.panels.map((panel) => [panel.id, panel.grid]));
+  const shown = new Map(chart.desk.panels.map((panel) => [panel.id, panel.grid]));
+  const unmoved =
+    kept.length === saved.size &&
+    kept.every((panel) => {
+      const was = shown.get(panel.id);
+      return saved.has(panel.id) && was !== undefined && sameGrid(was, panel.grid);
+    });
+  if (unmoved)
+    return {
+      ...desk,
+      panels: kept.map((panel) => ({ ...panel, grid: saved.get(panel.id)! })),
+      ...(desk.links ? { links: leaveGroup(desk.links, chart.added) } : {}),
+    };
+  const removed = removePanel(desk, chart.added, deskMarket);
+  return removed.panels.some((panel) => panel.id === chart.added) ? chart.saved : removed;
 }
 
 const has = (desk: DeskWorkspaceV2, type: string) => desk.panels.some((panel) => panel.type === type);

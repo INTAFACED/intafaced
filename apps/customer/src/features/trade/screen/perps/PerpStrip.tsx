@@ -17,10 +17,12 @@ export function PerpStrip({
   market,
   perps,
   choose,
+  layer,
 }: {
   market: VenueMarket;
   perps: readonly VenueMarket[];
   choose: (symbol: string) => void;
+  layer: React.RefObject<HTMLElement | null>;
 }) {
   const { timeZone } = usePreferences();
   const { t } = perpStripCopy.useCopy();
@@ -39,6 +41,8 @@ export function PerpStrip({
           align="start"
           className="pd-strip-markets"
           testId="perps-strip-markets"
+          container={layer}
+          look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
           triggerLabel={t('Change market', { symbol: market.symbol })}
           label={
             <>

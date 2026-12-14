@@ -674,6 +674,8 @@
   }
   .pd-room > .pd-phone-ticker .pd-strip-markets {
     position: relative;
+    display: inline-flex;
+    align-items: center;
     min-block-size: 0;
     min-inline-size: 0;
     gap: 0.25rem;
