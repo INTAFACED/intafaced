@@ -9,6 +9,7 @@ import { openRoom, recorded } from './embedded-wallet.mjs';
 import { ledgerView } from './venue-door.mjs';
 import { sameDecimal, testDeposit, testVenue, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 import { chainRpc } from './chain-node.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-wallet-27, in the running app: the person's post-quantum account. One test per step, titled "J-wallet-27 #<n>", run in
 // order by one signed-up, verified TEST person whose embedded wallet #1 makes as J-wallet-22 does. The post-quantum keys are
@@ -387,6 +388,15 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
     await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
   }
 
+  /** The time it becomes usable, shown in words on the person's own clock ("Usable from Today, 14:32"), the instant the account holds. */
+  async function expectUsableShown(at, { waiting = false } = {}) {
+    const iso = new Date(Number(at) * 1000).toISOString();
+    const time = entry.locator('[data-pq-usable-at]');
+    await expect(time).toHaveAttribute('data-pq-usable-at', iso);
+    await expect(time).toHaveText(await shownStamp(page, iso));
+    if (waiting) await expect(entry).toContainText(`Waiting · Usable from ${await shownStamp(page, iso)}`);
+  }
+
   async function add() {
     await openSheet(page, 'Add an address');
     await addresses.getByLabel('Address to add', { exact: true }).fill(second);
@@ -407,7 +417,7 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   expect(prompts, 'adding the address asked for one passkey prompt').toBe(1);
   const first = await usableAt();
   expect(first).toBeGreaterThan(0n);
-  await expect(entry.locator('[data-pq-usable-at]')).toHaveAttribute('data-pq-usable-at', new Date(Number(first) * 1000).toISOString());
+  await expectUsableShown(first, { waiting: true });
   await stepPicture(page);
 
   // Cancelled before its wait is over: gone from the room and from the account.
@@ -423,7 +433,7 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   await add();
   const again = await usableAt();
   expect(again).toBeGreaterThanOrEqual(first);
-  await expect(entry.locator('[data-pq-usable-at]')).toHaveAttribute('data-pq-usable-at', new Date(Number(again) * 1000).toISOString());
+  await expectUsableShown(again);
   // Read in one look, so the minute ending between two reads can't split them: Cancel is there exactly while it waits.
   const shown = await entry.evaluate((el) => ({
     status: el.querySelector('[data-pq-address-status]')?.textContent,
