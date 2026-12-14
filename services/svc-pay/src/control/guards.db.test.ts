@@ -190,8 +190,8 @@ describe('W1 control guards', () => {
           merchantId: m.id,
           window: 'w1',
           assetId: 'USDT',
-          from: new Date(Date.now() - 86_400_000),
-          to: new Date(Date.now() + 86_400_000),
+          from: new Date(0),
+          to: new Date('2099-01-01T00:00:00Z'),
         });
       await expect(settle()).rejects.toMatchObject({ code: 'pay.tier_unassigned' });
       await configure(m.id, { pricing: false });
@@ -735,8 +735,8 @@ describe('W1 control guards', () => {
         merchantId,
         window: `wd-${windowSeq}`,
         assetId,
-        from: new Date(Date.now() - 86_400_000),
-        to: new Date(Date.now() + 86_400_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
     }
 
@@ -798,8 +798,8 @@ describe('W1 control guards', () => {
         merchantId: m.id,
         window,
         assetId: 'USDT',
-        from: new Date(Date.now() - 86_400_000),
-        to: new Date(Date.now() + 86_400_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       expect(settled.status).toBe('posted');
       const svc = await funded(required());
@@ -1018,8 +1018,8 @@ describe('W1 control guards', () => {
         merchantId: m.id,
         window: 'w-snap',
         assetId: 'USDT',
-        from: new Date(Date.now() - 86_400_000),
-        to: new Date(Date.now() + 86_400_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       const s = (
         await sql`SELECT * FROM pay.control_pricing_snapshots WHERE subject_kind = 'settlement' AND subject_id = ${settlement.id}`
@@ -1035,8 +1035,8 @@ describe('W1 control guards', () => {
         merchantId: m.id,
         window: 'w-snap',
         assetId: 'USDT',
-        from: new Date(Date.now() - 86_400_000),
-        to: new Date(Date.now() + 86_400_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       expect((await sql`SELECT 1 FROM pay.control_pricing_snapshots WHERE subject_kind = 'settlement'`).length).toBe(1);
     });
