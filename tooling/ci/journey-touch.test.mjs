@@ -2083,11 +2083,18 @@ test("the lint config, the lint plugins and the agents' files run no journeys; a
   for (const p of [
     '.oxlintrc.json',
     'tooling/lint/oxlint-plugin-garden/absent-rule.js',
+    'apps/customer/vitest.render.config.ts',
+    'services/svc-tax/vitest.config.ts',
+    'tooling/scripts/pre-push-changed.mjs',
     '.claude/skills/verify-intafaced/SKILL.md',
     '.claude/rules/design.md',
   ])
     assert.equal(pathKind(p).kind, 'none', p);
-  assert.equal(journeyTouch(['.oxlintrc.json', 'tooling/lint/x.js', '.claude/settings.json']).mode, 'none');
+  assert.notEqual(pathKind('apps/customer/vite.config.ts').kind, 'none', 'vite.config.ts builds the customer app and stays in scope');
+  assert.equal(
+    journeyTouch(['.oxlintrc.json', 'tooling/lint/x.js', 'apps/customer/vitest.render.config.ts', '.claude/settings.json']).mode,
+    'none',
+  );
   const readers = execFileSync(
     'git',
     [
