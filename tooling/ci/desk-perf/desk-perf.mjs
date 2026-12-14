@@ -145,10 +145,11 @@ async function deskFiles(browser, origin) {
   }
 }
 
-async function trial(browser, origin, { plant = false } = {}) {
+async function trial(browser, origin, { plant = false, node } = {}) {
   const { prepareDemoPage, connectDemoWallet, startDemoNode, LOADING } = await import('../../../apps/customer/tests/demo-world/page.mjs');
   const { demoAnswer, DEMO_NOW } = await import('../../../apps/customer/tests/demo-world/index.mjs');
-  const node = await startDemoNode();
+  const ownedNode = node ? null : await startDemoNode();
+  const activeNode = node ?? ownedNode;
   const context = await browser.newContext({
     viewport: VIEWPORT,
     colorScheme: 'dark',
@@ -160,7 +161,7 @@ async function trial(browser, origin, { plant = false } = {}) {
     const page = await context.newPage();
     await prepareDemoPage(page, {
       signedIn: true,
-      node: node.url,
+      node: activeNode.url,
       refusal: { code: 'desk_perf.no_answer', message: 'The demo world has no answer for this call.' },
     });
     await page.addInitScript(pageProbe, { loading: LOADING, plantMs: plant ? PLANT_MS : 0, bookRow: BOOK_ROW });
@@ -217,7 +218,7 @@ async function trial(browser, origin, { plant = false } = {}) {
     };
   } finally {
     await context.close();
-    await node.close();
+    if (ownedNode) await ownedNode.close();
   }
 }
 
@@ -237,23 +238,45 @@ function args(argv) {
   return opts;
 }
 
+export async function runPairs(trials, runTrial) {
+  const runs = { before: [], after: [] };
+  for (let i = 0; i < trials; i++) {
+    const order = i % 2 ? ['after', 'before'] : ['before', 'after'];
+    const [first, second] = await Promise.all(order.map((side) => runTrial(side, i)));
+    runs[order[0]].push(first);
+    runs[order[1]].push(second);
+  }
+  return runs;
+}
+
 async function main(opts) {
   assertHeadlessBrowserAllowed();
   if (!opts.before || !opts.after) throw new Error('desk-perf: --before and --after name the two built Customer apps');
   const { chromium } = await import('@playwright/test');
-  const browser = await chromium.launch();
-  const sides = { before: await serve(opts.before), after: await serve(opts.after) };
-  const runs = { before: [], after: [] };
+  const { startDemoNode } = await import('../../../apps/customer/tests/demo-world/page.mjs');
+  let browsers = null;
+  let sides = null;
+  let node = null;
+  let afterClosed = false;
   try {
-    const files = { before: await deskFiles(browser, sides.before.origin), after: await deskFiles(browser, sides.after.origin) };
-    if (!opts.always && !opts.plant && JSON.stringify(files.before) === JSON.stringify(files.after)) {
-      console.log(`Head's desk loads the same ${files.after.length} built files as base: nothing changed to measure.`);
+    const [beforeBrowser, afterBrowser] = await Promise.all([chromium.launch(), chromium.launch()]);
+    browsers = { before: beforeBrowser, after: afterBrowser };
+    sides = { before: await serve(opts.before), after: await serve(opts.after) };
+    node = await startDemoNode();
+    const [beforeFiles, afterFiles] = await Promise.all([
+      deskFiles(browsers.before, sides.before.origin),
+      deskFiles(browsers.after, sides.after.origin),
+    ]);
+    if (!opts.always && !opts.plant && JSON.stringify(beforeFiles) === JSON.stringify(afterFiles)) {
+      console.log(`Head's desk loads the same ${afterFiles.length} built files as base: nothing changed to measure.`);
       return 0;
     }
+    const runs = await runPairs(opts.trials, (side) =>
+      trial(browsers[side], sides[side].origin, { plant: opts.plant && side === 'after', node }),
+    );
     for (let i = 0; i < opts.trials; i++) {
       for (const side of i % 2 ? ['after', 'before'] : ['before', 'after']) {
-        const t = await trial(browser, sides[side].origin, { plant: opts.plant && side === 'after' });
-        runs[side].push(t);
+        const t = runs[side][i];
         console.log(
           `${side === 'before' ? 'base' : 'head'} trial ${i + 1}: first data ${round(t.firstDataMs)} ms, long tasks ${round(t.longTaskMs)} ms (${t.longTasks}), ` +
             `p95 frame ${round(t.frameP95Ms)} ms over ${t.frames} frames, ${t.busyReads} busy reads`,
@@ -266,7 +289,9 @@ async function main(opts) {
     console.log(`\nThe perp desk, median of ${opts.trials} trials each, base against head:\n${table(result)}`);
     let proof = null;
     if (opts.prove) {
-      const planted = await trial(browser, sides.after.origin, { plant: true });
+      await browsers.after.close();
+      afterClosed = true;
+      const planted = await trial(browsers.before, sides.after.origin, { plant: true, node });
       proof = verdict(runs.before.map((b) => ({ base: b, head: planted })));
       console.log(`\nThe planted fault (a ${PLANT_MS} ms busy loop in each book update) against the same base:\n${table(proof)}`);
     }
@@ -286,8 +311,9 @@ async function main(opts) {
     console.log('\n✓ the perp desk is no slower than base');
     return 0;
   } finally {
-    for (const s of Object.values(sides)) s.server.close();
-    await browser.close();
+    if (node) await node.close();
+    if (sides) for (const s of Object.values(sides)) s.server.close();
+    if (browsers) await Promise.all([browsers.before.close(), ...(afterClosed ? [] : [browsers.after.close()])]);
   }
 }
 
