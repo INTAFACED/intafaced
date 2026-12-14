@@ -13,54 +13,50 @@ const venue = vi.hoisted(() => ({
   afterSend: { free: '100', row: null as null | 'confirming' | 'credited' },
 }));
 
+import { PROTOCOL_VENUE_WALLET_AUTHORIZE, PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
+
 const waits = vi.hoisted(() => ({ pending: [] as (() => void)[] }));
 vi.mock('@intafaced/contracts/sleep', () => ({ sleep: () => new Promise<void>((resolve) => waits.pending.push(resolve)) }));
 vi.mock('./ProfitLock', () => ({ ProfitLock: () => null }));
-vi.mock('./venue-wallet-api', async (original) => ({
-  ...(await original<typeof import('./venue-wallet-api')>()),
-  createVenueWalletApi: () => ({
-    status: async () => ({
-      ok: true,
-      data: {
-        connections: [
-          {
-            address: OWNER,
-            chainId: 84532,
-            connectedAt: '2026-12-05T00:00:00.000Z',
-            expiresAt: '2099-01-01T00:00:00.000Z',
-            status: 'live',
-            holdsKey: false,
-          },
-        ],
-      },
-    }),
-    authorize: async (address: string, action: string) => ({
-      ok: true,
-      data: { address, action, live: true, expiresAt: '2099-01-01T00:00:00.000Z' },
-    }),
-  }),
-}));
-vi.mock('../../trade', async (original) => ({
-  ...(await original<typeof import('../../trade')>()),
-  venueApi: () => ({
-    accountSummary: async () => ({ ok: true, data: { venueId: 'test', asOf: '2026-12-05T00:00:00.000Z', value: { asset: 'USDC' } } }),
-  }),
-}));
-vi.mock('./venue-account-api', async (original) => ({
-  ...(await original<typeof import('./venue-account-api')>()),
-  createVenueAccountApi: () => ({
-    status: async () => ({
-      ok: true,
-      data: {
-        enabled: true,
-        available: true,
-        test: true,
-        label: 'TEST',
-        chainId: 84532,
-        deposit: { chainId: 84532, token: `0x${'2'.repeat(40)}`, tokenDecimals: 6, address: `0x${'3'.repeat(40)}`, asset: 'USDC' },
-      },
-    }),
-    balances: async () => {
+
+const sessionApi = {
+  call: async (record: { path: string }, input: { address?: string; action?: string }) => {
+    if (record.path === PROTOCOL_VENUE_WALLET_STATUS.path)
+      return {
+        ok: true,
+        data: {
+          connections: [
+            {
+              address: OWNER,
+              chainId: 84532,
+              connectedAt: '2026-12-05T00:00:00.000Z',
+              expiresAt: '2099-01-01T00:00:00.000Z',
+              status: 'live',
+              holdsKey: false,
+            },
+          ],
+        },
+      };
+    if (record.path === PROTOCOL_VENUE_WALLET_AUTHORIZE.path)
+      return { ok: true, data: { address: input.address, action: input.action, live: true, expiresAt: '2099-01-01T00:00:00.000Z' } };
+    throw new Error(`unexpected ${record.path}`);
+  },
+  rest: async (path: string) => {
+    if (path === '/venue/account-summary')
+      return { ok: true, data: { venueId: 'test', asOf: '2026-12-05T00:00:00.000Z', value: { asset: 'USDC' } } };
+    if (path === '/venue/status')
+      return {
+        ok: true,
+        data: {
+          enabled: true,
+          available: true,
+          test: true,
+          label: 'TEST',
+          chainId: 84532,
+          deposit: { chainId: 84532, token: `0x${'2'.repeat(40)}`, tokenDecimals: 6, address: `0x${'3'.repeat(40)}`, asset: 'USDC' },
+        },
+      };
+    if (path === '/venue/balances') {
       venue.balanceReads += 1;
       const free = venue.free;
       if (venue.creditBetweenReads) {
@@ -76,32 +72,34 @@ vi.mock('./venue-account-api', async (original) => ({
           value: [{ asset: 'USDC', free, locked: '0', total: free }],
         },
       };
-    },
-    deposits: async () => ({
-      ok: true,
-      data: {
-        venueId: 'test',
-        asOf: '2026-12-05T00:00:00.000Z',
-        value: venue.row
-          ? [
-              {
-                depositRef: '84532:0xd:0',
-                txHash: HASH,
-                asset: 'USDC',
-                amount: '25',
-                status: venue.row,
-                confirmations: venue.row === 'credited' ? 3 : 1,
-                required: 3,
-                reason: null,
-                seenAt: '2026-12-05T00:00:00.000Z',
-                explorerUrl: null,
-              },
-            ]
-          : [],
-      },
-    }),
-  }),
-}));
+    }
+    if (path === '/venue/deposits')
+      return {
+        ok: true,
+        data: {
+          venueId: 'test',
+          asOf: '2026-12-05T00:00:00.000Z',
+          value: venue.row
+            ? [
+                {
+                  depositRef: '84532:0xd:0',
+                  txHash: HASH,
+                  asset: 'USDC',
+                  amount: '25',
+                  status: venue.row,
+                  confirmations: venue.row === 'credited' ? 3 : 1,
+                  required: 3,
+                  reason: null,
+                  seenAt: '2026-12-05T00:00:00.000Z',
+                  explorerUrl: null,
+                },
+              ]
+            : [],
+        },
+      };
+    throw new Error(`unexpected ${path}`);
+  },
+};
 
 import { VenueWalletRoom } from './VenueWalletRoom';
 import { TestSessionProvider } from '../../session';
@@ -163,7 +161,7 @@ async function depositTwentyFive() {
           code: async () => '0x',
         }}
       >
-        <TestSessionProvider value={{ userId: '00000000-0000-4000-8000-000000000009', api: {} }}>
+        <TestSessionProvider value={{ userId: '00000000-0000-4000-8000-000000000009', api: sessionApi }}>
           <VenueWalletRoom />
         </TestSessionProvider>
       </TestWalletProvider>,

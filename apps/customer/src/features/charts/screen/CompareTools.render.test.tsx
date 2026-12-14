@@ -1,42 +1,76 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../../data/types';
+import { setDefaultPoller, type Poller } from '../../../data/poll';
 import type { DeskMarket } from '../../trade';
+import { TestSessionProvider } from '../../session';
 import type { ChartHost } from './chart-host';
 import { ChartLookContext, DEFAULT_CHART_LOOK } from './chart-look';
-
-const world = vi.hoisted(() => ({
-  candles: new Map<string, unknown>(),
-  ownerReads: [] as Array<{ symbol: string | null; enabled: boolean }>,
-  owner: { status: 'ready', data: { compareCap: 3 }, asOf: 0 } as unknown,
-}));
-vi.mock('../../trade/screen/chart/candles', async (original) => ({
-  ...(await original<typeof import('../../trade')>()),
-  useChartCandles: (symbol: string) => world.candles.get(symbol),
-}));
-vi.mock('./owner-values', async (original) => ({
-  ...(await original<typeof import('./owner-values')>()),
-  useChartOwnerValues: (symbol: string, enabled = true) => {
-    world.ownerReads.push({ symbol, enabled });
-    return world.owner;
-  },
-  useChartOwnerCounts: (enabled = true) => {
-    world.ownerReads.push({ symbol: null, enabled });
-    return { status: 'ready', data: { compareCap: 3 }, asOf: 0 };
-  },
-}));
 import { CompareTools } from './CompareTools';
 import { ChartSourceContext, type ChartSource } from '../../trade';
+
+const TEST_NOW_MS = 180_000;
+const READY_COUNTS = { status: 'ready' as const, data: { compareCap: 3 }, asOf: 0 };
+const LOADING = { status: 'loading' as const };
+const listeners = new Set<() => void>();
+const world = {
+  candles: new Map<string, { status: 'ready'; data: Candle[]; asOf: number }>(),
+  ownerReads: [] as Array<{ symbol: string | null; enabled: boolean }>,
+  owner: { status: 'ready', data: { compareCap: 3 }, asOf: 0 } as unknown,
+};
+const setOwner = (next: unknown) => {
+  world.owner = next;
+  for (const listener of listeners) listener();
+};
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function stableSnap(slot: string, value: unknown) {
+  const sig = JSON.stringify(value);
+  const prev = snapCache.get(slot);
+  if (prev && prev.sig === sig) return prev.value;
+  snapCache.set(slot, { sig, value });
+  return value;
+}
+function ohlcvFor(symbol: string) {
+  const entry = world.candles.get(symbol);
+  if (!entry) return LOADING;
+  const rows = entry.data.map((c) => [c.t, c.o, c.h, c.l, c.c, c.v]);
+  return stableSnap(`candles:${symbol}`, { status: 'ready', data: rows, asOf: entry.asOf });
+}
+const testPoller: Poller = {
+  source: ((key: string) => {
+    if (key === 'chart-owner-values') world.ownerReads.push({ symbol: null, enabled: true });
+    else if (key.startsWith('chart-owner-values:'))
+      world.ownerReads.push({ symbol: key.slice('chart-owner-values:'.length), enabled: true });
+    return {
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      getSnapshot: () => {
+        if (key === 'chart-owner-values') return READY_COUNTS;
+        if (key.startsWith('chart-owner-values:')) return world.owner;
+        if (key.startsWith('desk-candles:')) return ohlcvFor(key.split(':')[1]!);
+        return LOADING;
+      },
+    };
+  }) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const sessionApi = { rest: () => new Promise(() => undefined) };
+const withSession = (node: ReactNode) => <TestSessionProvider value={{ userId: null, api: sessionApi }}>{node}</TestSessionProvider>;
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const bar = (t: number, c: string): Candle => ({ t, o: c, h: c, l: c, c, v: '1', filled: false });
 const market = (symbol: string) => ({ symbol, tickSize: '0.01' }) as DeskMarket;
-const bars = (symbol: string, closes: string[]) => ({
-  status: 'ready',
-  data: closes.map((c, i) => bar(60_000 * (i + 1), c)),
+const bars = (_symbol: string, closes: string[]) => ({
+  status: 'ready' as const,
+  data: closes.map((c, i) => bar(TEST_NOW_MS - (closes.length - 1 - i) * 60_000, c)),
   asOf: 0,
 });
 
@@ -75,13 +109,21 @@ function fakeHost() {
     timeScale: () => ({ getVisibleLogicalRange: () => null }),
     takeScreenshot: () => ({}),
   };
-  const host = { lib: { LineSeries: 'LineSeries' }, chart, element: document.createElement('div') } as unknown as ChartHost;
+  const host: ChartHost = Object.assign({} as ChartHost, {
+    lib: { LineSeries: 'LineSeries' },
+    chart,
+    element: document.createElement('div'),
+  });
   return { host, lines, alive: () => lines.filter((line) => !line.removed) };
 }
 
 let container: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+  setDefaultPoller(testPoller);
+  snapCache.clear();
   container = document.createElement('div');
   document.body.append(container);
   world.candles.set('ETH/USDT', bars('ETH/USDT', ['10', '11']));
@@ -93,6 +135,8 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   container.remove();
+  setDefaultPoller(null);
+  vi.useRealTimers();
 });
 
 const button = (name: string) =>
@@ -106,18 +150,20 @@ describe('compare lines', () => {
     act(() => {
       root = createRoot(container);
       root.render(
-        <ChartLookContext.Provider value={{ ...DEFAULT_CHART_LOOK, compareName: true }}>
-          <CompareTools
-            host={host}
-            market={markets[0]!}
-            markets={markets}
-            interval="1m"
-            style="candles"
-            bars={[]}
-            percent={false}
-            onPercent={() => undefined}
-          />
-        </ChartLookContext.Provider>,
+        withSession(
+          <ChartLookContext.Provider value={{ ...DEFAULT_CHART_LOOK, compareName: true }}>
+            <CompareTools
+              host={host}
+              market={markets[0]!}
+              markets={markets}
+              interval="1m"
+              style="candles"
+              bars={[]}
+              percent={false}
+              onPercent={() => undefined}
+            />
+          </ChartLookContext.Provider>,
+        ),
       );
     });
     click('Add');
@@ -138,19 +184,20 @@ describe('the compare cap still being read (#14513)', () => {
   it('holds Add until the cap is read, so a press is never lost to a refusal, then adds', () => {
     const { host } = fakeHost();
     const markets = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT'].map(market);
-    const chart = () => (
-      <CompareTools
-        host={host}
-        market={markets[0]!}
-        markets={markets}
-        interval="1m"
-        style="candles"
-        bars={[]}
-        percent={false}
-        onPercent={() => undefined}
-      />
-    );
-    world.owner = { status: 'loading' };
+    const chart = () =>
+      withSession(
+        <CompareTools
+          host={host}
+          market={markets[0]!}
+          markets={markets}
+          interval="1m"
+          style="candles"
+          bars={[]}
+          percent={false}
+          onPercent={() => undefined}
+        />,
+      );
+    setOwner({ status: 'loading' });
     act(() => {
       root = createRoot(container);
       root.render(chart());
@@ -161,8 +208,10 @@ describe('the compare cap still being read (#14513)', () => {
     expect(container.querySelectorAll('li')).toHaveLength(0);
     expect(container.querySelector('[data-testid="compare-note"]')).toBeNull();
 
-    world.owner = { status: 'ready', data: { compareCap: 3 }, asOf: 0 };
-    act(() => root!.render(chart()));
+    act(() => {
+      setOwner({ status: 'ready', data: { compareCap: 3 }, asOf: 0 });
+      root!.render(chart());
+    });
     expect(button('Add').disabled).toBe(false);
     expect(button('Add').title).toBe('');
     click('Add');
@@ -181,16 +230,18 @@ describe('the compare cap still being read (#14513)', () => {
         root?.unmount();
         root = createRoot(container);
         root.render(
-          <CompareTools
-            host={host}
-            market={markets[0]!}
-            markets={markets}
-            interval="1m"
-            style="candles"
-            bars={[]}
-            percent={false}
-            onPercent={() => undefined}
-          />,
+          withSession(
+            <CompareTools
+              host={host}
+              market={markets[0]!}
+              markets={markets}
+              interval="1m"
+              style="candles"
+              bars={[]}
+              percent={false}
+              onPercent={() => undefined}
+            />,
+          ),
         );
       });
       expect(button('Add').disabled).toBe(false);
@@ -216,18 +267,20 @@ describe('owner values on a venue chart (#12139)', () => {
     act(() => {
       root = createRoot(container);
       root.render(
-        <ChartSourceContext.Provider value={venue}>
-          <CompareTools
-            host={fakeHost().host}
-            market={markets[0]!}
-            markets={markets}
-            interval="1m"
-            style="candles"
-            bars={[]}
-            percent={false}
-            onPercent={() => undefined}
-          />
-        </ChartSourceContext.Provider>,
+        withSession(
+          <ChartSourceContext.Provider value={venue}>
+            <CompareTools
+              host={fakeHost().host}
+              market={markets[0]!}
+              markets={markets}
+              interval="1m"
+              style="candles"
+              bars={[]}
+              percent={false}
+              onPercent={() => undefined}
+            />
+          </ChartSourceContext.Provider>,
+        ),
       );
     });
     const asked = world.ownerReads.filter((read) => read.enabled);

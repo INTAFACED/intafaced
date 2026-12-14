@@ -48,35 +48,42 @@ const api = {
 };
 const READY_OWNER = { status: 'ready' as const, data: {}, asOf: 0 };
 const OWNER_SOURCE = { subscribe: () => () => undefined, getSnapshot: () => READY_OWNER };
+const LOADING_SNAP = { status: 'loading' as const };
+const LOADING_SOURCE = { subscribe: () => () => undefined, getSnapshot: () => LOADING_SNAP };
+const VENUE_CANDLES = {
+  status: 'ready' as const,
+  data: {
+    asOf: new Date(TEST_NOW_MS).toISOString(),
+    value: [
+      {
+        openAt: new Date(Math.floor(TEST_NOW_MS / 900_000) * 900_000).toISOString(),
+        openPrice: '59000',
+        highPrice: '59000',
+        lowPrice: '59000',
+        closePrice: '59000',
+        baseVolume: '1',
+      },
+    ],
+  },
+  asOf: TEST_NOW_MS,
+};
+const VENUE_CANDLES_SOURCE = { subscribe: () => () => undefined, getSnapshot: () => VENUE_CANDLES };
 function makeTestPoller(): Poller {
   const real = createPoller();
   return {
     ...real,
-    source: ((key, fetcher, options) =>
-      key.startsWith('chart-owner-values') ? OWNER_SOURCE : real.source(key, fetcher, options)) as Poller['source'],
+    source: ((key, fetcher, options) => {
+      if (key.startsWith('chart-owner-values')) return OWNER_SOURCE;
+      if (key === 'desk-markets' || key.startsWith('desk-open-orders:')) return LOADING_SOURCE;
+      if (key.startsWith('venue-chart-candles:')) return VENUE_CANDLES_SOURCE;
+      return real.source(key, fetcher, options);
+    }) as Poller['source'],
   };
 }
-vi.mock('../../trade/screen/desk/data', () => ({
-  useDeskMarkets: () => ({ status: 'loading' }),
-  useDeskApi: () => ({}),
-  useOpenOrders: () => ({ status: 'loading' }),
-}));
-vi.mock('../../trade/screen/chart/candles', async (original) => ({
-  ...(await original<typeof import('../../trade')>()),
-  useChartCandles: () => ({
-    status: 'ready',
-    data: [{ t: Math.floor(TEST_NOW_MS / 900_000) * 900_000, o: '59000', h: '59000', l: '59000', c: '59000', v: '1', filled: false }],
-    asOf: TEST_NOW_MS,
-  }),
-}));
 vi.mock('./WorkbenchChart', () => ({
   WorkbenchChart: ({ candles }: { candles: readonly Candle[] }) => (
     <div data-testid="price-chart" data-bars={candles.length} data-last={candles[candles.length - 1]?.c ?? ''} />
   ),
-}));
-vi.mock('./history', async (original) => ({
-  ...(await original<typeof import('./history')>()),
-  useChartHistory: () => ({ state: { status: 'idle' }, load: async () => ({ status: 'idle' }), oldestReachable: 0 }),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
