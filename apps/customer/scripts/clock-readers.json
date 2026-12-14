@@ -51,7 +51,6 @@
     "src/features/money/cash-out.test.tsx",
     "src/features/money/earn-rate-history.test.ts",
     "src/features/money/incoming-payments.test.tsx",
-    "src/features/money/move/MoveMoneySheet.connect-first.dom.test.tsx",
     "src/features/money/plan-rule.test.tsx",
     "src/features/money/recovery-claim.render.test.tsx",
     "src/features/money/reported-time.test.tsx",

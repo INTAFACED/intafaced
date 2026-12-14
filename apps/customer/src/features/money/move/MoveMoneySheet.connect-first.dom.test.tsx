@@ -24,6 +24,8 @@ const word = (value: bigint) => `0x${value.toString(16)}`;
 // Catches: a deposit from a wallet with no account connection printing the venue's raw refusal code twice and sending
 // the trader to another page that drops the amount; the refusal is a typed string, so types pass it.
 it('a deposit from an unconnected wallet says so in plain words and connects in the sheet with the amount kept', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.parse(AT));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const server = { connected: false, calls: [] as string[], unread: [] as string[] };
   const signed: { kind: string; data?: string }[] = [];
@@ -131,4 +133,5 @@ it('a deposit from an unconnected wallet says so in plain words and connects in 
   expect(signed[1]!.data).toMatch(/0*ee6b280$/);
   expect(says()).toContain('You declined it in your wallet. Nothing was sent.');
   act(() => root.unmount());
+  vi.useRealTimers();
 });
