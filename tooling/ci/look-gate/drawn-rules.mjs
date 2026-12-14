@@ -171,6 +171,48 @@ export function drawnFindings({ sizes, dates }) {
   return { sizes, dates: dates.length > 1 ? [`${dates.length} date styles on one page: ${dates.map((d) => d.style).join(' and ')}`] : [] };
 }
 
+const CANONICAL_DATE_STYLE = '9 Dec';
+const NON_CANONICAL_DATE_STYLES = new Set(['Dec 9', 'December 9', '12/9/26', '2026-12-09']);
+
+export function crossRouteDateFindings(rows) {
+  const byViewport = new Map();
+  for (const r of rows) {
+    const dates = r?.drawn?.dates;
+    if (!dates?.length) continue;
+    const vp = r.viewport ?? 'computer';
+    if (!byViewport.has(vp)) byViewport.set(vp, []);
+    byViewport.get(vp).push(r);
+  }
+  const out = [];
+  for (const [viewport, group] of byViewport) {
+    const styles = new Set();
+    for (const r of group) for (const d of r.drawn.dates) styles.add(d.style);
+    const hasConflict = styles.size > 1;
+    for (const r of group) {
+      const items = [];
+      for (const d of r.drawn.dates) {
+        if (NON_CANONICAL_DATE_STYLES.has(d.style) || (hasConflict && d.style !== CANONICAL_DATE_STYLE))
+          items.push(`date style "${d.style}" conflicts across APP routes (standard is "${CANONICAL_DATE_STYLE}")`);
+      }
+      if (items.length) out.push({ target: r.target, viewport, items: [...new Set(items)] });
+    }
+  }
+  return out;
+}
+
+export function applyCrossRouteDates(rows) {
+  const hits = crossRouteDateFindings(rows);
+  if (!hits.length) return rows;
+  const byKey = new Map(hits.map((h) => [`${h.target}|${h.viewport}`, h.items]));
+  for (const r of rows) {
+    const items = byKey.get(`${r.target}|${r.viewport ?? 'computer'}`);
+    if (!items?.length) continue;
+    r.findings ??= {};
+    r.findings['dates-cross-route'] = [...new Set([...(r.findings['dates-cross-route'] ?? []), ...items])];
+  }
+  return rows;
+}
+
 const ARTICLE_ROUTE = /^\/(?:helpdetail|terms|privacy|rulebook|developers|notice|about-us|partner|kit)(?:\/|$)/;
 
 export function antiSlopFindings(drawn, { route = '', viewport = 'computer' } = {}) {

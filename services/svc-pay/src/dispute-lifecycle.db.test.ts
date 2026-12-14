@@ -112,7 +112,7 @@ describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => 
     return pay.getPayment(authorized.id);
   }
 
-  const wide = () => ({ from: new Date(Date.now() - 24 * 3600_000), to: new Date(Date.now() + 24 * 3600_000) });
+  const wide = () => ({ from: new Date(0), to: new Date('2099-01-01T00:00:00Z') });
 
   it('a payment whose dispute was won before settlement settles in a window', async () => {
     const m = await merchant();

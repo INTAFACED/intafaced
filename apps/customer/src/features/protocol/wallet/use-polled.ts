@@ -1,9 +1,22 @@
-import { useCallback, useMemo, useState } from 'react';
+import { createContext, createElement, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../../shared/api';
 import { useBackoffPoll } from '../../../shared/backoff-poll';
 import { sameRefusal, share } from '../../../shared/same-answer';
 
+export type PolledOverride = <T>(
+  load: (signal: AbortSignal) => Promise<ApiResult<T> | null>,
+  key: string,
+  everyMs: number,
+) => { data: T | null; failure: Extract<ApiResult<T>, { ok: false }> | null; reload: () => void };
+
+const PolledOverrideContext = createContext<PolledOverride | null>(null);
+
+export function TestPolledProvider({ value, children }: { value: PolledOverride; children: ReactNode }) {
+  return createElement(PolledOverrideContext.Provider, { value }, children);
+}
+
 export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T> | null>, key: string, everyMs: number) {
+  const override = useContext(PolledOverrideContext);
   const [state, setState] = useState<{ key: string; data: T | null; failure: Extract<ApiResult<T>, { ok: false }> | null }>({
     key,
     data: null,
@@ -11,8 +24,9 @@ export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T>
   });
   const [revision, setRevision] = useState(0);
   useBackoffPoll(
-    JSON.stringify([key, everyMs, revision]),
+    override ? null : JSON.stringify([key, everyMs, revision]),
     async (signal) => {
+      if (override) return;
       try {
         const result = await load(signal);
         if (signal.aborted) return;
@@ -38,5 +52,7 @@ export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T>
   const data = state.key === key ? state.data : null;
   const failure = state.key === key ? state.failure : null;
   const reload = useCallback(() => setRevision((value) => value + 1), []);
-  return useMemo(() => ({ data, failure, reload }), [data, failure, reload]);
+  const live = useMemo(() => ({ data, failure, reload }), [data, failure, reload]);
+  if (override) return override(load, key, everyMs);
+  return live;
 }
