@@ -205,6 +205,7 @@ export function PqEvmSide(props: {
   });
 
   const read = list.resource.status === 'ready' ? list.resource.data : null;
+  const countsLoading = departures.resource.status === 'loading' || list.resource.status === 'loading';
   const usable = read ? read.addresses.filter((a) => Number(a.usableAt) * 1000 <= now) : [];
   return (
     <div data-pq-evm>
@@ -275,7 +276,7 @@ export function PqEvmSide(props: {
                 onChange={(e) => setMoveAmount(e.target.value)}
               />
               <div>
-                <PressKey off={busy !== null} busy={busy === 'move'} onPress={() => void askMove()}>
+                <PressKey off={busy !== null || countsLoading} busy={busy === 'move'} onPress={() => void askMove()}>
                   {t('evmMove')}
                 </PressKey>
               </div>
