@@ -46,6 +46,7 @@ export function MarginStep({
   held,
   draft,
   onDraft,
+  round,
 }: {
   market: VenueMarket;
   owner: string;
@@ -55,6 +56,7 @@ export function MarginStep({
   held: boolean;
   draft: LeverageDraft;
   onDraft: (draft: LeverageDraft) => void;
+  round: number;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -65,7 +67,9 @@ export function MarginStep({
   const setMode = (next: VenueMarginMode) => onDraft({ ...draft, mode: next });
   const setTimes = (next: string) => onDraft({ ...draft, times: next });
   const [result, setResult] = useState<ActionResult | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<{ text: string; round: number } | null>(null);
+  const problem = refusal?.round === round ? refusal.text : null;
+  const setProblem = (text: string | null) => setRefusal(text === null ? null : { text, round });
   const actionDraft = useRef(draftId());
 
   async function sign() {

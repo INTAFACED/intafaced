@@ -48,14 +48,12 @@ import {
   PrimaryLeverageRoutes,
   RecentOrdersRead,
   TicketBalances,
-  TicketLeverage,
   TicketRead,
   UnlistedNotice,
   type AccountRowBase,
   preloadBlotter,
 } from './desk-reads';
 import { MarketMarginStep } from './VenueFuturesDesk';
-import { NO_LEVERAGE_DRAFT, type LeverageDraft } from './MarginStep';
 
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
@@ -131,8 +129,6 @@ export function Contracts({
   const { hideBalances, events, orders: orderDefaults } = useDeskView();
   const [tifChoice, chooseTifOn] = useState<{ symbol: string; tif: VenueTimeInForce } | null>(null);
   const chosenTif = tifChoice?.symbol === market.symbol ? tifChoice.tif : null;
-  const [leverageDraftOn, setLeverageDraftOn] = useState<{ symbol: string; draft: LeverageDraft } | null>(null);
-  const leverageDraft = leverageDraftOn?.symbol === market.symbol ? leverageDraftOn.draft : NO_LEVERAGE_DRAFT;
   const limitTifOn = (shown: VenueMarket) =>
     shown.symbol === market.symbol
       ? ticketTimeInForce(chosenTif, orderDefaults, shown.timeInForce)
@@ -196,17 +192,6 @@ export function Contracts({
         )}
         {owner ? null : <WalletBar />}
         {owner ? (
-          <TicketLeverage
-            key={`lev:${market.symbol}`}
-            market={market}
-            owner={owner}
-            run={run}
-            test={status.test}
-            draft={leverageDraft}
-            onDraft={(draft) => setLeverageDraftOn({ symbol: market.symbol, draft })}
-          />
-        ) : null}
-        {owner ? (
           <TicketRead
             key={`t:${market.symbol}`}
             status={status}
@@ -225,7 +210,6 @@ export function Contracts({
             }
             feeWait={feeWait}
             handle={takeTicket}
-            leverageDraft={leverageDraft}
           />
         ) : null}
         {owner ? <WalletBar /> : null}

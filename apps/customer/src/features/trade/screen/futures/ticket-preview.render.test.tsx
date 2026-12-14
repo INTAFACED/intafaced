@@ -504,13 +504,13 @@ describe('issue 15813: leverage set at the head of the ticket, its margin before
   const summary = () => ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
 
   // Catches: the leverage setting moving back below the wallet and session blocks; the other leverage tests find it anywhere on the desk.
-  it('the leverage box and margin mode head the order ticket, before the wallet', () => {
+  it('the leverage box and margin mode sit in the order ticket, before the wallet', () => {
     world.owner = '0x1111111111111111111111111111111111111111';
     world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
     render();
     const margin = host.querySelector<HTMLElement>('[data-testid="venue-margin"]');
     expect(margin).not.toBeNull();
-    expect(margin!.nextElementSibling).toBe(ticket());
+    expect(ticket().contains(margin)).toBe(true);
     expect(
       margin!.compareDocumentPosition(host.querySelector('[data-testid="venue-wallet"]')!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
