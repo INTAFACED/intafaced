@@ -10,7 +10,7 @@ import {
   type UserVenueAccount,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
-import { dailyLossOf, nextUtcDay, startOfUtcDay } from './daily-loss.js';
+import { closedTradesLossOf, nextUtcDay, startOfUtcDay } from './daily-loss.js';
 import type { DailyLossLimitStore, DailyLossRecord, DailyLossTerms } from './daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
@@ -178,7 +178,7 @@ export class VenueDailyLossLimits {
     let asOf: string | null = null;
     try {
       const fills = await venue.fills(account, since);
-      loss = dailyLossOf(fills.value, asset);
+      loss = closedTradesLossOf(fills.value, asset);
       asOf = fills.asOf.toISOString();
     } catch {
       loss = null;
@@ -231,7 +231,7 @@ export class DailyLossGuard {
     let why: string;
     let status = 422;
     try {
-      loss = dailyLossOf((await venue.fills(account, since)).value, rec.asset);
+      loss = closedTradesLossOf((await venue.fills(account, since)).value, rec.asset);
       why = `today's loss on this account can't be counted in ${rec.asset}: a fill today paid its fee in an asset with no ${rec.asset} price here`;
     } catch {
       loss = null;

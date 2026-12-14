@@ -442,4 +442,26 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     const replayedBuy = await blockingDoor.prepare(principal, { owner, signer, intent: buy });
     expect(replayedBuy).toMatchObject({ reused: true, signed: true });
   });
+
+  // Catches: opening fees counted as today's realised loss, so a tight blocking limit refuses trades before any trade has closed; the fee and the realised result share one fill row, so only a venue round trip shows it.
+  it('a position opened today and never closed counts no loss: its opening fees are not a closed trade, so a blocking 0.1 USDC limit lets the next opening order through (#15908)', async () => {
+    at(DAY1 + 5 * 86_400_000);
+    const freshStore = new InMemoryDailyLossLimitStore();
+    const freshDoor = doorOn(freshStore);
+    const fresh = new VenueDailyLossLimits({ door: freshDoor, store: freshStore, now });
+    expect(await fresh.set(principal, { owner, limit: '0.1', mode: 'blocking' })).toMatchObject({ today: { loss: '0', reached: false } });
+    const open = order({ type: 'market', timeInForce: 'IOC', amount: a('0.1'), price: a('3100') });
+    const opened = await freshDoor.prepare(principal, { owner, signer, intent: open });
+    expect((await freshDoor.submit(principal, opened.actionKey, await sign(opened.prepared))).outcome).toMatchObject({
+      accepted: true,
+      order: { status: 'filled' },
+    });
+    const since = new Date(Date.parse(todayOf(await fresh.get(principal, owner)).since));
+    const fills = (await venue.sim.fills(account(), since)).value;
+    expect(fills.length).toBeGreaterThan(0);
+    expect(fills.every((f) => f.realisedPnl === null)).toBe(true);
+    expect(fills.some((f) => compare(f.venueFee, a('0')) > 0)).toBe(true);
+    expect(todayOf(await fresh.get(principal, owner))).toMatchObject({ loss: '0', reached: false });
+    expect((await freshDoor.prepare(principal, { owner, signer, intent: order() })).warnings).toBeUndefined();
+  });
 });
