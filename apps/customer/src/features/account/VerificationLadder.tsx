@@ -10,7 +10,7 @@ import type { PayWithdrawalTierLimits } from '@intafaced/contracts/pay-withdrawa
 import { PAY_WITHDRAWAL_TIER_LIMITS } from '@intafaced/contracts/pay-withdrawal-procedures';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 import { num } from '../../data/figures';
 import { verificationPageCopy as pageCopy } from './verification-page-copy';
 import { verificationLadderCopy as copy } from './verification-ladder-copy';

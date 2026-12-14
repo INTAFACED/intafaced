@@ -5,7 +5,7 @@ import type { ApiResult } from '../../shared/api';
 import { useMounted } from '../../shared/outside';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 import { confirmWithStepUp } from './security-step-up';
 import { BLOCKER_KEYS, DELETE_REFUSAL_KEYS, deleteStepUp, isSixDigits } from './sub-account-delete';
 import { subAccountDeleteCopy as copy } from './sub-account-delete-copy';

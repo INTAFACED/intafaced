@@ -4,7 +4,7 @@ import { defineCopy } from '../../shared/i18n';
 import { Key, PFoot, PLine, Sheet } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import { IDENTITY_REVOKE_ALL_API_KEYS } from '@intafaced/contracts/identity-revoke-all-api-keys-procedures';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 
 const copy = defineCopy('api-keys-revoke-all', {
   open: 'Revoke all keys',

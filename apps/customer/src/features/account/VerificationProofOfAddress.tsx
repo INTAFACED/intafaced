@@ -5,7 +5,7 @@ import { base64Of, kib, localToday } from '../../shared/file-base64';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { ChooseField, FileField, Key, TextField } from '@intafaced/ui/app';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 import { verificationPoaCopy as copy } from './verification-poa-copy';
 import { IDENTITY_KYC_PROOF_OF_ADDRESS_READ, IDENTITY_KYC_PROOF_OF_ADDRESS_SUBMIT } from '@intafaced/contracts/identity-kyc-procedures';
 

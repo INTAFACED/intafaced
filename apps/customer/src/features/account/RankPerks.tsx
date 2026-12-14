@@ -9,7 +9,7 @@ import { usePreferences } from '../../shared/preferences';
 import { held, useResource, type Resource } from '../../shared/resource';
 import { uiCopy, uiMessage } from '../../shared/ui-copy';
 import { useSession, type Session } from '../session';
-import { Loading } from './kit-parts';
+import { Loading } from './app-parts';
 import { accountPerks, formatXp, rankForOwner, type AccountPerks, type AccountRank } from './rank-perks-api';
 import { rankPerksCopy as copy } from './rank-perks-copy';
 

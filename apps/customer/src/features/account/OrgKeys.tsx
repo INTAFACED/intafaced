@@ -6,7 +6,7 @@ import { useSession } from '../session';
 import { RevokedReason, RevokeSheet, stateOf, type Sheet } from './ApiKeys';
 import { apiKeysCopy as copy, type ApiKeysPlainKey } from './api-keys-copy';
 import { changeRefusal, developerRoleRequestId, readDeveloperTeam, readMyOrgs, revokeOrgKey, setDeveloperRole } from './developer-keys-api';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 
 const ROLE_REFUSALS = new Set([
   'identity.developer_roles_unset',

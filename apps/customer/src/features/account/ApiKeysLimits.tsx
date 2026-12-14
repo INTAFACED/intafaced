@@ -5,7 +5,7 @@ import { num } from '../../data/figures';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
 import { apiKeysCopy as copy } from './api-keys-copy';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 
 export function ApiKeysLimits() {
   const { t } = copy.useCopy();

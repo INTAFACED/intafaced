@@ -12,7 +12,7 @@ import { useSession } from '../session';
 import { held, useResource } from '../../shared/resource';
 import { useStreamRelease } from '../../shared/media-stream';
 import { encodeQr, Key, PFoot } from '@intafaced/ui/app';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 import { verificationSelfieCopy as copy } from './verification-selfie-copy';
 import {
   IDENTITY_KYC_SELFIE_READ,

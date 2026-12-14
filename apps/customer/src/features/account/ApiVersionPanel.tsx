@@ -6,7 +6,7 @@ import { useResource } from '../../shared/resource';
 import { ChooseField, Icon, Key, Panel, PLine, Row, Rows, Skel } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import { apiVersionCopy as copy } from './api-version-copy';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 
 type Refused = 'refused.version.unknown' | 'refused.identity.api_version_session_only';
 const NAMED: Readonly<Record<string, Refused>> = {

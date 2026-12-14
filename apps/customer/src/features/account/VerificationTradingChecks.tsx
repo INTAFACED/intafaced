@@ -3,7 +3,7 @@ import { countryOptions } from '../public';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { ChooseField, Choice, Key, TextField } from '@intafaced/ui/app';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 import { verificationTradingCopy as copy } from './verification-trading-copy';
 import { IDENTITY_KYC_TRADING_CHECKS_READ, IDENTITY_KYC_TRADING_CHECKS_RUN } from '@intafaced/contracts/identity-kyc-procedures';
 

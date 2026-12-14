@@ -22,7 +22,7 @@ import {
 import '@intafaced/ui/app/parts-account.css';
 import { AppScope } from '../../shared/app-system';
 import { useSession } from '../session';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 import { ShortReference } from '../../shared/ShortReference';
 import { useResource } from '../../shared/resource';
 import { verificationCopy as copy } from './verification-copy';

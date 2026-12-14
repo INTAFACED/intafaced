@@ -3,7 +3,7 @@ import { Icon, Key, Note, Panel, PFoot, PLine, Row, Skel, StatusWord } from '@in
 import { type KycCase, type KycCaseState } from '@intafaced/contracts/identity-kyc-cases';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../shared/time';
 import { verificationCasesCopy as copy } from './verification-cases-copy';

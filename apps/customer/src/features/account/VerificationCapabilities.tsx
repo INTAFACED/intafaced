@@ -5,7 +5,7 @@ import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { verificationCapabilitiesCopy as copy } from './verification-capabilities-copy';
 import { IDENTITY_KYC_CAPABILITIES_GET } from '@intafaced/contracts/identity-kyc-procedures';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 
 const toneOf: Record<KycCapabilityState, 'done' | 'waiting' | 'plain'> = {
   unrequested: 'plain',

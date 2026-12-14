@@ -6,7 +6,7 @@ import { Lines, Note, Panel, PLine, Row, Rows } from '@intafaced/ui/app';
 import type { ApiClient } from '../../shared/api';
 import { useResource, type Resource } from '../../shared/resource';
 import { useSession } from '../session';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 import { membershipCopy as copy } from './membership-copy';
 
 type MembershipOffer = z.infer<typeof membershipOfferSchema>;

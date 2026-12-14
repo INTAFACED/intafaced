@@ -8,7 +8,7 @@ import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
 import { AccountAppeals } from './AccountAppeals';
 import { accountStatusCopy as copy } from './account-status-copy';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 import { verificationCapabilitiesCopy } from './verification-capabilities-copy';
 
 export function AccountStatus() {

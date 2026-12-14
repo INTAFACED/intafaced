@@ -6,7 +6,7 @@ import type { ApiClient, ApiResult } from '../../shared/api';
 import { defineCopy } from '../../shared/i18n';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../shared/time';
 

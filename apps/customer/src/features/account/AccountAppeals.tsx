@@ -9,7 +9,7 @@ import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
 import { appealsCopy as copy } from './appeals-copy';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 
 const APPEALABLE = new Set<AccountRestriction['kind']>(['trading_restricted']);
 const OPEN = new Set<Appeal['status']>(['submitted', 'in_review']);

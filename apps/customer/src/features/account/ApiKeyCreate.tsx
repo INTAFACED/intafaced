@@ -42,7 +42,7 @@ import {
   type Factor,
   type Preset,
 } from './developer-keys-api';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 import type { Subaccount } from './subaccount-guards';
 
 const PRESETS: readonly Preset[] = ['read', 'trade', 'lead', 'copy', 'custom'];

@@ -3,7 +3,7 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useSession } from '../session';
 import { held, useResource } from '../../shared/resource';
 import { useInterval, useTimeout } from '../../shared/outside';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 import { verificationAttemptsCopy as copy } from './verification-attempts-copy';
 import { IDENTITY_KYC_ATTEMPTS_READ } from '@intafaced/contracts/identity-kyc-procedures';
 

@@ -6,7 +6,7 @@ import type { ApiClient, ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
 import { apiKeysCopy as copy } from './api-keys-copy';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 
 const readAccountUsage = (api: ApiClient, signal: AbortSignal): Promise<ApiResult<AccountUsageOutput>> =>
   api.plain('edge', '/rate-limits/usage', accountUsageOutputSchema, { signal });

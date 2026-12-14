@@ -8,7 +8,7 @@ import { Key, PFoot, PLine, Row } from '@intafaced/ui/app';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 import { FEATURE_REFUSAL_KEYS, type Feature } from './sub-account-features';
 import { subAccountFeaturesCopy as copy } from './sub-account-features-copy';
 

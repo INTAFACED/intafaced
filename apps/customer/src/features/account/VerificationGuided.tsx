@@ -20,7 +20,7 @@ import type { ApiResult } from '../../shared/api';
 import { base64Of, kib } from '../../shared/file-base64';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 import { ChooseField, FileField, Key, Mark, Panel, PFoot, PLine, Row, Sheet, Skel, StatusWord, TextField } from '@intafaced/ui/app';
 import { verificationPageCopy as pageCopy } from './verification-page-copy';
 import { verificationGuidedCopy as copy } from './verification-guided-copy';

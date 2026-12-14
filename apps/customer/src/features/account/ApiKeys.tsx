@@ -25,7 +25,7 @@ import {
 import '@intafaced/ui/app/parts-account.css';
 import { AppScope } from '../../shared/app-system';
 import { apiKeysCopy as copy, type ApiKeysPlainKey } from './api-keys-copy';
-import { Failure } from './kit-parts';
+import { Failure } from './app-parts';
 import { capRefusal, changeRefusal, readDeveloperKeys, readKeySubaccounts, revokeDeveloperKey } from './developer-keys-api';
 import { OrgKeys } from './OrgKeys';
 import { ApiVersionPanel } from './ApiVersionPanel';

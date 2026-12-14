@@ -1,7 +1,7 @@
 import { accountStatusSchema } from '@intafaced/contracts/identity-account-status';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Failure, Loading } from './kit-parts';
+import { Failure, Loading } from './app-parts';
 import { RestrictionList } from './AccountStatus';
 import { accountStatusCopy as copy } from './account-status-copy';
 import { callAs } from '../../shared/api';

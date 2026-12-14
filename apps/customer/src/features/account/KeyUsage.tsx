@@ -1,12 +1,13 @@
 import { keyUsageOutputSchema, type KeyUsageOutput } from '@intafaced/contracts/api-rate-limits';
-import { Key, Lines, Panel, PFoot, PLine } from '@intafaced/ui/app';
-import { dates } from '../../data';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { defineCopy } from '../../shared/i18n';
-import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
+import { Button } from '@intafaced/ui/lit';
+import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { Failure, Loading } from './kit-parts';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 const keyUsageCopy = defineCopy('api-key-usage', {
   title: 'Usage',
@@ -35,17 +36,18 @@ export function KeyUsage({ keyId }: { keyId: string }) {
   const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readKeyUsage(api, keyId, signal), `key-usage:${userId}:${keyId}`);
-  const at = (iso: string) => dates.stamp(iso, timeZone);
+  const at = (iso: string) => stamp(iso, timeZone);
   const usage = resource.status === 'ready' ? resource.data : null;
   return (
-    <Panel title={t('title')} headingId="api-key-usage" testId="security__card">
-      <PLine>{t('lead')}</PLine>
+    <section data-testid="security__card" aria-labelledby="api-key-usage">
+      <h2 id="api-key-usage">{t('title')}</h2>
+      <p className="lt-hint">{t('lead')}</p>
       {resource.status === 'loading' && <Loading label={t('loading')} />}
       {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
       <div role="region" aria-label={t('limits')}>
         {usage?.state === 'counted' && (
-          <Lines
-            lines={[
+          <KeyValue
+            rows={[
               {
                 label: t('used'),
                 value: (
@@ -67,29 +69,23 @@ export function KeyUsage({ keyId }: { keyId: string }) {
             ]}
           />
         )}
-        {usage?.state === 'none' && (
-          <PLine>
-            <span data-testid="api-keys__usage-none">{t('none')}</span>
-          </PLine>
-        )}
+        {usage?.state === 'none' && <p data-testid="api-keys__usage-none">{t('none')}</p>}
         {usage && (
-          <PLine>
-            <span data-testid="api-keys__usage-as-of">
-              <span data-testid="api-keys__limits-as-of">
-                <time dateTime={usage.asOf}>{t('asOf', { at: dates.stamp(usage.asOf, timeZone, Date.now(), true) })}</time>
-              </span>
+          <p data-testid="api-keys__usage-as-of">
+            <span data-testid="api-keys__limits-as-of">
+              <time dateTime={usage.asOf}>{t('asOf', { at: stamp(usage.asOf, timeZone, Date.now(), true) })}</time>
             </span>
-          </PLine>
+          </p>
         )}
       </div>
-      <PFoot>
-        <Key variant="grey" onClick={reload} disabled={resource.status === 'loading'}>
+      <div className="lt-actions">
+        <Button tone="secondary" onClick={reload} disabled={resource.status === 'loading'}>
           {t('refresh')}
-        </Key>
-        <a className="app-link" href="/developers/rate-limits">
+        </Button>
+        <a className="lt-link" href="/developers/rate-limits">
           {t('limitsLink')}
         </a>
-      </PFoot>
-    </Panel>
+      </div>
+    </section>
   );
 }
