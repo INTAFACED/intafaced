@@ -19,6 +19,11 @@ const WAITED = hex('c', 40);
 const WAITING = hex('d', 40);
 const state = { read: 'off' as 'off' | 'on' | 'failed', limit: 'ok' as 'ok' | 'failed', left: '30', sent: Promise.resolve() };
 const failed = { ok: false as const, reason: 'error' as const, code: 'TEST.down' };
+let held: Promise<void> | null = null;
+let release = () => {};
+const hold = () => {
+  held = new Promise((done) => (release = () => ((held = null), done())));
+};
 
 const sessionApi = {
   call: async (record: { path: string }) => {
@@ -61,6 +66,7 @@ const sessionApi = {
   rest: async (path: string) => {
     if (path === '/venue/status') return { ok: true, data: { enabled: true, available: true, test: true, venue: { id: 'TEST-venue' } } };
     if (path === '/venue/agents') return { ok: true, data: { value: [] } };
+    if (path === '/venue/departures' && held) await held;
     if (path === '/venue/departures')
       return {
         ok: true,
@@ -211,7 +217,63 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
       sessionStorage.clear();
     }
   });
+
+  // Catches: a withdraw or move key pressed while the venue's list of what left the account is still loading refusing with
+  // "could not be read" though nothing failed; types and the live journey miss it because it needs the read to land after the click.
+  it('waits for the list of what left the account before Withdraw or Move can be pressed, never calling a loading read unreadable', async () => {
+    await open('on');
+    hold();
+    const opened = async (name: string, scope: string) => {
+      const key = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name);
+      await act(async () => key?.click());
+      await vi.waitFor(async () => {
+        await act(async () => {});
+        expect(host.querySelector(`${scope} [role="dialog"]`)).not.toBeNull();
+      });
+    };
+    const unreadWords = 'could not be read, so nothing was prepared';
+
+    await opened('Withdraw', '[data-pq-withdraw]');
+    await type('Amount to withdraw', '5');
+    await type('Another address', WAITING);
+    for (const name of ['Withdraw to this address', 'Withdraw to another address']) {
+      const key = [...host.querySelectorAll<HTMLButtonElement>('[data-pq-withdraw] button')].find((b) => b.textContent === name);
+      await act(async () => key?.click());
+      expect(host.textContent, `${name} pressed while the list loads`).not.toContain(unreadWords);
+      expect(key?.getAttribute('aria-disabled'), `${name} waits while the list loads`).toBe('true');
+    }
+    await act(async () => release());
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(host.querySelector(`[data-pq-withdraw-to="${WAITED}"] button`)?.getAttribute('aria-disabled')).toBeNull();
+    });
+
+    await open('on');
+    hold();
+    await opened('Withdraw', '[data-pq-withdraw]');
+    await opened('HyperEVM side', '[data-pq-evm]');
+    await type('Amount to move', '5');
+    const move = host.querySelector<HTMLButtonElement>('[data-pq-evm-move] button');
+    await act(async () => move?.click());
+    expect(host.textContent, 'Move pressed while the list loads').not.toContain(unreadWords);
+    expect(move?.getAttribute('aria-disabled'), 'Move waits while the list loads').toBe('true');
+    await act(async () => release());
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(host.querySelector('[data-pq-evm-move] button')?.getAttribute('aria-disabled')).toBeNull();
+    });
+  });
 });
+
+async function type(label: string, value: string) {
+  const named = [...host.querySelectorAll<HTMLLabelElement>('label[for]')].find((l) => l.textContent?.includes(label));
+  const field = named ? (document.getElementById(named.htmlFor) as HTMLInputElement | null) : null;
+  if (!field) throw new Error(`no ${label} field`);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
 
 async function press(name: string) {
   const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name);
