@@ -513,7 +513,9 @@ test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": 
   }
   // It suggests a pause or the person's own cool-down rule, and makes no buy or sell call.
   await expect(answer.getByTestId('coach-suggest')).toContainText('take a pause, or set your own cool-down after a loss');
-  await expect(answer).not.toContainText(/\b(buy|sell|long|short)\b/i);
+  await expect(answer.getByTestId('coach-suggest')).toContainText('The Coach makes no buy or sell call.');
+  const answerText = (await answer.innerText()).replace('The Coach makes no buy or sell call.', '');
+  expect(answerText).not.toMatch(/\b(buy|sell|long|short)\b/i);
   // The stub engine bills 0, and nothing on the answer says TEST in any case: no TEST mark, and the stub's own text
   // (`mock:<model>:<hash>`, its model named test-engine on the stack) is not shown as the Coach's words.
   await expect(answer.getByTestId('venue-test')).toHaveCount(0);
