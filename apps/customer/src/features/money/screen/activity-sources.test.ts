@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillParts, perpFillOf, typeOf, venueLines, type SourceLine, type VenueOrderRead } from './activity-sources';
+import { fillParts, typeOf, venueLines, type SourceLine, type VenueOrderRead } from './activity-sources';
 
 describe('venueLines', () => {
   it('a fill is one trade line with what was paid and the fee, as the venue records them', () => {
@@ -99,17 +99,10 @@ describe('fillParts', () => {
       ['perp-buy', true, '1', 'XJRN-PERP', 'sim-fill-2'],
       ['fee', false, '0.05', 'USDC', 'sim-fill-2'],
     ]);
-    expect(perpFillOf(lines[0]!)).toEqual({
-      market: 'XJRN-PERP',
-      move: { side: 'long', turn: 'opened' },
-      closing: false,
-      result: null,
-      shown: { amount: '0.05', asset: 'USDC', up: false },
-    });
   });
 
-  // Catches: a closing perp fill shown as its notional or its fee in place of what the venue says it made; only this pure read checks the realised result is chosen over the fee.
-  it('a perp closing fill shows what the venue says it made, never the notional (#15941)', () => {
+  // Catches: a closing perp fill drawn as coin sold and notional got; only this pure read of the parts checks a contract sale moves no coin.
+  it('a perp closing fill sells a contract: no coin leaves and no notional comes in (#15941)', () => {
     const lines = venueLines(
       [
         {
@@ -124,12 +117,10 @@ describe('fillParts', () => {
       [],
       'TEST venue',
     );
-    expect(perpFillOf(lines[0]!)).toMatchObject({
-      move: { side: 'long', turn: 'closed' },
-      closing: true,
-      result: '4',
-      shown: { amount: '4', asset: 'USDC', up: true },
-    });
+    expect(parts(lines, null)).toEqual([
+      ['perp-sell', false, '1', 'XJRN-PERP', 'c1'],
+      ['fee', false, '0.05', 'USDC', 'c1'],
+    ]);
   });
 });
 
