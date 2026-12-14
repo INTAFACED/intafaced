@@ -24,8 +24,9 @@ export function useHeldSearch() {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [kind, setKind] = useState<Kind>('all');
+  const [watchPage, setWatchPage] = useState(0);
   const counted = useRef<string | null>(null);
-  return { open, setOpen, used, setUsed, query, setQuery, active, setActive, kind, setKind, counted };
+  return { open, setOpen, used, setUsed, query, setQuery, active, setActive, kind, setKind, watchPage, setWatchPage, counted };
 }
 
 export type Held = ReturnType<typeof useHeldSearch>;
@@ -35,6 +36,7 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const { open, setOpen, used, setUsed, query, setKind } = held;
   useWhenSet(open || null, () => {
     inputRef.current?.focus();
@@ -42,20 +44,28 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
   const passingThrough = useLocation().split('?')[0] === '/';
 
   function show() {
-    if (!open) setKind('all');
+    if (!open) {
+      returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
+      setKind('all');
+    }
     setUsed(true);
     setOpen(true);
   }
-  function close() {
+  function close(restoreFocus = false) {
     setOpen(false);
+    if (restoreFocus) {
+      const target = returnFocusRef.current?.isConnected ? returnFocusRef.current : triggerRef.current;
+      target?.focus();
+    }
   }
 
   useEventListener<globalThis.KeyboardEvent>(window, 'keydown', (event) => {
     const slash =
       event.key === '/' && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.altKey && !typingTarget(event.target);
-    if (slash || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
+    const chord = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k';
+    if (slash || chord) {
       event.preventDefault();
-      if (open && !slash && inputRef.current === document.activeElement) return close();
+      if (open && chord) return close(true);
       inputRef.current?.focus();
       inputRef.current?.select();
       show();
@@ -68,7 +78,7 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
   useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
     if (event.target instanceof Node && !boxRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) close();
   });
-  useEventListener(open && !passingThrough ? window : null, 'popstate', close);
+  useEventListener(open && !passingThrough ? window : null, 'popstate', () => close());
 
   return (
     <div className="tb-search-host">
@@ -83,7 +93,15 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
       />
       {used && open && (
         <Suspense fallback={null}>
-          <Finder held={held} helpCap={helpCap} inputRef={inputRef} boxRef={boxRef} triggerRef={triggerRef} close={close} />
+          <Finder
+            held={held}
+            helpCap={helpCap}
+            inputRef={inputRef}
+            boxRef={boxRef}
+            triggerRef={triggerRef}
+            close={() => close()}
+            closeAndFocus={() => close(true)}
+          />
         </Suspense>
       )}
     </div>
