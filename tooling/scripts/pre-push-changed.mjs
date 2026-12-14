@@ -25,8 +25,17 @@ const TEST = /\.(?:test|spec|node-test|compare)\.[cm]?[jt]sx?$/;
 const VITEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const DATABASE_TEST = /\.(?:pg|db|sql)\.(?:test|spec)\./;
 const GENERIC_STEM = /^(?:index|types|constants|utils|helpers)$/;
-const MAX_RELATED_TESTS = 12;
+const MAX_RELATED_TESTS = 24;
 const MAX_TOOLING_TESTS = 20;
+const WORKFLOW_GUARD_TESTS = [
+  'tooling/ci/rules-from-main.test.mjs',
+  'tooling/ci/setup-node-cache.test.mjs',
+  'tooling/ci/turbo-cache-keys.test.mjs',
+  'tooling/ci/workflow-concurrency.test.mjs',
+  'tooling/ci/workflow-group-width.test.mjs',
+  'tooling/ci/workflow-writes.test.mjs',
+];
+const SHARED_RENDER_SOURCES = /^(?:apps\/customer\/src\/(?:app|shared|styles|theme)\/|packages\/ui\/src\/)/;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/#-]/g, '\\$&');
 
 function besideTests(dir, present, siblings, { packageTests = [], readSource = () => '' } = {}) {
@@ -43,6 +52,9 @@ function besideTests(dir, present, siblings, { packageTests = [], readSource = (
         const parent = basename(dirname(f));
         const token = GENERIC_STEM.test(stem) ? `${parent}/${stem}` : stem;
         stems.push(new RegExp(`(?:from\\s+|import\\s*\\(|vi\\.mock\\s*\\()\\s*['"][^'"\\n]*\\/${escapeRe(token)}(?:\\.[cm]?[jt]sx?)?['"]`));
+        if (stem === 'index' && parent && parent !== 'src') {
+          stems.push(new RegExp(`(?:from\\s+|import\\s*\\(|vi\\.mock\\s*\\()\\s*['"][^'"\\n]*\\/${escapeRe(parent)}['"]`));
+        }
       }
     }
   }
@@ -142,6 +154,15 @@ export function plan({
       id: 'ceilings',
       cmd: ['node', 'tooling/ci/ceilings.mjs', ...(base ? ['--base', base] : [])],
       fix: 'bring each count named above under its ceiling in tooling/ci/ceilings.json (ceilings never rise); check again: node tooling/ci/ceilings.mjs',
+    });
+  if (
+    has('tooling/ci/brand-scan.mjs') &&
+    under(present, /^(?:apps\/(?:customer|admin|invitation)\/(?:src\/|index\.html$|public\/)|packages\/(?:ui|i18n)\/src\/|docs\/)/)
+  )
+    checks.push({
+      id: 'brand',
+      cmd: ['node', 'tooling/ci/brand-scan.mjs'],
+      fix: 'remove each partner or model-vendor name named above from user-facing copy (Doctrine §0.7); check again: node tooling/ci/brand-scan.mjs',
     });
   if (has('tooling/ci/look-drift.mjs') && under(present, /^(?:apps\/customer\/|packages\/ui\/src\/lit\/).+\.(?:css|tsx?|mjs)$/))
     checks.push({
@@ -315,18 +336,23 @@ export function plan({
       });
   }
   const tooling = toolingTestsOf(changed, has, needsBuild, { toolingTests, readSource }).filter((f) => !runsAlone(f));
-  if (tooling.length)
+  if (tooling.length) {
+    const concurrency = tooling.length > 1 && jobs ? Math.min(Math.max(jobs, 1), 4) : 1;
     checks.push({
       id: 'tooling tests',
-      cmd: ['node', '--test', '--test-concurrency=1', ...tooling],
+      cmd: ['node', '--test', `--test-concurrency=${concurrency}`, ...tooling],
       fix: `make each failing test named above pass (fix the code it checks, or the test if the test is wrong); check again: node --test ${tooling.join(' ')}`,
     });
+  }
   return checks;
 }
 
 export function toolingTestsOf(changed, has, needsBuild = {}, { toolingTests = [], readSource = () => '' } = {}) {
   const out = new Set();
   const stems = [];
+  if (changed.some((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f))) {
+    for (const t of WORKFLOW_GUARD_TESTS) if (has(t) && !(t in needsBuild)) out.add(t);
+  }
   for (const f of changed) {
     if (!/^tooling\/.*\.mjs$/.test(f) || /(?:^|\/)(?:node_modules|dist|\.turbo)\//.test(f)) continue;
     const own = f.endsWith('.test.mjs') ? [f] : [f.replace(/\.mjs$/, '.test.mjs'), `${dirname(f)}.test.mjs`];
@@ -501,7 +527,10 @@ function renderPlan(git, base, changed) {
       for (const p of piecesOfSource(text)) filePieces.add(p);
     }
   }
-  const picked = pickRecordings({ recordings, changedPieces, filePieces });
+  let picked = pickRecordings({ recordings, changedPieces, filePieces });
+  if (!picked.length && sources.some((f) => SHARED_RENDER_SOURCES.test(f))) {
+    picked = [...recordings.keys()].sort().slice(0, MAX_PARTS);
+  }
   let unrecorded = [];
   try {
     const routes = JSON.parse(
