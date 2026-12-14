@@ -1,16 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
-
-vi.mock('../features/session/session', async (original) => {
-  const real = await original<typeof import('../features/session/session')>();
-  const api = { query: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
-  return { ...real, useSession: () => ({ session: null, restoring: false, api }) as never, useApi: () => api as never };
-});
-
+import { expect, it } from 'vitest';
+import { TestSessionProvider } from '../features/session';
 import { barSlot } from '../shared/bar-slots';
 import { TopBar } from './TopBar';
+
+const api = { query: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,7 +16,7 @@ it("draws the logo menu and the account in a room's own bar while there is one, 
   const room = (own: boolean) =>
     act(() =>
       root.render(
-        <>
+        <TestSessionProvider value={{ session: null, restoring: false, api }}>
           <TopBar door="Trade" path="/trade/perps" onSignOut={() => undefined} />
           {own ? (
             <header data-testid="room-bar">
@@ -29,7 +25,7 @@ it("draws the logo menu and the account in a room's own bar while there is one, 
               <span ref={barSlot.account} />
             </header>
           ) : null}
-        </>,
+        </TestSessionProvider>,
       ),
     );
   const own = () => host.querySelector('[data-testid="room-bar"]')!;

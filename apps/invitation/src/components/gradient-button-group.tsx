@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { animate, useMotionValue } from 'motion/react';
+import { useState } from 'react';
 import * as motion from 'motion/react-client';
 import { useReducedMotion } from 'motion/react';
 
@@ -54,17 +53,6 @@ interface GradientButtonGroupProps {
 
 function InnerButtonOverlay({ isOverlayActive, isDarkMode }: { isOverlayActive: boolean; isDarkMode: boolean }) {
   const reduceMotion = useReducedMotion();
-  const overlayProgress = useMotionValue(isOverlayActive ? 1 : 0);
-
-  useEffect(() => {
-    const controls = animate(overlayProgress, isOverlayActive ? 1 : 0, {
-      delay: reduceMotion ? 0 : isOverlayActive ? 0.02 : 0,
-      duration: reduceMotion ? 0 : isOverlayActive ? 0.18 : 0.14,
-      ease: 'easeOut',
-    });
-
-    return () => controls.stop();
-  }, [isOverlayActive, overlayProgress, reduceMotion]);
 
   return (
     <motion.span

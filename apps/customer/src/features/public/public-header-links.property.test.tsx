@@ -2,14 +2,11 @@ import fc from 'fast-check';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const state: { session: { userId: string } | null; restoreFailed: boolean } = { session: null, restoreFailed: false };
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  return { ...real, useSession: () => ({ ...state }) };
-});
-
 import { findRoom } from '../../app/navigation';
+import { TestSessionProvider } from '../session';
 import { PublicHeader } from './PublicRoutes';
+
+const state: { session: { userId: string } | null; restoreFailed: boolean } = { session: null, restoreFailed: false };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -54,7 +51,13 @@ describe('the public header links only to rooms (#13854)', () => {
         vi.stubGlobal('location', { search: query, pathname: page, hash: '' });
         state.session = who === 'signed-in' ? { userId: '11111111-1111-4111-8111-111111111111' } : null;
         state.restoreFailed = who === 'restore-failed';
-        const addresses = inAppAddresses(renderToString(<PublicHeader path={page} />));
+        const addresses = inAppAddresses(
+          renderToString(
+            <TestSessionProvider value={{ ...state }}>
+              <PublicHeader path={page} />
+            </TestSessionProvider>,
+          ),
+        );
         expect(addresses.length).toBeGreaterThan(0);
         const lost = addresses.filter((address) => findRoom(address) === undefined);
         expect(lost, `${page}${query} as ${who}`).toEqual([]);

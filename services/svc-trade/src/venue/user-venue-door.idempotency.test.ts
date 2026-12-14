@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, beforeEach } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -13,6 +13,25 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, orderKeyOfIdempotencyKey, parseOrdersPageMax } from './user-venue-door.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+let testNowMs = TEST_NOW_MS;
+const nextNow = () => {
+  testNowMs += 1_000;
+  vi.setSystemTime(testNowMs);
+  return new Date(testNowMs);
+};
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(testNowMs);
+});
+beforeEach(() => {
+  testNowMs += 60_000;
+  vi.setSystemTime(testNowMs);
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
+
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111d5';
 const principal = {
@@ -22,7 +41,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 24 * 3_600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade J-developer-05')));
@@ -87,7 +106,7 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
         store,
         stepUp: noStepUp,
         builder: null,
-        now: () => new Date(),
+        now: nextNow,
         listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
         ordersPageMax,
         slippageCapBps: null,
@@ -238,7 +257,7 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
       store,
       stepUp: noStepUp,
       builder: null,
-      now: () => new Date(),
+      now: nextNow,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,

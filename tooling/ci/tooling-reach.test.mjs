@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { classify, narrowed } from './ci-affected.mjs';
 import { CANARY, journeyTouch, mayBeQuiet, pullPick, quietTooling } from './journey-touch.mjs';
-import { checkoutTree, commitTree, covers, jobsText, namedPaths, reachOf, readersOf, scanReach } from './tooling-reach.mjs';
+import { checkoutTree, commitTree, covers, jobsText, namedPaths, reachOf, readerFilesOf, readersOf, scanReach } from './tooling-reach.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const own = checkoutTree(ROOT);
@@ -173,19 +173,53 @@ test('planted fault 2: a tooling file a package test reads still runs that test;
   });
 });
 
-test('a change that reaches journeys or the unit-test jobs keeps full tests; an unreached tooling file narrows even beside product, journey or Rust files', () => {
+test('a change that reaches the unit-test jobs keeps full tests; non-unit-test tooling narrows to its own readers while journeys stay covered', () => {
   const reach = scan();
   for (const files of [
-    ['tooling/ci/journey-touch.mjs'],
-    ['tooling/scripts/local-test-stack.mjs'],
+    ['tooling/ci/ci-affected.mjs'],
+    ['tooling/infra/postgres-init/01-service-schemas.sql'],
     ['.github/workflows/ci.yml'],
     ['tooling/ci/test-shards.mjs'],
     ['tooling/ci/test-shards.mjs', 'services/svc-bank/src/a.ts'],
     ['tooling/pay-sim/src/simulator.ts'],
+    ['tooling/vitest/budget.mjs'],
+    ['tooling/vitest/timed-shard.mjs'],
+    ['tooling/ci/test-file-seconds.json'],
   ]) {
     assert.deepEqual(narrowed(files, { reach }), [], JSON.stringify(files));
     assert.deepEqual(classify(files, { reach }), classify(files, { reach: null }), `${JSON.stringify(files)}: as with no scan`);
   }
+  for (const files of [
+    ['docs/agents/testing.md', 'AGENTS.md', '.claude/rules/design.md'],
+    ['tooling/ci/journey-carry.mjs', 'tooling/ci/journey-seal.mjs', 'tooling/ci/journey-touch.mjs'],
+    ['.github/workflows/look-pr.yml'],
+    ['tooling/scripts/pre-push-changed.mjs'],
+  ]) {
+    assert.deepEqual(classify(files, { reach, tree: own }), { full: false, affected: false, rust: false }, JSON.stringify(files));
+  }
+  assert.notEqual(journeyTouch(['tooling/ci/journey-touch.mjs'], undefined, null, null, reach.journeys).mode, 'none');
+  assert.notEqual(journeyTouch(['tooling/scripts/local-test-stack.mjs'], undefined, null, null, reach.journeys).mode, 'none');
+  assert.deepEqual(classify(['tooling/ci/desk-perf/desk-perf.mjs'], { reach, tree: own }), {
+    full: false,
+    affected: true,
+    rust: false,
+  });
+  assert.deepEqual(classify(['tooling/ci/desk-perf/busy-feed.mjs'], { reach, tree: own }), {
+    full: false,
+    affected: true,
+    rust: false,
+  });
+  assert.deepEqual(readerFilesOf(['tooling/ci/desk-perf/desk-perf.mjs'], own), {
+    'tooling/ci/desk-perf/desk-perf.mjs': ['apps/customer/src/features/trade/screen/perps/perps-chart.render.test.tsx'],
+  });
+  assert.deepEqual(readerFilesOf(['tooling/ci/desk-perf/busy-feed.mjs'], own), {
+    'tooling/ci/desk-perf/busy-feed.mjs': ['apps/customer/src/features/trade/screen/perps/perps-chart.render.test.tsx'],
+  });
+  assert.equal(classify(['tooling/ci/lint-ratchet.mjs'], { reach, tree: own }).affected, true);
+  assert.ok(
+    (readerFilesOf(['tooling/ci/lint-ratchet.mjs'], own)['tooling/ci/lint-ratchet.mjs'] ?? []).includes('packages/i18n/src/i18n.test.ts'),
+    'transitive tooling import lint-ratchet -> count-rule reaches packages/i18n test reader',
+  );
   assert.deepEqual(narrowed(['tooling/ci/gates.mjs', 'services/svc-bank/src/a.ts'], { reach }), ['tooling/ci/gates.mjs']);
   assert.deepEqual(classify(['tooling/ci/gates.mjs', 'services/svc-bank/src/a.ts'], { reach }), {
     full: false,

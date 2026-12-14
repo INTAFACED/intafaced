@@ -5,6 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../../data/types';
 import type { SocketLike } from '../../../shared/live-socket';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const world = vi.hoisted(() => ({
   markets: { status: 'loading' } as unknown,
   candles: { status: 'ready', data: [], asOf: 0 } as unknown,
@@ -64,14 +73,14 @@ vi.mock('./market-state', async (original) => ({
   ...(await original<typeof import('./market-state')>()),
   useMarketLifecycle: () => {
     const life = world.lifecycle as { status: string };
-    return life.status === 'ready' ? { ...life, asOf: Date.now() } : life;
+    return life.status === 'ready' ? { ...life, asOf: TEST_NOW_MS } : life;
   },
   useBookHalt: () => {
     const book = world.bookHalt as { status: string };
-    return book.status === 'ready' ? { ...book, asOf: Date.now() } : book;
+    return book.status === 'ready' ? { ...book, asOf: TEST_NOW_MS } : book;
   },
-  useServerClock: () => ({ status: 'ready', data: 0, asOf: Date.now() }),
-  useLastTrade: () => ({ status: 'ready', data: Date.now() - 5_000, asOf: 0 }),
+  useServerClock: () => ({ status: 'ready', data: 0, asOf: TEST_NOW_MS }),
+  useLastTrade: () => ({ status: 'ready', data: TEST_NOW_MS - 5_000, asOf: 0 }),
 }));
 vi.mock('./history', async (original) => ({
   ...(await original<typeof import('./history')>()),
@@ -108,7 +117,7 @@ const market = (symbol: string) => ({
   open: true,
 });
 const bar = (t: number, c: string): Candle => ({ t, o: '1', h: '3', l: '1', c, v: '5', filled: false });
-const ready = (data: Candle[]) => ({ status: 'ready', data, asOf: Date.now() });
+const ready = (data: Candle[]) => ({ status: 'ready', data, asOf: TEST_NOW_MS });
 
 class FakeSocket implements SocketLike {
   onopen: SocketLike['onopen'] = null;
