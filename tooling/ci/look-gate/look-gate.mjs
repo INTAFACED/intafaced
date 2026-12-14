@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import { createDecipheriv } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
 import http from 'node:http';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -440,10 +440,11 @@ export async function roomLoaded(page, row, timeout = 8_000) {
   return false;
 }
 
-async function settle(page) {
+async function settle(page, stableMs = 450) {
   let last = '';
   let stableSince = Date.now();
   const end = Date.now() + 6_000;
+  const pollMs = stableMs <= 200 ? 50 : 75;
   while (Date.now() < end) {
     const now = await page.evaluate(
       () => `${document.documentElement.scrollHeight}:${document.body.innerText.length}:${document.querySelectorAll('*').length}`,
@@ -451,8 +452,8 @@ async function settle(page) {
     if (now !== last) {
       last = now;
       stableSince = Date.now();
-    } else if (Date.now() - stableSince >= 1_000) return true;
-    await page.waitForTimeout(150);
+    } else if (Date.now() - stableSince >= stableMs) return true;
+    await page.waitForTimeout(pollMs);
   }
   return false;
 }
@@ -469,11 +470,11 @@ export async function fitToPage(page, { tries = 6 } = {}) {
     const over = (await scrollHeight()) - height;
     if (i > 0 && over > 0 && over === excess) {
       await page.setViewportSize({ width, height: Math.max(1, floor - over) });
-      settled = await settle(page);
+      settled = await settle(page, 150);
       if (!settled) break;
       const own = await want();
       await page.setViewportSize({ width, height: own });
-      settled = await settle(page);
+      settled = await settle(page, 150);
       return { settled, fits: settled && !(await page.evaluate(drawnBelow)) };
     }
     excess = over;
@@ -482,13 +483,13 @@ export async function fitToPage(page, { tries = 6 } = {}) {
       if (regrown || full === floor) return { settled, fits: true };
       regrown = true;
       await page.setViewportSize({ width, height: floor });
-      settled = await settle(page);
+      settled = await settle(page, 150);
       if (!settled) break;
       i = 0;
       continue;
     }
     if (full !== page.viewportSize().height) await page.setViewportSize({ width, height: full });
-    settled = await settle(page);
+    settled = await settle(page, !regrown && i === 0 ? 450 : 150);
     if (!settled) break;
   }
   return { settled, fits: (await want()) === page.viewportSize().height };
@@ -694,7 +695,7 @@ async function check(context, origin, target, vpName, opts) {
   const add = (kind, items) => items.length && (row.findings[kind] = items);
   try {
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
+    await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {});
     await landed(page, target);
     if (target.admin && target.path !== '/login' && new URL(page.url()).pathname === '/login')
       add('signin', ['landed on /login: the console refused the TEST founder session (admin.mjs seals it as founder-session.ts)']);
@@ -980,7 +981,7 @@ async function checkVariant(browser, origin, target, name, setup, opts, side = n
     const page = await context.newPage();
     await prepare(page, target);
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
+    await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {});
     await landed(page, target);
     await page.addStyleTag({ content: FREEZE_CSS });
     if (setup.attr) await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
@@ -1242,7 +1243,7 @@ async function picture(browser, origin, target, vpName, side = null) {
     const page = await context.newPage();
     await prepare(page, target);
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
+    await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {});
     await landed(page, target);
     await page.addStyleTag({ content: FREEZE_CSS });
     if (!(await roomLoaded(page, { findings: {}, notes: [] }))) throw new Error("still behind the room's loader after 8 s");
@@ -1273,8 +1274,35 @@ async function pool(items, fn) {
   return out;
 }
 
-function picturesDiffer(a, b) {
+export function sameBuildDir(beforeDir, afterDir) {
+  const listFiles = (root, prefix = '') => {
+    const out = [];
+    for (const entry of readdirSync(join(root, prefix), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) out.push(...listFiles(root, rel));
+      else if (entry.isFile()) out.push(rel);
+    }
+    return out;
+  };
+  const aRoot = resolve(beforeDir);
+  const bRoot = resolve(afterDir);
+  if (!existsSync(aRoot) || !existsSync(bRoot)) return false;
+  const aFiles = listFiles(aRoot);
+  const bFiles = listFiles(bRoot);
+  if (aFiles.length === 0 || aFiles.length !== bFiles.length) return false;
+  for (let i = 0; i < aFiles.length; i++) if (aFiles[i] !== bFiles[i]) return false;
+  for (const rel of aFiles) {
+    const aPath = join(aRoot, rel);
+    const bPath = join(bRoot, rel);
+    if (statSync(aPath).size !== statSync(bPath).size) return false;
+    if (Buffer.compare(readFileSync(aPath), readFileSync(bPath)) !== 0) return false;
+  }
+  return true;
+}
+
+export function picturesDiffer(a, b) {
   if (typeof a === 'string' || typeof b === 'string') return { differ: true, diff: null };
+  if (Buffer.isBuffer(a) && Buffer.isBuffer(b) && Buffer.compare(a, b) === 0) return { differ: false, differing: 0, diff: null };
   const pa = decodePng(a);
   const pb = decodePng(b);
   if (pa.width !== pb.width || pa.height !== pb.height)
@@ -1299,6 +1327,34 @@ async function prMain(opts) {
   if (!existsSync(join(ROOT, I18N_FIXTURES)))
     throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
   const [k, n] = opts.shard;
+  const identicalBuild = !opts.parent && sameBuildDir(sides.before, sides.after);
+  if (identicalBuild) {
+    const rooms = [...(opts.routes ?? [...customerRoutes(), KIT_ROUTE]), ...venueTargets(opts.routes, null)].filter(
+      (_, i) => i % n === k - 1,
+    ).length;
+    const tag = opts.shard.join('-of-');
+    const v = policy.prVerdict({ fresh: [], litTargets: new Set(), today: new Date().toISOString().slice(0, 10) });
+    const md = [
+      `# Look gate on the rooms this pull request changes (shard ${opts.shard.join('/')})`,
+      '',
+      `${rooms} rooms skipped: before and after Customer builds are byte-identical (0 differ).`,
+      '',
+      `Verdict: **${v.mode}**. New findings on new-look pages: 0; on old-look pages (reported only): 0.`,
+      '',
+      "Findings the base already has on these rooms are main's, in the daily run's report; they block nobody here.",
+      '',
+    ].join('\n');
+    mkdirSync(opts.out, { recursive: true });
+    writeFileSync(join(opts.out, `pictures-${tag}.json`), JSON.stringify({ shard: opts.shard, rooms, reached: [] }, null, 2) + '\n');
+    writeFileSync(join(opts.out, `report-pr-${tag}.md`), md + '\n');
+    writeFileSync(
+      join(opts.out, `report-pr-${tag}.json`),
+      JSON.stringify({ verdict: v, fresh: [], restored: [], revert: null, rows: { before: [], after: [] } }, null, 2) + '\n',
+    );
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.slice(0, 900_000) + '\n');
+    console.log(md);
+    return;
+  }
   const node = await startDemoNode();
   const targets = [
     ...(opts.routes ?? [...customerRoutes(), KIT_ROUTE]).map((route) => ({
@@ -1362,7 +1418,8 @@ async function prMain(opts) {
 
   let shots, again, pictured;
   await withSides(['before', 'after'], async (origin) => {
-    const shotTasks = ['before', 'after'].flatMap((side) => targets.map((t, i) => ({ side, i, t })));
+    const ordered = targets.map((t, i) => ({ t, i })).sort((a, b) => Number(Boolean(b.t.venue)) - Number(Boolean(a.t.venue)));
+    const shotTasks = ['before', 'after'].flatMap((side) => ordered.map(({ t, i }) => ({ side, i, t })));
     const shotOut = await pool(shotTasks, async ({ side, t }) =>
       Object.fromEntries(await Promise.all(Object.keys(VIEWPORTS).map(async (vp) => [vp, await picture(browser, origin, t, vp, side)]))),
     );
