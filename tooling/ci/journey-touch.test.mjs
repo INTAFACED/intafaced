@@ -18,6 +18,7 @@ import {
   UNPLACED,
   PICK_ARTIFACT,
   afterReuse,
+  applyScopedReuse,
   checkoutJourneyTexts,
   currentPickArtifact,
   firstPullRunAt,
@@ -2469,4 +2470,59 @@ test('JUDGE_ONLY: a change only the judges read runs the CANARY, never the brows
     mixed.full.map((x) => x.path),
     ['apps/customer/src/app/App.tsx'],
   );
+});
+
+// Catches: scoped reuse skipping an excluded journey or reusing a failed ancestor run instead of clean/in-progress runs, which types, lint and quiet-carry reuse tests miss.
+test('applyScopedReuse (project-state#4915): leaves out untouched journeys from clean or running scoped runs, never excluded or failed ones', () => {
+  const REPO = 'INTAFACED/intafaced';
+  const OLD = 'a'.repeat(40);
+  const FAIL_SHA = 'b'.repeat(40);
+  const journeyFiles = new Set(['J-a-01.pw.mjs', 'J-b-01.pw.mjs', 'J-c-01.pw.mjs']);
+  const prRun = (id, sha, over = {}) => ({
+    id,
+    head_sha: sha,
+    event: 'pull_request',
+    status: 'completed',
+    conclusion: 'success',
+    path: '.github/workflows/real-app-journeys.yml',
+    repository: { full_name: REPO },
+    head_repository: { full_name: REPO },
+    ...over,
+  });
+  const pickOf = (sha, target) => ({ head: sha, pr: 42, mode: 'run', target, named: '', named_read: true });
+  const reused = new Map();
+  const going = new Map();
+  const how = applyScopedReuse({
+    target: 'J-a-01.pw.mjs J-b-01.pw.mjs J-c-01.pw.mjs',
+    reused,
+    going,
+    scoped: [
+      { sha: FAIL_SHA, excluded: ['J-a-01.pw.mjs'] },
+      { sha: OLD, excluded: ['J-a-01.pw.mjs'] },
+    ],
+    runsFor: (c) =>
+      c === FAIL_SHA
+        ? [prRun(50, FAIL_SHA, { conclusion: 'failure' })]
+        : [prRun(40, OLD, { status: 'completed', conclusion: 'success' }), prRun(41, OLD, { status: 'in_progress', conclusion: null })],
+    picksFor: (c) =>
+      c === FAIL_SHA
+        ? new Map([[50, pickOf(FAIL_SHA, 'J-a-01.pw.mjs J-b-01.pw.mjs J-c-01.pw.mjs')]])
+        : new Map([
+            [40, pickOf(OLD, 'J-a-01.pw.mjs J-b-01.pw.mjs')],
+            [41, pickOf(OLD, 'J-c-01.pw.mjs')],
+          ]),
+    journeyFiles,
+    named: [],
+    repo: REPO,
+    pr: 42,
+    self: 99,
+  });
+  assert.match(how, /scoped carry across delta/);
+  assert.equal(reused.has('J-a-01.pw.mjs'), false, 'excluded journey must re-run on head');
+  assert.equal(reused.get('J-b-01.pw.mjs'), 40, 'clean completed scoped run covers untouched journey');
+  assert.equal(reused.get('J-c-01.pw.mjs'), 41, 'in-progress scoped run covers untouched journey');
+  assert.deepEqual([...going.keys()], [41], 'only in-progress carried run is waited on');
+  const trimmed = afterReuse('J-a-01.pw.mjs J-b-01.pw.mjs J-c-01.pw.mjs', reused, how);
+  assert.equal(trimmed.mode, 'run');
+  assert.equal(trimmed.target, 'J-a-01.pw.mjs');
 });

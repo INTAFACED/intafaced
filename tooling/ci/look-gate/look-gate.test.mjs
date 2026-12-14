@@ -3,6 +3,9 @@
 // sees, and none judges what the browser never draws (a closed <details>, display: none; #9596's false red).
 // Run: node --test tooling/ci/look-gate/look-gate.test.mjs (also by the tooling-tests gate). It needs a Chromium:
 // Playwright's own, or the machine's Chrome (GitHub's runners have one); with neither it says so and skips.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEMO_ROOMS, connectDemoWallet } from '../../../apps/customer/tests/demo-world/page.mjs';
@@ -13,12 +16,14 @@ import {
   GENERATED_ID,
   HIDE_TEXT_CSS,
   LOADING,
+  bindSide,
   contrastFindings,
   fitToPage,
   focusState,
   fontFindings,
   measure,
   parkPointer,
+  serveSides,
   venueTargets,
 } from './look-gate.mjs';
 import { placeOf } from './policy.mjs';
@@ -502,4 +507,61 @@ test('the desk is drawn in each desk state as its own room, opened by the presse
     [],
     'a desk state opens on a signed-in demo room',
   );
+});
+
+// Catches: serving PR before/after builds on different ports changes window.location.origin and causes spurious
+// diffs on every PR for rooms that display the origin (/pay/receive, /developers, /uc/safe/post-quantum), or
+// mixing sides on one origin hides real diffs or leaks requests without an explicit side header.
+test('serveSides: before and after share one origin without mixing files, and reject missing or unknown sides', { skip }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'look-gate-sides-'));
+  const before = join(root, 'before');
+  const after = join(root, 'after');
+  mkdirSync(before);
+  mkdirSync(after);
+  writeFileSync(
+    join(before, 'index.html'),
+    '<!doctype html><html lang="en"><body><p id="s">before</p><p id="j"></p><p id="o"></p><script src="/side.js"></script></body></html>',
+  );
+  writeFileSync(
+    join(before, 'side.js'),
+    'document.getElementById("j").textContent="before-js";document.getElementById("o").textContent=location.origin;',
+  );
+  writeFileSync(
+    join(after, 'index.html'),
+    '<!doctype html><html lang="en"><body><p id="s">after</p><p id="j"></p><p id="o"></p><script src="/side.js"></script></body></html>',
+  );
+  writeFileSync(
+    join(after, 'side.js'),
+    'document.getElementById("j").textContent="after-js";document.getElementById("o").textContent=location.origin;',
+  );
+  const { server, origin } = await serveSides({ before, after }, [], 0);
+  try {
+    assert.equal((await fetch(origin)).status, 400, 'missing x-look-side fails closed');
+    assert.equal((await fetch(origin, { headers: { 'x-look-side': 'toString' } })).status, 400, 'unknown side fails closed');
+    const open = async (side) => {
+      const context = await browser.newContext({ viewport: { width: 400, height: 200 }, reducedMotion: 'reduce' });
+      try {
+        await bindSide(context, origin, side);
+        const page = await context.newPage();
+        await page.goto(`${origin}/`, { waitUntil: 'load' });
+        return await page.evaluate(() => ({
+          side: document.getElementById('s')?.textContent,
+          script: document.getElementById('j')?.textContent,
+          origin: document.getElementById('o')?.textContent,
+        }));
+      } finally {
+        await context.close();
+      }
+    };
+    const [a, b] = await Promise.all([open('before'), open('after')]);
+    assert.equal(a.origin, origin, 'before renders the shared origin');
+    assert.equal(b.origin, origin, 'after renders the exact same origin');
+    assert.equal(a.side, 'before', 'before context reads the before document');
+    assert.equal(b.side, 'after', 'after context reads the after document');
+    assert.equal(a.script, 'before-js', 'before context reads the before script');
+    assert.equal(b.script, 'after-js', 'after context reads the after script');
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
 });

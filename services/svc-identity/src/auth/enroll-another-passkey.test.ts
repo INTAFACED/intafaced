@@ -1,6 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { beginEnrollAnotherPasskey, enrollAnotherPasskey } from './enroll-another-passkey.js';
 import { beginEnrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
@@ -74,7 +83,7 @@ function memChallenges(seed?: { challenge: string; userId: string }): ChallengeS
         challenge: e.challenge,
         userId: e.userId,
         kind: e.kind as 'registration',
-        expiresAt: Date.now() + 60_000,
+        expiresAt: TEST_NOW_MS + 60_000,
       };
     },
   };

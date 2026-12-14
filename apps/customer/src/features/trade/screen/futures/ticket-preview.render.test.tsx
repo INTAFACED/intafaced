@@ -8,6 +8,15 @@ import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const world = vi.hoisted(() => ({
@@ -566,7 +575,7 @@ describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () 
   const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
   const summary = () => ticket().querySelector<HTMLElement>('[data-testid="venue-ticket-summary"]');
   const fundingLine = () => ticket().querySelector<HTMLElement>('[data-testid="venue-ticket-funding"]');
-  const at = new Date(Date.now() + 30 * 60_000 + 30_000).toISOString();
+  const at = new Date(TEST_NOW_MS + 30 * 60_000 + 30_000).toISOString();
   const order = () => {
     for (const [id, value] of [
       ['perps-ticket-size', '0.01'],

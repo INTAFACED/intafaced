@@ -5,8 +5,17 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const USER = '12345678-1234-4234-8234-123456789abc';
-const now = Date.now();
+const now = TEST_NOW_MS;
 const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
 const session = (n: number, lastUsedAt: string, isCurrent = false) => ({
   id: `${n}${n}${n}${n}${n}${n}${n}${n}-1111-4111-8111-111111111111`,

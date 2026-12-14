@@ -5,6 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueChartMarket } from '@intafaced/contracts/trade-venue-door';
 import type { Candle } from '../../../data/types';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const world = vi.hoisted(() => ({
   asked: [] as string[],
   marks: [] as { sampledAt: string; price: string }[],
@@ -23,7 +32,7 @@ vi.mock('../../session/session', () => {
         ok: true,
         data: {
           venueId: 'test-venue',
-          asOf: new Date().toISOString(),
+          asOf: new Date(TEST_NOW_MS).toISOString(),
           symbol: opts.query?.symbol,
           kind: 'mark',
           series: world.marks,
@@ -44,8 +53,8 @@ vi.mock('../../trade/screen/chart/candles', async (original) => ({
   ...(await original<typeof import('../../trade')>()),
   useChartCandles: () => ({
     status: 'ready',
-    data: [{ t: Math.floor(Date.now() / 900_000) * 900_000, o: '59000', h: '59000', l: '59000', c: '59000', v: '1', filled: false }],
-    asOf: Date.now(),
+    data: [{ t: Math.floor(TEST_NOW_MS / 900_000) * 900_000, o: '59000', h: '59000', l: '59000', c: '59000', v: '1', filled: false }],
+    asOf: TEST_NOW_MS,
   }),
 }));
 vi.mock('./WorkbenchChart', () => ({
@@ -82,7 +91,7 @@ const source: ChartSource = {
   venueName: 'TEST venue',
   test: true,
   intervals: ['1m', '15m', '1h'],
-  asOf: Date.now(),
+  asOf: TEST_NOW_MS,
   markets: [
     venueMarket('BTC-PERP', 'perpetual'),
     venueMarket('ETH-PERP', 'perpetual'),
@@ -142,7 +151,7 @@ const chart = () => host.querySelector('[data-testid="price-chart"]');
 
 describe('the price source on a venue chart (J-charts-desk-01 #6)', () => {
   it('a perpetual whose venue publishes its mark draws the published marks on Mark price and refuses nothing', async () => {
-    const now = Date.now();
+    const now = TEST_NOW_MS;
     world.marks = [
       { sampledAt: new Date(now - 3 * 3_600_000).toISOString(), price: '60000' },
       { sampledAt: new Date(now - 60_000).toISOString(), price: '60012' },

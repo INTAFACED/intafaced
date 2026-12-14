@@ -768,6 +768,47 @@ export function firstPullRunAt(runs, self, workflow = '.github/workflows/real-ap
   return made.length ? Math.min(...made) : null;
 }
 
+export function scopedCarryPath(sha) {
+  return join(process.env.RUNNER_TEMP || tmpdir(), `carried-scope-${sha}.json`);
+}
+
+export function applyScopedReuse({ target, reused, going, scoped, runsFor, picksFor, journeyFiles, named, repo, pr, self }) {
+  let how = null;
+  const want = String(target ?? '')
+    .split(/\s+/)
+    .filter(Boolean);
+  for (const entry of scoped ?? []) {
+    const c = entry?.sha;
+    if (!/^[0-9a-f]{40}$/.test(c)) continue;
+    const excl = new Set(entry?.excluded ?? []);
+    const runsThere = (runsFor(c) ?? []).filter((r) => r.status !== 'completed' || r.conclusion === 'success');
+    if (!runsThere.length) continue;
+    const had = pullRunsCover(runsThere, { sha: c, repo, pr, self, picks: picksFor(c, runsThere), journeyFiles, named });
+    const statusOf = new Map(runsThere.map((r) => [r.id, r.status]));
+    const use = (id) => {
+      if (statusOf.get(id) !== 'completed') going.set(id, c);
+    };
+    if (had.full) {
+      for (const f of want) {
+        if (!excl.has(f) && !reused.has(f)) {
+          reused.set(f, had.full);
+          use(had.full);
+          how = `by this pull request's clean run on ${c.slice(0, 10)} (scoped carry across delta),`;
+        }
+      }
+      continue;
+    }
+    for (const [f, id] of had.files) {
+      if (!excl.has(f) && !reused.has(f)) {
+        reused.set(f, id);
+        use(id);
+        how = `by this pull request's clean run on ${c.slice(0, 10)} (scoped carry across delta),`;
+      }
+    }
+  }
+  return how;
+}
+
 function reuseMain() {
   const target = process.env.TARGET ?? '';
   const sha = process.env.HEAD_SHA ?? '';
@@ -849,6 +890,30 @@ function reuseMain() {
             how = `by this pull request's run on ${c.slice(0, 10)}, whose runs count for this head (nothing a journeys run executes changed since),`;
           }
       }
+      let scopedEntries = [];
+      try {
+        const sp = scopedCarryPath(sha);
+        if (existsSync(sp)) {
+          const parsed = JSON.parse(readFileSync(sp, 'utf8'));
+          if (parsed?.head === sha && Array.isArray(parsed?.scoped)) scopedEntries = parsed.scoped;
+        }
+      } catch {
+        scopedEntries = [];
+      }
+      const scopedHow = applyScopedReuse({
+        target,
+        reused,
+        going,
+        scoped: scopedEntries.filter((e) => e?.sha !== sha),
+        runsFor: (c) => pullRunsOnHead(repo, c),
+        picksFor: (c, runsThere) => readPicks(repo, c, runsThere, self),
+        journeyFiles,
+        named,
+        repo,
+        pr,
+        self,
+      });
+      if (scopedHow) how = scopedHow;
     } catch (e) {
       console.error(`this pull request's earlier runs on this head couldn't be read (${printable(e.message).slice(0, 200)})`);
     }
@@ -868,7 +933,7 @@ async function carriedMain() {
   const branch = process.env.GITHUB_HEAD_REF ?? '';
   const self = Number(process.env.GITHUB_RUN_ID);
   const json = (p) => JSON.parse(ghApi(p));
-  let carry = { heads: [], lines: [] };
+  let carry = { heads: [], scoped: [], lines: [] };
   let stop = [];
   try {
     if (!/^[0-9a-f]{40}$/.test(sha) || !(pr > 0)) throw new Error('no head or pull request');
@@ -902,17 +967,36 @@ async function carriedMain() {
         return null;
       }
     };
-    carry = await carriedHeads({ head: sha, commits, compare: (a, b) => json(`repos/${repo}/compare/${a}...${b}?per_page=250`), text });
+    let map = loadMap();
+    try {
+      const built = await builtMap({
+        get: (path) => json(path.replace(/^\//, '')),
+        raw: (path) => ghApi(path.replace(/^\//, ''), 'buffer'),
+        before: mapTime(),
+        repo,
+      });
+      map = newerMap(built, map);
+    } catch {}
+    carry = await carriedHeads({
+      head: sha,
+      commits,
+      compare: (a, b) => json(`repos/${repo}/compare/${a}...${b}?per_page=250`),
+      text,
+      map,
+    });
+    try {
+      if (carry.scoped?.length) writeFileSync(scopedCarryPath(sha), JSON.stringify({ head: sha, scoped: carry.scoped }));
+    } catch {}
     if (json(`repos/${repo}/pulls/${pr}`)?.head?.sha === sha && branch) {
       const runs = json(
         `repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=${encodeURIComponent(branch)}&event=pull_request&per_page=100`,
       ).workflow_runs;
-      stop = supersededRuns(runs, { head: sha, carried: carry.heads, complete: carry.complete, self, repo, branch });
+      stop = supersededRuns(runs, { head: sha, carried: carry.heads, scoped: carry.scoped, complete: carry.complete, self, repo, branch });
     }
   } catch (e) {
     carry.lines.push(`could not be read (${printable(String(e?.message ?? e)).slice(0, 200)}): nothing carried`);
   }
-  console.log(JSON.stringify({ heads: carry.heads, stop, lines: carry.lines.map(printable) }));
+  console.log(JSON.stringify({ heads: carry.heads, scoped: carry.scoped ?? [], stop, lines: carry.lines.map(printable) }));
 }
 
 function pullRunsOnHead(repo, sha) {
