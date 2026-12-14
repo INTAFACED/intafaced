@@ -53,7 +53,7 @@ import {
   type AccountRowBase,
   preloadBlotter,
 } from './desk-reads';
-import { MarginStep, MarketMarginStep } from './VenueFuturesDesk';
+import { MarketMarginStep } from './VenueFuturesDesk';
 
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
@@ -217,7 +217,6 @@ export function Contracts({
         {owner && market.marginAccount?.known ? (
           <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
         ) : null}
-        {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
         {owner ? <TicketBalances owner={owner} market={market} status={status} hidden={hideBalances} /> : null}
       </div>
     );
