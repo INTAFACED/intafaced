@@ -78,6 +78,7 @@
   "services/svc-identity/src/wire-replay.test.ts": 1,
   "services/svc-identity/src/work-items.pg.test.ts": 4,
   "services/svc-market/src/listing-eligibility.test.ts": 2,
+  "services/svc-market/src/wire-replay.test.ts": 2,
   "services/svc-notify/scripts/migrate.one-tx.test.ts": 2,
   "services/svc-notify/src/channel-store.pg.test.ts": 3,
   "services/svc-notify/src/channels/gateway-wire.test.ts": 2,
