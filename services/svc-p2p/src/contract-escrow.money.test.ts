@@ -330,6 +330,29 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect(posts).toEqual([]);
   });
 
+  // Catches: a deal the seller locked after the sweep voided the order refused as p2p.trade_terminal, its coins left with no refund control; the void and the attach each pass alone.
+  it('#15936 a deal locked after the sweep voided its order is recorded on the cancelled order, so its coins can be refunded; the refund leaves the order as it is', async () => {
+    const { id } = await offer();
+    const trade = await takeContract(id);
+    await p2p.sweepDeadlines(new Date('2100-01-01T00:00:00Z'), 50);
+    expect(await p2p.getTrade(trade.id)).toMatchObject({ status: 'cancelled', resolution: 'voided' });
+    expect(await refusal(p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal({ amount: '19000000' }) }))).toBe(
+      'p2p.escrow_deal_mismatch',
+    );
+    expect(await refusal(p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal({ state: 'open' }) }))).toBe(
+      'p2p.escrow_deal_mismatch',
+    );
+    const kept = await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
+    expect(kept).toMatchObject({ status: 'cancelled', resolution: 'voided', contract: { dealId: '7', sellerWallet: SELLER_WALLET } });
+    expect(await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() })).toMatchObject({ status: 'cancelled' });
+    expect(await p2p.getTrade(trade.id)).toMatchObject({ status: 'cancelled', resolution: 'voided', contract: { dealId: '7' } });
+    expect(await p2p.syncContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal({ state: 'refunded' }) })).toMatchObject({
+      status: 'cancelled',
+      resolution: 'voided',
+    });
+    expect(posts).toEqual([]);
+  });
+
   it('the escrow kind and the deal’s terms cannot change after take (database trigger)', async () => {
     const { id } = await offer();
     const trade = await takeContract(id);

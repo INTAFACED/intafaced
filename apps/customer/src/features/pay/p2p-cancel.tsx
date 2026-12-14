@@ -99,9 +99,7 @@ export function OrderRefund({ trade }: { trade: Trade }) {
     return (
       <section aria-label={t('refundTitle')} data-testid="order-refund">
         <PayDetails values={who} />
-        <p className="lt-muted">
-          <Copy k="voided" />
-        </p>
+        <p className="lt-muted">{trade.contract?.dealId ? t('voidedContract', { dealId: trade.contract.dealId }) : <Copy k="voided" />}</p>
       </section>
     );
   }
