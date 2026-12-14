@@ -23,7 +23,6 @@ import {
 import {
   AsOfLine,
   OutcomeLine,
-  TestMark,
   VENUE_POLL_MS,
   heldKeys,
   orderPrice,
@@ -187,7 +186,7 @@ export function VenueOrdersPanel({
 }
 
 function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
-  const { owner, test, venueName, cancelsPerAction } = ctx;
+  const { owner, venueName, cancelsPerAction } = ctx;
   const { t } = venueOrdersCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const api = useVenueApi();
@@ -223,7 +222,6 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
           <p className="lt-muted">{t('noneOpen')}</p>
         ) : (
           <>
-            <TestMark test={test} />
             <DataTable
               label={t('viewOpen')}
               headers={[
@@ -295,7 +293,7 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
 }
 
 function VenueHistory({ path, ctx }: { path: string; ctx: VenueRoomContext }) {
-  const { owner, test, venueName } = ctx;
+  const { owner, venueName } = ctx;
   const { t } = venueOrdersCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const api = useVenueApi();
@@ -435,7 +433,6 @@ function VenueHistory({ path, ctx }: { path: string; ctx: VenueRoomContext }) {
           <p className="lt-muted">{t('none')}</p>
         ) : (
           <>
-            <TestMark test={test} />
             <DataTable
               label={t('historyTitle')}
               headers={[
@@ -506,7 +503,7 @@ type ExecutionRow =
   | { kind: 'liquidation'; at: string; symbol: string; side: 'buy' | 'sell'; part: VenueLiquidation['parts'][number] };
 
 function VenueExecutions({ ctx }: { ctx: VenueRoomContext }) {
-  const { owner, test, venueName } = ctx;
+  const { owner, venueName } = ctx;
   const { t } = venueOrdersCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const api = useVenueApi();
@@ -536,7 +533,6 @@ function VenueExecutions({ ctx }: { ctx: VenueRoomContext }) {
           <p className="lt-muted">{t('noneExecutions')}</p>
         ) : (
           <>
-            <TestMark test={test} />
             <DataTable
               label={t('viewExecutions')}
               headers={[
@@ -666,7 +662,6 @@ function VenueOrderSheet({
 function VenueOrderBody({
   owner,
   clientOrderId,
-  test,
   venueName,
   sheet,
 }: {
@@ -734,7 +729,7 @@ function VenueOrderBody({
     <article data-testid="venue-order">
       <h2 data-testid="venue-order-heading">
         {t('detailHeading', { side: word(v, 'side', o.side), symbol: o.symbol })}{' '}
-        <span data-cell="status">{word(v, 'status', o.status)}</span> <TestMark test={test} />
+        <span data-cell="status">{word(v, 'status', o.status)}</span>
       </h2>
       <dl className="orders-list" data-testid="venue-order-facts">
         <Row label={v('Venue')}>{shownVenue}</Row>

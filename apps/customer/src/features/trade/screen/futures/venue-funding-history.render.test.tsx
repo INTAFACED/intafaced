@@ -80,7 +80,7 @@ const draw = () =>
         }}
         api={{}}
       >
-        <VenueFunding market={ETH} owner="0x1111111111111111111111111111111111111111" venueName="Venue" test />
+        <VenueFunding market={ETH} owner="0x1111111111111111111111111111111111111111" venueName="Venue" />
       </TestVenueProvider>,
     ),
   );

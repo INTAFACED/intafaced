@@ -1,7 +1,7 @@
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
 import { type AsOf, type OrderIntent, type VenuePreview, type VenueSelfTradeMode, type VenueUp } from '../../venue-api';
-import { Known, TestMark, word } from '../../venue/VenueKit';
+import { Known, word } from '../../venue/VenueKit';
 import { rateShown } from '../../venue/fee-rates';
 import { BuilderFeeAmount, bpsPercent, carriesBuilderFee, requiredBuilderFeeBps } from '../../venue/VenueReview';
 import { venueCopy } from '../../venue/venue-copy';
@@ -71,7 +71,6 @@ export function VenueReviewRows({
   const requiredBps = requiredBuilderFeeBps(status, p);
   return (
     <div data-testid="venue-review" className="lt-stack">
-      <TestMark test={status.test} />
       <dl className="lt-kv">
         <div>
           <dt>{t('Amount review')}</dt>

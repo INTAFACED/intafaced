@@ -320,7 +320,6 @@ export function VenueSpotDesk({
       <VenueMarketPanel
         market={shown}
         onPickPrice={onPickPrice}
-        test={status.test}
         venueName={status.venue.displayName}
         chartTools={
           <div className="lt-row lt-row-end">
@@ -477,7 +476,7 @@ export function VenueSpotDesk({
   );
   const dialogs = (
     <>
-      {dialog === 'deposit' && owner ? <DepositDialog route={route} test={status.test} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'deposit' && owner ? <DepositDialog route={route} onClose={() => setDialog(null)} /> : null}
       {dialog === 'withdraw' && owner ? (
         <WithdrawDialog
           owner={owner}

@@ -593,7 +593,7 @@ test(`${J} #7 asks for a signature while the provider is down: refused with the 
 
 /** The stack's TEST venue (local-test-stack.mjs PORTS['test-venue']). */
 const TEST_VENUE = stackUrl('test-venue');
-const VENUE_NAME = 'TEST venue simulator';
+const VENUE_NAME = 'Venue simulator';
 
 /** One call to the TEST venue: its JSON answer. Amounts travel as decimal strings. */
 async function testVenue(path, body) {

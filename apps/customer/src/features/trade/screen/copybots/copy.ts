@@ -731,7 +731,6 @@ const messages = {
     'Suspended: your venue account had less than {amount} {asset} free. It resumes by itself once the funds arrive.',
   'Switched off': 'Switched off',
   'TEST account: no real money': 'TEST account: no real money',
-  'TEST · As {venue} reports them, at {time}.': 'TEST · As {venue} reports them, at {time}.',
   'TP / SL': 'TP / SL',
   'That bot is now {state}.': 'That bot is now {state}.',
   'That follow is no longer in your list.': 'That follow is no longer in your list.',

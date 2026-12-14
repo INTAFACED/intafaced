@@ -235,7 +235,7 @@ describe('the review’s lines are the venue’s', () => {
     expect(shown).not.toContain('order:0xowner');
     expect(shown).toContain('Sent once Held under one order id: a retry can’t place it twice');
     expect(shown).toMatch(/As of \d{1,2} [A-Z][a-z]{2}( 2026)?, \d{2}:\d{2}/);
-    expect(shown).toContain('TEST');
+    expect(shown).not.toMatch(/\bTEST\b/);
   });
 
   it('asks no builder-fee approval on a known zero, even with the fee published and nothing approved', () => {
@@ -565,7 +565,6 @@ describe('an order the desk placed that filled (J-cex-spot-01 #8)', () => {
       <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
         <OrdersTable
           orders={null}
-          test
           onCancel={() => undefined}
           finished={[order('0xdone', 'filled', '0.001', '0'), order('0xgone', 'canceled', '0', '0')]}
         />
@@ -599,7 +598,6 @@ describe('an order the desk placed that filled (J-cex-spot-01 #8)', () => {
       <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
         <OrdersTable
           orders={open([order('0xspot', 'open', '0', '60'), { ...order('0xperp', 'open', '0', '60'), symbol: 'BTC-PERP' }])}
-          test
           onCancel={() => undefined}
           isPerpetual={(symbol) => symbol === 'BTC-PERP'}
         />

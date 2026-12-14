@@ -45,13 +45,7 @@ type Placed = { order: VenueOrder; placedAt: string | null };
 
 export function TradeHead({ status }: { status: VenueUp | null }) {
   const { t } = venueTradeCopy.useCopy();
-  return (
-    <PageHead
-      title={t('Trade')}
-      words={t('Page words')}
-      aside={status ? (status.test ? t('Prices live test') : t('Prices live')) : undefined}
-    />
-  );
+  return <PageHead title={t('Trade')} words={t('Page words')} aside={status ? t('Prices live') : undefined} />;
 }
 
 export function NothingYet({ onOpen }: { onOpen: () => void }) {

@@ -115,7 +115,7 @@ it('the all-venues positions still offer a sub-account to open on a venue that a
 });
 
 it('a market’s own margin account offers no move in or out where the venue refuses it, and says so', () => {
-  const el = draw(<MarketMarginStep market={MARKET} owner="0xowner" run={run} test />);
+  const el = draw(<MarketMarginStep market={MARKET} owner="0xowner" run={run} />);
   expect(el.querySelector('[data-testid="venue-market-margin-name"]')?.textContent).toBe('TEST deployer margin');
   expect(el.querySelector('[data-line="not-published"]')).not.toBeNull();
   expect(el.querySelector('[role="alert"]')).toBeNull();
@@ -125,7 +125,7 @@ it('a market’s own margin account offers no move in or out where the venue ref
 
 it('a market’s own margin account still offers the move where the venue answers it', () => {
   reads.answer = 'answered';
-  const el = draw(<MarketMarginStep market={MARKET} owner="0xowner" run={run} test />);
+  const el = draw(<MarketMarginStep market={MARKET} owner="0xowner" run={run} />);
   expect(buttons(el)).toEqual(['Sign a move into this market’s margin', 'Sign a move back to your main account']);
   expect(el.querySelector('[data-line="not-published"]')).toBeNull();
 });

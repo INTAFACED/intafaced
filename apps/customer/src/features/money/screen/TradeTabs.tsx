@@ -3,7 +3,6 @@ import { useVenueMode, VenueReconnecting, type VenueMode } from '../../trade';
 import { FillsTable as VenueFillsTable, OrdersTable as VenueOrdersTable } from '../../trade';
 import {
   OutcomeLine,
-  TestMark,
   VenueFrame,
   WalletBar,
   heldKeys,
@@ -110,7 +109,7 @@ function VenueTrades({ asset }: { asset: string | null }) {
     <VenueFrame mode={mode}>
       <section data-testid="money-venue-trades" className="lt-stack">
         <WalletBar />
-        <VenueFills test={mode.status.available ? mode.status.test : false} asset={asset} />
+        <VenueFills asset={asset} />
       </section>
     </VenueFrame>
   );
@@ -118,16 +117,12 @@ function VenueTrades({ asset }: { asset: string | null }) {
 
 const EVERY_FILL = new Date(0).toISOString();
 
-function VenueFills({ test, asset }: { test: boolean; asset: string | null }) {
+function VenueFills({ asset }: { asset: string | null }) {
   const owner = useTradingAddress();
-  return owner ? (
-    <OwnerVenueFills owner={owner} test={test} asset={asset} />
-  ) : (
-    <CsvExport kind="trades" count={0} make={() => tradesCsv([])} />
-  );
+  return owner ? <OwnerVenueFills owner={owner} asset={asset} /> : <CsvExport kind="trades" count={0} make={() => tradesCsv([])} />;
 }
 
-function OwnerVenueFills({ owner, test, asset }: { owner: string; test: boolean; asset: string | null }) {
+function OwnerVenueFills({ owner, asset }: { owner: string; asset: string | null }) {
   const api = useVenueApi();
   const { resource } = useResource(async (signal) => {
     const [fills, orders] = await Promise.all([api.fills(owner, EVERY_FILL, signal), readAllVenueOrders(api, owner, signal)]);
@@ -155,7 +150,7 @@ function OwnerVenueFills({ owner, test, asset }: { owner: string; test: boolean;
   return (
     <>
       <CsvExport kind="trades" count={rows.length} make={() => tradesCsv(rows)} />
-      <VenueFillsTable fills={sorted} test={test} withTotal orders={orderMap} groupByOrder />
+      <VenueFillsTable fills={sorted} withTotal orders={orderMap} groupByOrder />
     </>
   );
 }
@@ -206,7 +201,6 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
   const [round, setRound] = useState(0);
   const [cancelResult, setCancelResult] = useState<ActionResult | null>(null);
   const { resource: history } = useResource((signal) => readAllVenueOrders(api, owner, signal), `venue-orders-history:${owner}:${round}`);
-  const test = status.available ? status.test : false;
   const cancelsPerAction = status.available ? (status.cancelsPerAction ?? 0) : 0;
 
   async function cancel(order: VenueOrder) {
@@ -241,7 +235,7 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
         </a>
       </div>
       <OutcomeLine result={cancelResult} owner={owner} />
-      <VenueOrdersTable orders={account.openOrders.data} test={test} onCancel={(o) => void cancel(o)} />
+      <VenueOrdersTable orders={account.openOrders.data} onCancel={(o) => void cancel(o)} />
       <h2 data-testid="money-trade-tab__head" className="lt-heading">
         {t('Order history')}
       </h2>
@@ -251,7 +245,6 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
         <StateBlock kind="empty" testId="money-state" title={t('No order history')} />
       ) : (
         <div data-testid="venue-order-history">
-          <TestMark test={test} />
           <Table
             caption={t('Order history')}
             dense

@@ -108,8 +108,8 @@ export function TicketBalances({
   return (
     <>
       <ReadProblem failure={balances.failure} venueName={status.venue.displayName} />
-      <BalancesPanel balances={balances.data} test={status.test} hidden={hidden} />
-      <VenueCollateral market={market} venueName={status.venue.displayName} balances={balances.data} test={status.test} />
+      <BalancesPanel balances={balances.data} hidden={hidden} />
+      <VenueCollateral market={market} venueName={status.venue.displayName} balances={balances.data} />
     </>
   );
 }

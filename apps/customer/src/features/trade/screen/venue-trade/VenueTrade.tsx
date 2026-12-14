@@ -134,20 +134,11 @@ function Tabs({ tab, onTab }: { tab: TradeTab; onTab: (tab: TradeTab) => void })
   );
 }
 
-function NotReady({ status, tab, onTab, onClose, owner, pairs }: Shared & { owner: string | null; pairs: PairsRead }) {
+function NotReady({ tab, onTab, onClose, owner, pairs }: Shared & { owner: string | null; pairs: PairsRead }) {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
   return (
-    <TradeSheet
-      testId="cvt-card"
-      wallet={null}
-      title={t('Trade')}
-      test={status.test}
-      testWord={t('TEST')}
-      step="form"
-      onClose={onClose}
-      tabs={<Tabs tab={tab} onTab={onTab} />}
-    >
+    <TradeSheet testId="cvt-card" wallet={null} title={t('Trade')} step="form" onClose={onClose} tabs={<Tabs tab={tab} onTab={onTab} />}>
       {!owner ? (
         <>
           <SheetState kind="empty" title={t('Connect to trade')} body={t('Connect to trade body')} />
@@ -321,8 +312,6 @@ function Trading({
       testId="cvt-card"
       wallet={owner}
       title={shown.title}
-      test={status.test}
-      testWord={t('TEST')}
       step={shown.step}
       focusId={shown.focusId}
       back={shown.back}

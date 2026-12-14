@@ -9,7 +9,6 @@ import { compare, formatAmount, parseAmount, sub } from '@intafaced/money-math';
 import { useApi } from '../../session';
 import { usePreferences } from '../../../shared/preferences';
 import { displayAmount } from '../../../shared/money';
-import { TestMark } from '../venue/volt/VoltVenue';
 import { counted, useDailyLoss } from '../risk/daily-loss-source';
 import { journalCoachCopy } from './journal-coach-copy';
 import { ownFigures, tradePrice } from './journal-model';
@@ -196,7 +195,7 @@ function CoachAnswer({ result }: { result: Answered }) {
         <Copy k="suggest" />
       </p>
       <p data-testid="coach-words">
-        <TestMark test={test} /> <Copy k="words" />:{' '}
+        <Copy k="words" />:{' '}
         <span lang="und" data-coach-answer="">
           {result.answer}
         </span>

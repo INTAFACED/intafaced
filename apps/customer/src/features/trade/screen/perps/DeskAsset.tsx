@@ -14,7 +14,7 @@ import {
   venuePrices,
 } from '../../../../data';
 import type { VenueMarket } from '../../venue-api';
-import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import { VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { assetName, marketsCopy } from '../markets/copy';
@@ -38,7 +38,7 @@ const TABS = ['Summary', 'Volatility', 'Fundamentals', 'Contract', 'Whos trading
 type Tab = (typeof TABS)[number];
 const SPOT_TABS: readonly Tab[] = TABS.filter((one) => one !== 'Contract');
 
-export function DeskAsset({ test, market, toTicket }: { test: boolean; market: VenueMarket; toTicket: ChartLayers['toTicket'] }) {
+export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket: ChartLayers['toTicket'] }) {
   const { t } = assetCopy.useCopy();
   const names = marketsCopy.useCopy();
   const spot = market.kind === 'spot';
@@ -70,9 +70,7 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
   return (
     <div className="rd pd-own">
       <div className="scan-body">
-        <h2 className="scan-name">
-          {assetName(market.baseAsset, names) ?? market.baseAsset} <TestMark test={test} />
-        </h2>
+        <h2 className="scan-name">{assetName(market.baseAsset, names) ?? market.baseAsset}</h2>
         <div className="scan-price lt-num">{price(mark)}</div>
         <div className="scan-change lt-num" data-sign={direction(change) ?? undefined}>
           {change === null ? (

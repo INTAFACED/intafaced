@@ -2,17 +2,7 @@ import { useVenueRead } from './shared-read';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { canonicalDecimal, draftId, isNotOffered, keys, subAccountAssets, type AsOf, type VenueBalance, type VenueUp } from '../venue-api';
-import {
-  AsOfLine,
-  BalanceTable,
-  OutcomeLine,
-  TestMark,
-  VENUE_POLL_MS,
-  keepsDraft,
-  useVenueApi,
-  type ActionResult,
-  type RunAction,
-} from './VenueKit';
+import { AsOfLine, BalanceTable, OutcomeLine, VENUE_POLL_MS, keepsDraft, useVenueApi, type ActionResult, type RunAction } from './VenueKit';
 import { venueCopy } from './venue-copy';
 
 export function SubAccountsPanel({
@@ -81,9 +71,7 @@ export function SubAccountsPanel({
   const list = subs.data?.value ?? [];
   return (
     <section className="lt-panel" aria-label={t('Sub-accounts')} data-testid="venue-sub-accounts">
-      <h2 className="lt-panel-title">
-        {t('Sub-accounts')} <TestMark test={status.test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Sub-accounts')}</h2>
       <p className="lt-quiet">{t('Sub-accounts why')}</p>
       {isNotOffered(subs.failure) ? (
         <p className="lt-quiet" data-line="not-published">

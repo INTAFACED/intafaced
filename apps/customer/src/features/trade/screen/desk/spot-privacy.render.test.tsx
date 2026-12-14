@@ -119,7 +119,7 @@ describe('the venue tables: balances (with each sub-account’s), open orders an
     expect(text('[data-asset="USDC"] [data-cell="total"]')).toBe('50');
   });
 
-  const ordersTable = () => <OrdersTable orders={{ venueId: 'hyperliquid', asOf: ASOF, value: [order] }} test onCancel={() => {}} />;
+  const ordersTable = () => <OrdersTable orders={{ venueId: 'hyperliquid', asOf: ASOF, value: [order] }} onCancel={() => {}} />;
   it('the open orders table masks each order’s price, amount, filled and lock', async () => {
     await show(true, ordersTable());
     for (const cell of ['price', 'amount', 'filled']) expect(text(`[data-cell="${cell}"]`)).toBe(HIDDEN_MASK);
@@ -148,7 +148,7 @@ describe('the venue tables: balances (with each sub-account’s), open orders an
     realisedPnl: null,
     filledAt: ASOF,
   });
-  const fillsTable = () => <FillsTable fills={{ venueId: 'hyperliquid', asOf: ASOF, value: [fill()] }} test symbol="PURR-USDC" withTotal />;
+  const fillsTable = () => <FillsTable fills={{ venueId: 'hyperliquid', asOf: ASOF, value: [fill()] }} symbol="PURR-USDC" withTotal />;
   it('the fills table masks each fill’s price, amount, total and fees', async () => {
     await show(true, fillsTable());
     for (const cell of ['price', 'amount', 'total', 'venue-fee', 'builder-fee', 'realised'])

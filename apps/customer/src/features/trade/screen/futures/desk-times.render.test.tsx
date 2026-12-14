@@ -116,7 +116,7 @@ const OWN = /^4 Dec( 2026)?, 23:49 UTC\+8$/;
 
 it('funding payments and their statement', async () => {
   reads.venue = (key) => (key.startsWith('funding:') ? [payment] : null);
-  await show(<VenueFunding market={market} owner={OWNER} venueName="TEST Venue" test />);
+  await show(<VenueFunding market={market} owner={OWNER} venueName="TEST Venue" />);
   expect(said('[data-payment] time')).toMatch(OWN);
   expect(said('[data-statement-period] time')).toMatch(OWN);
 });

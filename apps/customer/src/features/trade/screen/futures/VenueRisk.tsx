@@ -1,18 +1,15 @@
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { useBalance, useDeskView } from './desk-view';
 import type { AsOf, VenueBalance, VenueMarket } from '../../venue-api';
-import { TestMark } from '../../venue/VenueKit';
 import { venueRiskCopy } from './venue-risk-copy';
 import { buyingPower, percentOf } from './venue-risk-logic';
 
-export function VenueTiers({ market, venueName, test }: { market: VenueMarket; venueName: string; test: boolean }) {
+export function VenueTiers({ market, venueName }: { market: VenueMarket; venueName: string }) {
   const { t } = venueRiskCopy.useCopy();
   const tiers = market.marginTiers?.known ? market.marginTiers.value : null;
   return (
     <section className="lt-panel" aria-label={t('Tiers title', { venue: venueName })} data-testid="venue-tiers">
-      <h2 className="lt-panel-title">
-        {t('Tiers title', { venue: venueName })} <TestMark test={test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Tiers title', { venue: venueName })}</h2>
       {tiers && tiers.length > 0 ? (
         <>
           <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Tiers table', { symbol: market.symbol })}>
@@ -56,12 +53,10 @@ export function VenueCollateral({
   market,
   venueName,
   balances,
-  test,
 }: {
   market: VenueMarket;
   venueName: string;
   balances: AsOf<VenueBalance[]> | null;
-  test: boolean;
 }) {
   const { t } = venueRiskCopy.useCopy();
   const shown = useBalance();
@@ -73,9 +68,7 @@ export function VenueCollateral({
   const others = taken ? held.filter((b) => !taken.some((c) => c.asset === b.asset) && parseAmount(b.total) > 0n) : [];
   return (
     <section className="lt-panel" aria-label={t('Collateral title', { venue: venueName })} data-testid="venue-collateral">
-      <h2 className="lt-panel-title">
-        {t('Collateral title', { venue: venueName })} <TestMark test={test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Collateral title', { venue: venueName })}</h2>
       {taken ? (
         <>
           <div

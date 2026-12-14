@@ -12,7 +12,7 @@ import { useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-rea
 import { liveCandles, useVenueBook, useVenueTape } from '../../venue/live-reads';
 import { useDeviceSetting } from '../../hooks';
 import { useEventListener } from '../../../../shared/outside';
-import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { SymbolNews } from '../../news/SymbolNews';
 import type { VenueMarket } from '../../venue-api';
 import type { ChartHost } from '../../../charts';
@@ -425,7 +425,7 @@ export function PerpsChart({
           ) : null}
           <StatusChip status={data.status} />
         </span>
-        <TestMark test={test} />
+
         <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>
           <span className="sr-only">{name ?? p('Chart')}</span>
         </span>
