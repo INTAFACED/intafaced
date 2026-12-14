@@ -37,7 +37,7 @@ const credited = {
   createdAt: '2026-10-30T00:00:00Z',
 };
 
-describe('The newest inbox row on Home (J-home-ia-11 #3)', () => {
+describe('The newest inbox row on Home, with no visible TEST tag (J-home-ia-11 #3, project-state decision PR #4936)', () => {
   beforeEach(() => {
     testBuild.on = true;
   });

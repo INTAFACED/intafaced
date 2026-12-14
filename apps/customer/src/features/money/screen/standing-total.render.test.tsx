@@ -25,7 +25,7 @@ const draw = (parts: Parameters<typeof standing>[0]) =>
     <StandingTotal standing={standing(parts, PRICES, 'USD')} pricesFailed={false} displayCurrency="USD" hidden={false} testId="t" />,
   );
 
-describe('Where you stand: a test-stack part names its adapter, with no visible TEST tag (J-home-ia-11 #3)', () => {
+describe('Where you stand: a test-stack part names its adapter, with no visible TEST tag (J-home-ia-11 #3, project-state decision PR #4936)', () => {
   it('each test-stack part names the adapter it is read from and shows no TEST tag; a part that is not test-stack names none', () => {
     const read = { state: 'read' as const, asOf: FRESH, rows: [{ asset: 'USDC', amount: '5' }] };
     const html = draw([
