@@ -7,8 +7,6 @@ import { tradingMode, type DeskMarket } from './market';
 import { changeLine, dollarPrice, partialWindowStart, placesOf, turnoverText } from './text';
 import { clockMinutes, dayTime } from './time';
 import { maintenanceWhen } from '../../../../shared/market-maintenance';
-import { useMarketLifecycle } from '../../../charts';
-import { TEST_EVIDENCE_PREFIX } from '../../../charts';
 import type { Preferences } from '../../../../shared/preferences';
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
@@ -53,8 +51,6 @@ function MaintenanceStat({ window, zone }: { window: NonNullable<DeskMarket['mai
 
 export const TickerStrip = memo(function TickerStrip({ market, ticker, favorite, onToggleFavorite, zone, picker, status }: Props) {
   const { t } = deskCopy.useCopy();
-  const lifecycle = useMarketLifecycle(market.symbol);
-  const test = lifecycle.status === 'ready' && lifecycle.data.evidenceRefs.some((ref) => ref.startsWith(TEST_EVIDENCE_PREFIX));
   const row = ticker.status === 'ready' ? ticker.data : null;
   const last = row?.last ?? null;
   const direction = useTickDirection(last, market.symbol);
@@ -83,11 +79,6 @@ export const TickerStrip = memo(function TickerStrip({ market, ticker, favorite,
           <p data-testid="dk-pair" className="lt-panel-title">
             {pair}
           </p>
-          {test ? (
-            <span data-testid="dk-test" className="lt-test" title={t('Test market title')}>
-              {t('Test market')}
-            </span>
-          ) : null}
           {picker}
           <Button
             tone="bare"

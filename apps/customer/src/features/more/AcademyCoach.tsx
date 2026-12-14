@@ -124,13 +124,13 @@ export function AcademyCoach({ lessonSlug }: { lessonSlug?: string }) {
               <Copy k="costInput" />
             </dt>
             <dd>
-              <Figure size="body" parts={parts(route.inputPerMillion, route.assetId)} test={route.engine !== 'live'} />
+              <Figure size="body" parts={parts(route.inputPerMillion, route.assetId)} />
             </dd>
             <dt>
               <Copy k="costOutput" />
             </dt>
             <dd>
-              <Figure size="body" parts={parts(route.outputPerMillion, route.assetId)} test={route.engine !== 'live'} />
+              <Figure size="body" parts={parts(route.outputPerMillion, route.assetId)} />
             </dd>
             <dd className="lt-hint">
               <Copy k="costTokens" params={{ tokens: route.maxOutputTokens }} />
@@ -206,7 +206,6 @@ function CoachAnswer({
   parts: (value: string, asset: string) => readonly FigurePart[];
 }) {
   const { t, Copy } = copy.useCopy();
-  const test = result.engine !== 'live';
   return (
     <section className="lt-stack" aria-label={t('answerTitle')} data-coach="answered" data-engine={result.engine}>
       <h4>
@@ -242,7 +241,7 @@ function CoachAnswer({
       )}
       {result.charge.state === 'settled' ? (
         <p data-testid="coach-billed">
-          <Copy k="billed" />: <Figure size="body" parts={parts(result.charge.billedAmount, result.assetId)} test={test} />
+          <Copy k="billed" />: <Figure size="body" parts={parts(result.charge.billedAmount, result.assetId)} />
         </p>
       ) : (
         <RefusalBox refusal={{ variant: 'account-hold', title: t('billed'), body: t('unpaid'), reference: result.charge.code }} />

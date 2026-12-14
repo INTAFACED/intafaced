@@ -116,7 +116,7 @@ const en = {
   tierMetal: 'Metal',
   tierObsidian: 'Obsidian',
   payFromTitle: 'Pay from',
-  payFromTest: 'TEST card partner: sample answers, not a real partner’s.',
+  payFromTest: 'Stand-in card partner: sample answers, not a real partner’s.',
   payFromHow: 'How the partner spends',
   payFromModePartner: 'The partner holds the crypto it spends',
   payFromModeWallet: 'The card pulls from your own wallet',

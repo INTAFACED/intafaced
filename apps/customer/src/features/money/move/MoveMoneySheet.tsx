@@ -172,13 +172,8 @@ function feeLine(read: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null, asset
   };
 }
 
-function InTest({ test, children }: { test: boolean; children: ReactNode }) {
-  return (
-    <span className="app-num">
-      {children}
-      {test ? <span className="app-t2"> TEST</span> : null}
-    </span>
-  );
+function InTest({ test: _test, children }: { test: boolean; children: ReactNode }) {
+  return <span className="app-num">{children}</span>;
 }
 
 function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: () => void }) {

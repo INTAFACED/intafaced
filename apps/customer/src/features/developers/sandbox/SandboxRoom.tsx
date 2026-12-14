@@ -129,8 +129,8 @@ function Funds({ sandboxId, t }: { sandboxId: string; t: T }) {
             {
               label: t('balanceLabel'),
               value: (
-                <span data-testid="sandbox-balance" data-balance={read.amount}>
-                  {read.amount} {read.asset} {read.label}
+                <span data-testid="sandbox-balance" data-balance={read.amount} data-money-mode={read.label.toLowerCase()}>
+                  {t('balanceValue', { amount: read.amount, asset: read.asset })}
                 </span>
               ),
             },
@@ -139,7 +139,7 @@ function Funds({ sandboxId, t }: { sandboxId: string; t: T }) {
               unset: read.fundAmount === null,
               value: (
                 <span data-testid="sandbox-fund-amount">
-                  {read.fundAmount === null ? <span className="lt-hint">{t('notSet')}</span> : `${read.fundAmount} ${read.asset} TEST`}
+                  {read.fundAmount === null ? <span className="lt-hint">{t('notSet')}</span> : `${read.fundAmount} ${read.asset}`}
                 </span>
               ),
             },

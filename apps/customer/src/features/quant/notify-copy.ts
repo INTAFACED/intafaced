@@ -28,7 +28,7 @@ const en = {
   versionOf: 'Version {version}',
   template: 'Message',
   fields: 'Fields you can use: {fields}. Nothing else in braces is allowed.',
-  preview: 'Preview with TEST values: {text}',
+  preview: 'Preview with sample values: {text}',
   create: 'Save alert',
   creating: 'Saving',
   cancel: 'Cancel',

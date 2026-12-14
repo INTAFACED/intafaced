@@ -187,7 +187,7 @@ function AddressSigning({ visit, approval }: { visit: string; approval: PqAddres
 function WithdrawSigning({ visit, approval }: { visit: string; approval: PqWithdrawApproval }) {
   const { t } = postQuantumCopy.useCopy();
   const { timeZone } = usePreferences();
-  const usdc = (figure: string) => (approval.test ? `TEST ${figure} USDC` : `${figure} USDC`);
+  const usdc = (figure: string) => `${figure} USDC`;
   const evm = approval.from === 'evm';
   return (
     <PqSigning

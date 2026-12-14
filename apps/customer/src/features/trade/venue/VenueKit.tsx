@@ -1,7 +1,7 @@
 import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
-import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
+import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
@@ -36,14 +36,8 @@ export { VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
-export function TestMark({ test }: { test: boolean }) {
-  const { t } = venueCopy.useCopy();
-  if (!test) return null;
-  return (
-    <Tag tone="warn" data-testid="venue-test" title={t('Venue TEST note')}>
-      {t('TEST')}
-    </Tag>
-  );
+export function TestMark({ test: _test }: { test: boolean }) {
+  return null;
 }
 
 export function Known({

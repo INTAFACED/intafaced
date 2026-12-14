@@ -3,7 +3,7 @@ import { defineCopy } from '../../../shared/i18n';
 const en = {
   title: 'My wallet',
   announceName: 'INTAFACED wallet',
-  announceNameTest: 'INTAFACED wallet (TEST)',
+  announceNameTest: 'INTAFACED wallet',
   description: 'Passkey-owned self-custody wallet.',
   backToWallet: 'Wallet',
   stepCreate: 'Create',

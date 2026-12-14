@@ -3,7 +3,7 @@ import { defineCopy, type CopyMessage } from '../../../shared/i18n';
 const en = {
   label: 'Preview · sample data',
   noticeBody:
-    'These credit products are not offered: the engine behind this page is not built and needs a licence we do not hold. Every figure is TEST sample data, not an offer.',
+    'These credit products are not offered: the engine behind this page is not built and needs a licence we do not hold. Every figure is sample data, not an offer.',
   sampleData: '{name}: sample data, not an offer',
   refusalTitle: '{action} is a preview in this build',
   refusalBody: 'The bank refused it: the {engine} is not built. Nothing was stored and no money moved.',
@@ -12,9 +12,9 @@ const en = {
   signedOutBody: 'The sample figures are read from the bank for a signed-in person.',
   signIn: 'Sign in',
   readFailedTitle: 'The preview could not be read',
-  test: 'TEST',
-  testFigure: '{figure} TEST',
-  percent: '{rate}% TEST',
+  test: 'Sample',
+  testFigure: '{figure} (sample)',
+  percent: '{rate}% (sample)',
   notSet: 'not set',
 
   engine_overdraft: 'overdraft engine',
@@ -41,7 +41,7 @@ const en = {
   overdraftRate: 'Interest rate a year',
   overdraftMonthly: 'A month fully used at this limit',
   overdraftWindow: 'Time to repay if you cancel',
-  months: { one: '{count} month TEST', other: '{count} months TEST' },
+  months: { one: '{count} month (sample)', other: '{count} months (sample)' },
   bureauTitle: 'Credit bureau reporting',
   bureau_account_history: 'Account history reported to credit reference agencies',
   bureau_repayment_history: 'Repayment history reported',

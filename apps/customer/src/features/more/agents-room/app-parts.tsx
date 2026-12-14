@@ -1,9 +1,8 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { Fail, IconKey, Key, Note, Skel, Tag } from '@intafaced/ui/app';
+import { Fail, IconKey, Key, Note, Skel } from '@intafaced/ui/app';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { useFailureWords } from '../../../shared/failure-words';
 import type { Resource } from '../../../shared/resource';
-import { isTestBuild } from '../../../shared/test-build';
 import { useModalDialog } from '../../../shared/modal-dialog';
 import { uiCopy } from '../../../shared/ui-copy';
 import { VerifyFirstNote } from '../../../shared/verify-first';
@@ -164,7 +163,6 @@ export function AgentSheet({
         <h2 className="app-head" id={titleId}>
           {title}
         </h2>
-        {isTestBuild() ? <Tag test>TEST</Tag> : null}
         <IconKey icon="close" label={t('closeDialog')} onPress={onClose} />
       </div>
       <div className="app-sheet__body">{children}</div>

@@ -1311,7 +1311,7 @@ function VenueNotes({ book, copy }: { book: LotBook; copy: Copy }) {
         .filter((a) => shown.has(a.account))
         .map((a) => (
           <p key={a.account} data-testid="money-note" className="app-pline" data-venue={a.account} data-as-of={a.asOf}>
-            {t(venue.test ? 'Venue as of TEST' : 'Venue as of', { time: stamp(a.asOf, timeZone) })}
+            {t('Venue as of', { time: stamp(a.asOf, timeZone) })}
           </p>
         ))}
     </>
