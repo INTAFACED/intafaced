@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0F1117" />
+    <meta name="theme-color" content="#050708" />
     <meta name="description" content="Your money, trading and payments in one place." />
     <title>INTAFACED</title>
     <!-- The brand's files: packages/ui/brand, copied here by packages/ui/scripts/brand-sync.mjs. -->
@@ -21,20 +21,10 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="/brand/og-image.png" />
     <style>
-      /* the app system's tokens (--app-*, packages/ui/src/app/app.css, generated from its tokens.ts), inlined here by Vite
-         so the frame's sizes are the app's own before any script or the room's sheets load */
-      @import '@intafaced/ui/app/app.css';
-      /*
-       * Home's frame, shown while the app's code downloads, only where the boot script (src/app/boot.ts) marks the page
-       * as Simple Home. It holds no figures and no words but the wordmark, and puts each block where Home draws its
-       * loading state. Home is drawn in the app system (features/home/screen/index.tsx: AppScope, Grid, Col and the
-       * kit's parts of packages/ui/src/app), whose sheets load with Home's own code, after this paints; so the frame
-       * carries Home's own grid, columns and part classes, and the rules below repeat, under #boot-frame, what the
-       * app's sheets (packages/ui/src/app/components/parts*.css) give those classes, in the app's tokens only. When
-       * Home's sheets arrive they draw the same boxes, so the hand-over moves nothing (boot-frame.pw.mjs measures it).
-       * The top bar and the phone's tabs are the app's own (packages/ui/src/app/components/shell.tsx). The script takes
-       * the mark off once Home's root is in the page.
-       */
+      html,
+      body {
+        background: #050708;
+      }
       #boot-frame,
       html[data-boot='home'] #root {
         display: none;
@@ -44,12 +34,8 @@
       }
       #boot-frame {
         min-block-size: 100dvh;
-        background: var(--lit-page);
+        background: var(--lit-page, #050708);
       }
-      #boot-frame * {
-        box-sizing: border-box;
-      }
-      /* the app's bar: the phone's account and search, the laptop's wordmark; below, the phone's floating tabs */
       #boot-frame .bf-top {
         display: flex;
         align-items: center;
@@ -83,6 +69,61 @@
         background: var(--app-e3);
         box-shadow: var(--app-e3-depth);
       }
+      #boot-frame .app-hero {
+        position: relative;
+      }
+      #boot-frame .app-hero::after {
+        content: '';
+        position: absolute;
+        inset-block: var(--app-sp-1);
+        inset-inline-start: 0;
+        inline-size: 45%;
+        border-radius: var(--app-r-tile);
+        background: var(--app-e2);
+      }
+      #boot-frame .app-balance__label {
+        block-size: var(--app-mark-s);
+      }
+      #boot-frame .app-chip {
+        background: var(--app-e2);
+      }
+      #boot-frame .app-panel__tools .app-chip {
+        inline-size: 4.5rem;
+      }
+      #boot-frame .bf-line {
+        display: block;
+        border-radius: var(--app-r-chip);
+        background: var(--app-e2);
+        background-clip: content-box;
+      }
+      #boot-frame .app-act .bf-line {
+        inline-size: 60%;
+        block-size: var(--app-lh-label);
+        padding-block: var(--app-sp-1);
+      }
+      #boot-frame .app-balance__label .bf-line {
+        inline-size: 6.9286rem;
+        block-size: var(--app-lh-label);
+        padding-block: var(--app-sp-1);
+      }
+      #boot-frame .app-panel__head .bf-line {
+        inline-size: 6.25rem;
+        block-size: var(--app-skel-bar);
+      }
+      #boot-frame .app-grid > :empty {
+        display: none;
+      }
+      #boot-frame .bf-late {
+        order: 1;
+      }
+      @media (max-width: 1023.98px) {
+        #boot-frame .app-shell.app-scope {
+          padding-block-start: 0;
+        }
+        #boot-frame .app-grid .app-stack--col {
+          display: contents;
+        }
+      }
       @media (min-width: 1024px) {
         #boot-frame .bf-top {
           block-size: var(--app-topbar-laptop);
@@ -102,339 +143,8 @@
         #boot-frame .bf-doors {
           display: none;
         }
-      }
-
-      /* Home's scope and page grid: one column on a phone, twelve from 1024 pixels (parts.css, parts-shared.css and
-         parts-money.css, as Home's columns use them) */
-      #boot-frame .app-shell.app-scope {
-        display: grid;
-        gap: var(--app-gap-panel);
-        align-content: start;
-        padding: 0 var(--app-margin-phone) var(--app-sp-4);
-        background: var(--app-e0);
-        background-image: radial-gradient(
-          120% var(--app-glow-reach) at 50% 0,
-          color-mix(in srgb, var(--app-glow) 75%, var(--app-page)),
-          transparent
-        );
-        background-repeat: no-repeat;
-        font-family: var(--app-font-ui);
-        font-size: var(--app-t-body);
-        line-height: var(--app-lh-body);
-        font-weight: var(--app-w-label);
-        font-variant-numeric: var(--app-numerals);
-      }
-      #boot-frame .app-grid {
-        display: grid;
-        gap: var(--app-gap-panel);
-      }
-      #boot-frame .app-grid > * {
-        min-inline-size: 0;
-        grid-column: 1 / -1;
-      }
-      #boot-frame .app-stack {
-        display: contents;
-      }
-      #boot-frame .app-bleed {
-        margin-inline: calc(var(--app-margin-phone) * -1);
-      }
-      #boot-frame .app-panel {
-        background: var(--app-e1);
-        border-radius: var(--app-r-panel);
-        box-shadow: var(--app-e1-depth);
-        overflow: hidden;
-      }
-      /* the balance: on a phone on the page (its figure, the chart under it, then the ranges), on a laptop in a panel */
-      #boot-frame .app-heropanel {
-        display: grid;
-        grid-template-columns: 1fr;
-        background: transparent;
-        box-shadow: none;
-        border-radius: 0;
-        overflow: visible;
-      }
-      #boot-frame .app-balance {
-        padding: var(--app-sp-2) 0 var(--app-sp-3);
-        display: grid;
-        gap: var(--app-sp-1);
-      }
-      /* the label row: its words beside the key that hides the total, which gives the row its height */
-      #boot-frame .app-balance__label {
-        display: flex;
-        align-items: center;
-        block-size: var(--app-mark-s);
-      }
-      /* the total: the hero line, with Home's own figure slot (one space, no figure) so its line is as tall as Home's */
-      #boot-frame .app-hero {
-        position: relative;
-        font-variant-numeric: proportional-nums;
-        font-size: var(--app-t-hero);
-        line-height: var(--app-lh-hero);
-        font-weight: var(--app-w-hero);
-        letter-spacing: var(--app-track-hero);
-      }
-      #boot-frame .app-hero::after {
-        content: '';
-        position: absolute;
-        inset-block: var(--app-sp-1);
-        inset-inline-start: 0;
-        inline-size: 45%;
-        border-radius: var(--app-r-tile);
-        background: var(--app-e2);
-      }
-      #boot-frame .app-chips {
-        display: flex;
-        gap: var(--app-sp-1);
-      }
-      #boot-frame .app-chip {
-        display: block;
-        block-size: var(--app-chip-h);
-        min-inline-size: 40px;
-        border-radius: var(--app-r-chip);
-        background: var(--app-e2);
-      }
-      #boot-frame .app-heropanel .app-chips {
-        order: 4;
-        justify-content: space-between;
-        padding: var(--app-sp-2) 0 0;
-      }
-      #boot-frame .app-heropanel .app-chips .app-chip {
-        flex: 1;
-      }
-      #boot-frame .app-chartwrap {
-        order: 3;
-        position: relative;
-      }
-      #boot-frame .app-chart {
-        block-size: var(--app-chart-h);
-      }
-      /* the quick actions: a disc over one line of words, each */
-      #boot-frame .app-actions {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-      }
-      #boot-frame .app-act {
-        display: grid;
-        justify-items: center;
-        align-content: center;
-        gap: 6px;
-        padding: var(--app-sp-3) 0;
-        min-block-size: var(--app-act-h);
-      }
-      #boot-frame .app-act {
-        position: relative;
-      }
-      #boot-frame .app-act + .app-act::before {
-        content: '';
-        position: absolute;
-        inset-inline-start: 0;
-        inset-block: var(--app-sp-4);
-        inline-size: var(--app-hairline);
-        background: var(--app-line);
-      }
-      #boot-frame .app-act__disc {
-        display: block;
-        inline-size: var(--app-action-disc);
-        block-size: var(--app-action-disc);
-        border-radius: var(--app-r-round);
-        background: var(--app-e2);
-      }
-      /* a line of words held as a bar: the line's height, its ink the middle of it */
-      #boot-frame .bf-line {
-        display: block;
-        border-radius: var(--app-r-chip);
-        background: var(--app-e2);
-        background-clip: content-box;
-      }
-      #boot-frame .app-act .bf-line {
-        inline-size: 60%;
-        block-size: var(--app-lh-label);
-        padding-block: var(--app-sp-1);
-      }
-      #boot-frame .app-balance__label .bf-line {
-        inline-size: 6.9286rem;
-        block-size: var(--app-lh-label);
-        padding-block: var(--app-sp-1);
-      }
-      /* a panel's head: one line of its title, in the head's row */
-      #boot-frame .app-panel__head {
-        min-block-size: var(--app-row-head);
-        display: flex;
-        align-items: center;
-        padding: 0 var(--app-pad);
-      }
-      #boot-frame .app-panel__head .bf-line {
-        inline-size: 6.25rem;
-        block-size: var(--app-skel-bar);
-      }
-      #boot-frame .app-panel__tools {
-        padding: 0 var(--app-pad) var(--app-sp-2);
-      }
-      #boot-frame .app-panel__tools .app-chip {
-        inline-size: 4.5rem;
-      }
-      #boot-frame .app-grid > :empty {
-        display: none;
-      }
-      #boot-frame .bf-late {
-        order: 1;
-      }
-      /* a panel's waiting rows (parts-shared.css .app-skel) */
-      #boot-frame .app-skel {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-      }
-      #boot-frame .app-skel li {
-        display: flex;
-        align-items: center;
-        gap: var(--app-sp-3);
-        min-block-size: var(--app-row-2);
-        padding: 0 var(--app-pad);
-        position: relative;
-      }
-      #boot-frame .app-skel li + li::before {
-        content: '';
-        position: absolute;
-        inset-block-start: 0;
-        inset-inline: var(--app-pad);
-        block-size: var(--app-hairline);
-        background: var(--app-line);
-      }
-      #boot-frame .app-skel__lead,
-      #boot-frame .app-skel__bar,
-      #boot-frame .app-skel__end {
-        display: block;
-        background: var(--app-e2);
-      }
-      #boot-frame .app-skel__lead {
-        inline-size: var(--app-mark);
-        block-size: var(--app-mark);
-        border-radius: var(--app-r-round);
-        flex: none;
-      }
-      #boot-frame .app-skel__main {
-        flex: 1;
-        display: grid;
-        gap: var(--app-sp-2);
-      }
-      #boot-frame .app-skel__bar {
-        block-size: var(--app-skel-bar);
-        inline-size: 46%;
-        border-radius: var(--app-r-chip);
-      }
-      #boot-frame .app-skel__bar + .app-skel__bar {
-        inline-size: 28%;
-        block-size: var(--app-skel-bar-2);
-      }
-      #boot-frame .app-skel__end {
-        inline-size: 64px;
-        block-size: var(--app-skel-bar);
-        border-radius: var(--app-r-chip);
-      }
-      #boot-frame .app-skel li:nth-child(2) .app-skel__bar {
-        inline-size: 58%;
-      }
-      #boot-frame .app-skel li:nth-child(3) .app-skel__bar {
-        inline-size: 38%;
-      }
-      @media (max-width: 1023.98px) {
-        #boot-frame .app-grid .app-stack--col {
-          display: contents;
-        }
-      }
-      @media (min-width: 1024px) {
-        #boot-frame .app-shell.app-scope {
-          padding: var(--app-sp-5) var(--app-margin-laptop) var(--app-sp-6);
-          max-inline-size: calc(var(--app-content-max) + var(--app-margin-laptop) * 2);
-          margin-inline: auto;
-        }
-        #boot-frame .app-grid {
-          grid-template-columns: repeat(12, minmax(0, 1fr));
-          align-items: start;
-        }
-        #boot-frame .app-grid > .app-c4 {
-          grid-column: span 4;
-        }
-        #boot-frame .app-grid > .app-c8 {
-          grid-column: span 8;
-        }
-        #boot-frame .app-grid > .app-c12 {
-          grid-column: span 12;
-        }
-        #boot-frame .app-stack {
-          display: grid;
-          gap: var(--app-gap-panel);
-          align-content: start;
-        }
-        #boot-frame .app-stack--col {
-          display: flex;
-          flex-direction: column;
-          gap: var(--app-gap-panel);
-        }
-        #boot-frame .app-bleed {
-          margin: 0;
-        }
-        #boot-frame .app-heropanel {
-          background: var(--app-e1);
-          box-shadow: var(--app-e1-depth);
-          border-radius: var(--app-r-panel);
-          overflow: hidden;
-          grid-template-columns: 1fr auto;
-          grid-template-areas: 'bal chips' 'figs figs' 'chart chart';
-          padding: var(--app-pad) 0 var(--app-sp-3);
-        }
-        #boot-frame .app-heropanel .app-balance {
-          grid-area: bal;
-          padding: 0 var(--app-pad) var(--app-sp-3);
-        }
-        #boot-frame .app-heropanel .app-chips {
-          grid-area: chips;
-          align-self: start;
-          padding: 0 var(--app-pad);
-        }
-        #boot-frame .app-heropanel .app-chips .app-chip {
-          flex: none;
-        }
-        #boot-frame .app-heropanel .app-chartwrap {
-          grid-area: chart;
-        }
-        #boot-frame .app-heropanel .app-chart {
-          margin-inline-end: 72px;
-        }
         #boot-frame .app-chart {
           block-size: var(--app-chart-h-home);
-        }
-      }
-      /* the waiting pulse: today's frame's on its doors; the app's waiting rows' own (parts.css app-live) on Home's parts */
-      @media (prefers-reduced-motion: no-preference) {
-        #boot-frame .bf-doors i {
-          animation: bf-pulse 1.6s ease-in-out infinite;
-        }
-        #boot-frame .bf-line,
-        #boot-frame .app-hero::after,
-        #boot-frame .app-chip,
-        #boot-frame .app-act__disc,
-        #boot-frame .app-skel__lead,
-        #boot-frame .app-skel__bar,
-        #boot-frame .app-skel__end {
-          animation: bf-live var(--app-m-live) var(--app-ease) infinite;
-        }
-        #boot-frame .app-skel li:nth-child(2) :is(.app-skel__lead, .app-skel__bar, .app-skel__end) {
-          animation-delay: var(--app-m-stagger);
-        }
-        #boot-frame .app-skel li:nth-child(3) :is(.app-skel__lead, .app-skel__bar, .app-skel__end) {
-          animation-delay: calc(var(--app-m-stagger) * 2);
-        }
-      }
-      @keyframes bf-pulse {
-        50% {
-          opacity: 0.55;
-        }
-      }
-      @keyframes bf-live {
-        50% {
-          opacity: 0.35;
         }
       }
     </style>
@@ -448,7 +158,7 @@
         <div class="app-grid">
           <div class="app-c12 app-stack"></div>
           <div class="app-c8 app-stack app-stack--col">
-            <div class="app-panel app-heropanel">
+            <div class="app-panel app-heropanel app-heropanel--open">
               <div class="app-balance">
                 <div class="app-balance__label"><span class="bf-line"></span></div>
                 <div class="app-hero"><span data-slot="hero-number">&nbsp;</span></div>
@@ -480,7 +190,7 @@
             </div>
           </div>
           <div class="app-c4 app-stack app-stack--col">
-            <div class="app-panel app-actions">
+            <div class="app-actions app-actions--bare">
               <span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span
               ><span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span>
               <span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span
