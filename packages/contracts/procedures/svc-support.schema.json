@@ -147,6 +147,9 @@
                     "type": "string",
                     "enum": ["none", "basic", "full", "institutional"]
                   },
+                  "tradingCleared": {
+                    "type": "boolean"
+                  },
                   "archived": {
                     "type": "boolean"
                   }
@@ -1523,6 +1526,9 @@
                           "kycTier": {
                             "type": "string",
                             "enum": ["none", "basic", "full", "institutional"]
+                          },
+                          "tradingCleared": {
+                            "type": "boolean"
                           },
                           "archived": {
                             "type": "boolean"
@@ -3420,6 +3426,9 @@
                       "kycTier": {
                         "type": "string",
                         "enum": ["none", "basic", "full", "institutional"]
+                      },
+                      "tradingCleared": {
+                        "type": "boolean"
                       },
                       "archived": {
                         "type": "boolean"
@@ -6823,6 +6832,90 @@
           "input": {
             "id": "kb-deposit-trading",
             "limit": 0
+          }
+        }
+      ]
+    },
+    "support.linkRecord": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "linkRecord",
+      "access": {
+        "caller": "scope",
+        "scope": "support:ops"
+      },
+      "refusals": {
+        "support.not_found": "NOT_FOUND",
+        "support.ticket_closed": "PRECONDITION_FAILED",
+        "support.link_record_not_owned": "PRECONDITION_FAILED",
+        "support.link_record_unverifiable": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ticketId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["order", "withdrawal", "deposit"]
+          },
+          "recordId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["ticketId", "kind", "recordId"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ticketId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["order", "withdrawal", "deposit"]
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "recoveryRequired": {
+            "type": "boolean"
+          },
+          "linkedBy": {
+            "type": "string"
+          },
+          "linkedAt": {
+            "type": "string"
+          }
+        },
+        "required": ["ticketId", "kind", "recordId", "recoveryRequired", "linkedBy", "linkedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "ticketId": "11111111-1111-4111-8111-111111111111",
+            "kind": "withdrawal",
+            "recordId": "withdraw:0xabc:1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "ticketId": "11111111-1111-4111-8111-111111111111",
+            "kind": "card",
+            "recordId": "x"
           }
         }
       ]
