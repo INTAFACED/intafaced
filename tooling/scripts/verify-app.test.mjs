@@ -601,3 +601,35 @@ test('stop prunes: a run folder older than the CI window goes; a young one, one 
   assert.equal(pruneRuns(path.join(dir, 'absent'), now), 0);
   fs.rmSync(dir, { recursive: true });
 });
+
+test('launch: J-ops-console-27 #15933 the venue switch the named journeys test files turn on is turned on for the stack, unless the caller set it', async () => {
+  const read = (f) => fs.readFileSync(path.join(ROOT, 'apps/customer/tests/real-app', f), 'utf8');
+  const index = journeyIndex(
+    ['J-ops-console-27.pw.mjs', 'J-derivatives-28.pw.mjs', 'J-ops-console-01.pw.mjs'].filter((f) =>
+      fs.existsSync(path.join(ROOT, 'apps/customer/tests/real-app', f)),
+    ),
+    read,
+  );
+  const infos = (...ids) => ids.flatMap((id) => [...index.get(id).files.values()]);
+  assert.equal(infos('J-ops-console-27')[0].venue, 'on', 'J-ops-console-27 switches the TEST venue on for its file');
+  const { launchVenue } = await import('./verify-app.mjs');
+  assert.deepEqual(launchVenue(infos('J-ops-console-27'), {}), { LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_RESTART_ON_SETTINGS: 'on' });
+  assert.deepEqual(launchVenue(infos('J-ops-console-27', 'J-derivatives-28'), {}), {
+    LOCAL_STACK_USER_VENUE: 'two',
+    LOCAL_STACK_RESTART_ON_SETTINGS: 'on',
+  });
+  assert.deepEqual(launchVenue(infos('J-ops-console-27'), { LOCAL_STACK_USER_VENUE: 'off' }), {}, "the caller's own setting stands");
+  assert.deepEqual(launchVenue([], {}), {}, "no journeys named: the stack's default, the venue off");
+  const src = (call) => `import { test } from './journey.mjs';\n${call}\ntest('J-x-01 #1 a step', async () => {});\n`;
+  const one = (call) => [
+    ...journeyIndex(['J-x-01.pw.mjs'], () => src(call))
+      .get('J-x-01')
+      .files.values(),
+  ];
+  assert.deepEqual(launchVenue(one('// venueForThisFile(test);'), {}), {}, 'a commented-out call is no call');
+  assert.deepEqual(
+    launchVenue(one("venueForThisFile(test, 'hl-recorded', { recording: 'r' });"), {}),
+    { LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_RESTART_ON_SETTINGS: 'on' },
+    'a Hyperliquid file walks on the TEST venue',
+  );
+});
