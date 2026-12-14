@@ -513,6 +513,9 @@ test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": 
   }
   // It suggests a pause or the person's own cool-down rule, and makes no buy or sell call.
   await expect(answer.getByTestId('coach-suggest')).toContainText('take a pause, or set your own cool-down after a loss');
+  for (const part of [answer.getByTestId('coach-pattern'), answer.getByRole('list', { name: 'The trades it read', exact: true })])
+    await expect(part).not.toContainText(/\b(buy|sell|long|short)\b/i);
+  await expect(answer.getByTestId('coach-suggest')).toContainText('The Coach makes no buy or sell call.');
   await expect(answer.getByTestId('coach-words')).toHaveCount(0);
   await expect(answer).not.toContainText(data.answer);
   await expect(answer).not.toContainText(/\bTEST\b/);

@@ -328,9 +328,11 @@ export function perpFillOf(line: SourceLine): PerpFill | null {
   const shown =
     closing && known
       ? { amount: abs(result), asset: detail.quote.asset, up: result > 0n }
-      : oneFeeAsset
-        ? { amount: abs(fee), asset: feeAsset, up: fee < 0n }
-        : null;
+      : closing
+        ? null
+        : oneFeeAsset
+          ? { amount: abs(fee), asset: feeAsset, up: fee < 0n }
+          : null;
   return { market: detail.records[0]!.market, move, closing, result: closing && known ? signedText(result) : null, shown };
 }
 

@@ -362,6 +362,7 @@ function subOf(line: SourceLine, t: T): string | null {
               })
             : t('Perp size {amount} {market}', { amount: num.exact(line.amount), market: perp.market }),
         );
+        if (perp.closing && perp.result === null) parts.push(t('Perp result not known'));
         if (perp.result !== null)
           parts.push(
             t('Perp result {amount} {asset}', {

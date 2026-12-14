@@ -52,6 +52,7 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   'Perp size {amount} {market}': 'Size {amount} {market}',
   'Perp result {amount} {asset}': 'Result {amount} {asset}',
   'Perp amount not known': 'Not known',
+  'Perp result not known': 'Result not reported by the venue',
   'Converted {from} to {to}': 'Converted {from} to {to}',
   'Set aside for an order': 'Set aside for an order',
   'Order cancelled · nothing spent': 'Order cancelled · nothing spent',
