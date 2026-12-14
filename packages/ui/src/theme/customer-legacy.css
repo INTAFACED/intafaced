@@ -1,6 +1,6 @@
 /**
  * The customer app's older token names, loaded by the customer app only (app/redesign.css).
- * GENERATED from src/theme/tokens.ts (legacyVars) by src/theme/generate.ts.
+ * GENERATED from src/tokens/ (legacyVars) by src/tokens/generate.ts.
  * Do not edit by hand: theme/tokens.test.ts fails if the two drift. Write no new uses: use --if-* names.
  */
 
