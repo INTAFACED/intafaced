@@ -72,7 +72,7 @@ test(`${J} #7 Notifications holds a "new device sign-in" notice and a "password 
     await expect(titled('Password changed')).toHaveCount(1, { timeout: 2_000 });
   }).toPass({ timeout: 45_000 });
   await expect(titled('New device sign-in').getByTestId('nf-body')).toHaveText(
-    'A new device was approved and signed in to your account. If this was not you, open Security, remove the device, sign out everywhere and contact Support.',
+    'A new device signed in. Not you? Open Security, remove it and sign out everywhere.',
   );
   await expect(titled('New device sign-in')).toHaveAttribute('href', '/uc/safe');
   await expect(titled('Password changed')).toHaveAttribute('href', '/uc/safe');

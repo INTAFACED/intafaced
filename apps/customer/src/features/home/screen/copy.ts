@@ -162,7 +162,7 @@ const messages = {
   'Work margin warning': 'Your loan is nearing its margin call',
   'Work card frozen by you': 'You froze your card',
   'Work card frozen by bank': 'Your card was frozen by us',
-  'Work new device review': 'A new device signed in. If this wasn’t you, open Security',
+  'Work new device review': 'New device signed in. Not you? Open Security',
   'Work kind verification': 'Your verification needs you',
   'Work kind new_device': 'A new device signed in to your account',
   'Work kind margin_health': 'Your loan needs attention',

@@ -473,9 +473,7 @@ test(`with no wallet connected, Home and Assets total the partner account and sa
     await expect(partner.getByTestId('standing-part-value')).toHaveText('$50.00');
     expect(await spoken(home)).toBe('$50.00');
     await expect(home.getByTestId('standing-test')).toHaveText('TEST');
-    await expect(page.getByTestId('home-standing-connect')).toContainText(
-      'Connect your wallet to see what your wallet and your venue account hold.',
-    );
+    await expect(page.getByTestId('home-standing-connect')).toContainText('See your wallet and venue balances.');
     await testInfo.attach(`no-wallet-home-${size.name}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
 
     await page.goto('/money');
@@ -532,7 +530,7 @@ test(`the person's own INTAFACED wallet is a trading account on Home: a deposit 
     await expect(rows).toHaveCount(5);
     await expect(rows.and(page.locator('[data-step="deposit"]'))).toHaveAttribute('data-status', 'done', { timeout: 30_000 });
     const open = page.getByTestId('home-open');
-    await expect(open.locator('[data-state="none"]')).toHaveText('Nothing open yet. A position shows here the moment you open one.', {
+    await expect(open.locator('[data-state="none"]')).toHaveText('Nothing open yet.', {
       timeout: 30_000,
     });
     await expect(open).not.toContainText('Connect a wallet');

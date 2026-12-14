@@ -46,5 +46,5 @@ export const standingCopy = defineCopy('money.standing', {
   'Line not valued': '{part} not valued',
   'Line reading': '{part} reading…',
   'Line empty': '{part} holds nothing',
-  'Connect first': 'Connect your wallet to see what your wallet and your venue account hold.',
+  'Connect first': 'See your wallet and venue balances.',
 });
