@@ -1,7 +1,7 @@
 import type http from 'node:http';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, venueBuilderFeeReceivable } from '@intafaced/ledger-client';
@@ -18,6 +18,15 @@ import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
+
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111b7';
 const principal = {
@@ -27,7 +36,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade builder fee')));
 const owner = key.address.toLowerCase();
@@ -50,7 +59,7 @@ let sim: TestVenueSimulator;
 let url: string;
 let door: UserVenueDoor;
 const actions = new InMemoryPreparedActionStore();
-const start = new Date(Date.now() - 60_000);
+const start = new Date(TEST_NOW_MS - 60_000);
 
 beforeAll(async () => {
   ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
@@ -66,7 +75,7 @@ beforeAll(async () => {
     builder: BUILDER,
     slippageCapBps: null,
     closeSlippageBps: 1000,
-    now: () => new Date(),
+    now: () => new Date(TEST_NOW_MS),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
   });
   const approve = await door.prepare(principal, {
@@ -113,8 +122,8 @@ const venue = () => door.venue();
 const routedOrders = (venueId: string, ids: readonly string[]) => actions.builderFeeOrders(venueId, ids);
 const ourOrders = (venueId: string, acct: { owner: string; subAccount: string | null }, ids: readonly string[]) =>
   actions.sentBuilderFeeOrders(venueId, acct, ids);
-const deps = () => ({ venue, ledger, store, routedOrders, ourOrders, builder: BUILDER.address, now: () => new Date() });
-const period = () => [start, new Date(Date.now() + 60_000)] as const;
+const deps = () => ({ venue, ledger, store, routedOrders, ourOrders, builder: BUILDER.address, now: () => new Date(TEST_NOW_MS) });
+const period = () => [start, new Date(TEST_NOW_MS + 60_000)] as const;
 const market = async (symbol: string) => (await (await venue()).markets(null)).value.find((m) => m.symbol === symbol)!;
 const venueFees = async () => (await (await venue()).fills(account().account, start)).value.filter((f) => f.builderFee > 0n);
 
@@ -255,8 +264,8 @@ describe('the builder-fee recon (J-derivatives-17 #1 #2)', () => {
     const ghost = { venueId: sim.venue.id, venueAccount: owner, fillId: 'ghost-1', assetId: 'USDC', amount: a('0.3'), userId: USER };
     const tx = await ledger.post(recipes.builderFeeEarn(ghost));
     await store.record(
-      { ...ghost, account: account().account, filledAt: new Date(), status: 'posted', refusalCode: null, ledgerTxId: tx.id },
-      new Date(),
+      { ...ghost, account: account().account, filledAt: new Date(TEST_NOW_MS), status: 'posted', refusalCode: null, ledgerTxId: tx.id },
+      new Date(TEST_NOW_MS),
     );
     const v = (await builderFeeRecon(deps(), ...period())).venues[0]!;
     if (v.state !== 'read') throw new Error('venue not read');
@@ -368,7 +377,7 @@ describe('the builder-fee recon (J-derivatives-17 #3 #4 #5)', () => {
         return new Proxy(real, {
           get: (target, key) =>
             key === 'markets'
-              ? async () => ({ value: [], asOf: new Date() })
+              ? async () => ({ value: [], asOf: new Date(TEST_NOW_MS) })
               : typeof Reflect.get(target, key) === 'function'
                 ? Reflect.get(target, key).bind(target)
                 : Reflect.get(target, key),
@@ -456,7 +465,7 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
         refusalCode: null,
         ledgerTxId: tx.id,
       },
-      new Date(),
+      new Date(TEST_NOW_MS),
     );
     const v = (await builderFeeRecon(deps(), ...period())).venues[0]!;
     if (v.state !== 'read') throw new Error('venue not read');
@@ -473,12 +482,12 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
         account: account().account,
         assetId: 'USDC',
         amount: a('0.1'),
-        filledAt: new Date(),
+        filledAt: new Date(TEST_NOW_MS),
         status: 'posted',
         refusalCode: null,
         ledgerTxId: 'tx-gone',
       },
-      new Date(),
+      new Date(TEST_NOW_MS),
     );
     const v = (await builderFeeRecon(deps(), ...period())).venues[0]!;
     if (v.state !== 'read') throw new Error('venue not read');
