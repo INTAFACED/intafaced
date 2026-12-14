@@ -31,7 +31,9 @@ export async function loadViemAccounts() {
 
 function refuseTestProviderOutsideTest(appEnv) {
   if (appEnv !== 'dev' && appEnv !== 'test')
-    throw new Error(`the TEST wallet provider runs only with APP_ENV=dev or test (got ${JSON.stringify(appEnv ?? null)})`);
+    throw new Error(
+      `the Passkey wallet provider (the stack's TEST provider) runs only with APP_ENV=dev or test (got ${JSON.stringify(appEnv ?? null)})`,
+    );
 }
 
 const b64url = (buf) => Buffer.from(buf).toString('base64url');

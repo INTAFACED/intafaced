@@ -178,7 +178,7 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
       .locator('dl > div')
       .filter({ has: page.getByText(label, { exact: true }) });
   await expect(fact('Kept at')).toHaveText(`Kept at${PROVIDER}`);
-  // No "TEST" badge beside the provider (Nino, 14 Dec 2026): the TEST provider is isolated on the backend, never badged on screen.
+  // No "TEST" badge beside the provider (the owner's rule: no visible TEST on customer screens; test isolation stays on the backend): the TEST provider is isolated on the backend, never badged on screen.
   await expect(fact('Kept at')).not.toContainText(/\btest\b/i);
   await expect(fact('Kept at').locator('[data-embedded-provider]')).toHaveText(PROVIDER);
   await expect(fact('Who can sign')).toHaveText('Who can signOnly you, after your passkey');
@@ -208,7 +208,7 @@ test(`${J} #2 creates it with a passkey: an address on the venue's network, with
   await page.getByRole('button', { name: 'Create with a passkey', exact: true }).click();
   const address = panel(page).locator('[data-embedded-address]');
   await expect(address).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 20_000 });
-  // Zero visible "TEST" badge on the customer's screen (Nino, 14 Dec 2026); the record below still carries test: true.
+  // Zero visible "TEST" badge on the customer's screen (the owner's rule: no visible TEST on customer screens; test isolation stays on the backend); the record below still carries test: true.
   await expect(panel(page).locator('[data-test-label]')).toHaveCount(0);
   await expect(panel(page).locator('dl').first()).not.toContainText(/\btest\b/i);
   await expect(page.getByText('There is no seed phrase. Your passkey on your device is what lets you sign.')).toBeVisible();
@@ -347,7 +347,7 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         // trading checks pass, proven by beta-testnet.test.mjs); a test stack has no testnet funder, so the card's words are read.
         // The venue credits it to that address's account there, never to the wallet on chain.
         await expect(done.getByText('25 USDC is on its way to your trading account', { exact: true })).toBeVisible();
-        // Zero visible "TEST" text on the card (Nino, 14 Dec 2026).
+        // Zero visible "TEST" text on the card (the owner's rule: no visible TEST on customer screens; test isolation stays on the backend).
         await expect(done).not.toContainText(/\btest\b/i);
         await stepPicture(page);
         await done.getByRole('button', { name: 'Open the desk', exact: true }).click();
