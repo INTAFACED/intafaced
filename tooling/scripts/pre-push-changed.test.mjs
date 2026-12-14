@@ -1019,3 +1019,55 @@ test('plan catches barrel index imports in besideTests and schedules brand-scan 
   assert.ok(unit, 'expected customer unit test check');
   assert.ok(unit.cmd.includes('src/features/trade/Desk.test.tsx'), 'expected barrel-importing test to be included');
 });
+
+// Catches: a heavily-imported file's alphabetical importers starving a second changed file's nearby consumer tests past MAX_RELATED_TESTS (e.g. #15866 WalletProvider starving venue.testkit desk tests), and missing portal copy-lint / CSS kit-vars checks locally (e.g. #15838).
+test('besideTests allocates related tests round-robin per source and directory proximity, and plan schedules portal copy and kit vars', () => {
+  const wpTests = Array.from({ length: 30 }, (_, i) => `apps/customer/src/app/wp-${String(i).padStart(2, '0')}.test.tsx`);
+  const accountTests = Array.from(
+    { length: 20 },
+    (_, i) => `apps/customer/src/features/trade/account/a-${String(i).padStart(2, '0')}.test.tsx`,
+  );
+  const deskTests = [
+    'apps/customer/src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx',
+    'apps/customer/src/features/trade/screen/desk/value-ticket.render.test.tsx',
+  ];
+  const venueTest = 'apps/customer/src/features/trade/venue/venue-local.test.tsx';
+  const present = [
+    'apps/customer/src/features/protocol/wallet/WalletProvider.tsx',
+    'apps/customer/src/features/trade/venue/venue.testkit.tsx',
+  ];
+  const unit = plan({
+    changed: present,
+    present,
+    formatExts: [],
+    registries: [],
+    has: (p) => p === 'node_modules/.bin/turbo' || p === 'apps/customer/node_modules/.bin/vitest',
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => [...wpTests, ...accountTests, ...deskTests, venueTest],
+    readSource: (f) =>
+      f.includes('/wp-')
+        ? "import { WalletProvider } from '../features/protocol/wallet/WalletProvider';\n"
+        : "import { TestVenueProvider } from '../venue/venue.testkit';\n",
+  }).find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.ok(unit, 'expected customer unit test check');
+  assert.ok(unit.cmd.includes('src/features/trade/venue/venue-local.test.tsx'), 'same-directory importer must rank first');
+  assert.ok(
+    unit.cmd.includes('src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx'),
+    'trade/screen/desk importer must not be starved by WalletProvider or trade/account alphabetical importers',
+  );
+  assert.ok(
+    unit.cmd.includes('src/features/trade/screen/desk/value-ticket.render.test.tsx'),
+    'second trade/screen/desk importer must be sampled via directory round-robin',
+  );
+
+  const portalIds = ids(['apps/customer/src/features/pay/portal/copy.ts']);
+  assert.ok(portalIds.includes('portal copy'), 'expected portal copy check on merchant portal edit');
+  assert.ok(
+    !ids(['apps/customer/src/features/pay/screen/index.tsx']).includes('portal copy'),
+    'portal copy must not run on non-portal edit',
+  );
+
+  const cssIds = ids(['packages/ui/src/lit/lit.css']);
+  assert.ok(cssIds.includes('kit vars'), 'expected kit vars check on UI stylesheet edit');
+  assert.ok(!ids(['packages/ui/src/theme/t.ts']).includes('kit vars'), 'kit vars must not run on non-CSS edit');
+});

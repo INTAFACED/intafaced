@@ -7,6 +7,10 @@ import PerpsScreen from '.';
 import { preloadDeskParts } from '../futures/DeskContracts';
 import { preloadPanelBodies } from './frame/PanelBody';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import type { Resource } from '../../../../shared/resource';
+import { TestSessionProvider } from '../../../session';
+import { DeskSettingsProvider } from './desk-settings';
 
 await Promise.all([preloadDeskParts(), preloadPanelBodies()]);
 
@@ -118,17 +122,6 @@ const { venueApi, venue } = vi.hoisted(() => {
   );
   return { venueApi, venue };
 });
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => '0x1111111111111111111111111111111111111111',
-    useVenueActions: () => ({ run: vi.fn(() => new Promise(() => undefined)), resend: vi.fn() }),
-    useVenueApi: () => venueApi,
-  };
-});
 vi.mock('./PerpsFrame', async (original) => {
   const real = await original<typeof import('./PerpsFrame')>();
   return {
@@ -149,55 +142,73 @@ vi.mock('../futures/VenueTicket', async (original) => {
     },
   };
 });
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => ({ status: 'empty' }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../../charts/screen/venue-charts', async (original) => ({
-  ...(await original<typeof import('../../../charts')>()),
-  useVenueChartMarkets: () => ({ status: 'off' }),
-}));
-vi.mock('../../../charts/screen/owner-values', async (original) => ({
-  ...(await original<typeof import('../../../charts')>()),
-  useChartOwnerValues: () => ({ status: 'loading' }),
-  useChartOwnerCounts: () => ({ status: 'loading' }),
-}));
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({ status: 'empty' }),
-}));
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-const { mode } = vi.hoisted(() => ({ mode: { current: null as unknown } }));
-vi.mock('../../use-venue-mode', () => ({ useVenueMode: () => mode.current }));
-const { session, plainApi } = vi.hoisted(() => ({
-  session: { api: { rest: () => new Promise(() => undefined) }, userId: null },
-  plainApi: {},
-}));
-vi.mock('../../../session', () => ({ useApi: () => plainApi, useSession: () => session }));
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
-const { settings } = vi.hoisted(() => ({
-  settings: { record: { status: 'ready', value: {} }, change: async () => ({ ok: true }) },
-}));
-vi.mock('./desk-settings', async (original) => ({
-  ...(await original<typeof import('./desk-settings')>()),
-  useDeskSettings: () => settings,
-}));
-vi.mock('../../../../shared/resource', async (original) => ({
-  ...(await original<typeof import('../../../../shared/resource')>()),
-  useResource: () => ({ resource: { status: 'loading' }, reload: () => undefined }),
-}));
+
+const OWNER = '0x1111111111111111111111111111111111111111';
+const VENUE_OFF = { status: 'ready' as const, data: { kind: 'off' as const }, asOf: 0 };
+const LOADING = { status: 'loading' as const };
+const EMPTY = { status: 'empty' as const };
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key === 'venue-chart-markets') return VENUE_OFF;
+      if (key === 'venue-tickers') return EMPTY;
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const session = {
+  api: {
+    rest: (path: string) => (path === '/venue/status' ? Promise.resolve({ ok: true, data: STATUS }) : new Promise(() => undefined)),
+    call: () => new Promise(() => undefined),
+  },
+  userId: 'u-idle',
+};
+const settings = { record: { status: 'ready' as const, value: {} }, change: async () => ({ ok: true as const }) };
+const venueActions = { run: vi.fn(() => new Promise(() => undefined)), resend: vi.fn() };
+const venueRisk = { dailyLoss: EMPTY, coolDown: EMPTY, tradeLimit: EMPTY };
+const reload = () => undefined;
+const loadingResource = <T,>() => ({ resource: LOADING as Resource<T>, reload });
+const testWallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 84532,
+  guard: null,
+  connected: null,
+  wallets: [],
+  problem: null,
+  connect: async () => undefined,
+  disconnect: () => undefined,
+  switchNetwork: async () => undefined,
+  sign: async () => ({ status: 'rejected' as const }),
+};
+const deskElement = () => (
+  <TestSessionProvider value={session}>
+    <DeskSettingsProvider value={settings}>
+      <TestVenueProvider
+        owner={OWNER}
+        api={venueApi}
+        actions={venueActions}
+        risk={venueRisk}
+        resource={loadingResource}
+        wallet={testWallet}
+      >
+        <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
+      </TestVenueProvider>
+    </DeskSettingsProvider>
+  </TestSessionProvider>
+);
 
 let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-04T00:00:00Z') });
-  mode.current = { mode: 'on', status: STATUS, reload: () => undefined };
+  setDefaultPoller(testPoller);
   host = document.createElement('div');
   document.body.append(host);
   localStorage.clear();
@@ -215,6 +226,7 @@ afterEach(() => {
   }
   host.remove();
   document.body.innerHTML = '';
+  setDefaultPoller(null);
   vi.useRealTimers();
 });
 
@@ -224,13 +236,7 @@ describe('the perp desk at rest', () => {
   it('draws the desk again for no read that answers the same, and its "as of" lines still move', async () => {
     root = createRoot(host);
     const mounted = root;
-    act(() =>
-      mounted.render(
-        <TestVenueProvider api={venueApi}>
-          <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
-        </TestVenueProvider>,
-      ),
-    );
+    act(() => mounted.render(deskElement()));
     await pass(3_000);
     expect(host.querySelector('[data-testid="venue-ticket"], [data-testid="venue-balances"]')).not.toBeNull();
     const readsBefore = venue.asked.length;
@@ -257,13 +263,7 @@ describe('the perp desk at rest', () => {
     };
     root = createRoot(host);
     const mounted = root;
-    act(() =>
-      mounted.render(
-        <TestVenueProvider api={venueApi}>
-          <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
-        </TestVenueProvider>,
-      ),
-    );
+    act(() => mounted.render(deskElement()));
     await pass(3_000);
     const markBefore = host.querySelector('[data-cell="mark"]')?.textContent;
     const framesBefore = drawn.frame;
@@ -280,13 +280,7 @@ describe('the perp desk at rest', () => {
   it("opening the desk's alerts redraws the frame, not the ticket", async () => {
     root = createRoot(host);
     const mounted = root;
-    act(() =>
-      mounted.render(
-        <TestVenueProvider api={venueApi}>
-          <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
-        </TestVenueProvider>,
-      ),
-    );
+    act(() => mounted.render(deskElement()));
     await pass(3_000);
     const bell = host.querySelector<HTMLButtonElement>('[data-testid="perps-alerts-bell"]');
     expect(bell).not.toBeNull();
@@ -306,13 +300,7 @@ describe('dragging a border', () => {
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 2400, height: 1200 }));
     root = createRoot(host);
     const mounted = root;
-    act(() =>
-      mounted.render(
-        <TestVenueProvider api={venueApi}>
-          <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
-        </TestVenueProvider>,
-      ),
-    );
+    act(() => mounted.render(deskElement()));
     await pass(3_000);
     const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
@@ -339,13 +327,7 @@ describe('dragging a border', () => {
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 2400, height: 1200 }));
     root = createRoot(host);
     const mounted = root;
-    act(() =>
-      mounted.render(
-        <TestVenueProvider api={venueApi}>
-          <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
-        </TestVenueProvider>,
-      ),
-    );
+    act(() => mounted.render(deskElement()));
     await pass(3_000);
     const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
@@ -389,13 +371,7 @@ describe('the desk on a phone', () => {
       vi.stubGlobal('requestIdleCallback', (go: () => void) => idle.push(go));
       root = createRoot(host);
       const mounted = root;
-      act(() =>
-        mounted.render(
-          <TestVenueProvider api={venueApi}>
-            <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />
-          </TestVenueProvider>,
-        ),
-      );
+      act(() => mounted.render(deskElement()));
       await pass(3_000);
 
       const panels = host.querySelectorAll('.pd-panel').length;

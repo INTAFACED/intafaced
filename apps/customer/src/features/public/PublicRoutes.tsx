@@ -153,19 +153,27 @@ export function PublicRoutes({
           <PublicInformation path={path} />
         )}
       </Body>
-      {!framed && path !== '/help' && path !== '/helpdetail' && !library && (
-        <footer className="public-footer">
-          <Brand footer />
-          <div>
-            {FOOTER.filter(([href]) => !isHiddenPath(href)).map(([href, label]) => (
-              <a key={href} href={href}>
-                {t(label)}
-              </a>
-            ))}
-          </div>
-          <p>{t('Your money. Your decisions.')}</p>
-        </footer>
-      )}
+      {!framed &&
+        path !== '/help' &&
+        path !== '/helpdetail' &&
+        !library &&
+        path !== '/fees' &&
+        path !== '/status' &&
+        path !== '/developers' &&
+        !path.startsWith('/developers/') &&
+        !path.startsWith('/support/') && (
+          <footer className="public-footer">
+            <Brand footer />
+            <div>
+              {FOOTER.filter(([href]) => !isHiddenPath(href)).map(([href, label]) => (
+                <a key={href} href={href}>
+                  {t(label)}
+                </a>
+              ))}
+            </div>
+            <p>{t('Your money. Your decisions.')}</p>
+          </footer>
+        )}
     </div>
   );
 }
