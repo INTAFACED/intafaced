@@ -171,7 +171,7 @@ button.app-door:hover {
   text-underline-offset: 3px;
 }
 
-/* ── coin marks: one grey, the symbol drawn in text 1 ── */
+/* ── coin marks: transparent for real SVGs; raised circle + text-2 only on fallback (.app-coin--none / .none) ── */
 .app-coin {
   inline-size: var(--app-mark);
   block-size: var(--app-mark);
@@ -179,11 +179,15 @@ button.app-door:hover {
   border-radius: var(--app-r-round);
   display: grid;
   place-items: center;
-  background: var(--app-e2);
-  color: var(--app-text-1);
+  background: transparent;
   overflow: hidden;
 }
+.app-coin--none,
+.app-coin.none,
+.app-coin[data-fallback='lettered'],
 .app-coin:not(:has(img, svg)) {
+  background: var(--app-e2);
+  color: var(--app-text-2);
   box-shadow: var(--app-hair-inset-rim);
 }
 .app-coin > span,
@@ -1208,17 +1212,5 @@ select.app-field__in {
   }
   .app-banner__do {
     grid-column: auto;
-  }
-  /* the bar's Trade key is a laptop screen's one lime key, so a page's own lime key goes grey, in a scope too */
-  .app-scope .app-key--lime:not(.app-sheet .app-key--lime),
-  .app-scope .app-act--lime .app-act__disc {
-    background: var(--app-e2);
-    color: var(--app-text-1);
-  }
-  .app-scope .app-key--lime:not(.app-sheet .app-key--lime) {
-    box-shadow: var(--app-hair-inset-edge);
-  }
-  .app-scope .app-key--lime:not(.app-sheet .app-key--lime):hover {
-    background: var(--app-raised-hover);
   }
 }

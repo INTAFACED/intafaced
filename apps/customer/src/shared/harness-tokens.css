@@ -1,4 +1,4 @@
-/* Test harness only: page chrome around Home. Tokens and fonts come from the real theme (app/redesign.css). */
+/* Test harness only: shared page chrome around isolated feature harnesses. Tokens come from the real theme. */
 html,
 body {
   margin: 0;
@@ -13,11 +13,11 @@ body {
   white-space: nowrap;
   display: flex;
   align-items: center;
-  gap: var(--if-space-8);
+  gap: var(--lit-gap-section);
   block-size: var(--lit-topbar-h);
   padding-block: 0;
-  padding-inline: var(--if-space-6);
-  border-block-end: 1px solid var(--lit-line);
+  padding-inline: var(--lit-pad-panel);
+  border-block-end: 1px solid var(--lit-line-strong);
   font-family: var(--lit-font-ui);
   font-size: var(--lit-type-body-size);
   line-height: var(--lit-type-body-line);
@@ -38,5 +38,14 @@ body {
 .harness-bar span {
   margin-inline-start: auto;
   color: var(--lit-text-3);
-  font-size: var(--lit-type-label-size);
+  font-size: var(--lit-type-micro-size);
+}
+.harness-bar .harness-test {
+  margin-inline-start: var(--lit-pad-panel);
+  color: var(--lit-warn-text);
+  font-weight: 600;
+}
+.lt-table-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
 }
