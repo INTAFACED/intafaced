@@ -262,6 +262,28 @@ jobs:
         with:
           path: packages/i18n/dist
           key: ${{ steps.after-sha.outputs.i18n_key }}
+      - name: Pack main's Look gate and Perp desk rules once
+        if: matrix.side == 'before'
+        run: |
+          git fetch --no-tags --depth=1 --filter=blob:none origin main
+          out="$RUNNER_TEMP/look-rules"
+          rm -rf "$out" && mkdir -p "$out"
+          if git show origin/main:tooling/ci/look-gate/look-gate.mjs 2>/dev/null | grep -q "'--pr'"; then
+            mkdir -p "$out/look-gate"
+            git archive origin/main tooling/ci/look-gate | tar -x --strip-components=3 -C "$out/look-gate"
+            git archive origin/main tooling/ci/exact-revert.mjs | tar -x --strip-components=2 -C "$out/look-gate"
+          fi
+          if git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
+            mkdir -p "$out/desk-perf"
+            git archive origin/main tooling/ci/desk-perf | tar -x --strip-components=3 -C "$out/desk-perf"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.side == 'before'
+        with:
+          name: look-dist-rules
+          path: ${{ runner.temp }}/look-rules
+          retention-days: 1
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: ${{ matrix.side == 'parent' }}
         with:
@@ -456,16 +478,22 @@ jobs:
       # The pull request's own copy runs only while main's has no `--pr` (the pull request that adds it).
       - name: Take the gate from main
         run: |
-          git fetch --no-tags --depth=1 --filter=blob:none origin main
-          if git show origin/main:tooling/ci/look-gate/look-gate.mjs 2>/dev/null | grep -q "'--pr'"; then
-            mkdir -p tooling/ci/.look-gate-main
-            git archive origin/main tooling/ci/look-gate | tar -x --strip-components=3 -C tooling/ci/.look-gate-main
-            # Main's proof of main-bisect's revert, beside main's gate (revert.mjs reads it there first).
-            git archive origin/main tooling/ci/exact-revert.mjs | tar -x --strip-components=2 -C tooling/ci/.look-gate-main
+          if [ -f "$RUNNER_TEMP/look-art/look-dist-rules/look-gate/look-gate.mjs" ]; then
+            rm -rf tooling/ci/.look-gate-main
+            cp -R "$RUNNER_TEMP/look-art/look-dist-rules/look-gate" tooling/ci/.look-gate-main
             echo "GATE=tooling/ci/.look-gate-main/look-gate.mjs" >> "$GITHUB_ENV"
           else
-            echo "::notice::main's look gate has no --pr yet; running this pull request's copy"
-            echo "GATE=tooling/ci/look-gate/look-gate.mjs" >> "$GITHUB_ENV"
+            git fetch --no-tags --depth=1 --filter=blob:none origin main
+            if git show origin/main:tooling/ci/look-gate/look-gate.mjs 2>/dev/null | grep -q "'--pr'"; then
+              mkdir -p tooling/ci/.look-gate-main
+              git archive origin/main tooling/ci/look-gate | tar -x --strip-components=3 -C tooling/ci/.look-gate-main
+              # Main's proof of main-bisect's revert, beside main's gate (revert.mjs reads it there first).
+              git archive origin/main tooling/ci/exact-revert.mjs | tar -x --strip-components=2 -C tooling/ci/.look-gate-main
+              echo "GATE=tooling/ci/.look-gate-main/look-gate.mjs" >> "$GITHUB_ENV"
+            else
+              echo "::notice::main's look gate has no --pr yet; running this pull request's copy"
+              echo "GATE=tooling/ci/look-gate/look-gate.mjs" >> "$GITHUB_ENV"
+            fi
           fi
 
       - name: Self-test
@@ -564,15 +592,21 @@ jobs:
       # request's merge commit, or by hand the branch it was started on (its `after` may be main, which has none yet).
       - name: Take the measure from main
         run: |
-          git fetch --no-tags --depth=1 --filter=blob:none origin main
-          from=origin/main
-          if ! git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
-            from="$GITHUB_SHA"
-            echo "::notice::main has no perp desk measure yet; running the copy at $from"
+          if [ -f "$RUNNER_TEMP/look-art/look-dist-rules/desk-perf/desk-perf.mjs" ]; then
+            rm -rf tooling/ci/.desk-perf-main
+            cp -R "$RUNNER_TEMP/look-art/look-dist-rules/desk-perf" tooling/ci/.desk-perf-main
+            echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
+          else
+            git fetch --no-tags --depth=1 --filter=blob:none origin main
+            from=origin/main
+            if ! git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
+              from="$GITHUB_SHA"
+              echo "::notice::main has no perp desk measure yet; running the copy at $from"
+            fi
+            mkdir -p tooling/ci/.desk-perf-main
+            git archive "$from" tooling/ci/desk-perf | tar -x --strip-components=3 -C tooling/ci/.desk-perf-main
+            echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
           fi
-          mkdir -p tooling/ci/.desk-perf-main
-          git archive "$from" tooling/ci/desk-perf | tar -x --strip-components=3 -C tooling/ci/.desk-perf-main
-          echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
 
       # By hand (`before`, `after`) it always measures, so main can be replayed against itself.
       - name: Perp desk speed, base against head

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -61,6 +61,7 @@ const api = {
         },
       };
     }
+    if (path === '/venue/status') return { ok: true, data: { enabled: true, available: true, chainId: 84532 } };
     if (path.endsWith('/orders')) return { ok: true, data: { orders: [] } };
     return { ok: false, reason: 'error', message: 'unexpected' };
   },
@@ -87,25 +88,23 @@ const api = {
     return { ok: false, reason: 'error', message: 'unexpected' };
   },
 };
-vi.mock('../protocol/wallet/WalletProvider', () => ({
-  WalletProvider: ({ children }: { children: unknown }) => children,
-  useWallet: () => ({
-    status: 'connected',
-    address: OWNER,
-    chainId: 84532,
-    guard: null,
-    wallets: [],
-    problem: null,
-    disconnect: () => undefined,
-    sign: async () => ({ status: 'rejected' }),
-  }),
-}));
-vi.mock('../trade/use-venue-mode', () => ({
-  useVenueMode: () => ({ mode: 'on', status: { enabled: true, available: true, chainId: 84532 }, reload: () => undefined }),
-}));
-
+import { TestWalletProvider } from '../protocol';
 import { TestSessionProvider } from '../session';
-const { AllowancePage } = await import('./AgentAllowance');
+import { AllowancePage } from './AgentAllowance';
+
+const testWallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 84532,
+  guard: null,
+  connected: null,
+  wallets: [],
+  problem: null,
+  connect: async () => undefined,
+  disconnect: () => undefined,
+  switchNetwork: async () => undefined,
+  sign: async () => ({ status: 'rejected' as const }),
+};
 
 const AGENT = {
   id: '55555555-5555-4555-8555-555555555555',
@@ -133,9 +132,11 @@ describe('Allowance page after an approved agent order (J-agents-08 #4 #6)', () 
     document.body.append(host);
     await act(async () =>
       createRoot(host).render(
-        <TestSessionProvider value={{ api, userId: 'user-1' }}>
-          <AllowancePage agent={AGENT} />
-        </TestSessionProvider>,
+        <TestWalletProvider value={testWallet}>
+          <TestSessionProvider value={{ api, userId: 'user-1' }}>
+            <AllowancePage agent={AGENT} />
+          </TestSessionProvider>
+        </TestWalletProvider>,
       ),
     );
     await settle();

@@ -176,7 +176,7 @@ const principal = (userId: string, extra: Partial<Principal> = {}): Principal =>
   scopes: ['pay:read', 'pay:write'],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
   ...extra,
 });
 const ctxOf = (p: Principal | null): Context => ({
@@ -282,7 +282,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
     return created.id;
   }
   const settle = (merchantId: string, window: string, assetId = 'USDT') =>
-    pay.settleWindow({ merchantId, window, assetId, from: new Date(Date.now() - DAY_MS), to: new Date(Date.now() + DAY_MS) });
+    pay.settleWindow({ merchantId, window, assetId, from: new Date(0), to: new Date('2099-01-01T00:00:00Z') });
 
   async function seedRun() {
     const [a, b, c] = await Promise.all([merchant(), merchant(), merchant()]);

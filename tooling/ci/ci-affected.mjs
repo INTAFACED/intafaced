@@ -43,7 +43,7 @@ const GATE_BASENAMES = new Set(['AGENTS.md', 'CLAUDE.md', 'SKILL.md']);
 
 const PRODUCT_DIRS = /^(apps|services|packages)\//;
 
-export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/ceilings.json', 'tooling/ci/proven-steps.json'];
+export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/ceilings.json', 'tooling/ci/proven-steps.json', 'tooling/ci/look-paths.mjs'];
 const BASELINE = /^tooling\/ci\/[^/]*baseline[^/]*\.json$/;
 const LINT_ALLOWLIST = /^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$/;
 export const isLintAllowlistJson = (file) => LINT_ALLOWLIST.test(posix(file));
@@ -277,6 +277,13 @@ export function builtPackages(filters, run = (args) => execFileSync('pnpm', args
   }
 }
 
+const isNonRuntimeTest = (f) =>
+  /\.(?:test|spec|compare)\.[cm]?[jt]sx?$/.test(f) ||
+  f.endsWith('.pw.mjs') ||
+  /^apps\/customer\/(?:vitest(?:\.[^/]+)?\.config\.[cm]?[jt]s|look-baselines\/)/.test(f);
+
+export const customerBuildFiles = (files) => (files || []).filter((f) => !isNonRuntimeTest(f));
+
 export function buildsCustomer(flags, built) {
   if (flags.full) return true;
   if (!flags.affected) return false;
@@ -482,8 +489,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     const extraDirs = Object.entries(tEdges)
       .filter(([, reads]) => reads.some((dir) => files.some((f) => matchesPrefix(f, dir))))
       .map(([reader]) => reader);
+    const customerFiles = customerBuildFiles(files);
     const built =
-      flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'build', crossReads, extraDirs }).packages : [];
+      flags.affected && !flags.full ? affectedPackagesForTask(customerFiles, { ws, task: 'build', crossReads, extraDirs }).packages : [];
     const tested =
       flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'test', crossReads, extraDirs }).packages : [];
     flags.customer = buildsCustomer(flags, built);

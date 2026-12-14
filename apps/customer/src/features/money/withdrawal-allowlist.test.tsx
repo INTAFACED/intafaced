@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-import type { Resource } from '../../shared/resource';
+import { describe, expect, it } from 'vitest';
+import { TestResourceProvider, type Resource } from '../../shared/resource';
+import { TestSessionProvider } from '../session';
+import { WithdrawalAllowlist } from './WithdrawalAllowlist';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -22,19 +24,16 @@ const change = {
 };
 let resources: Resource<unknown>[] = [];
 let call = 0;
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({ api: {}, userId: owner }),
-}));
-vi.mock('../../shared/resource', async (original) => ({
-  ...(await original<typeof import('../../shared/resource')>()),
-  useResource: () => ({ resource: resources[call++ % resources.length]!, reload: () => undefined }),
-}));
-import { WithdrawalAllowlist } from './WithdrawalAllowlist';
 
 const page = (search = '') => {
   call = 0;
-  return renderToStaticMarkup(<WithdrawalAllowlist context={{ current: () => true }} search={search} />);
+  return renderToStaticMarkup(
+    <TestSessionProvider value={{ api: {}, userId: owner }}>
+      <TestResourceProvider value={() => ({ resource: resources[call++ % resources.length]!, reload: () => undefined }) as never}>
+        <WithdrawalAllowlist context={{ current: () => true }} search={search} />
+      </TestResourceProvider>
+    </TestSessionProvider>,
+  );
 };
 describe('the withdrawal address list room', () => {
   it('lets the requester cancel a waiting change, and turns cancel off once it is decided', () => {

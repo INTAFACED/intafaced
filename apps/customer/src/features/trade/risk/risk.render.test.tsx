@@ -12,31 +12,41 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const world = vi.hoisted(() => ({
-  userId: 'u1' as string | null,
-  rest: undefined as unknown as (path: string, options: { method?: string; query?: Record<string, unknown> }) => Promise<unknown>,
-  positions: { status: 'loading' } as unknown,
-  feed: { ok: true } as unknown,
-  mode: { mode: 'off' } as unknown,
-}));
-vi.mock('../use-venue-mode', () => ({ useVenueMode: () => world.mode }));
-vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../screen/futures/data', async (original) => {
-  const real = await original<typeof import('../screen/futures/data')>();
-  return { ...real, useOpenPositions: () => world.positions };
-});
-vi.mock('../../../shared/notify-reads', async (original) => {
-  const real = await original<typeof import('../../../shared/notify-reads')>();
-  return { ...real, readStatusFeed: async () => world.feed };
-});
-
+import { NOTIFY_STATUS_FEED } from '@intafaced/contracts/notify-notify-procedures';
+import { setDefaultPoller, type Poller } from '../../../data/poll';
 import { RiskControl } from './RiskControl';
 import { TestSessionProvider } from '../../session';
+
+const world: {
+  userId: string | null;
+  rest: (path: string, options: { method?: string; query?: Record<string, unknown> }) => Promise<unknown>;
+  positions: unknown;
+  feed: unknown;
+  mode: { mode: string; status?: unknown; retrying?: boolean };
+} = {
+  userId: 'u1',
+  rest: async () => ({ ok: true, data: [] }),
+  positions: { status: 'loading' },
+  feed: { ok: true },
+  mode: { mode: 'off' },
+};
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => (key.startsWith('futures-positions') ? world.positions : LOADING),
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   host = document.createElement('div');
   document.body.append(host);
   world.userId = 'u1';
@@ -58,6 +68,7 @@ afterEach(() => {
   root = null;
   host.remove();
   document.body.innerHTML = '';
+  setDefaultPoller(null);
 });
 async function show() {
   root = createRoot(host);
@@ -67,7 +78,20 @@ async function show() {
       <TestSessionProvider
         value={{
           userId: world.userId,
-          api: { rest: (path: string, _schema: unknown, options: never) => world.rest(path, options) },
+          api: {
+            rest: (path: string, _schema: unknown, options: never) => {
+              if (path === '/venue/status') {
+                if (world.mode.mode === 'checking') return Promise.resolve({ ok: false, reason: 'unreachable', message: 'retrying' });
+                if (world.mode.mode === 'on') return Promise.resolve({ ok: true, data: world.mode.status });
+                return Promise.resolve({ ok: true, data: { enabled: false } });
+              }
+              return world.rest(path, options);
+            },
+            call: (record: { path: string }) => {
+              if (record.path === NOTIFY_STATUS_FEED.path) return Promise.resolve(world.feed);
+              return Promise.resolve({ ok: false, reason: 'not_mounted', message: 'unexpected' });
+            },
+          },
         }}
       >
         <RiskControl />
@@ -75,7 +99,10 @@ async function show() {
     ),
   );
 }
-const flush = () => act(async () => void (await new Promise<void>((resolve) => setImmediate(resolve))));
+const flush = () =>
+  act(async () => {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  });
 const button = (text: string) => [...document.body.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(text));
 
 const order = (id: string, symbol: string, status = 'open') => ({ id, symbol, status, recoveryRequired: false });
