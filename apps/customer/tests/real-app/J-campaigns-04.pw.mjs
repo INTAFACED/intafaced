@@ -130,7 +130,7 @@ async function depositFromWallet(page, wallet, amount) {
   await expect(actions.locator('[data-venue-test-label]')).toBeVisible();
   await expect(actions.getByTestId('venue-balance')).toBeVisible();
   await actions.getByLabel('Amount').fill(amount);
-  await venueAction(page, 'Deposit TEST USDC').click();
+  await venueAction(page, 'Deposit USDC').click();
   // The wallet's sheet comes next; a refusal in its place fails the step at once, in the room's own words.
   const continueInWallet = sheet(page).getByRole('button', { name: 'Continue in wallet' });
   const refused = page.locator('[data-refusal]');
@@ -378,7 +378,7 @@ test(`${J} #2 verifies and deposits TEST USDC from the wallet into the venue acc
   const wallet = await openVenue(page, me, meKey, { rpcUrl: testChain().gateUrl });
   await connectedNow(page);
   await page.getByRole('region', { name: 'Venue actions' }).getByLabel('Amount').fill(DEPOSIT);
-  await venueAction(page, 'Deposit TEST USDC').click();
+  await venueAction(page, 'Deposit USDC').click();
   await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
   await expect.poll(() => wallet.sends.length).toBe(1);
   expect(wallet.sends[0].method).toBe('eth_sendTransaction');

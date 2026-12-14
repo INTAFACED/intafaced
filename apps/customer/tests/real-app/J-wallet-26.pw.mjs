@@ -279,11 +279,9 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   // This week's realised profit from the venue against the target, with its as-of time: the venue's own fills say none.
   const realised = await venueRealised(owner, saved.week.from);
   expect(realised).toBe('0');
-  await expect(panel.getByTestId('profit-lock-setting')).toHaveText(
-    `Weekly target ${TARGET} TEST USDC, ${SHARE}% to ${cold.toLowerCase()}`,
-  );
+  await expect(panel.getByTestId('profit-lock-setting')).toHaveText(`Weekly target ${TARGET} USDC, ${SHARE}% to ${cold.toLowerCase()}`);
   await expect(panel.getByTestId('profit-lock-profit')).toHaveText(
-    `Realised profit ${realised} TEST USDC of your ${TARGET} TEST USDC target, as the venue reports it`,
+    `Realised profit ${realised} USDC of your ${TARGET} USDC target, as the venue reports it`,
   );
   const asOf = await shownAt(panel.getByTestId('profit-lock-as-of'));
   expect(asOf).toBeGreaterThanOrEqual(Date.parse(readFrom) - 5_000);
@@ -371,7 +369,7 @@ test(`${J} #3 opens it: a venue withdrawal filled in with the share and the cold
   await expect(offer.getByTestId('profit-lock-withdrawable')).toHaveText(`${withdrawable} USDC`, { timeout: 30_000 });
   await expect(offer.getByTestId('profit-lock-amount')).toHaveText(`${withdrawable} USDC`);
   await expect(offer.getByTestId('profit-lock-cut')).toHaveText(
-    `Your share, ${amount} TEST USDC, is above what the venue lets you withdraw now, so it is cut to ${withdrawable} TEST USDC.`,
+    `Your share, ${amount} USDC, is above what the venue lets you withdraw now, so it is cut to ${withdrawable} USDC.`,
   );
   await venueAct({ kind: 'cancel_order', symbol: BTC, clientOrderKey: `order:${owner}:${J}:lock-free` });
   await expect.poll(async () => (await venueRecord(owner, '/open-orders')).value.length).toBe(0);
