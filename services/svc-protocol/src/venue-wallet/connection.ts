@@ -365,10 +365,6 @@ export async function checkVenueWalletLive(
     if (connectionStatus(row, now, deps.sanctions()) !== 'expired') {
       return { address: row.address, live: true, expiresAt: row.expiresAt.toISOString() };
     }
-    const embedded = await deps.embedded?.find(input.userId);
-    if (embedded && embedded.address.toLowerCase() === address.toLowerCase()) {
-      return { address: embedded.address, live: true, expiresAt: null };
-    }
     throw new VenueConnectionRefusedError(
       VENUE_CONNECTION_EXPIRED,
       'This wallet’s connection has expired. Sign again in the wallet to connect it before any signed action.',
@@ -381,7 +377,7 @@ export async function checkVenueWalletLive(
   throw new VenueConnectionRefusedError(VENUE_CONNECTION_NONE, 'This wallet is not connected to your account. Connect it first.');
 }
 
-export type MadeWalletStatus = 'live' | 'disconnected' | 'blocked';
+export type MadeWalletStatus = 'live' | 'expired' | 'disconnected' | 'blocked';
 
 export async function madeWalletVerdict(
   deps: VenueConnectionDeps & { embedded?: Pick<EmbeddedWalletStore, 'find'> },
@@ -398,6 +394,7 @@ export async function madeWalletVerdict(
     if (!(err instanceof VenueConnectionRefusedError)) throw err;
     if (err.code === WALLET_SANCTIONED || err.code === WALLET_SANCTIONS_UNSET) return { address, status: 'blocked' };
     if (err.code === VENUE_CONNECTION_NONE) return { address, status: 'disconnected' };
+    if (err.code === VENUE_CONNECTION_EXPIRED) return { address, status: 'expired' };
     throw err;
   }
 }
