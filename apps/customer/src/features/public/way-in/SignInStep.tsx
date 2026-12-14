@@ -444,7 +444,6 @@ export function SignInStep({
           </li>
           <li>
             <Row
-              subApart
               lead={<Icon name="wallet" small />}
               name={t('wallet')}
               chevron
@@ -452,7 +451,7 @@ export function SignInStep({
             />
           </li>
           <li>
-            <Row subApart lead={<Icon name="lock" small />} name={t('password')} chevron onPress={() => !busy && onPassword()} />
+            <Row lead={<Icon name="lock" small />} name={t('password')} chevron onPress={() => !busy && onPassword()} />
           </li>
         </Rows>
       </div>
