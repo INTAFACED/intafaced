@@ -1,14 +1,11 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { TestSessionProvider } from '../session';
+import { useBankView } from './bank-context';
 
 const session = { api: { canWrite: () => true }, userId: 'user-1' };
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => session,
-}));
-import { useBankView } from './bank-context';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,8 +19,26 @@ function mount() {
     return null;
   }
   const root = createRoot(document.createElement('div'));
-  act(() => root.render(<Room />));
-  return { handlers, rerender: () => act(() => bump()), unmount: () => act(() => root.unmount()) };
+  const liveApi = { canWrite: () => session.api.canWrite() };
+  let renderedUserId = session.userId;
+  const draw = () => {
+    renderedUserId = session.userId;
+    root.render(
+      <TestSessionProvider value={{ api: liveApi, userId: session.userId }}>
+        <Room />
+      </TestSessionProvider>,
+    );
+  };
+  act(draw);
+  return {
+    handlers,
+    rerender: () =>
+      act(() => {
+        if (session.userId !== renderedUserId) draw();
+        else bump();
+      }),
+    unmount: () => act(() => root.unmount()),
+  };
 }
 
 describe('useBankView: a handler retires with its view, not its render', () => {

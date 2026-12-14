@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TestSessionProvider } from '../session';
+import { Invitation } from './Invitation';
 
-const world = vi.hoisted(() => ({
+const world = {
   userId: null as string | null,
   api: {
     canWrite: () => true,
@@ -12,17 +14,7 @@ const world = vi.hoisted(() => ({
     call: () => new Promise(() => {}),
   },
   session: { accessToken: 'TEST-token' },
-}));
-vi.mock('../session/session', async (original) => ({
-  ...(await original<object>()),
-  useSession: () => ({
-    userId: world.userId,
-    session: world.userId ? world.session : null,
-    api: world.api,
-  }),
-}));
-
-import { Invitation } from './Invitation';
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -30,7 +22,13 @@ let root: Root | null = null;
 async function open() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<Invitation />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: world.userId, session: world.userId ? world.session : null, api: world.api }}>
+        <Invitation />
+      </TestSessionProvider>,
+    ),
+  );
 }
 const card = () => host.querySelector('[data-testid="invitation__card"]')!.textContent;
 

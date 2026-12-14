@@ -3,39 +3,37 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const rest = vi.hoisted(() => ({ calls: [] as string[], ask: '60010', last: '60000' }));
-vi.mock('../../../session', () => {
-  const api = {
-    rest: async (path: string) => {
-      rest.calls.push(path);
-      const asOf = '2026-12-04T03:00:00.000Z';
-      if (path === '/venue/book')
-        return {
-          ok: true,
-          data: {
-            venueId: 'sim',
-            asOf,
-            test: true,
-            value: { symbol: 'BTC-PERP', bids: [{ price: '59990', amount: '1' }], asks: [{ price: rest.ask, amount: '1' }] },
-          },
-        };
-      if (path === '/venue/trades')
-        return {
-          ok: true,
-          data: {
-            venueId: 'sim',
-            asOf,
-            test: true,
-            value: [{ tradeId: 't1', symbol: 'BTC-PERP', price: rest.last, amount: '0.2', takerSide: 'buy', tradedAt: asOf }],
-          },
-        };
-      return { ok: false, reason: 'unreachable', message: 'not in this test' };
-    },
-  };
-  return { useApi: () => api, useSession: () => ({ api, userId: null }) };
-});
-
+import { TestSessionProvider } from '../../../session';
 import { BookColumn } from './PerpsChart';
+
+const rest = { calls: [] as string[], ask: '60010', last: '60000' };
+const api = {
+  rest: async (path: string) => {
+    rest.calls.push(path);
+    const asOf = '2026-12-04T03:00:00.000Z';
+    if (path === '/venue/book')
+      return {
+        ok: true,
+        data: {
+          venueId: 'sim',
+          asOf,
+          test: true,
+          value: { symbol: 'BTC-PERP', bids: [{ price: '59990', amount: '1' }], asks: [{ price: rest.ask, amount: '1' }] },
+        },
+      };
+    if (path === '/venue/trades')
+      return {
+        ok: true,
+        data: {
+          venueId: 'sim',
+          asOf,
+          test: true,
+          value: [{ tradeId: 't1', symbol: 'BTC-PERP', price: rest.last, amount: '0.2', takerSide: 'buy', tradedAt: asOf }],
+        },
+      };
+    return { ok: false, reason: 'unreachable', message: 'not in this test' };
+  },
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -98,13 +96,15 @@ const tapeReads = () => rest.calls.filter((p) => p === '/venue/trades').length;
 async function mount() {
   await act(async () =>
     root.render(
-      <BookColumn
-        id="tape"
-        market={MARKET as never}
-        venueName="TEST venue"
-        layers={{ toTicket: vi.fn(), lines: [], orderLines: [] } as never}
-        only="tape"
-      />,
+      <TestSessionProvider value={{ api, userId: null }}>
+        <BookColumn
+          id="tape"
+          market={MARKET as never}
+          venueName="TEST venue"
+          layers={{ toTicket: vi.fn(), lines: [], orderLines: [] } as never}
+          only="tape"
+        />
+      </TestSessionProvider>,
     ),
   );
   await flush();
