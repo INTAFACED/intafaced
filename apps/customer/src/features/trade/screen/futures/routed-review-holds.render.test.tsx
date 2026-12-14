@@ -264,7 +264,10 @@ describe('the routed review waits for the daily loss limit like the single and s
   it('a tier the routed preview names without a leverage still shows its tick, so Confirm is never held with nothing to press', async () => {
     const tiered = route('hyperliquid', 'TEST Venue');
     const riskTier = { current: 1, projected: 2, maxLeverageBps: 50000, maintenanceRate: '0.02', confirmRequired: true };
-    tiered.chosen.preview = { ...tiered.chosen.preview, value: { ...PREVIEW.value, perpetual: { riskTier } } } as never;
+    tiered.chosen.preview = {
+      ...tiered.chosen.preview,
+      value: { ...PREVIEW.value, perpetual: { ...PREVIEW.value.perpetual, riskTier } },
+    } as never;
     routePreview.mockResolvedValue({ ok: true, data: tiered });
     run.mockResolvedValue(RESTING);
     render();
@@ -386,5 +389,43 @@ describe('the routed review keeps the order key off the screen (#14084)', () => 
     expect(line.textContent).toBe('Held under one order id: a retry can’t place it twice');
     await press(button(sheet, 'Open long'));
     expect(run.mock.calls[0]![0].clientOrderKey).toBe(key);
+  });
+});
+
+describe('a routed perp review shows what the trade commits, from the venue’s figures (#15909)', () => {
+  // Catches: a routed perp review that shows only the router's notional-plus-fees as the cost (300 USDC on a 60 USDC 5x trade) and drops the venue's margin and liquidation price; types allow both since the router cost and the venue preview are separate fields.
+  it('names the initial margin, the liquidation price and the total to commit (margin and fees), and never calls the position value the cost', async () => {
+    render();
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    const sheet = routedReview()!;
+    expect(row(sheet, 'initial-margin')?.textContent).toBe('5.8');
+    expect(row(sheet, 'liquidation')).not.toBeNull();
+    expect(row(sheet, 'total')?.textContent).toBe('5.858 USDC');
+    const value = row(sheet, 'route-total')!;
+    expect(value.textContent).toBe('580.058 USDC');
+    expect(value.previousElementSibling?.textContent).toBe('Position value with fees');
+    expect(sheet.textContent).not.toContain('Expected total cost');
+  });
+});
+
+describe('a risk-sized order stays on the venue its size and stop were worked out for (#15907)', () => {
+  // Catches: a risk-sized order routed to a venue where its stop is not sent, opening a position sized for a stop that never rests (unbounded loss); nothing in types or the router knows a size depends on its stop.
+  it('Review skips the venue route and opens the ticket venue’s own review, with the stop attached to the order', async () => {
+    render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
+    await limitLong();
+    await press(button(ticket(), 'More order options'));
+    await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
+    const label = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!;
+    type(host.querySelector<HTMLInputElement>(`#${label.htmlFor}`)!, '50');
+    type(ticketField('Stop loss (optional)'), '56000');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[role="alert"]')?.textContent ?? null).toBeNull();
+    expect(routePreview).not.toHaveBeenCalled();
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(routedReview()).toBeNull();
+    const stop = document.querySelector<HTMLElement>('[data-line="stop_loss"]');
+    expect(stop?.dataset.sent).toBe('yes');
+    expect(stop?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
   });
 });

@@ -43,6 +43,7 @@ export const futuresRoutesCopy = defineCopy('trade.futures.routes', {
   'Venue fee': 'Venue fee',
   'Expected cost': 'Expected total cost',
   'Expected proceeds': 'Expected total proceeds',
+  'Expected value': 'Position value with fees',
   'Known fees only': 'counting known fees only',
   'Why this venue': 'Why this venue',
   'Why only': '{venue} is the only venue you can sign for that is up and takes this order.',
