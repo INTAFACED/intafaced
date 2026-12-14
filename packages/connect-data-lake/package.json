@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@intafaced/ledger-client": "workspace:*",
-    "postgres": "^3.4.10"
+    "postgres": "^3.4.11"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
