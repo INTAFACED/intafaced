@@ -148,17 +148,22 @@ test('custody off: no market maker wait, history or second start', async () => {
 test('interrupted: the child is killed, the stack it started is stopped, and the run ends 130, not 1', async () => {
   const w = world();
   let release;
+  let markStarted;
+  const started = new Promise((r) => (markStarted = r));
   w.io.run = async (argv) => {
     const key = argv
       .slice(1, 3)
       .map((a) => a.split('/').pop())
       .join(' ');
     w.calls.push(key);
-    if (key === 'local-test-stack.mjs start') return new Promise((r) => (release = r));
+    if (key === 'local-test-stack.mjs start') {
+      markStarted();
+      return new Promise((r) => (release = r));
+    }
     return { code: 0, text: '' };
   };
   const running = journeyLocal({ ids: ['J-x-01'] }, w.io);
-  await new Promise((r) => setImmediate(r));
+  await started;
   const handled = w.signal();
   release({ code: 1, text: '' });
   assert.equal(await handled, 130);

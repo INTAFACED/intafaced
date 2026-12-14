@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import { TwapEngine, type TwapEngineOptions, type TwapEnginePorts } from './twap-engine.js';
 import type { TwapParent } from './types.js';
@@ -45,6 +45,8 @@ describe('a waiting schedule ends, and its saves land in order', () => {
   it('a slow first save cannot be overtaken by a later one for the same schedule', async () => {
     const stored: TwapParent[] = [];
     let release: () => void = () => {};
+    let markEntered: () => void = () => {};
+    const firstEntered = new Promise<void>((resolve) => (markEntered = resolve));
     const firstSave = new Promise<void>((resolve) => (release = resolve));
     let calls = 0;
     const { engine, advance } = makeEngine(
@@ -52,7 +54,10 @@ describe('a waiting schedule ends, and its saves land in order', () => {
       {
         onChange: async (parent) => {
           calls += 1;
-          if (calls === 1) await firstSave;
+          if (calls === 1) {
+            markEntered();
+            await firstSave;
+          }
           stored.push(parent);
         },
       },
@@ -60,13 +65,15 @@ describe('a waiting schedule ends, and its saves land in order', () => {
     const parent = engine.create(USER, input({ triggerPrice: parseAmount('100'), triggerAbove: true }), LOT);
     advance(1_000);
     const ticking = engine.tick(parent.id);
-    await new Promise((r) => setTimeout(r, 10));
+    await firstEntered;
+    await vi.waitFor(() => {
+      expect(engine.get(parent.id)?.triggeredAt).not.toBeNull();
+    });
     engine.pause(USER, parent.id);
-    await new Promise((r) => setTimeout(r, 10));
     expect(stored).toHaveLength(0);
     release();
     await ticking;
-    await new Promise((r) => setTimeout(r, 10));
+    await engine.whenSaved(parent.id);
     expect(stored.length).toBeGreaterThan(1);
     expect(stored.at(-1)!.status).toBe('paused');
     expect(stored.at(-1)!.triggeredAt).not.toBeNull();

@@ -120,11 +120,14 @@ describe('convert API (J-cex-spot-11 #12)', () => {
     const order: string[] = [];
     let settled = false;
     let release!: () => void;
+    let markEntered!: () => void;
+    const entered = new Promise<void>((r) => (markEntered = r));
     const gate = new Promise<void>((r) => (release = r));
     const server = app({
       convertAccept: (async () => {
         if (!settled) {
           order.push('settle');
+          markEntered();
           await gate;
           settled = true;
         } else order.push('replay');
@@ -133,7 +136,8 @@ describe('convert API (J-cex-spot-11 #12)', () => {
     });
     const a = server.inject({ method: 'POST', url: '/api/v1/convert/accept', payload: { quoteId: 'cq-1' } });
     const b = server.inject({ method: 'POST', url: '/api/v1/convert/accept', payload: { quoteId: 'cq-1' } });
-    await new Promise((r) => setTimeout(r, 20));
+    await entered;
+    for (let i = 0; i < 8; i += 1) await Promise.resolve();
     expect(order).toEqual(['settle']);
     release();
     const [ra, rb] = await Promise.all([a, b]);
