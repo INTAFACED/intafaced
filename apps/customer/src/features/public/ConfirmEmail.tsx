@@ -135,7 +135,12 @@ function Card({
 }) {
   const heading = useId();
   return (
-    <section className="app-panel app-gbi__dead" aria-labelledby={heading}>
+    <section
+      className="app-panel app-gbi__dead"
+      data-focus-sheet="v2-solid"
+      data-obsidian-check={done ? 'true' : undefined}
+      aria-labelledby={heading}
+    >
       <div role={done ? 'status' : undefined}>
         <StateCard icon={icon} titleId={heading} title={title} line={line} keys={keys} />
       </div>

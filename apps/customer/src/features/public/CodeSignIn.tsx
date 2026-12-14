@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useMounted, useTimeout } from '../../shared/outside';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Key, TextField } from '@intafaced/ui/app';
 import type { ApiResult, DeviceAuthorisation, SecondStep } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { singleFlight } from '../../shared/password';
@@ -15,6 +15,7 @@ import { mfaResetCopy } from './mfa-reset-copy';
 import { codeSignInCopy } from './code-sign-in-copy';
 import { DeviceApproval } from './DeviceApproval';
 import { RecoveryCodeUsed } from './RecoveryCodeUsed';
+import { WayInLede, WayInRefusal } from './way-in/WayInFrame';
 import {
   IDENTITY_AUTH_LOGIN_CODE_REQUEST,
   IDENTITY_AUTH_LOGIN_WITH_CODE,
@@ -211,17 +212,17 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
     );
   }
   return (
-    <section className="lt-stack" aria-labelledby={`${problemId}-title`}>
-      <h2 id={`${problemId}-title`}>{pending ? t('checkEmail') : t('title')}</h2>
+    <section className="auth-focus__section" aria-labelledby={`${problemId}-title`}>
+      <div role="heading" aria-level={2} id={`${problemId}-title`} className="app-head auth-focus__subhead">
+        {pending ? t('checkEmail') : t('title')}
+      </div>
       {pending ? (
-        <form method="post" className="lt-stack" onSubmit={confirm}>
-          <p role="status" className="lt-muted">
-            {t('checkEmailBody', { name: pending.name })}
-          </p>
-          {resent && <p className="lt-muted">{t('resent')}</p>}
-          <Field
+        <form method="post" className="app-wi__form" onSubmit={confirm}>
+          <WayInLede role="status">{t('checkEmailBody', { name: pending.name })}</WayInLede>
+          {resent && <p className="app-label app-t2">{t('resent')}</p>}
+          <TextField
             label={t('code')}
-            name="loginCode"
+            formName="loginCode"
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={12}
@@ -230,17 +231,25 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
             aria-describedby={problem ? problemId : undefined}
           />
           {step?.totp && (
-            <Field label={t('totp')} name="loginTotp" autoComplete="off" hint={t('totpHint')} maxLength={64} required disabled={busy} />
+            <TextField
+              label={t('totp')}
+              formName="loginTotp"
+              autoComplete="off"
+              hint={t('totpHint')}
+              maxLength={64}
+              required
+              disabled={busy}
+            />
           )}
-          <div className="lt-actions">
-            <Button tone="primary" type="submit" disabled={busy}>
+          <div className="auth-focus__actions">
+            <Key variant="grey" type="submit" disabled={busy}>
               {busy ? t('checking') : t('signIn')}
-            </Button>
-            <Button tone="secondary" disabled={busy || wait > 0} onClick={() => void resend()}>
+            </Key>
+            <Key variant="line" disabled={busy || wait > 0} onClick={() => void resend()}>
               {t('resend')}
-            </Button>
-            <Button
-              tone="quiet"
+            </Key>
+            <Key
+              variant="quiet"
               disabled={busy}
               onClick={() => {
                 setPending(null);
@@ -250,42 +259,46 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
               }}
             >
               {t('differentName')}
-            </Button>
+            </Key>
             {step?.passkey && (
-              <Button tone="secondary" disabled={busy} onClick={() => void passkeyStep()}>
+              <Key variant="line" disabled={busy} onClick={() => void passkeyStep()}>
                 {t('usePasskey')}
-              </Button>
+              </Key>
             )}
             {step?.totp && (
-              <Button tone="quiet" disabled={busy} lang={reset.languageFor('lost')} onClick={() => onLostAuthenticator(pending.name)}>
+              <Key variant="quiet" disabled={busy} lang={reset.languageFor('lost')} onClick={() => onLostAuthenticator(pending.name)}>
                 {reset.t('lost')}
-              </Button>
+              </Key>
             )}
           </div>
-          {step?.passkey && passkeyStopped && <p role="status">{t('passkeyStopped')}</p>}
-          {wait > 0 && <small className="lt-muted">{t('resendIn', { seconds: wait })}</small>}
+          {step?.passkey && passkeyStopped && (
+            <p className="app-label app-t2" role="status">
+              {t('passkeyStopped')}
+            </p>
+          )}
+          {wait > 0 && <small className="app-label app-t2">{t('resendIn', { seconds: wait })}</small>}
         </form>
       ) : (
-        <form method="post" className="lt-stack" onSubmit={request}>
-          <p className="lt-muted">{t('intro')}</p>
-          <Field label={t('identifier')} name="codeIdentifier" autoComplete="username" maxLength={320} required disabled={busy} />
-          <div className="lt-actions">
-            <Button tone="secondary" type="submit" disabled={busy || restoring}>
+        <form method="post" className="app-wi__form" onSubmit={request}>
+          <WayInLede>{t('intro')}</WayInLede>
+          <TextField label={t('identifier')} formName="codeIdentifier" autoComplete="username" maxLength={320} required disabled={busy} />
+          <div className="auth-focus__actions">
+            <Key variant="grey" type="submit" disabled={busy || restoring}>
               {busy ? t('sending') : t('send')}
-            </Button>
+            </Key>
           </div>
         </form>
       )}
       {problem ? (
-        <div id={problemId} className="lt-refusal" role="alert">
-          <p className="lt-refusal-body">{problem}</p>
+        <WayInRefusal id={problemId}>
+          <p>{problem}</p>
           {code === 'auth.account_frozen' && (
-            <a className="lt-link" href="/help">
+            <a className="app-link" href="/help">
               {t('stateHelp')}
             </a>
           )}
           {refusal?.code && refusal.code !== 'codeMissing' && <RefusalReference code={refusal.code} />}
-        </div>
+        </WayInRefusal>
       ) : (
         refusal && (
           <div id={problemId}>
