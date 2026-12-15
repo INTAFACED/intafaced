@@ -9,7 +9,7 @@ call() {
   T=$(date +%s); N=$(openssl rand -hex 16)
   B=$(printf %s "$2" | openssl dgst -sha256 -r | cut -d' ' -f1)
   S=$(printf 'INTAFACED-REQ-V1\\nPOST\\n%s\\n%s\\n%s\\n%s' "$1" "$T" "$N" "$B" |
-    openssl dgst -sha256 -hmac "$INTAFACED_SIGNING_SECRET" -r | cut -d' ' -f1)
+    openssl dgst -sha256 -hmac "$INTAFACED_API_SIGNING_SECRET" -r | cut -d' ' -f1)
   curl -X POST "$BASE$1" -d "$2" \\
     -H "Authorization: Bearer $INTAFACED_API_KEY" \\
     -H "Idempotency-Key: grid-148-01" \\
@@ -45,7 +45,7 @@ def call(path, body):
     at, nonce = str(int(time.time())), secrets.token_hex(16)
     digest = hashlib.sha256(raw.encode()).hexdigest()
     text = "\\n".join(["INTAFACED-REQ-V1", "POST", path, at, nonce, digest])
-    secret = os.environ["INTAFACED_SIGNING_SECRET"].encode()
+    secret = os.environ["INTAFACED_API_SIGNING_SECRET"].encode()
     reply = requests.post(BASE + path, data=raw, headers={
         "Authorization": "Bearer " + os.environ["INTAFACED_API_KEY"],
         "Idempotency-Key": "grid-148-01",
@@ -99,7 +99,7 @@ async function call(path, body) {
       'x-intafaced-request-timestamp': at,
       'x-intafaced-request-nonce': nonce,
       'x-intafaced-request-signature':
-        createHmac('sha256', env.INTAFACED_SIGNING_SECRET).update(text).digest('hex'),
+        createHmac('sha256', env.INTAFACED_API_SIGNING_SECRET).update(text).digest('hex'),
     },
   });
   if (!reply.ok) throw new Error(await reply.text());
