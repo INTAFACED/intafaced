@@ -32,6 +32,8 @@ import { TestSessionProvider } from '../../session';
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { VenueOrdersPanel } from '../orders/VenueOrders';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
+import { VenueHeader } from './VenueKit';
+import { venueStatusSchema, type VenueUp } from '../venue-api';
 import { VenueRisk } from '../risk/VenueRisk';
 import { loadOrdersPanel } from '../../money';
 
@@ -265,5 +267,24 @@ describe.each(rooms)('$room on a session-key venue', ({ node, act: cancel }) => 
     await vi.waitFor(() => expect(world.calls.some((c) => c.path === '/venue/orders/open')).toBe(true));
     await cancel();
     await refusedNamingTheSession();
+  });
+});
+
+describe('the desk header on a venue whose orders a session key signs', () => {
+  // Catches: the header's trading-mode line saying the wallet signs every order while the ticket's session panel says a session key does; the copy is a plain string, so no type, schema or lint ties the two lines to the venue's tradesSignedBy.
+  it('names the session key as the signer of orders, cancels and closes, and the wallet as the signer of its approval and every withdrawal', async () => {
+    const status = venueStatusSchema.parse({ ...STATUS, venue: { ...STATUS.venue, proofLevel: 'partner-sandbox' } }) as VenueUp;
+    root = createRoot(host);
+    const mounted = root;
+    await act(async () =>
+      mounted.render(
+        <TestSessionProvider value={{ userId: USER, api: sessionApi }}>
+          <VenueHeader status={status} title="Futures on venue" />
+        </TestSessionProvider>,
+      ),
+    );
+    expect(host.querySelector('[data-testid="venue-trading-mode"]')?.textContent).toBe(
+      'Trading mode: Your own account on TEST venue. A trading session key made on this device signs your orders, cancels and closes; your wallet signs its approval and every withdrawal. INTAFACED holds none of your funds.',
+    );
   });
 });

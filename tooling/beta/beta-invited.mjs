@@ -300,7 +300,12 @@ async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
     return testnetAddress({ embedded, connections });
   };
   try {
-    await testnetStep({ file: files.testnet, candidates, deps: { ...liveDeps(), walletOf }, log: (l) => console.log(l) });
+    await testnetStep({
+      file: files.testnet,
+      candidates,
+      deps: { ...liveDeps(), walletOf, userOf: (id) => users.find((u) => u.id === id) },
+      log: (l) => console.log(l),
+    });
   } catch (err) {
     console.log(`invited: testnet TEST USDC step stopped: ${err.message}`);
   }
