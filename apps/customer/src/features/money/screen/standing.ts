@@ -196,11 +196,12 @@ export function standing(
   parts: PartInput[],
   prices: ValuationPrices | null,
   unit: 'USD' | 'BTC',
-  venueQuotes: VenueMarketQuotes | null = null,
+  venueQuotes: VenueMarketQuotes | 'reading' | null = null,
 ): Standing {
   const published = prices?.published ? prices : null;
   const priceOf = new Map((published?.prices ?? []).map((row) => [row.asset.toUpperCase(), parseAmount(row.usd)]));
-  const activeQuotes = published ? venueQuotes : null;
+  const awaitingQuotes = venueQuotes === 'reading';
+  const activeQuotes = published && !awaitingQuotes ? venueQuotes : null;
   const unpriced: string[] = [];
   const priced: Amount[] = [];
   const heldByAsset = new Map<string, { asset: string; amount: Amount }>();
@@ -229,6 +230,9 @@ export function standing(
         values.push(value);
         return { ...row, priceUsd: formatAmount(resolved.priced.price), valueUsd: formatAmount(value), share: null };
       });
+    if (awaitingQuotes && rows.some((row) => row.valueUsd === null)) {
+      return { ...base, state: 'reading', asOf: part.read.asOf, rows, missing: part.read.missing ?? [], valueUsd: null };
+    }
     priced.push(...values);
     return {
       ...base,
@@ -238,7 +242,8 @@ export function standing(
       valueUsd: values.length > 0 ? formatAmount(sum(values)) : null,
     };
   });
-  const total = priced.length > 0 ? sum(priced) : null;
+  const reading = awaitingQuotes || valued.some((part) => part.state === 'reading');
+  const total = !reading && priced.length > 0 ? sum(priced) : null;
   if (total !== null && total > 0n)
     for (const part of valued)
       for (const row of part.rows)
@@ -255,7 +260,7 @@ export function standing(
           : { total: fixed(roundTo(div(total, btcPrice), SATOSHI), 8) };
 
   let valuation: MoneyView | null = null;
-  if (published) {
+  if (published && !reading) {
     const valuationRows: MoneyRow[] = [];
     const unpricedReasons: Record<string, 'no_market' | 'no_price_yet'> = {};
     let cashTotal: Amount = 0n;
@@ -336,8 +341,8 @@ export function standing(
   return {
     parts: valued,
     unread: valued.filter((part) => part.state === 'unread').map((part) => part.id),
-    reading: valued.some((part) => part.state === 'reading'),
-    unpriced,
+    reading,
+    unpriced: awaitingQuotes ? [] : unpriced,
     totalUsd: total === null ? null : fixed(roundTo(total, CENT), 2),
     btc,
     prices: published ? { source: published.source, asOf: published.asOf, test: published.test } : null,

@@ -521,7 +521,7 @@ function Read({
           }
         />
 
-        {!standing.prices && (
+        {!standing.reading && !standing.prices && (
           <p className="app-label app-t2" data-testid="assets-no-price-note">
             {t('No price note')}
           </p>

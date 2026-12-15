@@ -114,7 +114,11 @@ export function StandingTotal({
       data-unit={btcTotal !== null ? 'BTC' : 'USD'}
       data-total-usd={totalUsd ?? ''}
     >
-      {totalUsd === null ? (
+      {standing.reading ? (
+        <span aria-busy="true">
+          <HeroNumber value={null} unit="usd" hidden={hidden} />
+        </span>
+      ) : totalUsd === null ? (
         <span data-testid="standing-no-total">{t('No total')}</span>
       ) : face !== 'full' ? (
         <HeroNumber value={btcTotal ?? totalUsd} unit={btcTotal !== null ? 'btc' : 'usd'} hidden={hidden} />
@@ -127,7 +131,9 @@ export function StandingTotal({
     <>
       {totalUsd === null ? null : <TotalAsOf standing={standing} t={t} asOfText={asOfText} />}
       <p data-testid="standing-prices" className="lt-hint" data-state={pricesFailed ? 'failed' : prices ? 'published' : 'unpublished'}>
-        {pricesFailed ? (
+        {standing.reading ? (
+          t('Part reading')
+        ) : pricesFailed ? (
           t('Prices failed')
         ) : !prices ? (
           t('No price published')

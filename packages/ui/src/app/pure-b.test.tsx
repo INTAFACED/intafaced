@@ -35,6 +35,10 @@ describe('Pure Direction B primitives', () => {
       />,
     );
     expect(html).toContain('app-actionbar');
+    expect(html.match(/app-plane--glass/g), 'The floating action bar owns one glass plane (project-state decision PR #4966)').toHaveLength(
+      1,
+    );
+    expect(html, 'Launcher widgets belong in Finder (project-state decision PR #4966)').not.toContain('app-widgets');
     expect(html).toContain('disabled=""');
     expect(html).toContain('app-act--danger');
     expect(html).toContain('app-act--lime');

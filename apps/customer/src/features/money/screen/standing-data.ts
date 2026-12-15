@@ -129,7 +129,7 @@ function useVenueMarketQuotes(
   venueName: string,
   venueTest: boolean,
   assets: readonly string[],
-): VenueMarketQuotes | null {
+): VenueMarketQuotes | 'reading' | null {
   const venue = useVenueApi();
   const key = enabled && assets.length > 0 ? `standing:venue-quotes:${venueName}:${assets.join(',')}` : 'standing:venue-quotes:off';
   const read = usePolled<VenueMarketQuotes>(
@@ -163,7 +163,8 @@ function useVenueMarketQuotes(
     key,
     VALUATION_REFRESH_MS,
   );
-  return enabled ? read.data : null;
+  if (!enabled || !assets.length) return null;
+  return read.data ?? (read.failure ? null : 'reading');
 }
 
 function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead {
