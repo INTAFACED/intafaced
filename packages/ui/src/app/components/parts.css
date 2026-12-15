@@ -4,13 +4,21 @@
  * the chosen tab or chip, and gains (--app-gain): tooling/ci/app-values.mjs refuses anything else. Load after app.css.
  */
 
-/* Scope V2 Bioluminescent Solid Geist faces, solid surfaces, and solid cents to APP rooms and hosted Shell rooms, excluding /trade (.app-bare) (project-state decision PR #4930). */
+/* Scope V2 Bioluminescent Liquid Glass tokens, Geist faces, and solid cents to APP rooms (project-state decision PR #4961). */
 [data-system='app']:not(.app-bare) {
   --lit-font-ui: var(--app-font-ui);
   --lit-font-figure: var(--app-font-ui);
   --lit-font-mono: var(--app-font-mono);
   --if-font-ui: var(--app-font-ui);
   --if-font-mono: var(--app-font-mono);
+  --top-atmo: radial-gradient(85% 48% at 50% 0%, rgba(60, 224, 160, 0.13), transparent 74%);
+  --glass-bg: linear-gradient(180deg, rgba(16, 24, 23, 0.78), rgba(9, 14, 14, 0.86));
+  --glass-tile-bg: linear-gradient(180deg, rgba(16, 26, 24, 0.76), rgba(10, 16, 15, 0.84));
+  --glass-blur: blur(30px) saturate(175%);
+  --glass-rim-top: rgba(60, 224, 160, 0.28);
+  --app-control-edge: #6d857b;
+  --app-ctl-edge: #6d857b;
+  --app-hair-inset-edge: inset 0 0 0 1px #6d857b;
   --lit-glass-bg: var(--app-panel);
   --lit-glass-blur: none;
   --lit-cents-size: 1em;
@@ -21,11 +29,7 @@
 .app-shell {
   min-block-size: var(--app-screen);
   background: var(--app-e0);
-  background-image: radial-gradient(
-    120% var(--app-glow-reach) at 50% 0,
-    color-mix(in srgb, var(--app-glow) 75%, var(--app-page)),
-    transparent
-  );
+  background-image: var(--top-atmo, radial-gradient(85% 48% at 50% 0%, rgba(60, 224, 160, 0.13), transparent 74%));
   background-repeat: no-repeat;
 }
 /* The app's frame holds rooms of two kinds in .app-main--host. A room drawn by another system keeps the type and the
@@ -278,7 +282,7 @@ button.app-avatar {
   box-shadow: var(--app-hair-inset-2);
 }
 
-/* ── shell: the floating tab bar (phone) ── */
+/* ── shell: the floating tab bar (phone, Plane 1 Liquid Glass) ── */
 .app-tabbar {
   position: fixed;
   inset-inline: var(--app-tabbar-inset);
@@ -289,9 +293,11 @@ button.app-avatar {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--app-sp-1);
-  background: var(--app-dock-bg);
+  background: var(--glass-bg, var(--app-dock-bg));
+  backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
+  -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
   border-radius: var(--app-r-round);
-  box-shadow: var(--app-e3-depth);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top, rgba(60, 224, 160, 0.28)), var(--app-e3-depth);
 }
 .app-tabbar a {
   display: grid;
@@ -1527,18 +1533,6 @@ html[data-app-sheet='open'] {
   .app-metal {
     min-block-size: var(--app-metal-h-l);
   }
-  /* on a laptop the bar's Trade key is the screen's one lime key, so page actions go grey */
-  :is(.app-main, .app-scope) .app-act--lime .app-act__disc,
-  :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime) {
-    background: var(--app-e2);
-    color: var(--app-text-1);
-  }
-  :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime) {
-    box-shadow: var(--app-hair-inset-edge);
-  }
-  :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime):hover {
-    background: var(--app-raised-hover);
-  }
   .app-sheet {
     inset: 50% auto auto 50%;
     inline-size: var(--app-sheet-w);
@@ -1732,5 +1726,120 @@ html[data-app-sheet='open'] {
   }
   .app-bento--3 > .app-bento__tile:last-child:nth-child(odd) {
     grid-column: 1 / -1;
+  }
+}
+
+/* ── V2 Arena Primitives: Plane 1 Glanceable Widgets, Plane 0 HairlineList, GhostRows, 3:1 edges & 44px phone hits (proof/ps-4760, #4961) ── */
+.app-widgets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--app-sp-3);
+}
+@media (max-width: 1023.98px) {
+  .app-widgets {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--app-sp-2);
+  }
+}
+.app-widget {
+  display: grid;
+  gap: var(--app-sp-1);
+  padding: var(--app-sp-3) var(--app-sp-4);
+  border-radius: var(--app-r-bento);
+  background: var(--glass-tile-bg, linear-gradient(180deg, rgba(16, 26, 24, 0.76), rgba(10, 16, 15, 0.84)));
+  backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
+  -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
+  border: 1px solid var(--app-line-2);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top, rgba(60, 224, 160, 0.28)), var(--app-bento-depth);
+}
+.app-widget__label {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-widget__value {
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-head);
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text-1);
+}
+.app-hairline-section {
+  display: grid;
+  gap: var(--app-sp-2);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.app-hairline-section > .app-panel__head {
+  padding-inline: 0;
+  border-block-end: var(--app-hairline) solid var(--app-line);
+}
+.app-ghost {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--app-pad);
+}
+.app-ghost li {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  block-size: var(--app-row-1);
+}
+.app-ghost__lead {
+  inline-size: var(--app-mark);
+  block-size: var(--app-mark);
+  border-radius: var(--app-r-round);
+  background: var(--app-e2);
+}
+.app-ghost__main {
+  flex: 1;
+  display: grid;
+  gap: var(--app-sp-2);
+}
+.app-ghost__bar {
+  block-size: 10px;
+  inline-size: 42%;
+  border-radius: var(--app-r-chip);
+  background: var(--app-e2);
+}
+.app-ghost__end {
+  inline-size: 56px;
+  block-size: 12px;
+  border-radius: var(--app-r-chip);
+  background: var(--app-e2);
+}
+/* Ensure WCAG 1.4.11 >= 3:1 control edge on interactive metal card, fields, keys, and legacy controls */
+.app-metal,
+.app-metal--press {
+  box-shadow: var(--app-hair-inset-edge), var(--app-metal-depth);
+}
+[data-system='app'] :is(button, input, select, textarea, [role='button']).app-field__in,
+[data-system='app'] .app-field__in:has(input, select, textarea) {
+  box-shadow: inset 0 0 0 1px var(--app-ctl-edge), var(--app-e-sunk);
+}
+[data-system='app'] :is(.app-key:not(.app-key--lime), .lit-button, input, select, textarea) {
+  border-color: var(--app-ctl-edge);
+}
+[data-system='app'] .app-key--quiet:not(.app-key--head):not(.app-key--info) {
+  box-shadow: var(--app-hair-inset-edge);
+}
+@media (max-width: 1023.98px) {
+  .app-chip,
+  .app-row,
+  button.app-row,
+  a.app-row,
+  .app-row__main,
+  .app-key--head,
+  .app-tradesheet button,
+  .app-link,
+  .app-door {
+    min-block-size: var(--app-hit);
+  }
+  [data-room='help'] main a {
+    min-block-size: var(--app-hit);
+    display: inline-flex;
+    align-items: center;
   }
 }

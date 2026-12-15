@@ -73,6 +73,7 @@ export function HomePanel({
   count,
   action,
   testId,
+  hairline = false,
   children,
 }: {
   id: string;
@@ -80,10 +81,11 @@ export function HomePanel({
   count?: ReactNode;
   action?: ReactNode;
   testId?: string;
+  hairline?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className="app-panel" data-testid={testId} aria-labelledby={id}>
+    <section className={hairline ? 'app-hairline-section' : 'app-panel'} data-testid={testId} aria-labelledby={id}>
       <div className="app-panel__head">
         <h2 className="app-head" id={id}>
           {title}

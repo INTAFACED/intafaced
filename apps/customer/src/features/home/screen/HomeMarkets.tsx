@@ -62,6 +62,7 @@ export function HomeMarkets({
       id="home-markets-title"
       testId="hp-markets"
       title={t('What’s moving')}
+      hairline
       count={t('24 h')}
       action={
         isHiddenPath(MARKETS) ? undefined : (

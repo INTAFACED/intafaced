@@ -78,6 +78,23 @@ export function Banner({ icon, title, words, actions }: { icon: IconName; title:
   );
 }
 
+export function GhostRows({ rows = 3 }: { rows?: number }) {
+  return (
+    <ul className="app-ghost" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i}>
+          <span className="app-ghost__lead" />
+          <span className="app-ghost__main">
+            <span className="app-ghost__bar" />
+            <span className="app-ghost__bar" />
+          </span>
+          <span className="app-ghost__end" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function EmptyPreview({ preview, words, action }: { preview: ReactNode; words: ReactNode; action?: ReactNode }) {
   return (
     <div className="app-preview">

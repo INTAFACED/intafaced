@@ -1,4 +1,19 @@
-import { Coin, Door, EmptyPreview, Fail, Icon, Note, OnlyOn, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
+import {
+  Coin,
+  Door,
+  EmptyPreview,
+  Fail,
+  GhostRows,
+  Icon,
+  Note,
+  OnlyOn,
+  Row,
+  Rows,
+  Skel,
+  Table,
+  TableMark,
+  type TableColumn,
+} from '@intafaced/ui/app';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { useSession } from '../../session';
 import { venueApi } from '../../trade';
@@ -90,6 +105,7 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
       id="home-open-title"
       testId="home-open"
       title={t('Positions')}
+      hairline
       count={positions.length > 0 ? t('{count} open', { count: String(positions.length) }) : undefined}
       action={
         <>
@@ -187,8 +203,8 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
 export function PositionsPreview() {
   const { t } = commandCopy.useCopy();
   return (
-    <HomePanel id="home-open-title" testId="home-open" title={t('Positions')}>
-      <EmptyPreview preview={<Skel rows={3} label={t('Positions')} />} words={t('Positions preview')} />
+    <HomePanel id="home-open-title" testId="home-open" title={t('Positions')} hairline>
+      <EmptyPreview preview={<GhostRows rows={3} />} words={t('Positions preview')} />
     </HomePanel>
   );
 }

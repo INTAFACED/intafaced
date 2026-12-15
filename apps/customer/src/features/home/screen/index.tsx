@@ -478,6 +478,24 @@ function HomeFace({
   );
 
   const actions = <HomeActions mode={actionMode} onMove={setMove} />;
+  const topLeader = moving.gainers[0] ?? moving.volume[0] ?? null;
+  const topLeaderTicker = topLeader && tickerData ? tickerData[topLeader.symbol] : undefined;
+  const glanceWidgets = (
+    <section className="app-widgets" data-glance-widgets="true" aria-label={command.t('What’s moving')}>
+      <div className="app-widget">
+        <span className="app-widget__label">{topLeader ? topLeader.base : 'BTC'}</span>
+        <span className="app-widget__value app-num">{topLeaderTicker?.last ? num.price(topLeaderTicker.last) : '—'}</span>
+      </div>
+      <div className="app-widget">
+        <span className="app-widget__label">24 h</span>
+        <span className="app-widget__value app-num app-gain">{moveText(topLeaderTicker?.changePct24h) ?? '—'}</span>
+      </div>
+      <div className="app-widget">
+        <span className="app-widget__label">{t('Markets')}</span>
+        <span className="app-widget__value app-num">{String(moving.volume.length || moving.gainers.length || 0)}</span>
+      </div>
+    </section>
+  );
 
   return (
     <div
@@ -494,6 +512,7 @@ function HomeFace({
           </Col>
           <Col span={8} stack="col">
             {hero}
+            {glanceWidgets}
             {fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />}
           </Col>
           <Col span={4} stack="col">

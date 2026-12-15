@@ -187,7 +187,7 @@ export function Shell({
             {labels.signUp ?? 'Sign up'}
           </a>
         )}
-        <Key variant="lime" href={guest.desk}>
+        <Key variant="grey" href={guest.desk}>
           <Icon name="trade" small />
           <span className={phone ? 'app-key__name--phone' : undefined}>{labels.desk ?? 'Open the desk'}</span>
         </Key>
@@ -210,7 +210,7 @@ export function Shell({
           )}
           {!guest && (
             <nav aria-label={labels.nav ?? 'App'}>
-              {TABS.filter((t) => t.id !== 'trade').map((t) => (
+              {TABS.map((t) => (
                 <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
                   {t.label}
                 </a>
@@ -232,10 +232,6 @@ export function Shell({
           ) : (
             <>
               {bellKey}
-              <Key variant="lime" href={links.trade}>
-                <Icon name="trade" small />
-                Trade
-              </Key>
               {avatar}
             </>
           )}

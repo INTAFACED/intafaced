@@ -887,58 +887,33 @@ function SearchPanel({
           />
         </div>
       )}
-      <div className="finder-body">
-        <div data-testid="tb-search-panel" className="tb-search-panel finder-results" role="presentation">
-          {!words.length && recent.length > 0 && (
-            <div className="finder-recent">
-              <div className="tb-group-title finder-group">
-                {t('Recent')}
-                <PanelLink
-                  onPress={() => {
-                    writeRecent([]);
-                    setRecent([]);
-                  }}
-                >
-                  {t('Clear')}
-                </PanelLink>
+      {words.length > 0 && (
+        <div className="finder-body">
+          <div data-testid="tb-search-panel" className="tb-search-panel finder-results" role="presentation">
+            {results}
+            {!found && settled && payment.status !== 'failed' && (
+              <div className="finder-none" role="status">
+                <span className="finder-none__name">{t('No match.')}</span>
+                <span className="finder-none__sub">{t('No results for "{query}"', { query })}</span>
+                <span className="finder-none__sub">{t('Try a market like BTC, or a screen like Fees.')}</span>
               </div>
-              <div className="finder-chips">
-                <ChipGroup
-                  quick
-                  label={t('Recent')}
-                  chosen={null}
-                  onChoose={(next) => {
-                    setQuery(next);
-                    inputRef.current?.focus();
-                  }}
-                  options={recent.map((item) => ({ id: item, label: item }))}
-                />
-              </div>
-            </div>
-          )}
-          {results}
-          {!found && settled && payment.status !== 'failed' && (
-            <div className="finder-none" role="status">
-              <span className="finder-none__name">{t('No match.')}</span>
-              <span className="finder-none__sub">{t('No results for "{query}"', { query })}</span>
-              <span className="finder-none__sub">{t('Try a market like BTC, or a screen like Fees.')}</span>
-            </div>
-          )}
-          {payment.status === 'loading' && (
-            <p className="tb-empty finder-note" role="status">
-              {t('Looking up the payment')}
-            </p>
-          )}
-          {payment.status === 'failed' && (
-            <p className="tb-empty finder-note" role="status">
-              {t('The payment lookup did not load.')}
-            </p>
-          )}
+            )}
+            {payment.status === 'loading' && (
+              <p className="tb-empty finder-note" role="status">
+                {t('Looking up the payment')}
+              </p>
+            )}
+            {payment.status === 'failed' && (
+              <p className="tb-empty finder-note" role="status">
+                {t('The payment lookup did not load.')}
+              </p>
+            )}
+          </div>
+          <div className="finder-pane" aria-hidden={visible[at] ? undefined : true}>
+            <Preview row={visible[at]} points={visible[at]?.market ? points(visible[at]!.market!.symbol) : undefined} />
+          </div>
         </div>
-        <div className="finder-pane" aria-hidden={visible[at] ? undefined : true}>
-          <Preview row={visible[at]} points={visible[at]?.market ? points(visible[at]!.market!.symbol) : undefined} />
-        </div>
-      </div>
+      )}
       <div className="finder-foot" aria-hidden="true">
         <span className="finder-foot__item">
           <kbd className="finder-kbd">↑↓</kbd>
