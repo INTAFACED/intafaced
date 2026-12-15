@@ -680,6 +680,11 @@ export function contrastFindings(texts, blank, offset = { x: 0, y: 0 }) {
   return contrast;
 }
 
+async function settledFit(page, desk = false) {
+  await settle(page);
+  return page.evaluate(readFit, { desk });
+}
+
 async function check(context, origin, target, vpName, opts) {
   const page = await context.newPage();
   const errors = [];
@@ -717,7 +722,7 @@ async function check(context, origin, target, vpName, opts) {
     await page.evaluate(() => document.fonts.ready);
     if (!target.scope && vpName === 'phone') {
       const desk = DESK_PATH.test(target.path) && (await page.locator('.pd-room').count()) > 0;
-      const fit = await page.evaluate(readFit, { desk });
+      const fit = await settledFit(page, desk);
       for (const kind of ['cut', 'overlap']) add(kind, [...new Set(fit[kind])]);
     }
     const viewport = page.viewportSize();
@@ -1635,6 +1640,33 @@ async function selfTestBrowser(eq) {
       "layout fit: a control past its clipping box's edge is cut (#12302)",
     );
     eq(await fitOf(`${key('a')}${key('b', 'margin-top:-12px')}`), ['overlap'], 'layout fit: a control over another overlaps (#14753)');
+    const folded = `<details open><summary>Tools</summary>${key('folded')}</details>${key('logo', 'position:relative;margin-top:-12px')}`;
+    eq(await fitOf(folded), ['overlap'], 'layout fit: a control in open details overlaps the one after it');
+    eq(
+      await page.evaluate(
+        async ([read, edge]) => {
+          const details = document.querySelector('details');
+          details.getBoundingClientRect();
+          details.open = false;
+          document.querySelector('details + button').style.marginTop = edge;
+          const fit = new Function(`return (${read})()`)();
+          return { folded: details.querySelector('button').getBoundingClientRect().height, overlap: fit.overlap };
+        },
+        [readFit.toString(), '6px'],
+      ),
+      { folded: 32, overlap: [] },
+      'layout fit: a control folded away in closed details keeps its box but is not drawn, so it overlaps nothing',
+    );
+    await page.setContent(`<body style="margin:0">${key('a')}</body>`);
+    await page.evaluate(
+      (late) => setTimeout(() => document.body.insertAdjacentHTML('beforeend', late), 100),
+      key('late', 'margin-top:-12px'),
+    );
+    eq(
+      (await settledFit(page)).overlap,
+      ['a and late'],
+      'layout fit: read once the page stops moving, so a late control is judged every run (#15982)',
+    );
     const dock = `${key('row', 'margin-top:360px')}<nav style="position:fixed;left:0;bottom:0;width:400px;height:30px">${key('Home')}</nav><p style="height:600px"></p>`;
     eq(await fitOf(dock), [], 'layout fit: on a page that scrolls, a row under the dock at rest is no finding');
     eq(await fitOf(dock, true), ['overlap'], 'layout fit: on the desk, a row under the dock at rest overlaps it (#14753)');
