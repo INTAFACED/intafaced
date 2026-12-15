@@ -426,10 +426,12 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
   });
   it("draws every big figure at the figure weight (the owner's pick: Manrope 300), never a fixed bold", () => {
     const css = readFileSync(join(here, 'components/components.css'), 'utf8');
-    for (const sel of ['.lt-mover-price', '.lt-featured-price', ".lit-stack__card[data-card='front'] [data-part='figure']"]) {
+    for (const sel of ['.lt-featured-price', ".lit-stack__card[data-card='front'] [data-part='figure']"]) {
       const rule = css.slice(css.indexOf(`${sel} {`), css.indexOf('}', css.indexOf(`${sel} {`)));
       expect(rule, sel).toContain('font-weight: var(--lit-type-figure-weight);');
     }
+    const app = readFileSync(join(here, '../app/components/parts.css'), 'utf8');
+    expect(app).toMatch(/\.app-num \{[^}]*font-weight: var\(--app-w-figure\);/);
   });
   it('draws flat tiles in Pro and on a board that asks for them', () => {
     const css = readFileSync(join(here, 'lit.css'), 'utf8');

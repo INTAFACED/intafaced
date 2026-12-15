@@ -138,7 +138,6 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
                 bare={Boolean(slots)}
                 workspace={findRoom(path.split(/[?#]/)[0] ?? path)?.screen === 'charts'}
                 host
-                testBar={false}
                 search={wide ? <TopSearch held={held} words={t('Search markets and screens')} /> : null}
                 phoneSearch={wide ? null : <TopSearch held={held} words={t('Search')} />}
                 bell={session && wide ? <LazyBell path={path} /> : null}

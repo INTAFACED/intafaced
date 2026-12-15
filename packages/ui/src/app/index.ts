@@ -3,23 +3,13 @@ export { BrandBar, BrandIris, BrandLockup, BrandMark, BrandWordmark } from '../b
 export { HIDDEN_MASK, type Refusal, type RefusalVariant, type NotConnectedCode } from '../contracts.js';
 export { encodeQr } from '../qr-encode.js';
 export { scaled, grouped, amountText, typeKey, type PadKey } from './amount.js';
-export { heldStateOf, totalFreshness, type HeldState } from '../components/freshness.js';
+export { freshnessOf, asOfIso, formatAsOf, heldStateOf, totalFreshness, type HeldState } from '../components/freshness.js';
 export { useFreshnessClock } from '../components/use-freshness-clock.js';
 export { walk } from './walk.js';
 export { Icon, type IconName } from './components/icon.js';
 export { PersonMark } from './components/person-mark.js';
 export { FileChip, FileKey, SheetWord } from './components/file-parts.js';
-export {
-  Shell,
-  TabBar,
-  TestBar,
-  Palette,
-  SearchKey,
-  type AppTab,
-  type ShellLinks,
-  type PaletteItem,
-  type GuestLinks,
-} from './components/shell.js';
+export { Shell, TabBar, Palette, SearchKey, type AppTab, type ShellLinks, type PaletteItem, type GuestLinks } from './components/shell.js';
 export { HeroBalance, Ledger, AccountCard, WidgetCard, CommandBar, Plane, LedgerLine } from './components/collection.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
@@ -58,6 +48,8 @@ export {
   type PnlPoint,
 } from './components/money-parts.js';
 export { SearchInput, SearchBox, DayField, KeyedField, SmallIconKey, RowName, LinkKey } from './components/activity-parts.js';
+export { GridTable, type GridColumn, type GridTableProps } from './components/grid-table.js';
+export { sortRows, type SortState } from '../components/table-logic.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
 export { DeadEnd, CardNote, ShortAddress, DoneSoFar, HelpSearch } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';

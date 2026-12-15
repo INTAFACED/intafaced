@@ -134,11 +134,22 @@ it('draws a venue spot market’s day from the venue’s candles, not our own en
   const btc = spot('BTC', '900');
   const venueBtc: Entry = { ...btc, market: { ...btc.market, venue: true }, ticker: { ...btc.ticker!, last: '60010' } };
   reads.spot = { status: 'ready', asOf: 1, data: { 'BTC-USDC': ['64990', '65186.35'] } };
-  reads.days = { status: 'ready', asOf: 1, data: { 'BTC-USDC': { closes: ['60010', '60010'], high: '60010', low: '60010' } } };
+  reads.days = { status: 'ready', asOf: 1, data: { 'BTC-USDC': { closes: ['59981.3', '60010'], high: '60010', low: '59981.3' } } };
   draw(venueBtc);
   const hero = host.querySelector('[data-testid="mkt-hero"]')!.textContent ?? '';
   expect(hero).not.toContain('65,186.35');
   expect(hero).not.toContain('64,990');
-  expect(hero).toContain('60,010 USDC');
+  const chart = host.querySelector<HTMLElement>('[data-testid="mkt-hero"] [role="slider"]');
+  if (!chart) throw new Error('Missing venue price history');
+  expect(chart.getAttribute('aria-valuetext')?.trim()).toBe('60,010.0 USDC');
+  act(() => {
+    chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+  });
+  expect(chart.getAttribute('aria-valuetext')?.trim()).toBe('59,981.3 USDC');
+  act(() => {
+    chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+  });
+  expect(chart.getAttribute('aria-valuetext')?.trim()).toBe('60,010.0 USDC');
+  expect(hero).toContain('24h low59,981.3 USDC');
   expect(hero).toContain('24h high60,010.0 USDC');
 });

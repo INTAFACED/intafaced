@@ -7,7 +7,7 @@ import betaScreens from '../../../../app/beta-screens.json';
 import { appPath } from '../../../../app/beta-links';
 import type { Entry } from './select';
 
-import { MarketsTable } from './MarketsTable';
+import { MarketsList } from './MarketsList';
 import { Board } from './Board';
 import { TestSessionProvider } from '../../../session';
 
@@ -56,7 +56,18 @@ describe("the markets table and top cards in the beta's build", () => {
     expect(betaHidden('/trade/spot/BTC-USDT')).toBe(false);
     const table = renderToStaticMarkup(
       <TestSessionProvider value={{ session: null }}>
-        <MarketsTable label="Markets" entries={rows} mode="pro" columns={['name', 'price', 'action']} sort={null} onSortChange={() => {}} />
+        <MarketsList
+          label="Markets"
+          entries={rows}
+          mode="pro"
+          density="comfortable"
+          sort={null}
+          onSortChange={() => {}}
+          favorite={() => ({ signInHref: '/login' })}
+          signedIn={false}
+          loading={false}
+          empty="No markets"
+        />
       </TestSessionProvider>,
     );
     const board = renderToStaticMarkup(
@@ -69,7 +80,11 @@ describe("the markets table and top cards in the beta's build", () => {
     expect(table).toMatch(/ETH<span[^>]*>\/USDT<\/span>/);
     expect(board).toContain('BTC/USDT');
     expect(board).toContain('ETH/USDT');
-    expect(board.match(/class="lt-mover"/g)).toHaveLength(2);
-    expect(board).toMatch(/href="\/trade\/spot\/BTC-USDT"/);
+    expect(board.match(/class="app-row__value app-num/g)).toHaveLength(2);
+    expect(board.match(/data-testid="mkt-mover"/g)).toHaveLength(2);
+    for (const html of [table, board]) {
+      expect(html).toContain('href="/trade/spot/ETH-USDT"');
+      expect(html).toContain('href="/trade/spot/BTC-USDT"');
+    }
   });
 });

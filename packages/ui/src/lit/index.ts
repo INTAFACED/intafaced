@@ -25,7 +25,6 @@ export { PortalContainer } from '../components/portal-container.js';
 export { HideBalancesProvider, useHideBalances } from '../components/numbers.js';
 export { Text, type TextProps } from '../components/text.js';
 export { BrandBar, BrandIris, BrandLockup, BrandMark, BrandWordmark } from '../brand/brand.js';
-export { GridTable, type GridColumn, type GridTableProps } from './components/grid-table.js';
 export { FreshnessTag, type FreshnessTagProps } from './components/freshness-tag.js';
 export { SearchField, type SearchFieldProps } from './components/search-field.js';
 export { CardRow, type CardRowProps } from './components/card-row.js';
@@ -33,7 +32,6 @@ export { PageGrid, PageColumn, TileRow, PanelHead, type PageGridProps, type Page
 export {
   MarketTable,
   MarketName,
-  MoverTile,
   MarketTile,
   StatStrip,
   MarketHeader,
@@ -42,7 +40,6 @@ export {
   type MarketRow,
   type MarketTableLabels,
   type MarketTableProps,
-  type MoverTileProps,
   type MarketTileProps,
 } from './components/market-parts.js';
 export {
@@ -55,18 +52,6 @@ export {
   type ActionButtonProps,
   type ActivityRowProps,
 } from './components/account-parts.js';
-export {
-  MarketBoard,
-  MarketHero,
-  MarketBoardSkeleton,
-  MarketHeroSkeleton,
-  Dim,
-  ToolbarEnd,
-  FootNotes,
-  StarToggle,
-  type MarketHeroProps,
-  type StarToggleProps,
-} from './components/board-parts.js';
 export {
   ButtonLink,
   Display,

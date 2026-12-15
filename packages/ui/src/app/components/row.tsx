@@ -123,7 +123,7 @@ export function Sparkline({ points: drawn, trend }: { points: readonly (number |
     .join(' ');
   return (
     <svg
-      className={`app-spark${trend === 'gain' ? ' app-spark--gain' : ''}`}
+      className={`app-spark${trend === 'gain' ? ' app-spark--gain' : trend === 'flat' ? ' app-spark--flat' : ''}`}
       viewBox="0 0 64 24"
       preserveAspectRatio="none"
       aria-hidden="true"
