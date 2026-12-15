@@ -104,8 +104,8 @@ export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: 
         <p className="app-label app-t2">
           <bdi lang="und">{made.record.name}</bdi> · <code lang="und">{made.record.prefix}</code>
         </p>
-        <output aria-label={t('createdTitle')}>
-          <Secret value={made.key} testId="api-keys__key" />
+        <output data-testid="api-keys__key" aria-label={t('createdTitle')}>
+          <Secret value={made.key} />
         </output>
         {made.signingSecret && (
           <>
@@ -113,8 +113,8 @@ export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: 
               {t('signingTitle')}
             </h3>
             <p className="app-label app-t2">{t('signingOnce')}</p>
-            <output aria-labelledby="api-key-signing-secret">
-              <Secret value={made.signingSecret} testId="api-keys__signing-secret" />
+            <output data-testid="api-keys__signing-secret" aria-labelledby="api-key-signing-secret">
+              <Secret value={made.signingSecret} />
             </output>
           </>
         )}

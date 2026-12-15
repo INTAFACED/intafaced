@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestSessionProvider } from '../session';
 import { Account } from './Account';
-import { ApiKeyCreate } from './ApiKeyCreate';
+import { ApiKeyCreate, ShownOnce } from './ApiKeyCreate';
 import { Security } from './Security';
 import { Verification } from './Verification';
 
@@ -178,5 +178,35 @@ describe('V2 Archetype 5 Account, Security, Verification & API keys (project-sta
     await act(async () => undefined);
     expect(host.querySelector('[data-system="app"]')).not.toBeNull();
     expect(host.querySelector('.lt-stack, .lt-toolbar')).toBeNull();
+  });
+
+  // Catches: the shown-once key's testid moving onto the <code> itself, where the journeys' getByTestId('api-keys__key').locator('code') finds nothing.
+  it('keeps the shown-once key and signing secret as <code> inside their testid wrappers', async () => {
+    const made = {
+      key: 'TEST-KEY-ONE',
+      signingSecret: 'TEST-SIGNING-ONE',
+      replayed: false,
+      record: {
+        id: '00000000-0000-4000-8000-000000000001',
+        name: 'Bot',
+        prefix: 'TEST-K',
+        mode: 'sandbox' as const,
+        scopes: [],
+        ipAllowlist: [],
+        requireSignature: true,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        expiresAt: null,
+        lastUsedAt: null,
+        revoked: false,
+        revokedAt: null,
+        revokedBy: null,
+        revokeReason: null,
+        accountId: null,
+        kind: 'personal' as const,
+      },
+    };
+    await act(async () => root.render(<ShownOnce made={made} onDone={() => undefined} />));
+    expect(host.querySelector('[data-testid="api-keys__key"] code')?.textContent).toBe('TEST-KEY-ONE');
+    expect(host.querySelector('[data-testid="api-keys__signing-secret"] code')?.textContent).toBe('TEST-SIGNING-ONE');
   });
 });
