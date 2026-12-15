@@ -499,7 +499,8 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart).toEqual({ gridLines: false });
   });
 
-  it('J-12921 Trading: "Include option positions on underlying" is a tick after Open P&L %, on by default, kept with the account, waiting on Show open positions (S07d, C96, #14550)', () => {
+  // Catches: the tick drawn but dead (disabled, or its choice not written to the account), as it was while the positions read went unused; types pass either way.
+  it('J-12921 Trading: "Include option positions on underlying" is a tick after Open P&L %, on by default, kept with the account, waiting on Show open positions (S07d, C96)', () => {
     held = { chart: { gridLines: false } };
     draw();
     openChart('trading');

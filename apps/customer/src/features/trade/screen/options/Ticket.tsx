@@ -1,7 +1,7 @@
 import { useId, useState, type Dispatch, type SetStateAction } from 'react';
 import { Button, Segmented, Switch, formatAsOf } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog, KeyValue } from '@intafaced/ui/lit/templates';
-import { fmtAmount, type Loadable } from '../rooms/ui';
+import { UNKNOWN, fmtAmount, type Loadable } from '../rooms/ui';
 import type { ListedMarket, OptionsPolicy } from '../rooms/api';
 import { roomWords, type Words } from '../rooms/refusals';
 import { Refusal } from '../rooms/RoomNotices';
@@ -246,7 +246,7 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
                 price: figure(`${fmtAmount(review.draft.price ?? null, { places: 8 })} ${quote}`),
                 total: money(reviewCost.total),
                 kind: market?.paper ? t('Paper') : t('Live'),
-                use: paper ? paperMoney(paper.use) : '—',
+                use: paper ? paperMoney(paper.use) : UNKNOWN,
               })}
             </p>
             <KeyValue rows={kvRows(rows)} />

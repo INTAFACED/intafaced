@@ -99,7 +99,6 @@ test.describe('Options', () => {
     await ticket.getByLabel('Limit price').fill('500');
     await ticket.getByRole('button', { name: 'Review order' }).click();
     await expect(ticket.getByText('Cost before you confirm')).toBeVisible();
-    // A paper buy is held from the paper buying power: 1 × 500 × the contract size of 0.1 is 50 of 100,000.
     await expect(ticket.getByText('Paper buying power')).toBeVisible();
     await expect(ticket.getByText('This order uses')).toBeVisible();
     await expect(ticket.getByText('50 USDC DEMO')).toBeVisible();

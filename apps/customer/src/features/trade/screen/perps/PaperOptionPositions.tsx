@@ -27,7 +27,7 @@ export function PaperOptionPositions() {
       label: t('Paper contract'),
       cell: (p) => (
         <span className="pdo-paper-contract">
-          <span title={p.symbol}>{name(p)}</span> <Tag tone="neutral">{t('Paper')}</Tag>
+          {name(p)} <Tag tone="neutral">{t('Paper')}</Tag>
         </span>
       ),
     },

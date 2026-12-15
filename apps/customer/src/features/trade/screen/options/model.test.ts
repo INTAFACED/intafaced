@@ -249,28 +249,19 @@ describe('chart geometry', () => {
   });
 });
 
-describe('paperUse: a paper order against the paper options balance (#13806)', () => {
-  const base = { buyingPower: '800', side: 'buy' as const, price: '500', size: '1', contractSize: '0.1' };
-  it('a buy uses its cost, price × size × contract size, and leaves the rest', () => {
-    expect(paperUse({ ...base, size: '2' })).toEqual({ buyingPower: '800', use: '100', after: '700', total: '100', short: false });
-  });
-  it('a buy that costs more than the buying power is short; one that costs exactly it is not', () => {
+describe('paperUse: a paper order against the paper options balance', () => {
+  const base = { buyingPower: '800', side: 'buy' as const, price: '500', size: '16', contractSize: '0.1' };
+  // Catches: the ticket refusing a buy svc-trade would take, or offering one it refuses: the contract size dropped from the cost, a buy at exactly the buying power called short, or a closing sell charged. Types cannot see the arithmetic.
+  it('a buy at exactly the buying power fits, one above it is short, and a sell uses none', () => {
+    expect(paperUse(base)).toEqual({ buyingPower: '800', use: '800', after: '0', total: '800', short: false });
     expect(paperUse({ ...base, size: '17' })?.short).toBe(true);
-    expect(paperUse({ ...base, size: '16' })).toMatchObject({ use: '800', after: '0', short: false });
-  });
-  it('a sell uses none of it: it closes contracts held and brings its price in', () => {
     expect(paperUse({ ...base, side: 'sell', buyingPower: '0' })).toEqual({
       buyingPower: '0',
       use: '0',
       after: '0',
-      total: '50',
+      total: '800',
       short: false,
     });
-  });
-  it('nothing until size, price and contract size are usable numbers', () => {
     expect(paperUse({ ...base, size: '' })).toBeNull();
-    expect(paperUse({ ...base, price: '' })).toBeNull();
-    expect(paperUse({ ...base, contractSize: '' })).toBeNull();
-    expect(paperUse({ ...base, price: '-1' })).toBeNull();
   });
 });

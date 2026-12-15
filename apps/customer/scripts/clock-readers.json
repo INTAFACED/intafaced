@@ -272,7 +272,6 @@
     "src/features/trade/screen/perps/live-tape-column.render.test.tsx",
     "src/features/trade/screen/perps/market-worst-price-follows-book.render.test.tsx",
     "src/features/trade/screen/perps/older-candles.render.test.tsx",
-    "src/features/trade/screen/perps/paper-option-positions.render.test.tsx",
     "src/features/trade/screen/perps/perps-chart-controls.render.test.tsx",
     "src/features/trade/screen/perps/perps-chart.render.test.tsx",
     "src/features/trade/screen/perps/perps-desk.render.test.tsx",

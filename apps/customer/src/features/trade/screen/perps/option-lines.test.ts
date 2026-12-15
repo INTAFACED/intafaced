@@ -68,7 +68,6 @@ describe('option orders on the underlying’s chart', () => {
   });
 });
 
-/** A paper position as svc-trade's `options.paperPositions` answers it: two long BTC calls, still held. */
 const position = (overrides: Partial<PaperOptionPosition> = {}): PaperOptionPosition => ({
   marketId: 'm-1',
   symbol: 'TEST-BTC-25DEC26-60000-C',
@@ -90,26 +89,17 @@ const position = (overrides: Partial<PaperOptionPosition> = {}): PaperOptionPosi
   ...overrides,
 });
 
-describe('paper option positions on the underlying’s chart (C96, #13806)', () => {
-  const named = (p: PaperOptionPosition) => `${p.symbol} ×${p.qty}`;
-
-  it('a held BTC call draws one solid line at its strike, named by its contract and size', () => {
-    expect(optionPositionLines('BTC', [position()], named)).toEqual([
+describe('paper option positions on the underlying’s chart', () => {
+  // Catches: a settled, sold-out or other-asset position still drawn as held on this chart; the server lists all three, and the real-app test holds only one contract.
+  it('only a position still held on this asset draws a line, at its strike', () => {
+    const positions = [
+      position(),
+      position({ underlying: 'ETH', symbol: 'TEST-ETH-C' }),
+      position({ settledAt: '2026-12-25T08:01:00.000Z', settleMark: '61000' }),
+      position({ qty: '0' }),
+    ];
+    expect(optionPositionLines('BTC', positions, (p) => `${p.symbol} ×${p.qty}`)).toEqual([
       { price: '60000', side: 'buy', tone: 'up', title: 'TEST-BTC-25DEC26-60000-C ×2' },
     ]);
-  });
-
-  it('another asset’s, a settled one and one sold to nothing draw no line', () => {
-    expect(
-      optionPositionLines(
-        'BTC',
-        [
-          position({ underlying: 'ETH', symbol: 'TEST-ETH-C' }),
-          position({ settledAt: '2026-12-25T08:01:00.000Z', settleMark: '61000' }),
-          position({ qty: '0' }),
-        ],
-        named,
-      ),
-    ).toEqual([]);
   });
 });

@@ -6,7 +6,7 @@ import { testWalletKey } from './test-wallet.mjs';
 import { openVenueDesk, sameDecimal, venueForThisFile } from './venue.mjs';
 import { seedChartCandles } from './seed-chart-candles.mjs';
 
-// intafaced#13806, the desk half: on the perp desk's Options layout a person buys one paper call from the chain; it fills
+// On the perp desk's Options layout a person buys one paper call from the chain; it fills
 // at the contract's TEST ask, shows in Positions marked Paper and on the underlying's chart (C96 "Include option positions
 // on underlying", on by default), and the ticket's paper buying power falls by its cost. Then they sell it at the TEST
 // bid and the buying power comes back less the spread, which is the position's P&L. At computer and at phone size, each
@@ -100,7 +100,7 @@ async function buyAndSell(page, who, size, testInfo) {
   await expect.poll(async () => sameDecimal(await line.getAttribute('data-price'), '65000')).toBe(true);
   await expect(line).toHaveText(/^BTC .+ 65,000 Call ×1 DEMO held, at 65,000(\.0+)?$/);
 
-  // Chart settings, Trading: the C96 tick takes the line away and brings it back (#14550).
+  // Chart settings, Trading: the C96 tick takes the line away and brings it back.
   const tickPositions = async (on) => {
     const key = page.getByTestId('perps-settings-key');
     if (!(await key.isVisible())) await page.getByTestId('perps-bar-more').click();
