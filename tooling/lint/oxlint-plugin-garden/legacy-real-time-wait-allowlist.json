@@ -7,7 +7,6 @@
   "packages/db/src/db.test.ts": 4,
   "packages/telemetry/src/start.test.ts": 2,
   "services/svc-blueprint/src/card-shares.pg.test.ts": 1,
-  "services/svc-campaigns/src/risk.pg.test.ts": 2,
   "services/svc-edge/src/local-test-fixture-boot.e2e.test.ts": 1,
   "services/svc-identity/src/auth/passkey-writers-lock.test.ts": 3,
   "services/svc-identity/src/controls/founder-controls.pg.test.ts": 1,
