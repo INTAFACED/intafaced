@@ -228,11 +228,24 @@ export function shardFiles(files, index, total, { alone = [], first = [] } = {})
   const firstOnly = files.filter((f) => firstSet.has(f) && !aloneSet.has(f));
   const aloneOnly = files.filter((f) => aloneSet.has(f));
   const rest = files.filter((f) => !firstSet.has(f) && !aloneSet.has(f));
-  const pick = new Set([
-    ...firstOnly.filter((_, k) => k % total === index - 1),
-    ...aloneOnly.filter((_, k) => total - 1 - (k % total) === index - 1),
-    ...rest.filter((_, k) => k % total === index - 1),
-  ]);
+  const buckets = Array.from({ length: total }, () => ({ load: 0, files: [] }));
+  firstOnly.forEach((f, k) => {
+    const b = buckets[k % total];
+    b.files.push(f);
+    b.load += 10;
+  });
+  aloneOnly.forEach((f, k) => {
+    const b = buckets[total - 1 - (k % total)];
+    b.files.push(f);
+    b.load += 18;
+  });
+  for (const f of rest) {
+    let best = buckets[0];
+    for (const b of buckets) if (b.load < best.load) best = b;
+    best.files.push(f);
+    best.load += 1;
+  }
+  const pick = new Set(buckets[index - 1].files);
   return files.filter((f) => pick.has(f));
 }
 
