@@ -321,6 +321,8 @@ const messages = {
 
 const written = {
   es: {
+    outsideApps: 'Ninguna aplicación externa tiene acceso a tu cuenta. No hay permisos que revocar.',
+    ownPrograms: 'Tus programas usan claves de API.',
     colCanDo: 'Qué puede hacer',
     colKey: 'Clave',
     rotate: 'Rotar',
@@ -430,6 +432,8 @@ const written = {
       'Inicia sesión en este dispositivo. Una clave de API o una subcuenta no puede cambiar claves.',
   },
   fr: {
+    outsideApps: 'Aucune application externe n’a accès à votre compte. Il n’y a donc aucune autorisation à révoquer.',
+    ownPrograms: 'Vos programmes utilisent des clés API.',
     colCanDo: 'Peut faire',
     colKey: 'Clé',
     rotate: 'Renouveler',
