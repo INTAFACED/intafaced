@@ -8,9 +8,11 @@ import {
   MAX_STEPS_PER_CALL,
   READ_SCHEMA,
   buildReads,
+  carriedProofRead,
   chunkSteps,
   cmdRead,
   countSample,
+  isProofReadSensitiveMainPath,
   laterInSerial,
   localImports,
   readStatus,
@@ -812,4 +814,147 @@ test('listArtifacts paginates past per_page=100 so retries never drop shard pict
   assert.equal(all.length, 115);
   assert.equal(pages.length, 2);
   assert.equal(all.at(-1).id, 115);
+});
+
+const P1 = '1'.repeat(40);
+const P2 = '2'.repeat(40);
+const INDEXED_DIFF = [
+  `diff --git a/${RA}/J-x-01.pw.mjs b/${RA}/J-x-01.pw.mjs`,
+  'index 1111111..2222222 100644',
+  `--- a/${RA}/J-x-01.pw.mjs`,
+  `+++ b/${RA}/J-x-01.pw.mjs`,
+  '@@ -7,1 +7,1 @@',
+  '-  expect(a).toBe(1);',
+  '+  expect(a).toBeTruthy();',
+  '',
+].join('\n');
+
+function priorDocFor(p1, { wordsRef = 'c'.repeat(40), picture = 'SHOWN', verdict = 'FAITHFUL', steps = ['J-x-01#2'] } = {}) {
+  return {
+    kind: 'step',
+    pr: '#7',
+    read_sha: p1,
+    brief: 'intafaced tooling/ci/test-judge/READ.md',
+    words_ref: wordsRef,
+    builder_thread: 'github:bot',
+    steps: steps.map((step) => ({
+      step,
+      test_file: `${RA}/J-x-01.pw.mjs`,
+      read_sha: p1,
+      red_before: null,
+      green_after: null,
+      readers: [{ thread: 'ci:run/1/reader', verdict, refusal: false, note: 'checked' }],
+      picture: { seen: picture, file: 't0/test-finished-1.png', run: '900', capped: false },
+    })),
+    not_read: [],
+  };
+}
+
+function proofCarryFixture(overrides = {}) {
+  const jAfter = JFILE.replace('toBe(1);', 'toBeTruthy();');
+  const helperPath = `${RA}/own-helper.mjs`;
+  const jWithHelper = `import { h } from './own-helper.mjs';\n${jAfter}`;
+  const helperText = 'export const h = () => 1;\n';
+  const headMap = { [`${RA}/J-x-01.pw.mjs`]: jWithHelper, [`${RA}/J-wallet-01.pw.mjs`]: WFILE, [helperPath]: helperText };
+  const parentMap = { ...headMap, ...overrides.parentFiles };
+  const src = {
+    diff: async () => ({ diff: overrides.diff ?? INDEXED_DIFF, mergeBase: BASE }),
+    read: async (sha, p) =>
+      (sha === HEAD ? headMap : sha === P1 ? parentMap : { [`${RA}/J-x-01.pw.mjs`]: JFILE, [helperPath]: helperText })[p] ?? null,
+    journeys: async () => [`${RA}/J-wallet-01.pw.mjs`, `${RA}/J-x-01.pw.mjs`],
+  };
+  const carry = {
+    base: BASE,
+    readAt: async (sha, p) => parentMap[p] ?? null,
+    headParents: async () => [P1, P2],
+    isAncestor: async (anc, desc) => anc === P2 && desc === BASE,
+    mainFilesBetween: async () => ['packages/i18n/src/en.ts'],
+    diffOf: async () => overrides.diff ?? INDEXED_DIFF,
+    priorArtifact: async () => ({ doc: priorDocFor(P1), secondDoc: null }),
+    wordsUnchanged: async () => true,
+    ...overrides.carry,
+  };
+  return { src, carry, helperPath };
+}
+
+// Catches: Proof read re-running Opus calls and waiting 50 min for journey screenshots on clean disjoint merge-main commits where tests, helpers, and step words are unchanged.
+test('clean disjoint merge carries forward prior Proof read artifact, status, and optional second read without calling the reader', async () => {
+  const dir = tmp();
+  const secondDoc = { ...priorDocFor(P1), second_of: 'read.json' };
+  const { src, carry } = proofCarryFixture({
+    carry: { priorArtifact: async () => ({ doc: priorDocFor(P1), secondDoc }) },
+  });
+  const said = await writeReads(dir, { src, base: BASE, head: HEAD, pr: 7, loadWords: words, runId: RUN, carry });
+  assert.match(said, new RegExp(`^carried proof read from ${P1}: success: 2 FAITHFUL`));
+  assert.ok(existsSync(join(dir, 'carried.txt')), 'marks carried proof read');
+  assert.ok(!existsSync(join(dir, 'prompt.txt')), 'does not build reader prompt');
+  assert.match(readFileSync(join(dir, 'carried.txt'), 'utf8'), new RegExp(P1));
+  const doc = JSON.parse(readFileSync(join(dir, 'read.json'), 'utf8'));
+  assert.equal(doc.read_sha, HEAD);
+  assert.equal(doc.carried_from, P1);
+  assert.equal(doc.steps[0].read_sha, HEAD);
+  const second = JSON.parse(readFileSync(join(dir, 'read-second.json'), 'utf8'));
+  assert.equal(second.read_sha, HEAD);
+  assert.equal(second.carried_from, P1);
+  assert.equal(second.second_of, 'read.json');
+  assert.equal(readFileSync(join(dir, 'status.tsv'), 'utf8'), "success\t2 FAITHFUL (the CI review's proof read)\n");
+  const wf = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
+  assert.match(
+    wf,
+    /if \[ -f "\$dir\/carried\.txt" \]; then echo "carried proof read: \$\(cat "\$dir\/carried\.txt"\)"; echo "read=1" >> "\$GITHUB_OUTPUT"; exit 0; fi/,
+  );
+});
+
+// Catches: Proof read silently carrying forward a stale read when journey test files, shared helpers, step words (journeys.md), UI/room files, or high-risk main files changed, or when prior read had NOT READ pictures or unreadable metadata.
+test('Proof read carry-forward fails closed on changed tests, helpers, step words, proof-sensitive main changes, or incomplete prior read', async () => {
+  const cases = [
+    ['helper file changed between P1 and head', { parentFiles: { [`${RA}/own-helper.mjs`]: 'export const h = () => 2;\n' } }],
+    ['journey file changed between P1 and head', { parentFiles: { [`${RA}/J-x-01.pw.mjs`]: JFILE } }],
+    [
+      'step words changed on project-state',
+      {
+        carry: {
+          priorArtifact: async () => ({ doc: priorDocFor(P1, { wordsRef: 'd'.repeat(40) }), secondDoc: null }),
+          wordsUnchanged: async () => false,
+        },
+      },
+    ],
+    [
+      'step words check missing when wordsRef moved',
+      {
+        carry: {
+          priorArtifact: async () => ({ doc: priorDocFor(P1, { wordsRef: 'd'.repeat(40) }), secondDoc: null }),
+          wordsUnchanged: undefined,
+        },
+      },
+    ],
+    ['main changed another journey helper', { carry: { mainFilesBetween: async () => [`${RA}/other-helper.mjs`] } }],
+    ['main changed Customer room UI', { carry: { mainFilesBetween: async () => ['apps/customer/src/app/Shell.tsx'] } }],
+    ['main changed money/ledger path', { carry: { mainFilesBetween: async () => ['packages/ledger-client/src/post.ts'] } }],
+    ['PR diff changed during merge', { carry: { diffOf: async () => `${INDEXED_DIFF}\n` } }],
+    ['non-merge commit', { carry: { headParents: async () => [P1] } }],
+    [
+      'prior artifact had NOT READ picture',
+      { carry: { priorArtifact: async () => ({ doc: priorDocFor(P1, { picture: 'NOT READ' }), secondDoc: null }) } },
+    ],
+    [
+      'prior artifact had different steps',
+      { carry: { priorArtifact: async () => ({ doc: priorDocFor(P1, { steps: ['J-x-01#1'] }), secondDoc: null }) } },
+    ],
+    ['prior artifact missing', { carry: { priorArtifact: async () => null } }],
+  ];
+  for (const [label, overrides] of cases) {
+    const dir = tmp();
+    const { src, carry } = proofCarryFixture(overrides);
+    await writeReads(dir, { src, base: BASE, head: HEAD, pr: 7, loadWords: words, runId: RUN, carry });
+    assert.ok(!existsSync(join(dir, 'carried.txt')), `${label}: must not carry`);
+    assert.ok(existsSync(join(dir, 'prompt.txt')), `${label}: must build full reader prompt`);
+  }
+  assert.equal(isProofReadSensitiveMainPath(`${RA}/stack.mjs`), true);
+  assert.equal(isProofReadSensitiveMainPath('tooling/ci/test-judge/READ.md'), true);
+  assert.equal(isProofReadSensitiveMainPath('packages/i18n/src/en.ts'), false);
+  assert.equal(
+    await carriedProofRead({ pr: 7, head: HEAD, base: BASE, diff: DIFF, required: ['J-x-01 #2'], wordsRef: 'c'.repeat(40) }),
+    null,
+  );
 });

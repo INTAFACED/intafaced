@@ -37,6 +37,10 @@ const WORKFLOW_GUARD_TESTS = [
   'tooling/ci/workflow-writes.test.mjs',
 ];
 const SHARED_RENDER_SOURCES = /^(?:apps\/customer\/src\/(?:app|shared|styles|theme)\/|packages\/ui\/src\/)/;
+const VOLT_KEEP_ID_INPUT =
+  /^(?:(?:apps|packages)\/[^/]+\/src\/(?!.*\.(?:test|spec)\.).+\.(?:tsx?|jsx?|mjs)$|apps\/customer\/tests\/real-app\/.+\.mjs$|tooling\/design\/volt-keep-ids\.(?:json|mjs|test\.mjs)$)/;
+export const needsToolingTestWalk = (changed) =>
+  changed.some((f) => /^tooling\/.*\.mjs$|^\.github\/(?:workflows\/[^/]+\.ya?ml|actions\/)/.test(f));
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/#-]/g, '\\$&');
 
 function sharedPrefixSegments(a, b) {
@@ -406,6 +410,18 @@ export function plan({
       });
   }
   const tooling = toolingTestsOf(changed, has, needsBuild, { toolingTests, readSource }).filter((f) => !runsAlone(f));
+  if (
+    has('tooling/design/volt-keep-ids.test.mjs') &&
+    has('tooling/design/volt-keep-ids.mjs') &&
+    has('tooling/design/volt-keep-ids.json') &&
+    under(changed, VOLT_KEEP_ID_INPUT) &&
+    !tooling.includes('tooling/design/volt-keep-ids.test.mjs')
+  )
+    checks.push({
+      id: 'volt keep ids',
+      cmd: ['node', '--test', 'tooling/design/volt-keep-ids.test.mjs'],
+      fix: 'restore any removed data-testid/data-cell/data-col used by a journey test, or run node tooling/design/volt-keep-ids.mjs --write if an allowlisted id is now held or unused; check again: node --test tooling/design/volt-keep-ids.test.mjs',
+    });
   if (tooling.length) {
     const concurrency = tooling.length > 1 && jobs ? Math.min(Math.max(jobs, 1), 4) : 1;
     checks.push({
@@ -858,9 +874,7 @@ async function main() {
       }
     },
     packageTestsOf: (dir) => walkTests(join(ROOT, dir), dir, (p) => VITEST_FILE.test(p) && !DATABASE_TEST.test(p)),
-    toolingTests: changed.some((f) => /^tooling\/.*\.mjs$/.test(f))
-      ? walkTests(join(ROOT, 'tooling'), 'tooling', (p) => p.endsWith('.test.mjs'))
-      : [],
+    toolingTests: needsToolingTestWalk(changed) ? walkTests(join(ROOT, 'tooling'), 'tooling', (p) => p.endsWith('.test.mjs')) : [],
     readSource: (f) => {
       try {
         return readFileSync(join(ROOT, f), 'utf8');
