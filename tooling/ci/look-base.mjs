@@ -96,12 +96,33 @@ function main(argv) {
   const depth = Number(at('--depth') ?? DEFAULT_DEPTH);
   if (!Number.isInteger(depth) || depth < 1) throw new Error(`--depth must be a whole number of at least 1, not ${at('--depth')}`);
   const named = before !== '';
-  const candidates = named
-    ? [out('git', ['rev-parse', '--verify', `${before}^{commit}`])]
-    : out('git', ['rev-list', '--first-parent', `--max-count=${depth}`, 'HEAD^1'])
-        .split('\n')
-        .filter(Boolean);
-  const result = pickBase({ candidates, build: buildAt, named });
+  const listCandidates = () =>
+    named
+      ? [out('git', ['rev-parse', '--verify', `${before}^{commit}`])]
+      : out('git', ['rev-list', '--first-parent', `--max-count=${depth}`, 'HEAD^1'])
+          .split('\n')
+          .filter(Boolean);
+  let candidates = listCandidates();
+  let result;
+  if (!named && candidates.length === 1 && depth > 1) {
+    if (buildAt(candidates[0])) {
+      result = { ok: true, base: candidates[0], back: 0, failed: [], tried: [candidates[0]] };
+    } else {
+      console.log(
+        `::notice::look gate: base ${candidates[0]} did not build on shallow checkout; fetching ${depth} commits of main history`,
+      );
+      sh('git', ['fetch', '--no-tags', '--filter=blob:none', `--depth=${depth + 2}`, 'origin', candidates[0]]);
+      candidates = listCandidates();
+      const firstFailed = candidates[0];
+      result = pickBase({
+        candidates,
+        build: (c) => (c === firstFailed ? false : buildAt(c)),
+        named,
+      });
+    }
+  } else {
+    result = pickBase({ candidates, build: buildAt, named });
+  }
   const { level, text } = report(result);
   console.log(level ? `::${level}::${text}` : text);
   if (process.env.GITHUB_STEP_SUMMARY && level) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);

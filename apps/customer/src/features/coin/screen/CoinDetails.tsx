@@ -42,7 +42,12 @@ function Term({ label, rule, open, onOpen }: { label: string; rule: string; open
         </Key>
       </dt>
       {open ? (
-        <p className="coin-tip" role="tooltip" id={id}>
+        <p
+          className="app-label app-t2"
+          style={{ order: 1, flexBasis: '100%', margin: 0, paddingBlockEnd: 'var(--app-sp-2)' }}
+          role="tooltip"
+          id={id}
+        >
           {rule}
         </p>
       ) : null}
@@ -99,12 +104,14 @@ export function CoinDetails({
   const about = aboutFor(asset);
   return (
     <Sheet title={t('{name} details', { name })} onClose={onClose} test={false}>
-      <div className="coin-details" data-testid="coin-details">
+      <div style={{ display: 'grid', gap: 'var(--app-sp-3)' }} data-testid="coin-details">
         {quotePicker}
         {about && about.length > 1 ? (
-          <div className="coin-words coin-words--sheet">
+          <div style={{ display: 'grid', gap: 'var(--app-sp-2)' }}>
             {about.slice(1).map((text) => (
-              <p key={text}>{text}</p>
+              <p key={text} className="app-body app-t2" style={{ margin: 0 }}>
+                {text}
+              </p>
             ))}
           </div>
         ) : null}
@@ -129,7 +136,7 @@ export function CoinDetails({
           <CoinNetworks asset={asset} />
         </dl>
         {symbol ? <YoungNote symbol={symbol} timeZone={timeZone} /> : null}
-        <div className="coin-repeat">
+        <div style={{ display: 'grid', gap: 'var(--app-sp-2)', paddingBlockStart: 'var(--app-sp-2)' }}>
           <RecurringBuyButton asset={asset} />
         </div>
       </div>
@@ -182,12 +189,17 @@ function CoinNetworks({ asset }: { asset: string }) {
           rule={t('Network detail rule')}
         >
           {network.contract !== null ? (
-            <span className="coin-contract" data-testid="coin-contract" aria-label={t('Contract on {network}', { network: network.label })}>
+            <span
+              className="app-mono"
+              style={{ overflowWrap: 'anywhere' }}
+              data-testid="coin-contract"
+              aria-label={t('Contract on {network}', { network: network.label })}
+            >
               {network.contract}
             </span>
           ) : null}
           {network.links.map((link) => (
-            <a key={link.url} data-testid="coin-link" href={link.url} target="_blank" rel="noopener noreferrer">
+            <a key={link.url} className="app-door" data-testid="coin-link" href={link.url} target="_blank" rel="noopener noreferrer">
               {link.label}
             </a>
           ))}

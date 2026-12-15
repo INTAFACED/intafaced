@@ -233,7 +233,7 @@ export function P2POffers({ pay, userId }: { pay: PersonalPayApi; userId: string
               <a className="app-link" href="/uc/ad/create">
                 <PayCopy k="createOffer" />
               </a>
-              <PanelLink onPress={list.reload}>
+              <PanelLink icon="refresh" onPress={list.reload}>
                 <Copy k="refreshMarket" />
               </PanelLink>
             </span>
@@ -347,15 +347,17 @@ export function P2POffers({ pay, userId }: { pay: PersonalPayApi; userId: string
               onChange={(event) => setFiatAmount(event.target.value)}
               maxLength={40}
             />
-            <ChooseField
-              label={t('sort')}
-              value={sort}
-              onChange={(value) => setSort(value as BoardSort)}
-              options={[
-                { value: 'price_asc', label: t('sortPriceAsc') },
-                { value: 'price_desc', label: t('sortPriceDesc') },
-              ]}
-            />
+            <div style={{ flex: '1 1 max-content', minInlineSize: 'max-content' }} data-testid="p2p-sort-control">
+              <ChooseField
+                label={t('sort')}
+                value={sort}
+                onChange={(value) => setSort(value as BoardSort)}
+                options={[
+                  { value: 'price_asc', label: t('sortPriceAsc') },
+                  { value: 'price_desc', label: t('sortPriceDesc') },
+                ]}
+              />
+            </div>
             <Key variant="line" type="submit">
               <PayCopy k="applyFilters" />
             </Key>
