@@ -100,7 +100,9 @@ function FeaturedMarket({
   const { market, ticker, perp } = hero;
   const pair = displayName(hero);
   const target = entryTarget(hero, mode, isHiddenPath, signedIn);
-  const points = (lines[market.symbol] ?? []).map((value) => ({ at: '', value }));
+  const samples = lines[market.symbol] ?? [];
+  const points = samples.map((value, index) => ({ at: `${index + 1} / ${samples.length}`, value }));
+  const chartLabel = t('{pair}, last 24 hours', { pair });
   const stats: Array<[string, string]> = [
     [t('24h high'), num.marketPrice(market, ticker?.high24h)],
     [t('24h low'), num.marketPrice(market, ticker?.low24h)],
@@ -143,12 +145,29 @@ function FeaturedMarket({
         <Pct value={ticker?.changePct24h} /> <span className="app-label app-t2">{t('in 24h')}</span>
       </div>
       {points.length > 1 ? (
-        <Chart
-          key={market.symbol}
-          data={{ kind: 'series', points }}
-          inspect={(value) => num.marketPrice(market, value)}
-          label={t('{pair}, last 24 hours', { pair })}
-        />
+        <>
+          <Chart
+            key={market.symbol}
+            data={{ kind: 'series', points }}
+            inspect={(value) => num.marketPrice(market, value)}
+            label={chartLabel}
+          />
+          <div className="app-sr">
+            <table>
+              <caption>{chartLabel}</caption>
+              <tbody>
+                {points.map(({ at, value }) => (
+                  <tr key={at}>
+                    <th scope="row">{at}</th>
+                    <td>
+                      {num.exact(value)} {market.quote}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       ) : (
         <p className="app-t2">{t('No price history for {pair} here.', { pair })}</p>
       )}

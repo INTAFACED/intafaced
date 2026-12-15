@@ -141,15 +141,19 @@ it('draws a venue spot market’s day from the venue’s candles, not our own en
   expect(hero).not.toContain('64,990');
   const chart = host.querySelector<HTMLElement>('[data-testid="mkt-hero"] [role="slider"]');
   if (!chart) throw new Error('Missing venue price history');
-  expect(chart.getAttribute('aria-valuetext')?.trim()).toBe('60,010.0 USDC');
+  expect(chart.getAttribute('aria-valuetext')).toBe('60,010.0 USDC 2 / 2');
   act(() => {
     chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
   });
-  expect(chart.getAttribute('aria-valuetext')?.trim()).toBe('59,981.3 USDC');
+  expect(chart.getAttribute('aria-valuetext')).toBe('59,981.3 USDC 1 / 2');
   act(() => {
     chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
   });
-  expect(chart.getAttribute('aria-valuetext')?.trim()).toBe('60,010.0 USDC');
+  expect(chart.getAttribute('aria-valuetext')).toBe('60,010.0 USDC 2 / 2');
+  const history = host.querySelector('[data-testid="mkt-hero"] table');
+  expect(history?.querySelector('caption')?.textContent).toBe('BTC/USDC, last 24 hours');
+  expect(Array.from(history?.querySelectorAll('th[scope="row"]') ?? [], (cell) => cell.textContent)).toEqual(['1 / 2', '2 / 2']);
+  expect(Array.from(history?.querySelectorAll('td') ?? [], (cell) => cell.textContent)).toEqual(['59,981.3 USDC', '60,010 USDC']);
   expect(hero).toContain('24h low59,981.3 USDC');
   expect(hero).toContain('24h high60,010.0 USDC');
 });
