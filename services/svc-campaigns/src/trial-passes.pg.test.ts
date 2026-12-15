@@ -29,7 +29,6 @@ afterAll(async () => {
 const A = 'operator-a';
 const B = 'operator-b';
 const ANN = '00000000-0000-4000-8000-0000000000a1';
-const HOUR = 3_600_000;
 
 const participants = {
   read: async (userId: string): Promise<CampaignParticipant> => ({
@@ -46,8 +45,8 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   name: `TEST trial pass ${(names += 1)}`,
   type: 'trial_pass',
   rules: 'TEST rules: a VIP trial pass at the TEST tier for two minutes, granted as a reward.',
-  startsAt: new Date(Date.now() - HOUR).toISOString(),
-  endsAt: new Date(Date.now() + 24 * HOUR).toISOString(),
+  startsAt: '2020-01-01T00:00:00.000Z',
+  endsAt: '2099-01-01T00:00:00.000Z',
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   limits: { perCustomer: { count: 1, periodSeconds: 86_400 }, totalRedemptions: null },
   reward: null,
@@ -141,10 +140,10 @@ describe.skipIf(!available)('trial pass campaigns', () => {
     });
     expect(await codeOf(service.grant(pool.id, ANN, { actor: A, reason: 'TEST' }))).toBe('campaigns.not_trial_pass');
     const ended = await live({
-      startsAt: new Date(Date.now() - 2 * HOUR).toISOString(),
-      endsAt: new Date(Date.now() + 1000).toISOString(),
+      startsAt: '2020-01-01T00:00:00.000Z',
+      endsAt: '2090-01-01T00:00:00.000Z',
     });
-    const later = new TrialPassService({ sql: db!.sql, door, now: () => new Date(Date.now() + 5000) });
+    const later = new TrialPassService({ sql: db!.sql, door, now: () => new Date('2091-01-01T00:00:00.000Z') });
     expect(await codeOf(later.grant(ended.id, ANN, { actor: A, reason: 'TEST' }))).toBe('campaign.not_active');
     const c = await live();
     expect(await codeOf(new TrialPassService({ sql: db!.sql, door: null }).grant(c.id, ANN, { actor: A, reason: 'TEST' }))).toBe(

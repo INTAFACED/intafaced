@@ -10,6 +10,7 @@ import ConvertScreen from '../convert/index';
 import { VenueAccount } from './VenueAccount';
 import { Blotter } from './VenueBlotter';
 import { VenueFunding } from './VenueFunding';
+import { TestPolledProvider } from '../../../protocol';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
@@ -18,10 +19,7 @@ import { TestVenueProvider } from '../../venue/venue.testkit';
 const OWNER = '0x1111111111111111111111111111111111111111';
 const AT = '2026-12-04T15:49:56.000Z';
 
-const reads = vi.hoisted(() => ({ venue: (_key: string): unknown => null, polled: (_key: string): unknown => null }));
-vi.mock('../../../protocol/wallet/use-polled', () => ({
-  usePolled: (_load: unknown, key: string) => ({ data: reads.polled(key), failure: null, reload: () => {} }),
-}));
+const reads = { venue: (_key: string): unknown => null, polled: (_key: string): unknown => null };
 
 const payment = {
   paymentId: 'p1',
@@ -80,30 +78,32 @@ const emptyAccount = { data: { asOf: '2026-12-04T16:00:00.000Z', value: [] }, fa
 const show = (node: ReactNode) =>
   act(async () =>
     root.render(
-      <TestVenueProvider
-        owner={OWNER}
-        risk
-        resource
-        wallet={{ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }}
-        account={{ balances: emptyAccount, openOrders: emptyAccount }}
-        api={{}}
-        read={(_load: unknown, key: string) => {
-          const value = reads.venue(key);
-          return { data: value === null ? null : { asOf: '2026-12-04T16:00:00.000Z', value }, failure: null, reload: () => {} };
-        }}
-      >
-        <TestSessionProvider
-          value={{
-            userId: 'u-test',
-            api: {
-              rest: (path: string) =>
-                path === '/venue/status' ? Promise.resolve({ ok: true, data: status }) : new Promise(() => undefined),
-            },
+      <TestPolledProvider value={(_load, key) => ({ data: reads.polled(key) as never, failure: null, reload: () => {} })}>
+        <TestVenueProvider
+          owner={OWNER}
+          risk
+          resource
+          wallet={{ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }}
+          account={{ balances: emptyAccount, openOrders: emptyAccount }}
+          api={{}}
+          read={(_load: unknown, key: string) => {
+            const value = reads.venue(key);
+            return { data: value === null ? null : { asOf: '2026-12-04T16:00:00.000Z', value }, failure: null, reload: () => {} };
           }}
         >
-          {node}
-        </TestSessionProvider>
-      </TestVenueProvider>,
+          <TestSessionProvider
+            value={{
+              userId: 'u-test',
+              api: {
+                rest: (path: string) =>
+                  path === '/venue/status' ? Promise.resolve({ ok: true, data: status }) : new Promise(() => undefined),
+              },
+            }}
+          >
+            {node}
+          </TestSessionProvider>
+        </TestVenueProvider>
+      </TestPolledProvider>,
     ),
   );
 const press = (name: string) =>

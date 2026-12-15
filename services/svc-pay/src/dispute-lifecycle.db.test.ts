@@ -61,8 +61,9 @@ describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => 
       `TRUNCATE pay.checkout_sessions, pay.payment_links, pay.settlements, pay.payment_events, pay.payments, pay.payment_profiles, pay.merchants RESTART IDENTITY CASCADE`,
     );
     ledger = new MemoryLedger();
-    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
     pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -79,7 +80,7 @@ describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => 
 
   function signed(payload: Record<string, unknown>) {
     const body = JSON.stringify(payload);
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
     return {
       headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
       body,
@@ -159,15 +160,21 @@ describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => 
 
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
+    let entered!: () => void;
+    const atGate = new Promise<void>((resolve) => (entered = resolve));
     class GatedStore extends PostgresDisputeCaseStore {
       override async open(input: Parameters<PostgresDisputeCaseStore['open']>[0]) {
-        if (input.disputeId === 'dp-r2') await gate;
+        if (input.disputeId === 'dp-r2') {
+          entered();
+          await gate;
+        }
         return super.open(input);
       }
     }
     const store = new GatedStore(sql);
-    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
     const gated = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -180,7 +187,7 @@ describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => 
       gated.handleWebhook('card-sandbox', signed({ id, type, ref: payment.railRef, assetId: 'USDT', disputeId, amount: '30' }));
 
     const opening = send('evt-open-r2', 'dispute.opened', 'dp-r2');
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await atGate;
     await send('evt-won-r1', 'dispute.won', 'dp-r1');
     expect((await gated.getPayment(payment.id)).status).toBe('captured');
     release();

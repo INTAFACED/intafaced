@@ -189,7 +189,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
           amount: '25',
           assetId: ASSET,
           disputeId: 'dp_sandbox_1',
-          occurredAt: new Date().toISOString(),
+          occurredAt: '2026-06-01T00:00:00.000Z',
         }),
       ),
     ).rejects.toMatchObject({ code: 'pay.sandbox_live_account_refused' });
