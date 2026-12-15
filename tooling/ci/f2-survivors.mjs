@@ -11,7 +11,7 @@ const NAME = 'F2 survivors';
 const DIR = 'apps/customer/tests/real-app/';
 const PLANTS = 'tooling/ci/f2-plants.json';
 const WAIT_MIN = 90;
-const POLL_MS = 15e3;
+const POLL_MS = 5e3;
 
 export function steps(src, file) {
   const J = /^const J = '([^']+)'/m.exec(src)?.[1] ?? /^(J-[a-z][a-z-]*?-\d+)/.exec(file)?.[1];
