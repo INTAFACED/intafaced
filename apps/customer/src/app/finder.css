@@ -82,12 +82,11 @@ html:has(.finder-portal) {
 }
 .finder-pane summary {
   min-block-size: var(--app-hit);
-  display: flex;
-  align-items: center;
-  gap: var(--app-sp-1);
-  background: none;
+  display: list-item;
+  list-style: inside disclosure-closed;
+  line-height: var(--app-lh-body);
   color: var(--app-text-2);
-  padding: 0 var(--app-sp-1);
+  padding: calc((var(--app-hit) - var(--app-lh-body)) / 2) var(--app-sp-1);
   border: 0;
   cursor: pointer;
 }
@@ -102,8 +101,8 @@ html:has(.finder-portal) {
   overflow: auto;
   max-block-size: 40dvh;
 }
-.finder-pane summary {
-  list-style: revert;
+.finder-pane[open] summary {
+  list-style-type: disclosure-open;
 }
 .finder-pane[open] {
   display: grid;

@@ -370,13 +370,13 @@
     max-inline-size: calc(var(--app-content-max) + var(--app-margin-laptop) * 2);
     margin: 0 auto;
   }
-  .app-c12 {
+  .app-cols > .app-c12 {
     grid-column: span 12;
   }
-  .app-c8 {
+  .app-cols > .app-c8 {
     grid-column: span 8;
   }
-  .app-c4 {
+  .app-cols > .app-c4 {
     grid-column: span 4;
   }
   .app-helphead {

@@ -42,7 +42,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
   if (top.length === 0) return null;
 
   return (
-    <div className="app-columns" data-testid="mkt-board">
+    <div className={movers.length > 1 ? 'app-columns' : undefined} data-testid="mkt-board">
       {picked ? (
         <FeaturedMarket hero={withDayRange(picked, days)} top={top} lines={lines} mode={mode} signedIn={signedIn} onPick={setShown} />
       ) : (

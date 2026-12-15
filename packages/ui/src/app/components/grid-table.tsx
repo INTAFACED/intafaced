@@ -122,14 +122,7 @@ export function GridTable<Row>({
             : rows.map((row) => (
                 <tr {...rowMarks?.(row)} key={rowKey(row)} data-row="" onClick={onRowActivate ? activate(row) : undefined}>
                   {columns.map((c) => (
-                    <td
-                      {...c.cellMarks?.(row)}
-                      {...cellPlace(c)}
-                      key={c.key}
-
-                      data-label={c.label}
-                      data-align={c.align ?? 'start'}
-                    >
+                    <td {...cellPlace(c)} {...c.cellMarks?.(row)} key={c.key} data-label={c.label} data-align={c.align ?? 'start'}>
                       {c.cell(row)}
                     </td>
                   ))}

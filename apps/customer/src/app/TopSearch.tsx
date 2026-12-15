@@ -78,10 +78,9 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
   }
 
   useEventListener<globalThis.KeyboardEvent>(window, 'keydown', (event) => {
-    const slash =
-      event.key === '/' && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.altKey && !typingTarget(event.target);
+    const slash = event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typingTarget(event.target);
     const chord = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k';
-    if (slash || chord) {
+    if ((slash || chord) && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
       event.preventDefault();
       if (open && chord) return close(true);
       inputRef.current?.focus();

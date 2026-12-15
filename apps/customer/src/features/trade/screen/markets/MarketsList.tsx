@@ -190,7 +190,11 @@ export function MarketsList({
         sortType: 'decimal',
         sortLabel: t('Sort by {column}', { column: header }),
         headMarks: { 'data-col': key },
-        cellMarks: () => ({ 'data-col': key, 'data-cell': key }),
+        cellMarks: (entry) => ({
+          'data-col': key,
+          'data-cell': key,
+          ...((key === 'funding' || key === 'interest') && !isPerp(entry) ? { 'data-phone': 'hide' } : {}),
+        }),
         cell,
       };
     };
