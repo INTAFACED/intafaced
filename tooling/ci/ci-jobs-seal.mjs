@@ -5,8 +5,19 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runJobs } from './run-jobs.mjs';
 import { SHARD_COUNT, classify, narrowCandidates, reachesLook, sealNeeded, shardMatrix } from './ci-affected.mjs';
-import { MODEL_JOB, MONEY_PATHS, MONEY_WORKFLOW_PATH, START_JOB, isModelDown, pullFiles, touchesMoney } from './journey-seal.mjs';
-export { MONEY_PATHS, MONEY_WORKFLOW_PATH, touchesMoney };
+import {
+  MODEL_JOB,
+  MODEL_PATHS,
+  MODEL_WORKFLOW_PATH,
+  MONEY_PATHS,
+  MONEY_WORKFLOW_PATH,
+  START_JOB,
+  isModelDown,
+  pullFiles,
+  touchesModel,
+  touchesMoney,
+} from './journey-seal.mjs';
+export { MODEL_PATHS, MODEL_WORKFLOW_PATH, MONEY_PATHS, MONEY_WORKFLOW_PATH, touchesModel, touchesMoney };
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { BETA_GATE, isBetaPull } from './journey-verdict.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
@@ -133,9 +144,9 @@ export function moneyVerdict({ runs, jobs, files, sha }) {
   return { ok: false, wait: false, lines: [`${id}: ${job.conclusion}; fix the money screen or its check and push`] };
 }
 
-export const MODEL_WORKFLOW_PATH = '.github/workflows/model-check.yml';
-
-export function modelVerdict({ runs, jobs, sha }) {
+export function modelVerdict({ runs, jobs, files = null, sha }) {
+  if (files !== null && !touchesModel(files))
+    return { ok: true, wait: false, lines: ['the Model check: the change touches none of its paths, so none is owed'] };
   const run =
     (runs ?? [])
       .filter((r) => r?.head_sha === sha && r?.event === 'pull_request' && r?.path === MODEL_WORKFLOW_PATH)
@@ -144,7 +155,7 @@ export function modelVerdict({ runs, jobs, sha }) {
     return {
       ok: false,
       wait: false,
-      lines: ['the Model check: no run of it on this head, and it runs on every pull request; push or re-run it'],
+      lines: ['the Model check: no run of it on this head, and the change touches a modelled path; push or re-run it'],
     };
   const id = `the Model check, run ${run.id} (attempt ${run.run_attempt ?? 1})`;
   const job = (jobs ?? []).filter((j) => j?.name === MODEL_JOB).sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0];
@@ -491,13 +502,16 @@ async function verdicts({ get, REPO, sha, PR_NUMBER }) {
     if (!Array.isArray(mjobs)) throw new Error(`run ${newest.id}'s jobs: not a list`);
     money = moneyVerdict({ runs: mruns, jobs: mjobs, files, sha });
   } else money = moneyVerdict({ runs: [], jobs: [], files, sha });
-  const xruns = (await get(`/repos/${REPO}/actions/workflows/model-check.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`))
-    ?.workflow_runs;
-  if (!Array.isArray(xruns)) throw new Error(`model-check.yml runs on ${sha}: not a list`);
-  const xnewest = xruns.filter((r) => r?.head_sha === sha).sort((a, b) => b.id - a.id)[0];
-  const xjobs = xnewest ? await runJobs(`/repos/${REPO}/actions/runs/${xnewest.id}/jobs?filter=latest`, get) : [];
-  if (!Array.isArray(xjobs)) throw new Error(`run ${xnewest.id}'s jobs: not a list`);
-  const model = modelVerdict({ runs: xruns, jobs: xjobs, sha });
+  let model;
+  if (files === null || touchesModel(files)) {
+    const xruns = (await get(`/repos/${REPO}/actions/workflows/model-check.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`))
+      ?.workflow_runs;
+    if (!Array.isArray(xruns)) throw new Error(`model-check.yml runs on ${sha}: not a list`);
+    const xnewest = xruns.filter((r) => r?.head_sha === sha).sort((a, b) => b.id - a.id)[0];
+    const xjobs = xnewest ? await runJobs(`/repos/${REPO}/actions/runs/${xnewest.id}/jobs?filter=latest`, get) : [];
+    if (!Array.isArray(xjobs)) throw new Error(`run ${xnewest.id}'s jobs: not a list`);
+    model = modelVerdict({ runs: xruns, jobs: xjobs, files, sha });
+  } else model = modelVerdict({ runs: [], jobs: [], files, sha });
   const rules = run
     ? (() => {
         const rules = watchedRules();
