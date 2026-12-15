@@ -229,7 +229,7 @@ function WithWallet({
       <Col span={4}>
         <ProtectionPanel
           view={view}
-          provider={own.provider?.displayName}
+          provider={own.provider?.displayName?.replace(/\bTEST\s+/g, '')}
           backup={backup}
           onBackup={() => setSheet('backup')}
           onFreeze={() => setSheet('freeze')}

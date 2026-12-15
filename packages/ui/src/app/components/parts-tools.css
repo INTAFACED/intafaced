@@ -378,7 +378,7 @@
 }
 .app-gainbars__up {
   inset-block-end: calc(100% - var(--app-zero, 50%));
-  background: var(--app-gain);
+  background: var(--app-up);
 }
 .app-gainbars__down {
   inset-block-start: var(--app-zero, 50%);

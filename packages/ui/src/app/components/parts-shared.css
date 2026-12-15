@@ -996,9 +996,10 @@ select.app-field__in {
 }
 /* a heading that opens more: it reads as the heading, and a press opens what it names */
 .app-key--head {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
   block-size: auto;
-  min-block-size: 0;
+  min-block-size: var(--app-hit);
   padding: 0;
   font: inherit;
   color: inherit;

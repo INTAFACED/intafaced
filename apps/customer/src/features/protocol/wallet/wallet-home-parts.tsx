@@ -77,7 +77,7 @@ const scrollToReceive = () => document.getElementById(RECEIVE_ID)?.scrollIntoVie
 
 export function BeforeWallet({ own, onConnect, t }: { own: Own; onConnect: () => void; t: WalletT }) {
   const { t: te } = embeddedWalletCopy.useCopy();
-  const provider = own.provider?.displayName;
+  const provider = own.provider?.displayName?.replace(/\bTEST\s+/g, '');
   return (
     <div className="app-walletchoice">
       <Panel label={t('homeTitle')}>

@@ -297,7 +297,9 @@ button.app-avatar {
   backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
   -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
   border-radius: var(--app-r-round);
-  box-shadow: inset 0 1px 0 var(--glass-rim-top, rgba(60, 224, 160, 0.28)), var(--app-e3-depth);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim-top, rgba(60, 224, 160, 0.28)),
+    var(--app-e3-depth);
 }
 .app-tabbar a {
   display: grid;
@@ -1750,7 +1752,9 @@ html[data-app-sheet='open'] {
   backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
   -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
   border: 1px solid var(--app-line-2);
-  box-shadow: inset 0 1px 0 var(--glass-rim-top, rgba(60, 224, 160, 0.28)), var(--app-bento-depth);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim-top, rgba(60, 224, 160, 0.28)),
+    var(--app-bento-depth);
 }
 .app-widget__label {
   font-size: var(--app-t-label);
@@ -1817,10 +1821,15 @@ html[data-app-sheet='open'] {
 }
 [data-system='app'] :is(button, input, select, textarea, [role='button']).app-field__in,
 [data-system='app'] .app-field__in:has(input, select, textarea) {
-  box-shadow: inset 0 0 0 1px var(--app-ctl-edge), var(--app-e-sunk);
+  box-shadow:
+    inset 0 0 0 1px var(--app-ctl-edge),
+    var(--app-e-sunk);
 }
 [data-system='app'] :is(.app-key:not(.app-key--lime), .lit-button, input, select, textarea) {
   border-color: var(--app-ctl-edge);
+}
+[data-system='app'] .app-search {
+  box-shadow: var(--app-hair-inset-edge);
 }
 [data-system='app'] .app-key--quiet:not(.app-key--head):not(.app-key--info) {
   box-shadow: var(--app-hair-inset-edge);

@@ -54,10 +54,17 @@ export function useVenueMode(skip = false): VenueMode {
   return onOf(state.status, setRevision);
 }
 
+function customerVenueName(displayName: string): string {
+  return displayName.replace(/^TEST\s+venue(?:\s*\(testnet\))?$/i, 'Hyperliquid').replace(/\bTEST\s+/g, '');
+}
+
 function onOf(
   status: Exclude<VenueStatus, { enabled: false }>,
   setRevision: (next: (n: number) => number) => void,
   retrying = false,
 ): VenueMode {
-  return { mode: 'on', status, reload: () => setRevision((n) => n + 1), ...(retrying ? { retrying: true as const } : {}) };
+  const cleanStatus = status.venue?.displayName
+    ? { ...status, venue: { ...status.venue, displayName: customerVenueName(status.venue.displayName) } }
+    : status;
+  return { mode: 'on', status: cleanStatus, reload: () => setRevision((n) => n + 1), ...(retrying ? { retrying: true as const } : {}) };
 }

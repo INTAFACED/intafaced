@@ -26,7 +26,8 @@ export function codeOf(failure: Failed): string | undefined {
   return failure.code ?? /^([a-z_]+\.[a-z_.]+):/.exec(failure.message ?? '')?.[1];
 }
 
-export const providerName = (provider: ProtocolEmbeddedWalletProvider | null, t: T) => provider?.displayName ?? t('walletProvider');
+export const providerName = (provider: ProtocolEmbeddedWalletProvider | null, t: T) =>
+  provider?.displayName ? provider.displayName.replace(/\bTEST\s+/g, '') : t('walletProvider');
 
 export function embeddedRefusal(failure: Failed, provider: ProtocolEmbeddedWalletProvider | null, t: T): Refusal {
   const code = codeOf(failure);

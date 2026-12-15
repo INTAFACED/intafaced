@@ -191,31 +191,19 @@ export function PasswordRecovery({ search = '' }: { search?: string } = {}) {
           <Panel title={t('otherWaysTitle')}>
             <Rows>
               <li>
-                <Row lead={<Icon name="passkey" small />} name={t('wayPasskey')} sub={t('wayPasskeySub')} onPress={signInSheet} chevron />
+                <Row size="one" lead={<Icon name="passkey" small />} name={t('wayPasskey')} onPress={signInSheet} chevron />
               </li>
               <li>
-                <Row lead={<Icon name="mail" small />} name={t('wayCode')} sub={t('wayCodeSub')} onPress={signInSheet} chevron />
+                <Row size="one" lead={<Icon name="mail" small />} name={t('wayCode')} onPress={signInSheet} chevron />
               </li>
               <li>
-                <Row
-                  lead={<Icon name="key" small />}
-                  name={t('waySecond')}
-                  sub={t('waySecondSub')}
-                  onPress={() => open('second-step')}
-                  chevron
-                />
+                <Row size="one" lead={<Icon name="key" small />} name={t('waySecond')} onPress={() => open('second-step')} chevron />
               </li>
               <li>
-                <Row lead={<Icon name="at" small />} name={t('wayHandle')} sub={t('wayHandleSub')} onPress={() => open('handle')} chevron />
+                <Row size="one" lead={<Icon name="at" small />} name={t('wayHandle')} onPress={() => open('handle')} chevron />
               </li>
               <li>
-                <Row
-                  lead={<Icon name="people" small />}
-                  name={t('waySupport')}
-                  sub={t('waySupportSub')}
-                  onPress={() => open('locked-out')}
-                  chevron
-                />
+                <Row size="one" lead={<Icon name="people" small />} name={t('waySupport')} onPress={() => open('locked-out')} chevron />
               </li>
             </Rows>
           </Panel>
