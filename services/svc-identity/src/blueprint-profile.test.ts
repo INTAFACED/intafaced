@@ -129,7 +129,7 @@ if (!available) {
         {
           blueprintId,
           userId,
-          erasedAt: new Date().toISOString(),
+          erasedAt: '2026-06-01T00:00:00.000Z',
         },
         { idempotencyKey: `deleted:${blueprintId}` },
       );
@@ -141,7 +141,7 @@ if (!available) {
         {
           blueprintId,
           userId,
-          erasedAt: new Date().toISOString(),
+          erasedAt: '2026-06-01T00:00:00.000Z',
         },
         { idempotencyKey: `deleted:${blueprintId}:replay` },
       );

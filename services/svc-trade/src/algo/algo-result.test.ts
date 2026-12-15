@@ -85,7 +85,7 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
 
   function parent(over: Partial<TwapParent> & Pick<TwapParent, 'id' | 'side' | 'status'>): TwapParent {
     const now = new Date('2026-10-18T00:00:00.000Z');
-    const made = new Date(Date.now() - 60_000);
+    const made = new Date(now.getTime() - 60_000);
     return {
       userId: ALICE,
       subAccountId: null,

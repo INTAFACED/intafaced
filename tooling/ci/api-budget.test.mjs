@@ -170,6 +170,59 @@ test('a gh read in the seal (journey-verdict.mjs) waits for a near reset once, a
     /Command failed/,
   );
   assert.equal(calls, 1);
+  const { runGh, isReadOnlyGhArgs, isTransientServerText } = await import('./api-budget.mjs');
+  assert.equal(isReadOnlyGhArgs(['api', 'repos/o/r/actions/runs/1/jobs']), true);
+  assert.equal(isReadOnlyGhArgs(['api', '-X', 'GET', 'repos/o/r/pulls/1']), true);
+  assert.equal(isReadOnlyGhArgs(['api', '-X', 'POST', 'repos/o/r/issues/1/comments']), false);
+  assert.equal(isReadOnlyGhArgs(['api', '-f', 'body=hi', 'repos/o/r/issues/1/comments']), false);
+  assert.equal(isReadOnlyGhArgs(['api', 'graphql', '-f', 'query={}']), false);
+  assert.equal(isReadOnlyGhArgs(['pr', 'merge', '1']), false);
+  assert.equal(isTransientServerText('gh: Server Error (HTTP 502)\n'), true);
+  assert.equal(isTransientServerText('gh: Not Found (HTTP 404)\n'), false);
+  const transientWaits = [];
+  let ghCalls = 0;
+  const ok = runGh(['api', 'repos/o/r/actions/runs/1/attempts/1/jobs'], {
+    exec: () => {
+      if (++ghCalls <= 2) throw refusal('gh: Server Error (HTTP 502)\n');
+      return '{"jobs":[]}';
+    },
+    transientWait: (ms) => transientWaits.push(ms),
+    retry: { wait: () => assert.fail('not budget'), log: () => {} },
+    log: () => {},
+  });
+  assert.equal(ok, '{"jobs":[]}');
+  assert.equal(ghCalls, 3);
+  assert.deepEqual(transientWaits, [1_000, 2_000]);
+  ghCalls = 0;
+  assert.throws(
+    () =>
+      runGh(['api', '-X', 'POST', 'repos/o/r/actions/runs/1/rerun'], {
+        exec: () => {
+          ghCalls++;
+          throw refusal('gh: Server Error (HTTP 502)\n');
+        },
+        transientWait: () => assert.fail('never retry writes'),
+        retry: { wait: () => assert.fail('not budget'), log: () => {} },
+        log: () => {},
+      }),
+    /Command failed/,
+  );
+  assert.equal(ghCalls, 1);
+  ghCalls = 0;
+  assert.throws(
+    () =>
+      runGh(['api', 'repos/o/r/actions/runs/1/jobs'], {
+        exec: () => {
+          ghCalls++;
+          throw refusal('gh: Not Found (HTTP 404)\n');
+        },
+        transientWait: () => assert.fail('never retry 404'),
+        retry: { wait: () => assert.fail('not budget'), log: () => {} },
+        log: () => {},
+      }),
+    /Command failed/,
+  );
+  assert.equal(ghCalls, 1);
 });
 
 const waitOf = (job) => Number(/API_BUDGET_WAIT_MIN: (\d+)/.exec(job)?.[1]);

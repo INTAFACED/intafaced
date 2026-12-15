@@ -13,15 +13,23 @@ export function readSeconds(root = ROOT) {
 
 export const PIECE_SECONDS = 70;
 
-export const WHOLE_SHARD_SECONDS = Math.round(PIECE_SECONDS * 1.2);
+export const SERVICE_PIECE_SECONDS = 45;
 
-export function splitOf(seconds, limit = PIECE_SECONDS) {
+export const WHOLE_SHARD_SECONDS = 69;
+
+export const NO_SERVICES = new Set(['@intafaced/customer', '@intafaced/admin']);
+
+export function splitOf(seconds, limit = PIECE_SECONDS, serviceLimit = limit, free = NO_SERVICES) {
   const out = {};
-  for (const [name, s] of Object.entries(seconds)) if (s > limit) out[name] = Math.ceil(s / limit);
+  for (const [name, s] of Object.entries(seconds)) {
+    if (s <= limit) continue;
+    const cap = free.has(name) ? limit : Math.min(limit, serviceLimit);
+    out[name] = Math.ceil(s / cap);
+  }
   return out;
 }
 
-export const SPLIT = splitOf(readSeconds());
+export const SPLIT = splitOf(readSeconds(), PIECE_SECONDS, SERVICE_PIECE_SECONDS);
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);
 
@@ -56,8 +64,6 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
       ) || 1;
   return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? Math.round(p.files * perFile) }));
 }
-
-export const NO_SERVICES = new Set(['@intafaced/customer', '@intafaced/admin']);
 
 export const needsServices = (shard, free = NO_SERVICES) => shard.names.some((name) => !free.has(name));
 

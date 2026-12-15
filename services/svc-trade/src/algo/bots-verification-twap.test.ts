@@ -29,8 +29,8 @@ describe('CB-bots-10 bot verification through createTwap (isolated PostgreSQL)',
   const identity: IdentityOperationDecisionPort = {
     async decide({ mode, intent }): Promise<IdentityOperationDecision> {
       return mode === 'grant'
-        ? { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() }
-        : { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() };
+        ? { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-06-01T00:00:00.000Z' }
+        : { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: '2026-06-01T00:00:00.000Z' };
     },
   };
   const build = (botVerification?: BotVerificationPolicy) =>

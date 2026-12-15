@@ -101,7 +101,7 @@ describe('multi-approval withdrawals (real Postgres)', () => {
       creditedBy: OPERATOR,
     });
     team = new FakeTeam();
-    clock = new Date();
+    clock = new Date('2026-06-01T00:00:00.000Z');
     executeFault = null;
     const real = approvalMoneyOf(money);
     const moneyPort: WithdrawalApprovalMoney = {

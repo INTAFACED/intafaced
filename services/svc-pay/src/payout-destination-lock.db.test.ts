@@ -369,7 +369,7 @@ describe('payout destination lock', () => {
     const previousHold = process.env.PAY_DESTINATION_HOLD_SECONDS;
     process.env.PAY_DESTINATION_HOLD_SECONDS = '45';
     try {
-      now = new Date();
+      now = new Date('2026-06-01T00:00:00.000Z');
       const clocked = new PayService(
         sql,
         payLedgerOver(ledger),

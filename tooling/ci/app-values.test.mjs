@@ -1,3 +1,4 @@
+// tooling-tests: first. Takes ~37 s on CI (run 49468002666).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';

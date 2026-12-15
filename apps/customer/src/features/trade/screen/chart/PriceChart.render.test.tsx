@@ -47,7 +47,7 @@ beforeEach(() => {
   document.body.append(host);
 });
 afterEach(() => {
-  vi.mocked(window.getComputedStyle).mockRestore();
+  vi.restoreAllMocks();
   act(() => root?.unmount());
   root = null;
   host.remove();

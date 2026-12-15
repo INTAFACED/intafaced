@@ -53,7 +53,7 @@ const grantAll: IdentityOperationDecisionPort = {
     intent,
     grantId: randomUUID(),
     identityVersion: '0',
-    decidedAt: new Date().toISOString(),
+    decidedAt: '2026-06-01T00:00:00.000Z',
   }),
 };
 

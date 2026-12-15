@@ -129,7 +129,7 @@ if (!available) {
   const approvals = new ActionApprovalService(
     new SqlActionApprovalStore(db.sql),
     { ttlSeconds: 60 },
-    () => new Date(),
+    () => new Date('2026-06-01T00:00:00.000Z'),
     (row, at) => stepUpStore.auditConsumed({ ...row, at }),
   );
   const customerStepUp = new CustomerStepUpService(db.sql, stepUpStore, auth);
