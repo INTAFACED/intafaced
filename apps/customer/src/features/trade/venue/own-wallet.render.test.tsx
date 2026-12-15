@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TestWalletProvider as TestWalletProviderType } from '../../protocol';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -13,18 +14,26 @@ const state = {
   problem: null as string | null,
   connect: vi.fn(async () => {}),
 };
-vi.mock('../../protocol', () => ({ EMBEDDED_WALLET_RDNS: 'com.intafaced.wallet', useWallet: () => state }));
 
 let host: HTMLDivElement;
 let root: Root;
 let useOwnMadeWalletConnectedOnEveryDevice: () => void;
+let TestWalletProvider: typeof TestWalletProviderType;
 function Desk() {
   useOwnMadeWalletConnectedOnEveryDevice();
   return null;
 }
-const render = () => act(() => root.render(<Desk />));
+const render = () =>
+  act(() =>
+    root.render(
+      <TestWalletProvider value={{ ...state }}>
+        <Desk />
+      </TestWalletProvider>,
+    ),
+  );
 beforeEach(async () => {
   vi.resetModules();
+  ({ TestWalletProvider } = await import('../../protocol'));
   ({ useOwnMadeWalletConnectedOnEveryDevice } = await import('./own-wallet'));
   sessionStorage.clear();
   state.status = 'disconnected';
@@ -71,6 +80,7 @@ describe('the person’s own made wallet on a desk', () => {
     expect(state.connect).toHaveBeenCalledTimes(1);
     act(() => root.unmount());
     vi.resetModules();
+    ({ TestWalletProvider } = await import('../../protocol'));
     ({ useOwnMadeWalletConnectedOnEveryDevice } = await import('./own-wallet'));
     root = createRoot(host);
     render();

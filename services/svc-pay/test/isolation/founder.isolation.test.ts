@@ -168,7 +168,7 @@ describe('G: founder-only procedures', () => {
       expect(w.identity.calls).toHaveLength(0);
     });
     it('with an expired session is refused (identity not consulted)', async () => {
-      const s = sessionOf(w.founderUserId, { scopes: ADMIN_SCOPES, expiresAt: new Date(Date.now() - 1_000) });
+      const s = sessionOf(w.founderUserId, { scopes: ADMIN_SCOPES, expiresAt: new Date('2020-01-01T00:00:00.000Z') });
       expect(await sweep(ctxOf(s))).toEqual(everyone('refused'));
       expect(w.identity.calls).toHaveLength(0);
     });
@@ -288,7 +288,7 @@ describe('G: founder-only procedures', () => {
             merchantId,
             requestKey: 'isolation:drill',
             text: 'isolation drill',
-            dueAt: new Date(Date.now() + 86_400_000).toISOString(),
+            dueAt: '2099-01-01T00:00:00.000Z',
           };
         }
         if (path === 'kyb.requests.close') return { requestId: randomUUID(), note: 'isolation drill' };
