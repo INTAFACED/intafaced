@@ -737,9 +737,12 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
       ? `our builder fee on a sell: ${status.builder.feeBps} bps; a buy carries none`
       : 'our builder fee on a sell: not published',
   );
-  // The trading-mode line: the person's own account on the venue, their wallet signing, INTAFACED holding none of it.
+  // The trading-mode line: the person's own account on the venue, INTAFACED holding none of it, and who signs as the venue's
+  // status says: a session key signs orders where the wallet cannot sign on the venue's network, else the wallet.
   await expect(page.getByTestId('venue-trading-mode')).toHaveText(
-    `Trading mode: Your own account on ${status.venue.displayName}. Your wallet signs every order, cancel and withdrawal; INTAFACED holds none of your funds.`,
+    status.tradesSignedBy === 'session_key'
+      ? `Trading mode: Your own account on ${status.venue.displayName}. A trading session key made on this device signs your orders, cancels and closes; your wallet signs its approval and every withdrawal. INTAFACED holds none of your funds.`
+      : `Trading mode: Your own account on ${status.venue.displayName}. Your wallet signs every order, cancel and withdrawal; INTAFACED holds none of your funds.`,
   );
   // The positions tab reads that cash spot holds balances, not positions.
   await page
