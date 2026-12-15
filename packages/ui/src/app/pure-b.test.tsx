@@ -24,6 +24,7 @@ describe('Pure Direction B primitives', () => {
     expect(html).toContain('data-testid="emergency"');
   });
 
+  // Catches: a disabled freeze action losing its disabled state or inheriting the deposit treatment.
   it('keeps emergency actions distinct from the primary action and blocks unavailable controls', () => {
     const html = renderToStaticMarkup(
       <ActionBar
@@ -39,6 +40,7 @@ describe('Pure Direction B primitives', () => {
     expect(html).toContain('app-act--lime');
   });
 
+  // Catches: the five-action Money row throwing or dropping Receive while the venue is pending.
   it('keeps every Money action accessible while venue status is pending', () => {
     const labels = ['Buy', 'Sell', 'Convert', 'Send', 'Receive'];
     const html = renderToStaticMarkup(

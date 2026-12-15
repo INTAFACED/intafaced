@@ -71,7 +71,6 @@ html:has(.finder-portal) {
   gap: var(--app-sp-2);
   font-size: var(--app-t-label);
 }
-.finder-tools :is(a, button),
 .finder-pane summary {
   min-block-size: var(--app-hit);
   display: flex;
@@ -82,9 +81,6 @@ html:has(.finder-portal) {
   padding: 0 var(--app-sp-1);
   border: 0;
   cursor: pointer;
-}
-.finder-tools :is(a, button):hover {
-  color: var(--app-foil);
 }
 .finder-keys {
   display: flex;

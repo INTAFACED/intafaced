@@ -151,6 +151,8 @@ interface MarketView {
   desk: string;
   coinPage: string;
 }
+const EMPTY_MARKETS: readonly MarketView[] = [];
+
 interface Row {
   key: string;
   group: Group;
@@ -519,7 +521,7 @@ function SearchPanel({
 
   const pageCount = watchPages.length;
   const currentWatchPage = pageCount > 0 ? ((watchPage % pageCount) + pageCount) % pageCount : 0;
-  const pageMarkets = watchPages[currentWatchPage] ?? [];
+  const pageMarkets = watchPages[currentWatchPage] ?? EMPTY_MARKETS;
   const widgetRow = useRef<HTMLDivElement>(null);
   const widgetLinks = () => Array.from(widgetRow.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []);
 
@@ -1019,8 +1021,8 @@ function SearchPanel({
             )}
           </div>
           <div className="finder-tools">
-            <button
-              type="button"
+            <Key
+              variant="quiet"
               onClick={() => {
                 setQuery('/');
                 setActive(0);
@@ -1028,16 +1030,16 @@ function SearchPanel({
               }}
             >
               <kbd className="finder-kbd">/</kbd> {fc.t('Commands')}
-            </button>
+            </Key>
             {pageCount > 1 && (
-              <button
-                type="button"
+              <Key
+                variant="quiet"
                 data-testid="finder-watchlist-pager"
                 aria-label={fc.t('Next watchlist page')}
                 onClick={() => cycleWatchPage(1)}
               >
                 {fc.t('Watchlist')} {currentWatchPage + 1} / {pageCount} <Icon name="chev" small />
-              </button>
+              </Key>
             )}
           </div>
         </div>

@@ -6,6 +6,8 @@ export { DateOrInput } from '../lit/components/date-input.js';
 export type { Refusal, RefusalVariant } from '../lit/contracts.js';
 export type { NotConnectedCode } from '../lit/templates/service-off.js';
 export { scaled, grouped, amountText, typeKey, type PadKey } from './amount.js';
+export { heldStateOf, totalFreshness, type HeldState } from '../components/freshness.js';
+export { useFreshnessClock } from '../components/use-freshness-clock.js';
 export { walk } from './walk.js';
 export { Icon, type IconName } from './components/icon.js';
 export { PersonMark } from './components/person-mark.js';

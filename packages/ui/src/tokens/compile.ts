@@ -1267,7 +1267,6 @@ export function renderAppCss(): string {
     ' * Do not edit by hand: src/app/app.test.ts fails if the two drift. Load after lit/lit.css and lit/fonts.css.',
     ' */',
     '',
-    // Bind on the customer surface, including standalone sheets and command portals.
     `${APP_SCOPE}:not(.app-bare) {`,
     decl(roleVars(TITANIUM satisfies Partial<RoleMap>)),
     '}',

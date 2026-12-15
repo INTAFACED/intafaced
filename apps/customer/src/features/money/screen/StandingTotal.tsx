@@ -1,7 +1,6 @@
 import { useCommandValue } from '../../../shared/command-values';
 import type { ReactNode } from 'react';
-import { Tag } from '@intafaced/ui/app';
-import { heldStateOf, totalFreshness, useFreshnessClock, type HeldState } from '@intafaced/ui';
+import { Tag, heldStateOf, totalFreshness, useFreshnessClock, type HeldState } from '@intafaced/ui/app';
 import type { UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
 import { useAsOfText } from '../../trade';
 import { STANDING_STALE_AFTER_MS, type PartId, type Standing, type ValuedPart } from './standing';

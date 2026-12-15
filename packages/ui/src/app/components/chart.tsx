@@ -51,10 +51,10 @@ export function Chart({
   const gid = useId();
   const [index, setAt] = useState<number | null>(null);
   const { points, ys, quiet } = plotted(data, decimals);
-  if (points.length < 2) return <div className="app-chart app-chart--quiet" role="img" aria-label={label} />;
   const end = points.length - 1;
   const at = index === null ? null : Math.min(end, index);
-  const current = points[at ?? end]!;
+  const current = points[at ?? end];
+  if (!current || points.length < 2) return <div className="app-chart app-chart--quiet" role="img" aria-label={label} />;
   const lo = Math.min(...ys);
   const hi = Math.max(...ys);
   const y = (v: number) => (hi === lo ? H / 2 : PAD + (1 - (v - lo) / (hi - lo)) * (H - PAD * 2));
@@ -78,6 +78,7 @@ export function Chart({
   const marks = side ? roundValues(lo, hi) : [];
   const shown = at === null ? null : points[at];
   const left = at === null ? 0 : (at / (points.length - 1)) * 100;
+  const traceStyle: (CSSProperties & { '--cursor': string }) | undefined = inspect && shown ? { '--cursor': left + '%' } : undefined;
   const top = at === null ? 0 : y(ys[at] ?? 0);
 
   return (
@@ -138,7 +139,7 @@ export function Chart({
           <line key={v} className="app-chart__grid" x1="0" x2={W} y1={y(v)} y2={y(v)} />
         ))}
         <line className="app-chart__base" x1="0" x2={W} y1={y(first)} y2={y(first)} />
-        <g className="app-chart__trace" style={inspect && shown ? ({ '--cursor': left + '%' } as CSSProperties) : undefined}>
+        <g className="app-chart__trace" style={traceStyle}>
           <path fill={`url(#${CSS.escape(gid)})`} d={`${d} L${W} ${H} L0 ${H}Z`} />
           <path className="app-chart__line" d={d} data-line="" />
         </g>

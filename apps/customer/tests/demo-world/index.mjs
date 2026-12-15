@@ -10,7 +10,6 @@ import { DEMO_WALLET_USDC } from './wallet.mjs';
 function load() {
   const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
   const beta = JSON.parse(readFileSync(new URL('beta.json', dir), 'utf8'));
-  // Mirror the adapter's display name in the historical feed. Keep the evidence, ids and sandbox flags intact.
   for (const group of [beta.calls.signedOut, beta.calls.signedIn]) {
     for (const { json } of Object.values(group)) {
       for (const venue of [json?.venue, json?.value?.venue, ...(json?.venues ?? [])]) {
