@@ -200,13 +200,15 @@ if (!available) {
 
     it('the right code starts the wait on the database clock and tells every contact; asking again changes nothing', async () => {
       const a = await account();
-      const before = Date.now();
+      const [beforeRow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const before = beforeRow!.now.getTime();
       const view = await waiting(a);
       expect(view.state).toBe('waiting');
       if (view.state !== 'waiting') return;
       const completes = Date.parse(view.completesAt);
       expect(completes - before).toBeGreaterThanOrEqual(3600_000 - 5_000);
-      expect(completes - Date.now()).toBeLessThanOrEqual(3600_000 + 5_000);
+      const [afterRow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      expect(completes - afterRow!.now.getTime()).toBeLessThanOrEqual(3600_000 + 5_000);
       expect(view.told).toEqual({ email: 'm***@example.com', also: [], sms: null });
       const [notice] = await mails(a.userId, 'mfa-reset-started');
       expect(notice!.recipient).toBe(a.email);
@@ -392,7 +394,7 @@ if (!available) {
           },
         },
         ttlSeconds: 600,
-        now: () => new Date(),
+        now: () => new Date('2026-06-01T00:00:00.000Z'),
         log: { warn: () => undefined },
       };
       expect(await relayMailOutbox(deps)).toMatchObject({ unknown: 1 });

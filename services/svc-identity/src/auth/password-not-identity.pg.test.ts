@@ -134,7 +134,7 @@ if (!available) {
     });
 
     it('refuses a too-short password at register with the typed auth.password_policy, not a raw WeakPasswordError', async () => {
-      const handle = `short${Date.now()}`;
+      const handle = 'short9999999999';
       await expect(auth.register({ handle, email: `${handle}@example.com`, password: 'abc', region: 'DE' })).rejects.toMatchObject({
         code: 'auth.password_policy',
       });

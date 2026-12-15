@@ -147,7 +147,12 @@ if (!available) {
       const userId = await account();
       await expect(
         db.sql.begin(async (tx) => {
-          await recordFactorChange(tx, { userId, change: 'passkey_added', signIns: { endAllBut: null }, now: new Date() });
+          await recordFactorChange(tx, {
+            userId,
+            change: 'passkey_added',
+            signIns: { endAllBut: null },
+            now: new Date('2026-06-01T00:00:00.000Z'),
+          });
           throw new Error('rolled back');
         }),
       ).rejects.toThrow('rolled back');
@@ -161,17 +166,19 @@ if (!available) {
       await db.sql`UPDATE security_factor_events SET published_at = now() WHERE user_id <> ${userId} AND published_at IS NULL`;
 
       const failing = { publish: async () => Promise.reject(new Error('bus down')) };
-      await expect(relaySecurityFactorEvents({ sql: db.sql, bus: failing, now: () => new Date() })).rejects.toThrow('bus down');
+      await expect(
+        relaySecurityFactorEvents({ sql: db.sql, bus: failing, now: () => new Date('2026-06-01T00:00:00.000Z') }),
+      ).rejects.toThrow('bus down');
       expect((await events(userId))[0]!.published_at).toBeNull();
 
       bus.reset();
-      expect(await relaySecurityFactorEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      expect(await relaySecurityFactorEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
       const sent = bus.emitted('securityFactorChanged');
       expect(sent).toHaveLength(1);
       expect(sent[0]!.idempotencyKey).toBe(`factor-changed:${userId}:1`);
       expect(sent[0]!.payload).toMatchObject({ userId, change: 'totp_added', noticeKey: `factor-changed:${userId}:1` });
       expect((await events(userId))[0]!.published_at).not.toBeNull();
-      expect(await relaySecurityFactorEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
+      expect(await relaySecurityFactorEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(0);
       expect(bus.emitted('securityFactorChanged')).toHaveLength(1);
     });
 
@@ -188,7 +195,9 @@ if (!available) {
           return bus.publish(...args);
         }) as typeof bus.publish,
       };
-      await expect(relaySecurityFactorEvents({ sql: db.sql, bus: second, now: () => new Date() })).rejects.toThrow('bus down');
+      await expect(
+        relaySecurityFactorEvents({ sql: db.sql, bus: second, now: () => new Date('2026-06-01T00:00:00.000Z') }),
+      ).rejects.toThrow('bus down');
       const [first, rest] = await events(userId);
       expect(first!.published_at).not.toBeNull();
       expect(rest!.published_at).toBeNull();
@@ -203,7 +212,7 @@ if (!available) {
         sql: db.sql,
         mail: { send: async (message: { email: string; purpose?: string; detail?: string }) => void sent.push(message) },
         ttlSeconds: 900,
-        now: () => new Date(),
+        now: () => new Date('2026-06-01T00:00:00.000Z'),
         log: { warn: () => undefined },
       } as never);
       const mine = sent.filter((m) => m.purpose === 'factor-changed' && m.email.startsWith(`fc${process.pid}x${n}@`));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileMsByDir, parseFiles } from './test-seconds.mjs';
+import { fileMsByDir, parseFiles, pickFullShardRuns } from './test-seconds.mjs';
 
 const FILE_LOG = [
   '2026-12-07T12:10:33.7699271Z  RUN  v4.1.12 /home/runner/work/intafaced/intafaced/services/svc-pay',
@@ -34,4 +34,36 @@ test('fileMsByDir: the median over runs, the larger of the two jobs, only the di
   assert.deepEqual(fileMsByDir(jobs, new Set(['services/svc-pay'])), {
     'services/svc-pay': { 'a.test.ts': 40, 'b.test.ts': 300 },
   });
+});
+
+// Catches: test-seconds.mjs --write picking 0-shard reused or partial main CI runs and writing empty shard weights; types, lint and existing parse-only tests miss run selection.
+test('pickFullShardRuns: skips reused (0-shard) and partial main runs and stops at count full runs', () => {
+  const byRun = {
+    10: [{ id: 1, name: 'Affected tests' }],
+    9: [{ id: 2, name: 'Tests (1/2)' }],
+    8: [
+      { id: 3, name: 'Tests (1/2)' },
+      { id: 4, name: 'Tests (2/2)' },
+      { id: 5, name: 'Tests a year ahead (1/2)' },
+    ],
+    7: [
+      { id: 6, name: 'Tests (1/2)' },
+      { id: 7, name: 'Tests (2/2)' },
+    ],
+    6: [
+      { id: 8, name: 'Tests (1/2)' },
+      { id: 9, name: 'Tests (2/2)' },
+    ],
+  };
+  const seen = [];
+  const picked = pickFullShardRuns([10, 9, 8, 7, 6], 2, (run) => {
+    seen.push(run);
+    return byRun[run];
+  });
+  assert.deepEqual(
+    picked.map((p) => p.run),
+    [8, 7],
+  );
+  assert.equal(picked[0].jobs.length, 3);
+  assert.deepEqual(seen, [10, 9, 8, 7]);
 });

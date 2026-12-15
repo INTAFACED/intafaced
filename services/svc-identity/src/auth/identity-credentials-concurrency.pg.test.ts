@@ -92,7 +92,7 @@ function makeSoftPasskey(credentialId = `cred-${randomBytes(8).toString('hex')}`
     publicKey: b64urlEncode(coseKey),
     counter: 0,
     transports: ['internal'],
-    createdAt: new Date().toISOString(),
+    createdAt: '2026-06-01T00:00:00.000Z',
   };
   let counter = 0;
   const assert = (challenge: string): WebauthnAuthResponseJSON => {
@@ -144,7 +144,7 @@ if (!available) {
     const handle = nextHandle('pk');
     const session = await auth.register({ handle, email: `${handle}@example.com`, password: PASSWORD });
     const passkey = makeSoftPasskey(`cred_${seq}`);
-    const credWithVerified = { ...passkey.stored, lastVerifiedAt: new Date().toISOString() };
+    const credWithVerified = { ...passkey.stored, lastVerifiedAt: '2099-01-01T00:00:00.000Z' };
     await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([credWithVerified] as never)} WHERE id = ${session.userId}`;
     return { ...session, handle, passkey, credWithVerified };
   };
@@ -255,7 +255,7 @@ if (!available) {
       const challenges: ChallengeStorePort = {
         async put() {},
         async take(challenge, kind) {
-          return { challenge, userId: u.userId, kind, expiresAt: Date.now() + 60_000 };
+          return { challenge, userId: u.userId, kind, expiresAt: Date.parse('2099-01-01T00:00:00.000Z') };
         },
       };
       const ceremony: VerifyPasskeyCeremony = {
@@ -499,7 +499,7 @@ if (!available) {
         ).rejects.toMatchObject({ code: 'auth.passkey_missing' });
 
         const pk = makeSoftPasskey(`max1_pk_${seq}`);
-        await singleSql`UPDATE users SET webauthn_creds = ${singleSql.json([{ ...pk.stored, lastVerifiedAt: new Date().toISOString() }] as never)} WHERE id = ${registered.userId}`;
+        await singleSql`UPDATE users SET webauthn_creds = ${singleSql.json([{ ...pk.stored, lastVerifiedAt: '2099-01-01T00:00:00.000Z' }] as never)} WHERE id = ${registered.userId}`;
 
         await expect(
           singleAuth.createApiKey({

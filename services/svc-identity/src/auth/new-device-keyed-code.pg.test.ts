@@ -54,7 +54,7 @@ if (!(await postgresAvailable(URL))) {
     policy: { check: true, flowTtlSeconds: 600, maxAttempts: 3 },
     mail: { send: async () => undefined },
     subjectKey: 'test-only-flow-subject-key-0123456789abcdef',
-    now: () => new Date(),
+    now: () => new Date('2026-06-01T00:00:00.000Z'),
   };
 
   beforeEach(async () => {
