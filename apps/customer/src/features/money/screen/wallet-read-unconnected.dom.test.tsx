@@ -45,19 +45,6 @@ const resourceOverride = (_load: unknown, key: string) => {
     };
   return { resource: { status: 'loading' as const }, reload };
 };
-vi.mock('../../trade', async (original) => {
-  const real = await original<typeof import('../../trade')>();
-  const unanswered = () => new Promise(() => undefined);
-  const venue = {
-    balances: unanswered,
-    openOrders: unanswered,
-    vaultHoldings: unanswered,
-    stakingAccount: unanswered,
-    markets: unanswered,
-  };
-  return { ...real, useVenueApi: () => venue as never };
-});
-
 import { APP_CHAIN_ID } from '../../protocol';
 import { TestResourceProvider } from '../../../shared/resource';
 import { TestSessionProvider } from '../../session';
