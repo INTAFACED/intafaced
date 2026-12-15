@@ -52,6 +52,7 @@ interface Props {
   oneClick: ReactNode;
   cancelOne: (order: VenueOrder) => Promise<CancelOutcome>;
   onCancelled: () => void;
+  reveal?: boolean;
 }
 
 export function VenueOrderFlow({
@@ -67,6 +68,7 @@ export function VenueOrderFlow({
   oneClick,
   cancelOne,
   onCancelled,
+  reveal = false,
 }: Props) {
   const venue = useVenueApi();
   const flow = useMemo(() => flowMarketOf(market), [market]);
@@ -118,6 +120,7 @@ export function VenueOrderFlow({
       instant={instant}
       oneClick={oneClick}
       badge={<TestMark test={test} />}
+      reveal={reveal}
     />
   );
 }
