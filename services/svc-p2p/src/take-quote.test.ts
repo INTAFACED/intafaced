@@ -101,7 +101,8 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
   it('a fiat amount buys the coin amount rounded down, and the locked quote holds it for the escrow window', async () => {
     const offer = await sellOffer();
     const quoteId = crypto.randomUUID();
-    const before = Date.now();
+    const [beforeRow] = await sql<Array<{ now: Date }>>`SELECT now() AS now`;
+    const before = beforeRow!.now.getTime();
     const locked = await p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', fiatAmount: parseAmount('20') });
     expect(formatAmount(locked.amount)).toBe('21.739130434782608695');
     expect(formatAmount(locked.fiatAmount)).toBe('20');
@@ -337,13 +338,14 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     const untouched = await p2p.lockQuote({ quoteId: other, offerId: offer.id, takerId: OTHER, method: 'sepa', amount: parseAmount('10') });
     const [made] = await sql`SELECT created_at FROM p2p.take_quotes WHERE quote_id = ${quoteId}`;
     const age = ageTakeQuote(sql);
-    const ms = locked.expiresAt.getTime() - Date.now() + 1_000;
+    const [dbNow] = await sql<Array<{ now: Date }>>`SELECT now() AS now`;
+    const ms = locked.expiresAt.getTime() - dbNow!.now.getTime() + 1_000;
 
     const aged = await age(quoteId, ms);
     expect(aged).toMatchObject({ takerId: TAKER });
     expect(Date.parse(aged!.expiresAt!)).toBe(locked.expiresAt.getTime() - ms);
     expect(Date.parse(aged!.createdAt!)).toBe((made!.created_at as Date).getTime() - ms);
-    expect(Date.parse(aged!.expiresAt!)).toBeLessThan(Date.now());
+    expect(Date.parse(aged!.expiresAt!)).toBeLessThan(dbNow!.now.getTime());
     await expect(
       p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId: crypto.randomUUID(), quoteId }),
     ).rejects.toMatchObject({ code: 'p2p.quote_expired' });
