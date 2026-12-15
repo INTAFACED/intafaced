@@ -89,7 +89,6 @@ export function TemplatesMenu({
                       role="menuitem"
                       className="cw-templates-item"
                       disabled={awaitsDrawingCap(template, symbol, limits)}
-                      title={awaitsDrawingCap(template, symbol, limits) ? t('Drawing cap loading') : undefined}
                       onClick={() => {
                         setOpen(false);
                         onApply(template);
@@ -106,6 +105,11 @@ export function TemplatesMenu({
                   ))}
                 </div>
               )}
+              {record.value.templates.some((template) => awaitsDrawingCap(template, symbol, limits)) ? (
+                <p role="status" className="cw-templates-note">
+                  {t('Drawing cap loading')}
+                </p>
+              ) : null}
               {form ? (
                 <div className="cw-templates-form">
                   {form.replacing ? (

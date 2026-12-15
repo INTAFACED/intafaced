@@ -316,11 +316,12 @@ describe('a template applied as the page opens, the drawing limit still being re
     await press(item());
     expect(refused()).toBeNull();
     expect(item().disabled).toBe(true);
-    expect(item().title).toBe('Reading the drawing limit. Try again in a moment.');
+    expect(document.querySelector('.cw-templates')?.textContent).toContain('Reading the drawing limit.');
 
     world.ownerStatus = 'ready';
     await show('BTC-USDT');
     expect(item().disabled).toBe(false);
+    expect(document.querySelector('.cw-templates')?.textContent).not.toContain('Reading the drawing limit.');
     await press(item());
     expect(refused()).toBeNull();
     expect(applied()?.getAttribute('data-drawings-placed')).toBe('1');
