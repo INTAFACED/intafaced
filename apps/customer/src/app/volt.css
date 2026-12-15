@@ -26,7 +26,8 @@
 /* Every money figure in the wide grotesk. */
 :root .if-num,
 :root [data-slot='hero-number']:not(:where([class*='app-'])),
-:root [data-slot='money']:not(:where(.app-num *, .app-num)) {
+:root [data-slot='money']:not(:where([data-system='app'] *)),
+:root :where(.desk-room, .pd-room) [data-slot='money'] {
   font-family: var(--lit-font-figure);
   font-stretch: 112%;
 }
