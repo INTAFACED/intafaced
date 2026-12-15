@@ -17,6 +17,7 @@ import {
   inAsset,
   fillParts,
   orderLines,
+  perpFillOf,
   typeOf,
   type FillPartKind,
   type SourceKind,
@@ -31,10 +32,22 @@ import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
-export const lineAmount = (line: SourceLine, t: T, sign = '') =>
-  line.baseUnits
+export const lineAmount = (line: SourceLine, t: T, sign = '') => {
+  const perp = perpFillOf(line);
+  if (perp) {
+    if (!perp.shown) return t('Perp amount not known');
+    const mark = sign === '' || perp.shown.amount === '0' ? '' : perp.shown.up ? '+' : '−';
+    return `${mark}${num.exact(perp.shown.amount)} ${perp.shown.asset}`;
+  }
+  return line.baseUnits
     ? t('{amount} base units of {asset}', { amount: `${sign}${num.exact(line.amount)}`, asset: line.asset })
     : `${sign}${num.exact(line.amount)} ${line.asset}`;
+};
+
+const lineUp = (line: SourceLine): boolean => {
+  const perp = perpFillOf(line);
+  return perp ? perp.shown?.up === true : line.direction === 'in';
+};
 
 const READ_EVERY_MS = 3_000;
 
@@ -295,6 +308,14 @@ function titleOf(line: SourceLine, t: T): string {
     if (line.kind === 'order_cancelled') return t('Order cancelled · nothing spent');
     if (line.detail?.kind === 'trade' && line.detail.convert)
       return t('Converted {from} to {to}', { from: line.detail.convert.from, to: line.detail.convert.to });
+    const perp = perpFillOf(line);
+    if (perp && line.detail?.kind === 'trade') {
+      const market = perp.market;
+      if (!perp.move) return t(line.detail.side === 'buy' ? 'Perp bought {market}' : 'Perp sold {market}', { market });
+      return perp.move.turn === 'turned'
+        ? t(perp.move.side === 'long' ? 'Perp turned long' : 'Perp turned short', { market })
+        : t(`Perp ${perp.move.side} ${perp.move.turn}` as const, { market });
+    }
     if (line.detail?.kind === 'trade') return t(line.detail.side === 'buy' ? 'Bought {asset}' : 'Sold {asset}', { asset: line.asset });
     if (line.kind === 'withdrawal') return t('Withdrawal from your venue account');
     if (line.kind === 'transfer_in') return t('Received in your trading account');
@@ -328,6 +349,36 @@ function subOf(line: SourceLine, t: T): string | null {
     case 'trade': {
       const parts: string[] = [];
       if (detail.fills && detail.fills.length > 1) parts.push(t('{count} fills', { count: String(detail.fills.length) }));
+      const perp = perpFillOf(line);
+      if (perp) {
+        const one = detail.records.length === 1 ? detail.records[0]! : null;
+        parts.push(
+          one
+            ? t('Perp size {amount} {market} at {price} {quote}', {
+                amount: num.exact(line.amount),
+                market: perp.market,
+                price: num.exact(one.price),
+                quote: detail.quote.asset,
+              })
+            : t('Perp size {amount} {market}', { amount: num.exact(line.amount), market: perp.market }),
+        );
+        if (perp.closing && perp.result === null) parts.push(t('Perp result not known'));
+        if (perp.result !== null)
+          parts.push(
+            t('Perp result {amount} {asset}', {
+              amount: `${perp.result.startsWith('-') ? '−' : perp.result === '0' ? '' : '+'}${num.exact(perp.result.replace(/^-/, ''))}`,
+              asset: detail.quote.asset,
+            }),
+          );
+        if (detail.fee)
+          parts.push(
+            t(detail.fee.rebate ? 'Rebate {amount} {asset}' : 'Fee {amount} {asset}', {
+              amount: num.exact(detail.fee.amount),
+              asset: detail.fee.asset,
+            }),
+          );
+        return parts.join(' · ');
+      }
       parts.push(
         t(detail.side === 'buy' ? 'Paid {amount} {asset}' : 'Got {amount} {asset}', {
           amount: num.exact(detail.quote.amount),
@@ -418,7 +469,7 @@ function RecentRow({
 }) {
   const signed = line.state === 'completed' || line.state === 'set_aside';
   const amount = lineAmount(line, t, signed ? (line.direction === 'in' ? '+' : '−') : '');
-  const trend = !hidden && line.state === 'completed' && line.direction === 'in' ? ('gain' as const) : ('flat' as const);
+  const trend = !hidden && line.state === 'completed' && lineUp(line) ? ('gain' as const) : ('flat' as const);
   return (
     <li data-testid="assets-recent-row" data-source={line.source} data-ref={line.ref} data-state={line.state}>
       <Row
@@ -452,7 +503,7 @@ function LineRow({
   zone: ReturnType<typeof usePreferences>['timeZone'];
   test: boolean;
 }) {
-  const up = line.direction === 'in';
+  const up = lineUp(line);
   const counted = line.state === 'completed';
   const holding = line.state === 'set_aside';
   const sub = subOf(line, t);
@@ -553,6 +604,10 @@ function partWord(part: FillPartKind, fromHold: boolean, t: T): string {
       return t('Part paid');
     case 'got':
       return t('Part got');
+    case 'perp-buy':
+      return t('Part perp buy');
+    case 'perp-sell':
+      return t('Part perp sell');
     case 'fee':
       return t('Part fee');
     case 'rebate':
@@ -576,7 +631,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
   );
   const record = read.data?.value ?? null;
   const parts = fillParts(group, record);
-  const bought = line.detail?.kind === 'trade' && line.detail.side === 'buy';
+  const bought = line.detail?.kind === 'trade' && line.detail.side === 'buy' && perpFillOf(line) === null;
   const multiFill = line.detail?.kind === 'trade' && (line.detail.fills?.length ?? 1) > 1;
   return (
     <tr data-testid="money-act__parts-row" className="app-actparts">
