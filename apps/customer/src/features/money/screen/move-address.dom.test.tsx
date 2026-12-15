@@ -21,8 +21,8 @@ const sessionApi = {
 };
 
 import { TestResourceProvider } from '../../../shared/resource';
+import { TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
-import { TestVenueProvider } from '../../trade/venue/venue.testkit';
 import MoneyScreen from './index';
 const screen = (path: string) => (
   <TestResourceProvider
@@ -35,11 +35,17 @@ const screen = (path: string) => (
         : { resource: { status: 'loading' }, reload: () => undefined }
     }
   >
-    <TestVenueProvider owner={venue.owner}>
+    <TestWalletProvider
+      value={
+        venue.owner
+          ? { status: 'connected', address: venue.owner, chainId: 421614, guard: null, wallets: [] }
+          : { status: 'disconnected', address: null, wallets: [] }
+      }
+    >
       <TestSessionProvider value={{ session: null, userId: 'TEST-user', api: sessionApi }}>
         <MoneyScreen path={path} search="" params={{}} />
       </TestSessionProvider>
-    </TestVenueProvider>
+    </TestWalletProvider>
   </TestResourceProvider>
 );
 

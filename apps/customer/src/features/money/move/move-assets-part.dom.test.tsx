@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestResourceProvider } from '../../../shared/resource';
 import { TestSessionProvider } from '../../session';
 import { TestPolledProvider, TestWalletProvider } from '../../protocol';
-import { TestVenueProvider } from '../../trade/venue/venue.testkit';
 
 vi.mock('../SupportedAssets', () => ({ SupportedAssets: () => <p data-testid="supported-assets-part" /> }));
 
@@ -44,10 +43,16 @@ describe('Move money at Supported assets and networks (beta blueprint fold of /u
                 userId: 'TEST-user',
               }}
             >
-              <TestWalletProvider value={{ chainId: 421614, read: async () => null, sign: async () => ({ status: 'rejected' }) }}>
-                <TestVenueProvider owner={null} api={{}}>
-                  <MoveMoneySheet start="deposit" at="assets" onClose={() => {}} />
-                </TestVenueProvider>
+              <TestWalletProvider
+                value={{
+                  status: 'disconnected',
+                  address: null,
+                  chainId: 421614,
+                  read: async () => null,
+                  sign: async () => ({ status: 'rejected' }),
+                }}
+              >
+                <MoveMoneySheet start="deposit" at="assets" onClose={() => {}} />
               </TestWalletProvider>
             </TestSessionProvider>
           </TestPolledProvider>
