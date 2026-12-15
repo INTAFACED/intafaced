@@ -33,10 +33,11 @@ test('the funder warns once its free TEST USDC covers fewer than FUNDER_WARN_TES
   assert.match(low.line, /68 free TEST USDC/);
   assert.match(low.line, /covers 2 testers/);
   assert.match(low.line, new RegExp(FUNDER));
-  const edge = String(25 * FUNDER_WARN_TESTERS);
+  assert.match(funderLimit({ funder: FUNDER, free: '25.925291' }).line, /covers 0 testers/);
+  const edge = String(26 * FUNDER_WARN_TESTERS);
   assert.equal(funderLimit({ funder: FUNDER, free: edge }).state, 'ok');
-  assert.equal(funderLimit({ funder: FUNDER, free: `${25 * FUNDER_WARN_TESTERS - 1}.99999999` }).state, 'warn');
-  assert.match(funderLimit({ funder: FUNDER, free: '1000' }).line, /covers 40 testers/);
+  assert.equal(funderLimit({ funder: FUNDER, free: `${26 * FUNDER_WARN_TESTERS - 1}.99999999` }).state, 'warn');
+  assert.match(funderLimit({ funder: FUNDER, free: '1000' }).line, /covers 38 testers/);
 });
 
 test('the funder is unread, never ok, when its address or balance could not be read', () => {
