@@ -13,6 +13,7 @@ import {
   recordPerpDesk,
   sameDecimal,
   testDeposit,
+  venueMinutePassed,
   venueRecord,
 } from './venue.mjs';
 
@@ -41,11 +42,13 @@ test.describe.configure({ mode: 'default' });
 /**
  * TEST teardown: the account flattened (`flatten`), so the funded account holds nothing into the next day's run.
  * Declared before the venue's own switch, so it runs while the door is still on (Playwright runs a file's afterAll hooks
- * in the order they are declared).
+ * in the order they are declared). Live, the step's venue weight window is waited out first: a second desk opened within
+ * it has its reads refused, so the closed position is never read.
  */
 test.afterAll(async ({ browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(320_000);
   if (!run.read().account) return;
+  if (venue.kind === 'hl-testnet') await venueMinutePassed(Date.now());
   const page = await browser.newPage();
   try {
     const { owner } = await desk(page);
