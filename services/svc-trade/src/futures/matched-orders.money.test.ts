@@ -1077,7 +1077,6 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
                    WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
                 `;
                 if ((waiting?.n ?? 0) > 0) break;
-                await new Promise((resolve) => setImmediate(resolve));
               }
             }
           }

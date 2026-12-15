@@ -986,6 +986,38 @@ test('workflow edits run workflow-guard tooling tests with bounded concurrency w
   ];
   const has = (p) => guards.includes(p);
   assert.deepEqual(toolingTestsOf(['.github/workflows/ci.yml'], has), guards);
+  const dynamicTests = [
+    ...guards,
+    'tooling/ci/journey-touch.test.mjs',
+    'tooling/ci/mention-only.test.mjs',
+    'tooling/ci/browser-action.test.mjs',
+  ];
+  const sources = {
+    'tooling/ci/journey-touch.test.mjs': "const wf = readFileSync('.github/workflows/real-app-journeys.yml', 'utf8');",
+    'tooling/ci/mention-only.test.mjs': "const name = 'real-app-journeys.yml';",
+    'tooling/ci/browser-action.test.mjs': "const a = readFileSync('.github/actions/browser/action.yml', 'utf8');",
+  };
+  const dynamicPicked = toolingTestsOf(
+    ['.github/workflows/real-app-journeys.yml'],
+    (p) => dynamicTests.includes(p),
+    {},
+    {
+      toolingTests: dynamicTests,
+      readSource: (p) => sources[p] ?? '',
+    },
+  );
+  assert.ok(dynamicPicked.includes('tooling/ci/journey-touch.test.mjs'), 'discovers workflow reader test (e.g. #15997)');
+  assert.ok(!dynamicPicked.includes('tooling/ci/mention-only.test.mjs'), 'ignores non-reader string mention');
+  const actionPicked = toolingTestsOf(
+    ['.github/actions/browser/action.yml'],
+    (p) => dynamicTests.includes(p),
+    {},
+    {
+      toolingTests: dynamicTests,
+      readSource: (p) => sources[p] ?? '',
+    },
+  );
+  assert.ok(actionPicked.includes('tooling/ci/browser-action.test.mjs'), 'discovers composite action reader test');
   const [check] = plan({
     changed: ['.github/workflows/ci.yml'],
     present: ['.github/workflows/ci.yml'],

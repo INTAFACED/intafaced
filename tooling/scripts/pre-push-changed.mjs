@@ -26,7 +26,8 @@ const VITEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const DATABASE_TEST = /\.(?:pg|db|sql)\.(?:test|spec)\./;
 const GENERIC_STEM = /^(?:index|types|constants|utils|helpers)$/;
 const MAX_RELATED_TESTS = 32;
-const MAX_TOOLING_TESTS = 20;
+const MAX_TOOLING_TESTS = 36;
+const WORKFLOW_READER = /\b(?:readFileSync|readWorkflow|WORKFLOWS)\b|\bread\s*\(/;
 const WORKFLOW_GUARD_TESTS = [
   'tooling/ci/rules-from-main.test.mjs',
   'tooling/ci/setup-node-cache.test.mjs',
@@ -419,10 +420,21 @@ export function plan({
 export function toolingTestsOf(changed, has, needsBuild = {}, { toolingTests = [], readSource = () => '' } = {}) {
   const out = new Set();
   const stems = [];
-  if (changed.some((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f))) {
+  const workflowStems = [];
+  if (changed.some((f) => /^\.github\/(?:workflows\/[^/]+\.ya?ml|actions\/)/.test(f))) {
     for (const t of WORKFLOW_GUARD_TESTS) if (has(t) && !(t in needsBuild)) out.add(t);
   }
   for (const f of changed) {
+    const wf = /^\.github\/workflows\/([^/]+\.ya?ml)$/.exec(f);
+    if (wf) {
+      workflowStems.push(new RegExp(`['"][^'"\\n]*${escapeRe(wf[1])}['"]`));
+      continue;
+    }
+    const act = /^\.github\/actions\/([^/]+)\//.exec(f);
+    if (act) {
+      workflowStems.push(new RegExp(`['"][^'"\\n]*\\.github\\/actions\\/${escapeRe(act[1])}(?:['"/])`));
+      continue;
+    }
     if (!/^tooling\/.*\.mjs$/.test(f) || /(?:^|\/)(?:node_modules|dist|\.turbo)\//.test(f)) continue;
     const own = f.endsWith('.test.mjs') ? [f] : [f.replace(/\.mjs$/, '.test.mjs'), `${dirname(f)}.test.mjs`];
     for (const t of own) if (has(t) && !(t in needsBuild)) out.add(t);
@@ -434,12 +446,16 @@ export function toolingTestsOf(changed, has, needsBuild = {}, { toolingTests = [
       stems.push(new RegExp(`['"][^'"\\n]*\\/${escapeRe(token)}['"]`));
     }
   }
-  if (stems.length && toolingTests.length) {
+  if ((stems.length || workflowStems.length) && toolingTests.length) {
     for (const t of toolingTests) {
       if (out.size >= MAX_TOOLING_TESTS) break;
       if (out.has(t) || !has(t) || t in needsBuild) continue;
       const src = readSource(t);
-      if (stems.some((re) => re.test(src))) out.add(t);
+      if (
+        stems.some((re) => re.test(src)) ||
+        (workflowStems.length && WORKFLOW_READER.test(src) && workflowStems.some((re) => re.test(src)))
+      )
+        out.add(t);
     }
   }
   return [...out].sort();

@@ -85,7 +85,7 @@ describe('a paper option order on the desk (PG-hard)', () => {
       ) VALUES (
         ${CALL}, 'BTC', 'USDC', 'options', '0.5'::numeric, '0.1'::numeric, '0.1'::numeric, '0.05'::numeric, 0, 0,
         'active', 'TEST paper call on BTC at 65000', now(), true, '1'::numeric, 'call', 'european', '65000'::numeric,
-        ${new Date(Date.now() + 30 * 86_400_000)}, 'TEST paper: no price source'
+        ${new Date('2099-01-01T00:00:00.000Z')}, 'TEST paper: no price source'
       ) RETURNING id::text AS id
     `;
     marketId = String(row?.id);

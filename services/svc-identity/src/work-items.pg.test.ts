@@ -111,7 +111,7 @@ if (!available) {
 
   async function newDeviceSignIn(userId: string, label: string) {
     return db.sql.begin(async (tx) => {
-      const now = new Date();
+      const now = new Date('2026-06-01T00:00:00.000Z');
       const device = await trustDevice(tx, { check: true }, { userId, label, now, trustedBy: 'approval' });
       const { noticeKey } = await recordFactorChange(tx, {
         userId,
@@ -141,13 +141,19 @@ if (!available) {
 
     const desk = (
       await db.sql.begin((tx) =>
-        trustDevice(tx, { check: true }, { userId: me, label: 'TEST desk', now: new Date(), trustedBy: 'sign-up' }),
+        trustDevice(
+          tx,
+          { check: true },
+          { userId: me, label: 'TEST desk', now: new Date('2026-06-01T00:00:00.000Z'), trustedBy: 'sign-up' },
+        ),
       )
     ).id;
     const fromDesk = await sessionOn(me, desk);
     const laptop = await newDeviceSignIn(me, 'TEST laptop');
     const phone = await newDeviceSignIn(me, 'TEST phone');
-    await db.sql.begin((tx) => recordFactorChange(tx, { userId: me, change: 'totp_added', signIns: { endAllBut: null }, now: new Date() }));
+    await db.sql.begin((tx) =>
+      recordFactorChange(tx, { userId: me, change: 'totp_added', signIns: { endAllBut: null }, now: new Date('2026-06-01T00:00:00.000Z') }),
+    );
     expect(await kinds()).toEqual([
       {
         id: `new_device:${phone.noticeKey}`,
@@ -179,7 +185,7 @@ if (!available) {
         userId: me,
         change: 'new_device',
         signIns: { endNone: 'no_way_in_changed' },
-        now: new Date(),
+        now: new Date('2026-06-01T00:00:00.000Z'),
         trustedDeviceId: laptop.deviceId,
       }),
     );

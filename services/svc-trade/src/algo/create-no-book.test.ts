@@ -68,8 +68,8 @@ describe('algo.createTwap with no matching book (isolated PostgreSQL)', () => {
         if (old) return old;
         const result: IdentityOperationDecision =
           mode === 'grant'
-            ? { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() }
-            : { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() };
+            ? { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-06-01T00:00:00.000Z' }
+            : { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: '2026-06-01T00:00:00.000Z' };
         identityRows.set(key, result);
         return result;
       },
