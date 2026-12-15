@@ -5,7 +5,7 @@ export function QuotePicker({ quotes, quote, onQuote }: { quotes: readonly strin
   const { t } = coinCopy.useCopy();
   if (quotes.length < 2) return null;
   return (
-    <div className="coin-quote" data-testid="quote-pill">
+    <div style={{ minInlineSize: 0 }} data-testid="quote-pill">
       <ChooseField
         label={t('Price in {quote}', { quote })}
         options={quotes.map((option) => ({ value: option, label: option }))}

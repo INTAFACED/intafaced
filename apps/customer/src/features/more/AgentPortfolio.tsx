@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { marketName } from '../../data/market-name';
 import { z } from 'zod';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
@@ -207,7 +208,7 @@ function Planner({ agent }: { agent: OwnAgent }) {
               {p.orders.map((o) => (
                 <tr key={o.orderId} data-order-id={o.orderId}>
                   <td>{t(`side_${o.side}`)}</td>
-                  <td>{o.symbol}</td>
+                  <td>{marketName(o.symbol)}</td>
                   <td className="lt-num">{o.size}</td>
                   <td className="lt-num">
                     {o.price} {p.asset}
