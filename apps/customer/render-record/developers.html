@@ -287,7 +287,7 @@ call() {
   T=$(date +%s); N=$(openssl rand -hex 16)
   B=$(printf %s "$2" | openssl dgst -sha256 -r | cut -d' ' -f1)
   S=$(printf 'INTAFACED-REQ-V1\nPOST\n%s\n%s\n%s\n%s' "$1" "$T" "$N" "$B" |
-    openssl dgst -sha256 -hmac "$INTAFACED_SIGNING_SECRET" -r | cut -d' ' -f1)
+    openssl dgst -sha256 -hmac "$INTAFACED_API_SIGNING_SECRET" -r | cut -d' ' -f1)
   curl -X POST "$BASE$1" -d "$2" \
     -H "Authorization: Bearer $INTAFACED_API_KEY" \
     -H "Idempotency-Key: grid-148-01" \
