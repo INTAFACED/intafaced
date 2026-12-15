@@ -128,7 +128,7 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
     flaky = flakyLedger(memory);
     chain = new MemoryChain();
     rails = new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]);
-    quoteClock = () => new Date();
+    quoteClock = () => new Date('2040-01-01T00:00:00.000Z');
     quotes = new WithdrawalQuoteService({ sql, now: () => quoteClock() });
     await quotes.setPolicy('founder-a', { feeMode: 'on_top', ttlSeconds: 90 });
     await network('ethereum');
@@ -288,7 +288,7 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
     });
 
     it('an expired quote refuses withdrawal_quote.expired', async () => {
-      quoteClock = () => new Date(Date.now() - 91_000);
+      quoteClock = () => new Date('2020-01-01T00:00:00.000Z');
       await quote('q-old');
       expect(await codeOf(send(money(), 'w-1', 'q-old'))).toBe('withdrawal_quote.expired');
       await nothingHappened('q-old');
@@ -389,7 +389,7 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
       expect(await available()).toBe('300');
       expect(await feePot()).toBe('0');
       expect(await rows()).toMatchObject([{ status: 'failed', attempts: 1, fee: '1.500000000000000000' }]);
-      quoteClock = () => new Date(Date.now() + 3_600_000);
+      quoteClock = () => new Date('2040-01-01T01:00:00.000Z');
       const sent = await send(service, 'w-1', 'q-1');
       expect(sent).toMatchObject({ status: 'sent', attempts: 1, fee: FEE });
       expect(await available()).toBe('273.5');

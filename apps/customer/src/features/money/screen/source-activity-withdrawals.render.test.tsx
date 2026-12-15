@@ -4,24 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS } from './activity-filter';
 
 import { TestResourceProvider } from '../../../shared/resource';
+import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
 
 type VenueRead = (signal: AbortSignal) => Promise<{ ok: boolean; data?: unknown } | null>;
 const state = vi.hoisted(() => ({ venue: null as unknown, load: null as VenueRead | null, api: {} as Record<string, () => unknown> }));
 
-vi.mock('../../protocol', async (original) => {
-  const real = await original<typeof import('../../protocol')>();
-  return {
-    ...real,
-    WalletProvider: ({ children }: { children: unknown }) => children,
-    createVenueAccountApi: () => state.api,
-    usePolled: (load: VenueRead, key: string) => {
-      const venue = key.startsWith('activity:venue:');
-      if (venue) state.load = load;
-      return { data: venue ? state.venue : null, failure: null, reload: () => undefined };
-    },
-  };
-});
 vi.mock('../../trade', async (original) => {
   const real = await original<typeof import('../../trade')>();
   return {
@@ -48,9 +36,31 @@ function render(venue: unknown) {
   try {
     win.document.body.innerHTML = renderToString(
       <TestResourceProvider>
-        <TestSessionProvider value={{ api: {}, userId: 'TEST-user' }}>
-          <SourceActivity status={STATUS} filters={NO_FILTERS} asset={null} hidden={false} source="venue" includeOrders={false} />
-        </TestSessionProvider>
+        <TestWalletProvider value={{ status: 'connected', address: DEST }}>
+          <TestPolledProvider
+            value={(load, key) => {
+              const venue = key.startsWith('activity:venue:');
+              if (venue) state.load = load as VenueRead;
+              return { data: (venue ? state.venue : null) as never, failure: null, reload: () => undefined };
+            }}
+          >
+            <TestSessionProvider
+              value={{
+                api: {
+                  rest: (path: string) => {
+                    if (path.includes('/deposits')) return state.api.deposits?.();
+                    if (path.includes('/arrivals')) return state.api.arrivals?.();
+                    if (path.includes('/withdrawals')) return state.api.withdrawals?.();
+                    return Promise.resolve({ ok: true, data: { value: [], asOf: '2026-12-12T00:00:00.000Z' } });
+                  },
+                },
+                userId: 'TEST-user',
+              }}
+            >
+              <SourceActivity status={STATUS} filters={NO_FILTERS} asset={null} hidden={false} source="venue" includeOrders={false} />
+            </TestSessionProvider>
+          </TestPolledProvider>
+        </TestWalletProvider>
       </TestResourceProvider>,
     );
   } finally {

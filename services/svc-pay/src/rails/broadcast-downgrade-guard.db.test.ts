@@ -120,13 +120,12 @@ describe('outbound broadcast history downgrade protection', () => {
       );
 
       let blocked = false;
-      for (let i = 0; i < 200; i++) {
+      for (let i = 0; i < 2_000; i++) {
         const [state] = await sql<Array<{ count: number }>>`SELECT cardinality(pg_blocking_pids(${backend!.pid})) AS count`;
         if (Number(state?.count) > 0) {
           blocked = true;
           break;
         }
-        await sql`SELECT pg_sleep(0.01)`;
       }
       expect(blocked).toBe(true);
 
