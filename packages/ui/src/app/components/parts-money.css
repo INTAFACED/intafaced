@@ -991,6 +991,7 @@
 }
 .app-actsearch input {
   flex: 1;
+  min-block-size: var(--app-hit);
   min-inline-size: 0;
   padding: 0;
   border: 0;
@@ -1513,7 +1514,7 @@ dialog.app-sheet::backdrop {
   min-block-size: 0;
   box-shadow: none;
   field-sizing: content;
-  min-inline-size: 1ch;
+  min-inline-size: max(1ch, var(--app-hit));
   max-inline-size: 100%;
   padding: 0;
   border: 0;

@@ -76,6 +76,9 @@
   inline-size: var(--app-ic-s);
   block-size: var(--app-ic-s);
 }
+.app-scope h1[data-sr-only] {
+  font: inherit;
+}
 .app-num {
   font-variant-numeric: tabular-nums;
   font-weight: var(--app-w-figure);

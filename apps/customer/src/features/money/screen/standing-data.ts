@@ -104,9 +104,10 @@ export function pendingWithdrawals(read: WithdrawalsRead | null): VenueListedWit
   return (read?.value ?? []).filter((w) => w.status === 'pending');
 }
 
-export function movingPart(read: WithdrawalsRead | null): PartRead | null {
+export function movingPart({ data: read, failure }: { data: WithdrawalsRead | null; failure: unknown }): PartRead | null {
+  if (!read) return failure ? null : { state: 'reading' };
   const pending = pendingWithdrawals(read);
-  if (read === null || pending.length === 0) return null;
+  if (pending.length === 0) return null;
   return { state: 'read', asOf: read.asOf, rows: pending.map((w) => ({ asset: w.asset, amount: w.amount, key: `withdrawal:${w.nonce}` })) };
 }
 
@@ -233,7 +234,7 @@ export function useStanding(
   const { prices, failed } = useValuationPrices();
   const walletRead = walletPart(wallet);
   const venueRead = venuePart(venue);
-  const movingRead = movingPart(withdrawals.data);
+  const movingRead = movingPart(withdrawals);
   const partnerRead: PartRead | null =
     partner.state === 'none' ? null : partner.state === 'read' ? { state: 'read', asOf: partner.asOf, rows: partner.rows } : partner;
   const published = !failed && prices?.published ? prices : null;
