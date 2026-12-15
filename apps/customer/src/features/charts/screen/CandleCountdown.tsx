@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Candle } from '../../../data/types';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../shared/chart-drawing';
 import { boxColours } from '../../../shared/box-colours';
-import { useNowOnTheSecond } from '../../../shared/outside';
+import { useNow } from '../../../shared/outside';
 import type { ChartInterval } from '../../trade';
 import { stepOf } from '../../trade';
 import { countdownText, secondsToClose } from './candle-countdown';
@@ -109,7 +109,7 @@ function Countdown({
   pin: Pin | null;
 }) {
   const { t } = chartsCopy.useCopy();
-  const now = useNowOnTheSecond(offsetMs);
+  const now = useNow(1000);
   const element = useRef<HTMLSpanElement>(null);
   const place = () => {
     const el = element.current;
