@@ -1,7 +1,4 @@
 import { API_VERSION_HEADER, LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
-import { API_KEY_ENV } from '../../shared/api-key-env';
-
-const { key: KEY, signingSecret: SECRET } = API_KEY_ENV;
 
 export const SAMPLE_LANGUAGES = ['curl', 'python', 'js'] as const;
 export type SampleLanguage = (typeof SAMPLE_LANGUAGES)[number];
@@ -12,9 +9,9 @@ call() {
   T=$(date +%s); N=$(openssl rand -hex 16)
   B=$(printf %s "$2" | openssl dgst -sha256 -r | cut -d' ' -f1)
   S=$(printf 'INTAFACED-REQ-V1\\nPOST\\n%s\\n%s\\n%s\\n%s' "$1" "$T" "$N" "$B" |
-    openssl dgst -sha256 -hmac "$${SECRET}" -r | cut -d' ' -f1)
+    openssl dgst -sha256 -hmac "$INTAFACED_API_SIGNING_SECRET" -r | cut -d' ' -f1)
   curl -X POST "$BASE$1" -d "$2" \\
-    -H "Authorization: Bearer $${KEY}" \\
+    -H "Authorization: Bearer $INTAFACED_API_KEY" \\
     -H "Idempotency-Key: grid-148-01" \\
     -H "Content-Type: application/json" \\
     -H "${API_VERSION_HEADER}: ${LATEST_API_VERSION}" \\
@@ -48,9 +45,9 @@ def call(path, body):
     at, nonce = str(int(time.time())), secrets.token_hex(16)
     digest = hashlib.sha256(raw.encode()).hexdigest()
     text = "\\n".join(["INTAFACED-REQ-V1", "POST", path, at, nonce, digest])
-    secret = os.environ["${SECRET}"].encode()
+    secret = os.environ["INTAFACED_API_SIGNING_SECRET"].encode()
     reply = requests.post(BASE + path, data=raw, headers={
-        "Authorization": "Bearer " + os.environ["${KEY}"],
+        "Authorization": "Bearer " + os.environ["INTAFACED_API_KEY"],
         "Idempotency-Key": "grid-148-01",
         "Content-Type": "application/json",
         "${API_VERSION_HEADER}": "${LATEST_API_VERSION}",
@@ -95,14 +92,14 @@ async function call(path, body) {
     method: 'POST',
     body: raw,
     headers: {
-      authorization: 'Bearer ' + env.${KEY},
+      authorization: 'Bearer ' + env.INTAFACED_API_KEY,
       'idempotency-key': 'grid-148-01',
       'content-type': 'application/json',
       '${API_VERSION_HEADER}': '${LATEST_API_VERSION}',
       'x-intafaced-request-timestamp': at,
       'x-intafaced-request-nonce': nonce,
       'x-intafaced-request-signature':
-        createHmac('sha256', env.${SECRET}).update(text).digest('hex'),
+        createHmac('sha256', env.INTAFACED_API_SIGNING_SECRET).update(text).digest('hex'),
     },
   });
   if (!reply.ok) throw new Error(await reply.text());
