@@ -4,7 +4,6 @@ export {
   marketName,
   sharedNames,
   venueNote,
-  fmtUsd,
   classifyRefusal,
   refusalCopy,
   useActivity,

@@ -1,7 +1,7 @@
 import { defineCopy, type CopyMessage } from '../../../shared/i18n';
 
 const en = {
-  lede: 'Let an agent or your own AI assistant trade for you, inside limits you set and can revoke.',
+  lede: 'Run agents within your revocable limits.',
   readAt: 'Read {time}',
   hide: 'Hide figures',
   show: 'Show figures',
@@ -11,7 +11,7 @@ const en = {
   refusedToday: 'Refused today',
   emptyLabel: 'Agents',
   emptyTitle: 'No agents yet',
-  emptyBody: 'Pick a template, or connect your own AI assistant. You set the limits; you can revoke them.',
+  emptyBody: 'Pick a template or connect your assistant. Revoke anytime.',
   neverDo: 'What an agent can never do',
   neverDoValue: 'Withdraw or move money out',
   whoSets: 'Who sets its limits',
@@ -58,9 +58,9 @@ const en = {
   feedTitle: 'Agent activity',
   allActivity: 'All activity',
   feedEmpty: 'No agent activity yet',
-  feedEmptySub: 'Every request, refusal and change an agent makes lands here.',
+  feedEmptySub: 'Requests, refusals and changes appear here.',
   newAgent: 'New agent',
-  newIntro: 'Start from a template. Choosing one makes a new draft for you; nothing runs and nothing is charged.',
+  newIntro: 'Pick a template to start a draft; nothing runs or charges.',
   chosen: 'Chosen',
   makeDraft: 'Make a draft from {name}',
   makeBlank: 'Make a blank draft',

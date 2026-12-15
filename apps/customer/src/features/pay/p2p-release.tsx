@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { displayAmount } from '../../shared/money';
+import { num } from '../../data/figures';
 import { formatDateTime } from './portal/ui/format';
 import { StepUpConfirm } from '../money';
 import { payCopy } from './copy';
@@ -145,7 +145,7 @@ function ReleaseChecklist({
       <legend>{t('checklist')}</legend>
       {CHECKS.map((key) => (
         <Checkbox key={key} checked={checks[key]} onCheckedChange={(checked) => onChange((current) => ({ ...current, [key]: checked }))}>
-          {key === 'amountMatches' ? t('amountMatches', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency }) : t(key)}
+          {key === 'amountMatches' ? t('amountMatches', { amount: num.asSent(trade.fiatAmount), currency: trade.fiatCurrency }) : t(key)}
         </Checkbox>
       ))}
     </fieldset>

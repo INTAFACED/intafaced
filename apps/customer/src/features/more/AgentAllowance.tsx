@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { z } from 'zod';
+import { marketName } from '../../data/market-name';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import { Button, Select, Text } from '@intafaced/ui/lit';
@@ -321,7 +322,7 @@ function AskAgent({ agent, base, onOrdered }: { agent: OwnAgent; base: string; o
             </div>
             <div>
               <dt>{t('market')}</dt>
-              <dd>{p.symbol}</dd>
+              <dd>{marketName(p.symbol)}</dd>
             </div>
             <div>
               <dt>{t('orderType')}</dt>
@@ -356,7 +357,7 @@ function AskAgent({ agent, base, onOrdered }: { agent: OwnAgent; base: string; o
         <DataTable label={t('ordersTable')} headers={[t('market'), t('side'), t('size'), t('price'), t('colState'), t('signedBy')]}>
           {listed.map((o) => (
             <tr key={o.orderId}>
-              <td>{o.symbol}</td>
+              <td>{marketName(o.symbol)}</td>
               <td>{t(`side_${o.side}`)}</td>
               <td className="lt-num">{o.size}</td>
               <td className="lt-num">{o.price}</td>

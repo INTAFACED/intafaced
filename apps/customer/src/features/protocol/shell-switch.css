@@ -10,7 +10,7 @@
     line-height: var(--lit-type-label-line);
   }
   .web3-switch a {
-    padding: var(--if-space-1) var(--if-space-3);
+    padding: calc(var(--lit-gap-item) * 0.5) var(--lit-gap-item);
     color: var(--lit-text-2);
     text-decoration: none;
   }
