@@ -75,7 +75,7 @@ function linkPort(sql: Sql): InvoiceLinkPort {
           ${formatAmount(input.amount ?? 1n)},
           ${input.currency ?? null},
           ${input.maxUses ?? null},
-          ${new Date(Date.now() + 86_400_000)}
+          ${new Date('2099-01-01T00:00:00.000Z')}
         )
         RETURNING id, token_prefix, expires_at, max_uses`;
       const row = rows[0]!;

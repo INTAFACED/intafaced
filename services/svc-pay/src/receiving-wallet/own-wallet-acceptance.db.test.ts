@@ -194,7 +194,7 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
                 pay.checkout_sessions, pay.payment_links, pay.settlements, pay.payment_events, pay.payments, pay.payment_profiles,
                 pay.merchants RESTART IDENTITY CASCADE`,
     );
-    clockNow = new Date();
+    clockNow = new Date('2040-01-01T00:00:00.000Z');
     approvals = createStepUpBook();
     ledger = new MemoryLedger();
     posts = [];
@@ -598,8 +598,8 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
       decide: async ({ intent }) => {
         decisions += 1;
         return allow
-          ? { status: 'granted', intent, grantId: crypto.randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() }
-          : { status: 'cancelled', intent, code: 'auth.account_frozen', decidedAt: new Date().toISOString() };
+          ? { status: 'granted', intent, grantId: crypto.randomUUID(), identityVersion: '0', decidedAt: '2040-01-01T00:00:00.000Z' }
+          : { status: 'cancelled', intent, code: 'auth.account_frozen', decidedAt: '2040-01-01T00:00:00.000Z' };
       },
     };
     const pay = service({ identityOperationAdmission: identity });
@@ -1090,7 +1090,7 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
     ]);
     await sql`
       UPDATE pay.merchant_receiving_wallets
-         SET pending_activates_at = ${new Date(Date.now() - 1_000)}
+         SET pending_activates_at = ${new Date('2020-01-01T00:00:00.000Z')}
        WHERE merchant_id = ${merchant.id}`;
     const p2Id = crypto.randomUUID();
     await sql`
