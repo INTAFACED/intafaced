@@ -6,6 +6,7 @@ import {
   coinOf,
   fillParts,
   orderLines,
+  perpTurn,
   VENUE_ACCOUNT,
   WALLET_ACCOUNT,
   type LineState,
@@ -17,7 +18,7 @@ import type { ActivityGroup } from './activity-view';
 import { groupInAsset, titleOf as bankTitleOf } from './activity-view';
 import type { activityPageCopy } from './activity-page-copy';
 import type { moneyCopy } from './copy';
-import { add, dec, str, sub, SCALE, type Scaled } from '../../../data/decimal';
+import { add, dec, str, SCALE, type Scaled } from '../../../data/decimal';
 import type { ActivityItem } from './deps';
 
 type Zone = Preferences['timeZone'];
@@ -113,21 +114,6 @@ function feeWords(list: readonly Money[], t: T, none: string): string {
     )
     .join(' · ');
 }
-type Turn = 'opened' | 'added' | 'reduced' | 'closed' | 'turned';
-
-function perpTurn(records: readonly VenueFillRecord[]): { side: 'long' | 'short'; turn: Turn } | null {
-  const ordered = [...records].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.fillId.localeCompare(b.fillId));
-  const first = ordered[0];
-  if (!first || first.positionBefore === undefined) return null;
-  const before = signed(first.positionBefore);
-  const after = ordered.reduce((held, r) => (r.side === 'buy' ? add(held, signed(r.size)) : sub(held, signed(r.size))), before);
-  const side = (value: Scaled) => (value > 0n ? ('long' as const) : ('short' as const));
-  if (before === 0n) return after === 0n ? null : { side: side(after), turn: 'opened' };
-  if (after === 0n) return { side: side(before), turn: 'closed' };
-  if (before > 0n !== after > 0n) return { side: side(after), turn: 'turned' };
-  return { side: side(before), turn: abs(after) > abs(before) ? 'added' : 'reduced' };
-}
-
 const CHIP_OF: Partial<Record<string, Exclude<Chip, 'all'>>> = {
   trade: 'trades',
   convert: 'trades',
