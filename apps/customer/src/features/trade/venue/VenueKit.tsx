@@ -79,7 +79,10 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
         {t('Venue')}: {status.venue.displayName}
       </p>
       <p data-testid="venue-trading-mode">
-        {t('Trading mode')}: {t('Trading mode line', { venue: status.venue.displayName })}
+        {t('Trading mode')}:{' '}
+        {t(status.tradesSignedBy === 'session_key' ? 'Trading mode line session' : 'Trading mode line', {
+          venue: status.venue.displayName,
+        })}
       </p>
       {feeLine ? <p data-testid="venue-fee-line">{feeLine}</p> : null}
       <EmailProofNotice />
