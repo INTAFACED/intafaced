@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,9 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade/futures">Trade</a>
 <a href="/money">Money</a>
-<a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +41,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -69,7 +65,7 @@
 <div class="app-grid">
 <div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">Settings</h1>
-<span class="app-label app-t2">Each choice is saved as you make it.</span>
+<span class="app-label app-t2">Changes save automatically.</span>
 </div>
 <div class="app-c12" data-view-sync="not-saved">
 <section class="app-banner" role="status">
@@ -86,7 +82,7 @@
 </section>
 </div>
 <div class="app-c6 app-stack app-stack--col">
-<section class="app-panel" id="view-display">
+<section class="app-ledger-list" id="view-display">
 <div class="app-panel__head">
 <h2 class="app-head">General</h2>
 </div>
@@ -101,7 +97,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name" id="_r_2_-name">Display currency</span>
-<span class="app-row__sub" id="_r_2_-sub">Home and Money show values in it</span>
+<span class="app-row__sub" id="_r_2_-sub">Home and Money</span>
 </span>
 <span class="app-row__end">
 <span class="app-label app-t2">USD</span>
@@ -150,7 +146,7 @@
 </li>
 </ul>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Appearance</h2>
 </div>
@@ -174,7 +170,7 @@
 <span class="app-row__main">
 <span class="app-row__name" id="_r_4_-name">Language</span>
 <span class="app-row__sub" id="_r_4_-sub">
-<span lang="en" dir="ltr" data-i18n="customer.account.view.published.translations.are.used.where.available.new">Anything not translated is shown in English.</span>
+<span lang="en" dir="ltr" data-i18n="customer.account.view.published.translations.are.used.where.available.new">Missing translations use English.</span>
 </span>
 </span>
 <span class="app-row__end">
@@ -197,7 +193,7 @@
 </li>
 </ul>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Money</h2>
 </div>
@@ -234,7 +230,7 @@
 </p>
 </div>
 <div class="app-c6 app-stack app-stack--col">
-<section class="app-panel" id="view-trading">
+<section class="app-ledger-list" id="view-trading">
 <div class="app-panel__head">
 <h2 class="app-head">Charts and trading</h2>
 </div>
@@ -345,7 +341,7 @@
 </li>
 </ul>
 </section>
-<section class="app-panel" id="settings-ways">
+<section class="app-ledger-list" id="settings-ways">
 <div class="app-panel__head">
 <h2 class="app-head">Notifications</h2>
 <a class="app-link" href="/notifications?view=settings">By category</a>
