@@ -66,12 +66,24 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     writeView(browserStorage(), storageKey, next);
   };
 
-  useEventListener<KeyboardEvent>(window, 'keydown', (event) => {
-    if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
-    const target = event.target as HTMLElement | null;
-    if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+  useEventListener<KeyboardEvent>(document, 'keydown', (event) => {
+    if (
+      event.key !== '/' ||
+      event.defaultPrevented ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.isComposing ||
+      tableTop.current?.closest('[inert]')
+    )
+      return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, dialog, [role="dialog"]')))
+      return;
+    const field = document.getElementById(searchId);
+    if (!field) return;
     event.preventDefault();
-    document.getElementById(searchId)?.focus();
+    field.focus();
   });
 
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
@@ -242,7 +254,17 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('Search by coin or name')}
               icon={<Search size={16} aria-hidden="true" />}
-              onKeyDown={(event) => event.key === 'Escape' && setQuery('')}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                if (event.key === 'Escape') setQuery('');
+                if (event.key === 'ArrowDown') {
+                  const first = tableTop.current?.querySelector<HTMLAnchorElement>('tbody a[data-row-link]');
+                  if (first) {
+                    event.preventDefault();
+                    first.focus();
+                  }
+                }
+              }}
             />
           </ToolbarEnd>
         </div>

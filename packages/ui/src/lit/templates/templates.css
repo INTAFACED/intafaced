@@ -1955,7 +1955,8 @@ button.lt-tab:focus-visible {
   cursor: pointer;
 }
 
-.lt-table[role='grid'] tbody tr[data-row]:hover td {
+.lt-table[role='grid'] tbody tr[data-row]:hover td,
+.lt-table[data-phone='line'] tbody tr:has([data-row-link]:focus-visible) td {
   background: var(--lit-solid-bg-raised);
 }
 

@@ -1,3 +1,4 @@
+import { stepFocus } from '../../components/step-focus.js';
 import { Plane } from './collection.js';
 import { Icon, type IconName } from './icon.js';
 import { linkPress } from './link-press.js';
@@ -22,7 +23,13 @@ export function ActionBar<Id extends string>({
 }) {
   if (!actions.length) return null;
   return (
-    <Plane role="group" data-layer="glass" aria-label={label} className="app-actionbar">
+    <Plane
+      role="group"
+      data-layer="glass"
+      aria-label={label}
+      className="app-actionbar"
+      onKeyDown={(event) => stepFocus(event, 'button:enabled, a[href]', 'row')}
+    >
       {actions.map((a, i) => {
         const cls = a.tone === 'danger' ? 'app-act--danger' : a.tone === 'lime' || (!a.tone && i === 0) ? 'app-act--lime' : undefined;
         const body = (

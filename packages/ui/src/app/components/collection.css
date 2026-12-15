@@ -110,7 +110,7 @@ dialog.app-plane--glass,
   color: var(--app-text-3);
   cursor: not-allowed;
 }
-.app-actionbar > :is(button:enabled, a):not(.app-act--lime):hover {
+.app-actionbar > :is(button:enabled, a):not(.app-act--lime):is(:hover, :focus-visible) {
   background-color: var(--app-glass-edge);
 }
 .app-actionbar > *,

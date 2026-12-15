@@ -1,3 +1,4 @@
+import { stepFocus } from '../../components/step-focus.js';
 import * as React from 'react';
 import { ariaSortOf, nextSort, type SortState } from '../../components/table-logic.js';
 import { Skeleton } from './b2-basics.js';
@@ -99,7 +100,7 @@ export function GridTable<Row>({
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody onKeyDown={(event) => stepFocus(event, 'a[data-row-link]', 'column')}>
           {loading
             ? Array.from({ length: loadingRows }, (_, index) => (
                 <tr key={`ghost-${index}`} data-row="" data-ghost="">
