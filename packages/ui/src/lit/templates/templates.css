@@ -957,6 +957,15 @@
   flex-wrap: wrap;
 }
 
+@media (width < 48rem) {
+  .lt-link-alone,
+  .lt-actions > .lt-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--lit-control-h);
+  }
+}
+
 /* A field and the one button that acts on it (search, check): the field takes the row, the button sits on its
    baseline, beside it on a computer and under it when the row is too narrow. */
 .lt-field-row {

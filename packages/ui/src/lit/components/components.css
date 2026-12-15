@@ -1050,6 +1050,12 @@
   padding-inline: 12px;
   font-size: var(--lit-type-label-size);
 }
+@media (width < 48rem) {
+  [data-palette='titanium'] .lit-button[data-size='sm'] {
+    min-block-size: var(--app-hit);
+    min-inline-size: var(--app-hit);
+  }
+}
 .lit-button[data-size='sm'][data-flush] {
   margin-inline-start: -12px;
 }
