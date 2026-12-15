@@ -167,7 +167,11 @@ export function VenueSpotDesk({
   }
   const { timeZone, quickSizes } = usePreferences();
   const [dom, setDom] = useDeviceSetting<DomSetting>('trade-desk-dom', DEFAULT_DOM, isDomSetting);
-  const toggleDom = () => setDom((now) => ({ ...now, open: !now.open }));
+  const [domRevealed, setDomRevealed] = useState(false);
+  const toggleDom = () => {
+    if (!dom.open) setDomRevealed(true);
+    setDom((now) => ({ ...now, open: !now.open }));
+  };
   const closeDom = () => setDom((now) => ({ ...now, open: false }));
   const instant = useInstantPlacement();
   const [clickAmount, setClickAmount] = useState('');
@@ -290,7 +294,6 @@ export function VenueSpotDesk({
   const domPanel = dom.open ? (
     <VenueOrderFlow
       market={shown}
-      test={status.test}
       openOrders={account.openOrders.data?.value ?? null}
       zone={timeZone}
       setting={dom}
@@ -313,6 +316,7 @@ export function VenueSpotDesk({
       }
       cancelOne={cancel}
       onCancelled={account.reload}
+      reveal={domRevealed}
     />
   ) : null;
   const chartColumn = (

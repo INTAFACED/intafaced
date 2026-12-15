@@ -343,7 +343,6 @@ describe('the DOM: one-click close, my orders on the ladder and in the queue', (
     return (
       <VenueOrderFlow
         market={market}
-        test
         openOrders={[order]}
         zone="UTC"
         setting={{ open: true, columns: 'single', stepTicks: 1, minAmount: '', units: 'base', accumulate: false }}

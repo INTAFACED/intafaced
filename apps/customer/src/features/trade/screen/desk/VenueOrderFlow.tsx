@@ -41,7 +41,6 @@ const working = (o: VenueOrder) => o.status === 'open' || o.status === 'partiall
 
 interface Props {
   market: VenueMarket;
-  test: boolean;
   openOrders: readonly VenueOrder[] | null;
   zone: Preferences['timeZone'];
   setting: DomSetting;
@@ -52,6 +51,7 @@ interface Props {
   oneClick: ReactNode;
   cancelOne: (order: VenueOrder) => Promise<CancelOutcome>;
   onCancelled: () => void;
+  reveal?: boolean;
 }
 
 export function VenueOrderFlow({
@@ -66,6 +66,7 @@ export function VenueOrderFlow({
   oneClick,
   cancelOne,
   onCancelled,
+  reveal = false,
 }: Props) {
   const venue = useVenueApi();
   const flow = useMemo(() => flowMarketOf(market), [market]);
@@ -116,6 +117,7 @@ export function VenueOrderFlow({
       onClose={onClose}
       instant={instant}
       oneClick={oneClick}
+      reveal={reveal}
     />
   );
 }
