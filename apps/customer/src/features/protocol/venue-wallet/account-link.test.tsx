@@ -28,6 +28,7 @@ describe('a browser wallet and the account (the grant needs the account’s reco
       renderToStaticMarkup(<AccountLinkNote link={accountLinkOf([], ADDRESS, NOW, made('disconnected'))} href="/wallet/venue" t={t} />),
     ).not.toContain('Connected to your account');
     expect(accountLinkOf([], ADDRESS, NOW, made('blocked'))).toBe('blocked');
+    expect(accountLinkOf([conn({ status: 'expired' })], ADDRESS, NOW, made('expired'))).toBe('expired');
     expect(accountLinkOf([conn({ status: 'expired' })], ADDRESS, NOW, made('live'))).toBe('live');
     expect(accountLinkOf([conn({ status: 'blocked' })], ADDRESS, NOW, made('live'))).toBe('blocked');
     expect(accountLinkOf([conn({})], ADDRESS, NOW, { address: '0x' + 'cd'.repeat(20), status: 'disconnected' })).toBe('live');

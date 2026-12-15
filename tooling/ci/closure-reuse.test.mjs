@@ -5,8 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { evaluateClosure, isMainCiCode, isMetaGateInput, isMovedGlobalForCommit, targetedInfra } from './closure-reuse.mjs';
-import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests } from './workspace-graph.mjs';
+import {
+  evaluateClosure,
+  isMainCiCode,
+  isMetaGateInput,
+  isMovedGlobalForCommit,
+  isPrRunGreenForReuse,
+  parseMergedWithMain,
+  targetedInfra,
+  targetedShards,
+} from './closure-reuse.mjs';
+import { sliceShard } from './run-targeted-tests.mjs';
+import { affectedToolingTests, buildRepoImportGraph, loadWorkspace, reachTests, scopeFilesForGraph } from './workspace-graph.mjs';
 import { parse } from 'yaml';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -462,6 +472,52 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   assert.deepEqual(turboRuns({}), [warm]);
   assert.deepEqual(turboRuns({ FULL: 'true', BUILD_MODE: 'fallback' }), ['turbo run build typecheck', warm]);
   assert.deepEqual(turboRuns({ FULL: 'true', EVENT: 'pull_request' }), ['turbo run build typecheck']);
+  {
+    const runAffected = (buildList, tcList, diffFiles) => {
+      const dir = mkdtempSync(join(tmpdir(), 'build-step-aff-'));
+      writeFileSync(join(dir, 'pnpm'), '#!/bin/sh\necho "$*" >> "$PNPM_LOG"\n');
+      chmodSync(join(dir, 'pnpm'), 0o755);
+      writeFileSync(
+        join(dir, 'node'),
+        `#!/bin/sh\nif [ "$1" = "tooling/ci/ci-affected.mjs" ] && [ "$2" = "--build-filters" ]; then printf '%s\\n' ${buildList.map((x) => `'${x}'`).join(' ')}; exit 0; fi\nif [ "$1" = "tooling/ci/ci-affected.mjs" ] && [ "$2" = "--filters" ]; then printf '%s\\n' ${tcList.map((x) => `'${x}'`).join(' ')}; exit 0; fi\nexec "${process.execPath}" "$@"\n`,
+      );
+      chmodSync(join(dir, 'node'), 0o755);
+      writeFileSync(
+        join(dir, 'git'),
+        `#!/bin/sh\nif [ "$1" = "diff" ]; then printf '%s\\n' ${diffFiles.map((x) => `'${x}'`).join(' ')}; exit 0; fi\nexec /usr/bin/git "$@"\n`,
+      );
+      chmodSync(join(dir, 'git'), 0o755);
+      writeFileSync(join(dir, 'pnpm.log'), '');
+      execFileSync('bash', ['-c', buildStep], {
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          PATH: `${dir}:${process.env.PATH}`,
+          PNPM_LOG: join(dir, 'pnpm.log'),
+          RUNNER_TEMP: dir,
+          FULL: '',
+          AFFECTED: 'true',
+          BUILD_MODE: '',
+          MAIN_BASE: 'deadbeef',
+          EVENT: 'pull_request',
+        },
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+      return readFileSync(join(dir, 'pnpm.log'), 'utf8').trim().split('\n').filter(Boolean);
+    };
+    assert.deepEqual(
+      runAffected(['...[deadbeef]', './packages/ui', './apps/customer'], ['...[deadbeef]', './packages/ui'], ['apps/customer/src/a.tsx']),
+      ['turbo run build typecheck --filter=...[deadbeef] --filter=./packages/ui'],
+    );
+    assert.deepEqual(
+      runAffected(
+        ['...[deadbeef]', './apps/admin', './services/svc-trade', './services/svc-edge', './apps/customer'],
+        ['...[deadbeef]', './apps/admin'],
+        ['services/svc-trade/src/a.ts'],
+      ),
+      ['turbo run build --filter=./services/svc-edge', 'turbo run build typecheck --filter=...[deadbeef] --filter=./apps/admin'],
+    );
+  }
   const dry = (filters) =>
     JSON.parse(
       execFileSync('pnpm', ['turbo', 'run', 'build', ...filters, '--dry=json'], {
@@ -547,6 +603,7 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
     ['build_mode', ['reuse', 'none', 'targeted', 'fallback']],
     ['tests_mode', ['targeted', 'reuse', 'none']],
     ['targeted_bare', ['true', 'false']],
+    ['targeted_split', ['true', 'false']],
     ['tooling_mode', ['targeted', 'full', 'skip']],
   ]);
   const inlineStep = ciJobs.changes.steps.find((s) => s.id === 'inline');
@@ -579,15 +636,21 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
         `${what}: targeted tooling tests run exactly once`,
       );
     else assert(!toolingInline && !runs.includes('tooling-targeted'), `${what}: no targeted tooling tests`);
+    if (out.reused === '' && out.build_mode === 'targeted')
+      assert(runs.includes('build-targeted') && !runs.includes('build'), `${what}: targeted build runs build-targeted alone`);
+    if (out.reused === '' && out.build_mode === 'fallback')
+      assert(runs.includes('build') && !runs.includes('build-targeted'), `${what}: fallback build runs build alone`);
   }
-  for (const gitExit of ['0', '4']) {
-    const dir = stubDir();
-    writeFileSync(join(dir, 'git'), '#!/bin/bash\necho "git $*"; exit "${GIT_EXIT:-0}"\n');
-    chmodSync(join(dir, 'git'), 0o755);
-    runStep('Fill in the working tree', { GIT_EXIT: gitExit }, dir, 'gates');
-    const filled = runStep('The working tree is filled in', {}, dir, 'gates');
-    assert.equal(filled.status, Number(gitExit), 'gates: the install waits for the tree and fails with it');
-    assert.match(filled.stdout, /git sparse-checkout disable/, 'gates: the whole working tree is filled in');
+  for (const jobName of ['gates', 'changes']) {
+    for (const gitExit of ['0', '4']) {
+      const dir = stubDir();
+      writeFileSync(join(dir, 'git'), '#!/bin/bash\necho "git $*"; exit "${GIT_EXIT:-0}"\n');
+      chmodSync(join(dir, 'git'), 0o755);
+      runStep('Fill in the working tree', { GIT_EXIT: gitExit }, dir, jobName);
+      const filled = runStep('The working tree is filled in', {}, dir, jobName);
+      assert.equal(filled.status, Number(gitExit), `${jobName}: the install waits for the tree and fails with it`);
+      assert.match(filled.stdout, /git sparse-checkout disable/, `${jobName}: the whole working tree is filled in`);
+    }
   }
   const gateSteps = ciJobs.gates.steps.map((s) => s.name ?? s.run ?? s.uses);
   assert(
@@ -611,4 +674,435 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   const alone = inline({ TOOLING: 'false' });
   assert.deepEqual([alone.status, alone.out], [0, ['vitest=true']], 'the Vitest part alone');
   assert.doesNotMatch(alone.stdout, /tooling-tests\.mjs/, 'no tooling tests when none are targeted');
+});
+
+// Catches: docs/agent prose, journey CI scripts, look-pr, desk-perf, or pre-push edits falling back to 46-shard full runs on main, or failing to run a Vitest test that reads a narrowed tooling file.
+test('narrowed tooling and docs resolve to exact Vitest readers instead of full fallback, and fail closed on planted readers', () => {
+  const files = [
+    'apps/customer/package.json',
+    'apps/customer/src/perps.ts',
+    'apps/customer/src/perps.test.ts',
+    'apps/customer/src/other.ts',
+    'apps/customer/src/other.test.ts',
+  ];
+  const content = {
+    'apps/customer/package.json': JSON.stringify({ name: '@intafaced/customer', scripts: { test: 'vitest', typecheck: 'tsc' } }),
+    'apps/customer/src/perps.ts': 'export const p = 1;',
+    'apps/customer/src/perps.test.ts': "import './perps';",
+    'apps/customer/src/other.ts': 'export const o = 1;',
+    'apps/customer/src/other.test.ts': "import './other';",
+  };
+  const graph = buildRepoImportGraph({ files, read: (f) => content[f] ?? '' });
+  const okPr = { ok: true, pr: { number: 77 }, runId: 1777, testsBase: 'b0' };
+  const readerFiles = { 'tooling/ci/desk-perf/desk-perf.mjs': ['apps/customer/src/perps.test.ts'] };
+  const nonVitestIgnored = new Set(['.github/workflows/look-pr.yml', 'tooling/ci/desk-perf/desk-perf.test.mjs']);
+
+  const disjointDesk = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h1',
+        parent: 'p0',
+        files: ['.github/workflows/look-pr.yml', 'tooling/ci/desk-perf/desk-perf.mjs', 'tooling/ci/desk-perf/desk-perf.test.mjs'],
+        prInfo: okPr,
+        movedFiles: ['apps/customer/src/other.ts'],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['.github/workflows/look-pr.yml', 'tooling/ci/desk-perf/desk-perf.mjs', 'tooling/ci/desk-perf/desk-perf.test.mjs'],
+    classification: { full: false, affected: true, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored,
+    readerFiles,
+  });
+  assert.equal(disjointDesk.testsMode, 'reuse');
+  assert.equal(disjointDesk.buildMode, 'targeted');
+  assert.deepEqual(disjointDesk.targetedBuildDirs, ['apps/customer']);
+
+  const collidingDesk = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h2',
+        parent: 'p0',
+        files: ['tooling/ci/desk-perf/desk-perf.mjs'],
+        prInfo: okPr,
+        movedFiles: ['apps/customer/src/perps.ts'],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/desk-perf/desk-perf.mjs'],
+    classification: { full: false, affected: true, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored,
+    readerFiles,
+  });
+  assert.equal(collidingDesk.testsMode, 'targeted');
+  assert.deepEqual(collidingDesk.targetedTests, ['apps/customer/src/perps.test.ts']);
+
+  const directDesk = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h3',
+        parent: 'p0',
+        files: ['.github/workflows/look-pr.yml', 'tooling/ci/desk-perf/desk-perf.mjs'],
+        prInfo: { ok: false, why: 'no PR run' },
+        movedFiles: null,
+        prBlobsVerified: false,
+      },
+    ],
+    diffFromBase: ['.github/workflows/look-pr.yml', 'tooling/ci/desk-perf/desk-perf.mjs'],
+    classification: { full: false, affected: true, rust: false },
+    graph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored,
+    readerFiles,
+  });
+  assert.equal(directDesk.testsMode, 'targeted');
+  assert.deepEqual(directDesk.targetedTests, ['apps/customer/src/perps.test.ts']);
+
+  const agentTooling = affectedToolingTests(['AGENTS.md', 'docs/agents/testing.md', '.claude/agents/explore.md'], ROOT);
+  assert.equal(agentTooling.mode, 'targeted');
+  assert.ok(agentTooling.files.includes('tooling/scripts/truth-check.test.mjs'), 'AGENTS.md still runs truth-check.test.mjs');
+  assert.ok(agentTooling.files.includes('tooling/scripts/agent-models.test.mjs'), '.claude/agents/* still runs agent-models.test.mjs');
+
+  const directZeroTests = evaluateClosure({
+    baseSha: 'b0',
+    commits: [
+      { sha: 'h4', parent: 'p0', files: ['apps/customer/src/other.ts'], prInfo: { ok: false }, movedFiles: null, prBlobsVerified: false },
+    ],
+    diffFromBase: ['apps/customer/src/other.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph: buildRepoImportGraph({ files: ['apps/customer/package.json', 'apps/customer/src/other.ts'], read: (f) => content[f] ?? '' }),
+    ws,
+    crossReads: [],
+    nonVitestIgnored: new Set(),
+    readerFiles: {},
+  });
+  assert.equal(directZeroTests.testsMode, 'none');
+  assert.equal(directZeroTests.buildMode, 'targeted');
+  assert.deepEqual(directZeroTests.targetedBuildDirs, ['apps/customer']);
+
+  assert.deepEqual(targetedShards(Array.from({ length: 24 }, (_, i) => `t${i}.test.ts`)), ['1/1']);
+  assert.deepEqual(targetedShards(Array.from({ length: 25 }, (_, i) => `t${i}.test.ts`)), ['1/2', '2/2']);
+  assert.deepEqual(targetedShards(Array.from({ length: 73 }, (_, i) => `t${i}.test.ts`)), ['1/3', '2/3', '3/3']);
+  for (const n of [1, 25, 48, 75]) {
+    const items = Array.from({ length: n }, (_, i) => `apps/customer/src/f${String(i).padStart(3, '0')}.test.ts`);
+    const shards = targetedShards(items);
+    const covered = shards.flatMap((s) => sliceShard(items, s)).sort();
+    assert.deepEqual(covered, [...items].sort(), `all ${n} files covered exactly once across ${shards.length} shard(s)`);
+  }
+  assert.throws(() => sliceShard(['a.test.ts'], '3/2'), /out-of-range/);
+
+  const scopedList = scopeFilesForGraph(
+    ['apps/customer/package.json', 'apps/customer/src/a.ts', 'services/svc-tax/package.json', 'services/svc-tax/src/x.ts'],
+    ['apps/customer'],
+  );
+  assert.deepEqual(scopedList, ['apps/customer/package.json', 'apps/customer/src/a.ts', 'services/svc-tax/package.json']);
+
+  const trulyDisjointTooling = evaluateClosure({
+    baseSha: 'b0',
+    commits: [
+      {
+        sha: 'h5a',
+        parent: 'p1',
+        files: ['tooling/ci/a.mjs'],
+        prInfo: { ok: true, runId: 499, pr: { number: 15869 }, testsBase: 'p0', gatesOk: true, gatesBase: 'p0', toolingOk: true },
+        movedFiles: ['tooling/ci/b.mjs'],
+        toolingMovedFiles: ['tooling/ci/b.mjs'],
+        exactTreeMatch: false,
+        exactGatesTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/a.mjs'],
+    classification: { full: false, affected: false, rust: false },
+    graph: null,
+    ws: null,
+    crossReads: [],
+    toolingTarget: { mode: 'full', files: [] },
+    toolingTargetsOf: (fs) => ({
+      mode: 'targeted',
+      files: fs.includes('tooling/ci/a.mjs') ? ['tooling/ci/a.test.mjs'] : ['tooling/ci/b.test.mjs'],
+    }),
+  });
+  assert.equal(trulyDisjointTooling.toolingMode, 'skip', 'disjoint tooling changes skip tooling tests');
+  const toolingTargetsOf = (fs) => affectedToolingTests(fs, ROOT, { maxTargeted: Number.POSITIVE_INFINITY });
+  const narrowTooling = evaluateClosure({
+    baseSha: 'b0',
+    commits: [
+      {
+        sha: 'h5',
+        parent: 'p1',
+        files: ['tooling/ci/proven-steps.json'],
+        prInfo: { ok: true, runId: 500, pr: { number: 15869 }, testsBase: 'p0', gatesOk: true, gatesBase: 'p0', toolingOk: true },
+        movedFiles: ['tooling/ci/look-gate/look-gate.mjs'],
+        toolingMovedFiles: ['tooling/ci/look-gate/look-gate.mjs'],
+        exactTreeMatch: false,
+        exactGatesTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/proven-steps.json'],
+    classification: { full: false, affected: false, rust: false },
+    graph: null,
+    ws: null,
+    crossReads: [],
+    toolingTarget: { mode: 'full', files: [] },
+    toolingTargetsOf,
+  });
+  assert.equal(narrowTooling.toolingMode, 'targeted', 'proven-steps.json moved past look-gate.mjs narrows instead of full 4-shard tooling');
+  assert.ok(narrowTooling.toolingFiles.length <= 5, `expected <= 5 intersecting tooling tests, got ${narrowTooling.toolingFiles.length}`);
+  assert.ok(!narrowTooling.toolingFiles.includes('tooling/ci/look-gate/look-gate.test.mjs'));
+  const collidingTooling = evaluateClosure({
+    baseSha: 'b0',
+    commits: [
+      {
+        sha: 'h6',
+        parent: 'p1',
+        files: ['tooling/ci/look-gate/look-gate.mjs'],
+        prInfo: { ok: true, runId: 501, pr: { number: 15870 }, testsBase: 'p0', gatesOk: true, gatesBase: 'p0', toolingOk: true },
+        movedFiles: ['tooling/ci/look-gate/look-gate.test.mjs'],
+        toolingMovedFiles: ['tooling/ci/look-gate/look-gate.test.mjs'],
+        exactTreeMatch: false,
+        exactGatesTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/look-gate/look-gate.mjs'],
+    classification: { full: false, affected: false, rust: false },
+    graph: null,
+    ws: null,
+    crossReads: [],
+    toolingTarget: { mode: 'full', files: [] },
+    toolingTargetsOf,
+  });
+  assert.equal(collidingTooling.toolingMode, 'targeted', 'colliding look-gate edits still run their overlapping tooling test');
+  assert.ok(collidingTooling.toolingFiles.includes('tooling/ci/look-gate/look-gate.test.mjs'));
+
+  assert.equal(isPrRunGreenForReuse({ status: 'completed', conclusion: 'success' }, []), true);
+  assert.equal(
+    isPrRunGreenForReuse({ status: 'in_progress', conclusion: null }, [
+      { name: 'Affected tests', status: 'completed', conclusion: 'success' },
+      { name: 'Merged with main', status: 'completed', conclusion: 'success' },
+      { name: 'CI jobs', status: 'completed', conclusion: 'success' },
+      { name: 'Start the seal', status: 'in_progress', conclusion: null },
+    ]),
+    true,
+    'in-progress PR run whose only remaining job is Start the seal with CI jobs green is reusable',
+  );
+  assert.equal(
+    isPrRunGreenForReuse({ status: 'in_progress', conclusion: null }, [
+      { name: 'Tests (12/46)', status: 'in_progress', conclusion: null },
+      { name: 'CI jobs', status: 'completed', conclusion: 'success' },
+      { name: 'Start the seal', status: 'in_progress', conclusion: null },
+    ]),
+    false,
+    'planted fault: in-progress test job must never be reused',
+  );
+  assert.equal(
+    isPrRunGreenForReuse({ status: 'in_progress', conclusion: null }, [
+      { name: 'Tests (12/46)', status: 'completed', conclusion: 'failure' },
+      { name: 'CI jobs', status: 'completed', conclusion: 'success' },
+      { name: 'Start the seal', status: 'in_progress', conclusion: null },
+    ]),
+    false,
+    'planted fault: failed test job must never be reused',
+  );
+  assert.equal(
+    isPrRunGreenForReuse({ status: 'in_progress', conclusion: null }, [
+      { name: 'Affected tests', status: 'completed', conclusion: 'success' },
+      { name: 'Start the seal', status: 'in_progress', conclusion: null },
+    ]),
+    false,
+    'planted fault: missing completed CI jobs must never be reused',
+  );
+
+  const aSha = 'a'.repeat(40);
+  const bSha = 'b'.repeat(40);
+  assert.deepEqual(
+    parseMergedWithMain(
+      `main moved from ${aSha} to ${bSha} since this change was tested\nthe change and main as it is now pass together\n`,
+    ),
+    { from: aSha, base: bSha },
+  );
+  assert.deepEqual(
+    parseMergedWithMain(
+      `main moved from ${aSha} to ${bSha} since this change was tested\nboth reach 0 test files, 0 browser specs and the types of nothing\n`,
+    ),
+    { from: aSha, base: bSha },
+  );
+  assert.equal(
+    parseMergedWithMain(
+      `main moved from ${aSha} to ${bSha} since this change was tested\n::notice title=Main fails this alone::x\nthe change and main as it is now pass together\n`,
+    ),
+    null,
+    'planted fault: excused Merged with main failures must not advance testsBase',
+  );
+  assert.equal(
+    parseMergedWithMain(`main moved from ${aSha} to ${bSha} since this change was tested\n2 failed together\n`),
+    null,
+    'planted fault: failed Merged with main must not advance testsBase',
+  );
+
+  const mergedContent = {
+    'apps/customer/package.json': JSON.stringify({ name: '@intafaced/customer', dependencies: { '@intafaced/ui': 'workspace:*' } }),
+    'apps/customer/src/perps.ts': 'export const perps = 1;',
+    'apps/customer/src/perps.test.ts': "import { perps } from './perps'; export const t = perps;",
+    'services/svc-ledger/package.json': JSON.stringify({ name: '@intafaced/svc-ledger', dependencies: {} }),
+    'services/svc-ledger/src/ledger.ts': 'export const ledger = 1;',
+    'services/svc-ledger/src/ledger.test.ts': "import { ledger } from './ledger'; export const t = ledger;",
+  };
+  const mergedGraph = buildRepoImportGraph({ files: Object.keys(mergedContent), read: (f) => mergedContent[f] ?? '' });
+  const mergedCovered = new Set(['apps/customer', 'packages/ui']);
+
+  const mergedReuse = evaluateClosure({
+    baseSha: 'p1',
+    commits: [
+      {
+        sha: 'h7',
+        parent: 'p1',
+        files: ['apps/customer/src/perps.test.ts'],
+        prInfo: {
+          ok: true,
+          runId: 601,
+          pr: { number: 15877 },
+          testsBase: 'p0',
+          mergedBase: 'p1',
+          gatesOk: true,
+          gatesBase: 'p0',
+          toolingOk: true,
+        },
+        movedFiles: ['apps/customer/src/perps.ts'],
+        mergedCoveredDelta: ['apps/customer/src/perps.ts'],
+        postMergedMovedFiles: [],
+        mergedBlobsVerified: true,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['apps/customer/src/perps.test.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph: mergedGraph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored: new Set(),
+    readerFiles: {},
+    mergedCoveredPkgs: mergedCovered,
+  });
+  assert.equal(mergedReuse.testsMode, 'reuse', 'Merged with main clean pass on apps/customer reuses without re-running');
+  assert.equal(mergedReuse.buildMode, 'reuse');
+
+  const mergedOutsideService = evaluateClosure({
+    baseSha: 'p1',
+    commits: [
+      {
+        sha: 'h8',
+        parent: 'p1',
+        files: ['services/svc-ledger/src/ledger.test.ts'],
+        prInfo: {
+          ok: true,
+          runId: 602,
+          pr: { number: 15878 },
+          testsBase: 'p0',
+          mergedBase: 'p1',
+          gatesOk: true,
+          gatesBase: 'p0',
+          toolingOk: true,
+        },
+        movedFiles: ['services/svc-ledger/src/ledger.ts'],
+        mergedCoveredDelta: ['services/svc-ledger/src/ledger.ts'],
+        postMergedMovedFiles: [],
+        mergedBlobsVerified: true,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['services/svc-ledger/src/ledger.test.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph: mergedGraph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored: new Set(),
+    readerFiles: {},
+    mergedCoveredPkgs: mergedCovered,
+  });
+  assert.equal(mergedOutsideService.testsMode, 'targeted', 'planted fault: service outside merged-tests coverage still runs interaction');
+  assert.deepEqual(mergedOutsideService.targetedTests, ['services/svc-ledger/src/ledger.test.ts']);
+
+  const mergedConfigDelta = evaluateClosure({
+    baseSha: 'p1',
+    commits: [
+      {
+        sha: 'h9',
+        parent: 'p1',
+        files: ['apps/customer/src/perps.test.ts'],
+        prInfo: {
+          ok: true,
+          runId: 603,
+          pr: { number: 15879 },
+          testsBase: 'p0',
+          mergedBase: 'p1',
+          gatesOk: true,
+          gatesBase: 'p0',
+          toolingOk: true,
+        },
+        movedFiles: ['apps/customer/package.json'],
+        mergedCoveredDelta: ['apps/customer/package.json'],
+        postMergedMovedFiles: [],
+        mergedBlobsVerified: true,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['apps/customer/src/perps.test.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph: mergedGraph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored: new Set(),
+    readerFiles: {},
+    mergedCoveredPkgs: mergedCovered,
+  });
+  assert.equal(mergedConfigDelta.testsMode, 'targeted', 'planted fault: package config in mergedCoveredDelta must not be skipped');
+
+  const mergedUnverified = evaluateClosure({
+    baseSha: 'p1',
+    commits: [
+      {
+        sha: 'h10',
+        parent: 'p1',
+        files: ['apps/customer/src/perps.test.ts'],
+        prInfo: {
+          ok: true,
+          runId: 604,
+          pr: { number: 15880 },
+          testsBase: 'p0',
+          mergedBase: 'p1',
+          gatesOk: true,
+          gatesBase: 'p0',
+          toolingOk: true,
+        },
+        movedFiles: ['apps/customer/src/perps.ts'],
+        mergedCoveredDelta: ['apps/customer/src/perps.ts'],
+        postMergedMovedFiles: [],
+        mergedBlobsVerified: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['apps/customer/src/perps.test.ts'],
+    classification: { full: false, affected: true, rust: false },
+    graph: mergedGraph,
+    ws,
+    crossReads: [],
+    nonVitestIgnored: new Set(),
+    readerFiles: {},
+    mergedCoveredPkgs: mergedCovered,
+  });
+  assert.equal(mergedUnverified.testsMode, 'targeted', 'planted fault: unverified merged tree must not skip interaction');
 });

@@ -46,7 +46,7 @@ export const journalTradesCopy = defineCopy('trade.journal.trades', {
   'Journal mae': 'Worst move against (MAE)',
   'Journal mfe': 'Best move for (MFE)',
   'Journal incomplete': 'incomplete',
-  'Journal incomplete why': 'The venue’s candles for part of this trade are missing, so the figure is not worked out.',
+  'Journal incomplete why': 'The venue’s prices for part of this trade are missing, so the figure is not worked out.',
   'Journal stop': 'Stop it opened with',
   'Journal no stop': 'None',
   'Journal one r': '1R (entry to stop × largest size)',

@@ -189,7 +189,7 @@ function Room({ data, reload }: { data: Extract<Ready, { off: false }>; reload: 
               return (
                 <tr key={a.accountId} data-account={a.accountId}>
                   <td>
-                    <bdi lang="und">{a.name}</bdi> {a.test ? <Tag tone="neutral">{t('testLabel')}</Tag> : null}
+                    <bdi lang="und">{a.name}</bdi>
                   </td>
                   <td data-testid="agent-connect__status">{STATUS_KEY[a.status] ? t(STATUS_KEY[a.status]!) : a.status}</td>
                   <td data-testid="agent-connect__balance">{total === null ? t('notOpened') : `${total} ${a.asset}`}</td>

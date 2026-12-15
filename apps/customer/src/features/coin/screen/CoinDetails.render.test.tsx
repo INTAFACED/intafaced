@@ -1,20 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { supportedAssetsSchema, type SupportedAssets } from '../../money';
+import { TestSessionProvider } from '../../session';
+import { TestResourceProvider, type Resource } from '../../../shared/resource';
+import { CoinDetails } from './CoinDetails';
 
 let registry: SupportedAssets;
-vi.mock('./deps', async (original) => {
-  const real = await original<typeof import('./deps')>();
-  return {
-    ...real,
-    usePreferences: () => ({ timeZone: 'UTC', hideBalances: false }),
-    useSupportedAssets: () => ({ resource: { status: 'ready', data: registry } }),
-    RecurringBuyButton: () => null,
-  };
-});
-import { CoinDetails } from './CoinDetails';
+const noopReload = () => undefined;
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -33,7 +27,18 @@ async function mount() {
   root = createRoot(host);
   const mounted = root;
   await act(async () =>
-    mounted.render(<CoinDetails asset="USDC" name="USD Coin" symbol={null} portfolio={{ status: 'empty' }} onClose={() => undefined} />),
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
+        <TestResourceProvider
+          value={<T,>(_load: unknown, key: string) => ({
+            resource: (key.endsWith(':supported-assets') ? { status: 'ready', data: registry } : { status: 'loading' }) as Resource<T>,
+            reload: noopReload,
+          })}
+        >
+          <CoinDetails asset="USDC" name="USD Coin" symbol={null} portfolio={{ status: 'empty' }} onClose={() => undefined} />
+        </TestResourceProvider>
+      </TestSessionProvider>,
+    ),
   );
 }
 

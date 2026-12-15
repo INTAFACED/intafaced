@@ -1,7 +1,6 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { Minimize } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
-import { TestMark } from '../../../venue/VenueKit';
 import { barSlot } from '../../../../../shared/bar-slots';
 import { useMediaQuery } from '../../../../../shared/outside';
 import type { DeskParts } from '../../futures/VenueFuturesDesk';
@@ -71,7 +70,7 @@ export function TopBar({
       <div className="topbar-rest" id={menu} hidden={!wide && !more}>
         <p className="market-closed" role="status" aria-label={t('Market status')} data-testid="perps-market-status">
           <DeskIcon name="market" />
-          <span>{t('Venue live', { venue: parts.status.venue.displayName })}</span> <TestMark test={parts.status.test} />
+          <span>{t('Venue live', { venue: parts.status.venue.displayName })}</span>
         </p>
         <div className="topbar-right">
           {gallery}

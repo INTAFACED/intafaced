@@ -175,10 +175,9 @@ if (!available) {
 
   async function proof(session: { userId: string; sessionId: string }) {
     const proofId = randomUUID();
-    const now = new Date();
     await db.sql`
       INSERT INTO pay_step_up_proofs (proof_id, user_id, session_id, method, verified_at, expires_at, bound_action, bound_key_id)
-      VALUES (${proofId}, ${session.userId}, ${session.sessionId}, 'totp', ${now}, ${new Date(now.getTime() + 300_000)}, 'create', NULL)
+      VALUES (${proofId}, ${session.userId}, ${session.sessionId}, 'totp', now(), now() + interval '5 minutes', 'create', NULL)
     `;
     return { proofId };
   }
@@ -212,7 +211,7 @@ if (!available) {
       await auth.confirmTotpEnrolment(s.userId, PASSWORD_SESSION, started.secret, totp(started.secret));
       const step = Math.floor(Date.now() / 30_000) + 1;
       const code = totp(started.secret, { at: new Date(step * 30_000) });
-      const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
+      const expiresAt = '2099-01-01T00:00:00.000Z';
       const c = await caller(s);
       const made = await c.developerKeys.create({
         ...ask(s.userId, 'bot-1', { ips: [' 203.0.113.7 ', '2001:db8::1'], expiresAt }),
@@ -278,7 +277,7 @@ if (!available) {
       [{ scopes: ['pay:read'] }, 'auth.scope_not_held'],
       [{ ips: ['10.0.0.0/8'] }, 'auth.ip_invalid'],
       [{ name: '   ' }, 'identity.key_name_invalid'],
-      [{ expiresAt: new Date(Date.now() - 1000).toISOString() }, 'identity.key_expiry_invalid'],
+      [{ expiresAt: '2020-01-01T00:00:00.000Z' }, 'identity.key_expiry_invalid'],
     ])('refuses %j with %s and spends no factor', async (change, code) => {
       const s = await register();
       const c = await caller(s);
@@ -436,7 +435,7 @@ if (!available) {
         message: expect.stringContaining('[auth.step_up_required]'),
       });
       expect(await keysOf(s.userId)).toHaveLength(0);
-      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([{ ...enrolled, lastVerifiedAt: new Date().toISOString() }])} WHERE id = ${s.userId}`;
+      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([{ ...enrolled, lastVerifiedAt: '2099-01-01T00:00:00.000Z' }])} WHERE id = ${s.userId}`;
       const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: p });
       expect(made.key).toMatch(/^ifc_/);
     });

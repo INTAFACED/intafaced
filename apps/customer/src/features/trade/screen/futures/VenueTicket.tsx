@@ -681,7 +681,7 @@ export function Ticket({
       builderFee: null,
       ...(trimmedLabel !== '' ? { label: trimmedLabel } : {}),
     };
-    if (status.routes) {
+    if (status.routes && !sized) {
       const route = await venue.routePreview(owner, intent);
       if (ticketChangedSincePress()) return;
       if (!route.ok) {
@@ -912,9 +912,6 @@ export function Ticket({
   const reviewOpens: OpeningOrder | null = review
     ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
     : null;
-  const reviewMargin: PerpMargin | null = perp && reviewOpens ? openingMarginOf(perp.initialMargin, reviewOpens) : null;
-  const commit = review && reviewOpens ? commitBreakdown(review.preview.value, reviewOpens) : null;
-  const total = commit?.total ?? null;
   const tierOf = (order: Pick<OrderIntent, 'side' | 'price' | 'reduceOnly'>, size: string) =>
     projectedVenueTier(market, account.positions.data?.value ?? null, order.side, size, order.price, order.reduceOnly);
   const projected = perp?.riskTier ?? (review ? tierOf(review.intent, review.intent.amount) : null);
@@ -1010,17 +1007,6 @@ export function Ticket({
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
       <TicketFields>
         <LeverageInForce symbol={market.symbol} inForce={inForce ?? null} read={leverageSet.data !== null} />
-        <MarginStep
-          market={market}
-          owner={owner}
-          run={run}
-          test={status.test}
-          disabled={false}
-          held={heldPosition !== undefined}
-          draft={leverageDraft}
-          onDraft={setLeverageDraft}
-          round={reviews}
-        />
         {!review && attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
         <DeskDailyLoss view={dailyLoss} />
         <Segmented
@@ -1176,6 +1162,37 @@ export function Ticket({
             clearChecks();
           }}
         />
+        <TextField
+          label={p('Take profit optional')}
+          inputMode="decimal"
+          aria-label={p('Take profit optional')}
+          value={takeProfit}
+          onChange={(next) => {
+            setTakeProfit(next);
+            clearChecks();
+          }}
+        />
+        <TextField
+          label={p('Stop loss optional')}
+          inputMode="decimal"
+          aria-label={p('Stop loss optional')}
+          value={stopLoss}
+          onChange={(next) => {
+            setStopLoss(next);
+            clearChecks();
+          }}
+        />
+        {stopPast && liquidationEstimate !== null ? (
+          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-stop-past-liquidation">
+            {t(side === 'buy' ? 'Stop past liquidation long' : 'Stop past liquidation short', {
+              stop: displayAmount(canonicalDecimal(stopLoss)),
+              liquidation: fmtPrice(liquidationEstimate, market.tickSize),
+            })}
+          </p>
+        ) : null}
+        <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
+          {p('Reduce-only')}
+        </Checkbox>
         {type === 'limit' && view.orders ? (
           <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
             <Select
@@ -1231,37 +1248,17 @@ export function Ticket({
             ) : null}
           </div>
         ) : null}
-        <TextField
-          label={p('Take profit optional')}
-          inputMode="decimal"
-          aria-label={p('Take profit optional')}
-          value={takeProfit}
-          onChange={(next) => {
-            setTakeProfit(next);
-            clearChecks();
-          }}
+        <MarginStep
+          market={market}
+          owner={owner}
+          run={run}
+          test={status.test}
+          disabled={false}
+          held={heldPosition !== undefined}
+          draft={leverageDraft}
+          onDraft={setLeverageDraft}
+          round={reviews}
         />
-        <TextField
-          label={p('Stop loss optional')}
-          inputMode="decimal"
-          aria-label={p('Stop loss optional')}
-          value={stopLoss}
-          onChange={(next) => {
-            setStopLoss(next);
-            clearChecks();
-          }}
-        />
-        {stopPast && liquidationEstimate !== null ? (
-          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-stop-past-liquidation">
-            {t(side === 'buy' ? 'Stop past liquidation long' : 'Stop past liquidation short', {
-              stop: displayAmount(canonicalDecimal(stopLoss)),
-              liquidation: fmtPrice(liquidationEstimate, market.tickSize),
-            })}
-          </p>
-        ) : null}
-        <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
-          {p('Reduce-only')}
-        </Checkbox>
         <Disclosure
           items={[
             {
@@ -1294,36 +1291,6 @@ export function Ticket({
               : t('Margin available', { amount: balance(`${displayAmount(free)} ${marginAsset}`) })}
           </p>
         </div>
-        {summary ? (
-          <div data-testid="venue-ticket-summary">
-            <KeyValue
-              rows={[
-                fundingRow,
-                { label: t('Order value'), value: quoted(summary.value) },
-                {
-                  label: summary.leverage
-                    ? t(chosenLeverage ? 'Margin at unsigned' : 'Margin at', { times: summary.leverage })
-                    : t('Margin'),
-                  value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
-                },
-                ...feeRows(summary, t, market.quoteAsset, summary.feeRole === null ? t('At review') : t('Not published')),
-                {
-                  label: t('Line liquidation'),
-                  value:
-                    summary.liquidationGap !== null
-                      ? t(`Liquidation gap ${summary.liquidationGap}`)
-                      : priced(summary.liquidation ?? summary.liquidationMarginAlone),
-                  note:
-                    summary.liquidationMarginAlone !== null
-                      ? t('Liquidation margin alone')
-                      : chosenLeverage && summary.leverage && summary.liquidationGap === null
-                        ? t('Liquidation at unsigned', { times: summary.leverage })
-                        : undefined,
-                },
-              ]}
-            />
-          </div>
-        ) : null}
         {short !== null ? (
           <p className="lt-note lt-note-bad" role="alert" id={shortId} data-testid="venue-margin-short" data-short={short}>
             {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
@@ -1339,6 +1306,34 @@ export function Ticket({
           {reviewKey}
         </div>
       </div>
+      {summary ? (
+        <div data-testid="venue-ticket-summary">
+          <KeyValue
+            rows={[
+              fundingRow,
+              { label: t('Order value'), value: quoted(summary.value) },
+              {
+                label: summary.leverage ? t(chosenLeverage ? 'Margin at unsigned' : 'Margin at', { times: summary.leverage }) : t('Margin'),
+                value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
+              },
+              ...feeRows(summary, t, market.quoteAsset, summary.feeRole === null ? t('At review') : t('Not published')),
+              {
+                label: t('Line liquidation'),
+                value:
+                  summary.liquidationGap !== null
+                    ? t(`Liquidation gap ${summary.liquidationGap}`)
+                    : priced(summary.liquidation ?? summary.liquidationMarginAlone),
+                note:
+                  summary.liquidationMarginAlone !== null
+                    ? t('Liquidation margin alone')
+                    : chosenLeverage && summary.leverage && summary.liquidationGap === null
+                      ? t('Liquidation at unsigned', { times: summary.leverage })
+                      : undefined,
+              },
+            ]}
+          />
+        </div>
+      ) : null}
       {priceCorrected ? (
         <p className="lt-note" role="status" data-testid="venue-price-moved">
           {r('Price moved')}:{' '}
@@ -1429,6 +1424,19 @@ export function Ticket({
           intent={routed.intent}
           size={<SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />}
           rows={<OrderRows intent={routed.intent} exits={routed.exits} market={market} notSentOn={routedExitsElsewhere} />}
+          figures={
+            routed.route.chosen ? (
+              <PerpCommitRows
+                preview={routed.route.chosen.preview.value}
+                opens={{
+                  reduceOnly: routed.intent.reduceOnly,
+                  side: routed.intent.side,
+                  size: routed.intent.amount,
+                  position: routedExitsElsewhere === null ? heldPosition : undefined,
+                }}
+              />
+            ) : null
+          }
           status={status}
           owner={owner}
           run={run}
@@ -1539,47 +1547,7 @@ export function Ticket({
               ) : null}
             </>
           }
-          figures={
-            perp ? (
-              <>
-                <div>
-                  <dt>{t('Initial margin')}</dt>
-                  <dd className="lt-num" data-line="initial-margin">
-                    <Known value={reviewMargin ?? perp.initialMargin} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Liquidation price')}</dt>
-                  <dd className="lt-num" data-line="liquidation">
-                    <Known value={perp.liquidationPrice} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Leverage and mode')}</dt>
-                  <dd data-line="leverage">
-                    {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('Total to commit')}</dt>
-                  <dd className="lt-num">
-                    <span data-line="total">
-                      <Known value={total === null ? { known: false } : { known: true, value: total }} /> {review.preview.value.lock.asset}
-                    </span>
-                    {commit?.extraLock ? (
-                      <span className="lt-kv-note" data-line="total-note">
-                        {t('Total lock note', {
-                          extra: displayAmount(commit.extraLock),
-                          marginAndFees: displayAmount(commit.marginAndFees),
-                          asset: review.preview.value.lock.asset,
-                        })}
-                      </span>
-                    ) : null}
-                  </dd>
-                </div>
-              </>
-            ) : null
-          }
+          figures={perp && reviewOpens ? <PerpCommitRows preview={review.preview.value} opens={reviewOpens} /> : null}
           extra={
             <>
               <OrderRows intent={review.intent} exits={review.exits} market={market} />
@@ -1937,6 +1905,53 @@ function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown
     return { marginAndFees, total: formatAmount(lockUnits), extraLock: formatAmount(lockUnits - marginAndFeesUnits) };
   }
   return { marginAndFees, total: marginAndFees, extraLock: null };
+}
+
+function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: OpeningOrder }) {
+  const { t } = futuresVenueCopy.useCopy();
+  const perp = preview.perpetual;
+  if (!perp) return null;
+  const commit = commitBreakdown(preview, opens);
+  const total = commit?.total ?? null;
+  return (
+    <>
+      <div>
+        <dt>{t('Initial margin')}</dt>
+        <dd className="lt-num" data-line="initial-margin">
+          <Known value={openingMarginOf(perp.initialMargin, opens)} />
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Liquidation price')}</dt>
+        <dd className="lt-num" data-line="liquidation">
+          <Known value={perp.liquidationPrice} />
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Leverage and mode')}</dt>
+        <dd data-line="leverage">
+          {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Total to commit')}</dt>
+        <dd className="lt-num">
+          <span data-line="total">
+            <Known value={total === null ? { known: false } : { known: true, value: total }} /> {preview.lock.asset}
+          </span>
+          {commit?.extraLock ? (
+            <span className="lt-kv-note" data-line="total-note">
+              {t('Total lock note', {
+                extra: displayAmount(commit.extraLock),
+                marginAndFees: displayAmount(commit.marginAndFees),
+                asset: preview.lock.asset,
+              })}
+            </span>
+          ) : null}
+        </dd>
+      </div>
+    </>
+  );
 }
 
 export function totalToCommit(p: VenuePreview, opens?: OpeningOrder): string | null {

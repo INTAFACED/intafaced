@@ -6,10 +6,12 @@ import type { Candle } from '../../../data/types';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(TEST_NOW_MS);
 });
 afterEach(() => {
+  setDefaultPoller(null);
   vi.useRealTimers();
 });
 
@@ -43,16 +45,6 @@ const { session } = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../trade/screen/desk/data', () => ({
-  useDeskMarkets: () => world.markets,
-  useDeskApi: () => ({}),
-  useOpenOrders: () => ({ status: 'loading' }),
-  useRefreshPrivate: () => () => {},
-}));
-vi.mock('../../trade/screen/chart/candles', async (original) => ({
-  ...(await original<typeof import('../../trade')>()),
-  useChartCandles: () => world.candles,
-}));
 vi.mock('./WorkbenchChart', async () => {
   const React = await import('react');
   return {
@@ -76,20 +68,43 @@ vi.mock('./WorkbenchChart', async () => {
   };
 });
 vi.mock('./drawings/DrawingsLayer', () => ({ DrawingsLayer: () => null }));
-vi.mock('./owner-values', async (original) => ({
-  ...(await original<typeof import('./owner-values')>()),
-  useChartOwnerValues: () => ({ status: 'ready', data: world.owner, asOf: 0 }),
-}));
-vi.mock('./history', async (original) => ({
-  ...(await original<typeof import('./history')>()),
-  useChartHistory: () => ({ state: { status: 'idle' }, load: async () => ({ status: 'idle' }), oldestReachable: 0 }),
-}));
-vi.mock('./venue-charts', async (original) => ({
-  ...(await original<typeof import('./venue-charts')>()),
-  useVenueChartMarkets: () => ({ status: 'off' }),
-}));
+import { setDefaultPoller, type Poller } from '../../../data/poll';
 import ChartsScreen from './index';
 import { TestSessionProvider } from '../../session';
+
+const VENUE_OFF = { status: 'ready' as const, data: { kind: 'off' as const }, asOf: 0 };
+const LOADING = { status: 'loading' as const };
+const BAR_T = Math.floor(TEST_NOW_MS / 900_000) * 900_000;
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function stableSnap(slot: string, value: unknown) {
+  const sig = JSON.stringify(value);
+  const prev = snapCache.get(slot);
+  if (prev && prev.sig === sig) return prev.value;
+  snapCache.set(slot, { sig, value });
+  return value;
+}
+function candlesToOhlcv(snap: unknown) {
+  const s = snap as { status: string; data?: Candle[]; asOf?: number };
+  if (s.status !== 'ready' || !s.data) return s;
+  const rows = s.data.map((c, i) => [BAR_T - (s.data!.length - 1 - i) * 900_000, c.o, c.h, c.l, c.c, c.v]);
+  return { status: 'ready' as const, data: rows, asOf: s.asOf ?? TEST_NOW_MS };
+}
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key === 'venue-chart-markets') return VENUE_OFF;
+      if (key === 'desk-markets') return stableSnap('markets', world.markets);
+      if (key.startsWith('desk-candles:')) return stableSnap('candles', candlesToOhlcv(world.candles));
+      if (key.startsWith('chart-owner-values')) return stableSnap('owner', { status: 'ready' as const, data: world.owner, asOf: 0 });
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

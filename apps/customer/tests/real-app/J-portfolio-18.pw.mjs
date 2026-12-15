@@ -452,7 +452,11 @@ async function checkExcursion(detail, want) {
         .poll(async () => sameDecimal(await line.getAttribute(attr), want[part][k]), { message: `${part} ${k}: ${want[part][k]}` })
         .toBe(true);
     }
-    await expect(line).toContainText(`${want[part].pct}%`);
+    const text = (await line.locator('dd').innerText()).trim();
+    const shown = /^at (\S+): (\S+) a unit, (\S+) USDC, (\S+)%$/.exec(text);
+    expect(shown, `${part} reads its price, its move a unit, in dollars and in percent: ${text}`).not.toBeNull();
+    for (const [i, k] of ['price', 'perUnit', 'usd', 'pct'].entries())
+      expect(sameDecimal(shown[i + 1], want[part][k]), `${part} ${k} on the screen: ${shown[i + 1]} for ${want[part][k]}`).toBe(true);
   }
 }
 
@@ -487,7 +491,7 @@ test(`${J} #1 opens Journal: every closed perp trade, one row per round trip fro
   const storedAt = await rowOf(page, A).getAttribute('data-stored-at');
   expect(Date.parse(storedAt)).toBeGreaterThan(Date.parse(A.closedAt));
   for (const t of [B, A, CL, CS]) await expect(rowOf(page, t)).toHaveAttribute('data-source', 'venue');
-  await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(room.getByTestId('venue-test')).toHaveCount(0);
   run.write({ storedAt });
   await stepPicture();
 });
@@ -554,7 +558,10 @@ test(`${J} #3 reads its MAE and MFE: how far the price went against and for the 
   for (const part of ['mae', 'mfe']) await expect(missing.locator(`[data-part="${part}"] dd`)).toHaveText('incomplete');
   const detail = await openTrade(page, A);
   await checkExcursion(detail, want);
-  await expect(detail.getByTestId('journal-excursion')).toContainText('1-minute candles');
+  const box = detail.getByTestId('journal-excursion');
+  await expect(box).toContainText('1-minute candles');
+  await box.scrollIntoViewIfNeeded();
+  for (const part of ['mae', 'mfe']) await expect(box.locator(`[data-part="${part}"]`)).toBeInViewport({ ratio: 0.99 });
   await stepPicture();
 });
 

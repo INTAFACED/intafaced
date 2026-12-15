@@ -3,22 +3,26 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
+import { TestSessionProvider } from '../../session';
+import { LiveRunsRoom } from './LiveRunsRoom';
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const RAW = 'the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset)';
 const rest = vi.fn();
-vi.mock('../../session/session', () => {
-  const api = { rest };
-  return { useApi: () => api, useSession: () => ({ userId: 'u-test' }) };
-});
-
-const { LiveRunsRoom } = await import('./LiveRunsRoom');
+const api = { rest };
 
 async function open() {
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(<LiveRunsRoom />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: 'u-test', api }}>
+        <LiveRunsRoom />
+      </TestSessionProvider>,
+    ),
+  );
   await act(async () => {});
   return host;
 }

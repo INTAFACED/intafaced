@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,90 +24,87 @@ const allowance = () => ({
   test: true,
 });
 
-vi.mock('../session/session', () => {
-  const api = {
-    rest: async (path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
-      if (path.endsWith('/allowances') && opts.method !== 'POST') return { ok: true, data: { allowances: [allowance()] } };
-      if (path.endsWith('/orders/preview'))
-        return {
-          ok: true,
-          data: {
-            symbol: 'BTC-USDC',
-            side: 'buy',
-            type: 'market',
-            size: '0.0001',
-            price: '61200',
-            notional: '6.12',
-            asset: 'USDC',
-            fee: null,
-            left: '20',
-            test: true,
-          },
-        };
-      if (path.endsWith('/orders') && opts.method === 'POST') {
-        left = '13.88';
-        const body = opts.body as { orderId: string };
-        return {
-          ok: true,
-          data: {
-            orderId: body.orderId,
-            symbol: 'BTC-USDC',
-            side: 'buy',
-            size: '0.0001',
-            price: '61200',
-            signedBy: '0x00000000000000000000000000000000000000cc',
-            subAccount: SUB,
-            state: 'accepted',
-            order: null,
-          },
-        };
-      }
-      if (path.endsWith('/orders')) return { ok: true, data: { orders: [] } };
-      return { ok: false, reason: 'error', message: 'unexpected' };
-    },
-    call: async (record: { path: string }) => {
-      if (record.path === 'own.access.get')
-        return {
-          ok: true,
-          data: {
-            grants: [
-              {
-                id: '44444444-4444-4444-8444-444444444444',
-                venueId: 'TEST',
-                owner: OWNER,
-                subAccount: SUB,
-                name: 'Sub-account A',
-                grantedAt: '2026-12-10T00:00:00.000Z',
-                endsAt: '2026-12-31T00:00:00.000Z',
-              },
-            ],
-          },
-        };
-      if (record.path === 'own.trade.draft')
-        return { ok: true, data: { side: 'buy', base: 'BTC', size: '0.0001', type: 'market', price: null, label: 'TEST' } };
-      return { ok: false, reason: 'error', message: 'unexpected' };
-    },
-  };
-  return { useSession: () => ({ api, userId: 'user-1' }), useApi: () => api };
-});
-vi.mock('../protocol/wallet/WalletProvider', () => ({
-  WalletProvider: ({ children }: { children: unknown }) => children,
-  useWallet: () => ({
-    status: 'connected',
-    address: OWNER,
-    chainId: 84532,
-    guard: null,
-    wallets: [],
-    problem: null,
-    disconnect: () => undefined,
-    sign: async () => ({ status: 'rejected' }),
-  }),
-}));
-vi.mock('../trade/use-venue-mode', () => ({
-  useVenueMode: () => ({ mode: 'on', status: { enabled: true, available: true, chainId: 84532 }, reload: () => undefined }),
-}));
+const api = {
+  rest: async (path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
+    if (path.endsWith('/allowances') && opts.method !== 'POST') return { ok: true, data: { allowances: [allowance()] } };
+    if (path.endsWith('/orders/preview'))
+      return {
+        ok: true,
+        data: {
+          symbol: 'BTC-USDC',
+          side: 'buy',
+          type: 'market',
+          size: '0.0001',
+          price: '61200',
+          notional: '6.12',
+          asset: 'USDC',
+          fee: null,
+          left: '20',
+          test: true,
+        },
+      };
+    if (path.endsWith('/orders') && opts.method === 'POST') {
+      left = '13.88';
+      const body = opts.body as { orderId: string };
+      return {
+        ok: true,
+        data: {
+          orderId: body.orderId,
+          symbol: 'BTC-USDC',
+          side: 'buy',
+          size: '0.0001',
+          price: '61200',
+          signedBy: '0x00000000000000000000000000000000000000cc',
+          subAccount: SUB,
+          state: 'accepted',
+          order: null,
+        },
+      };
+    }
+    if (path === '/venue/status') return { ok: true, data: { enabled: true, available: true, chainId: 84532 } };
+    if (path.endsWith('/orders')) return { ok: true, data: { orders: [] } };
+    return { ok: false, reason: 'error', message: 'unexpected' };
+  },
+  call: async (record: { path: string }) => {
+    if (record.path === 'own.access.get')
+      return {
+        ok: true,
+        data: {
+          grants: [
+            {
+              id: '44444444-4444-4444-8444-444444444444',
+              venueId: 'TEST',
+              owner: OWNER,
+              subAccount: SUB,
+              name: 'Sub-account A',
+              grantedAt: '2026-12-10T00:00:00.000Z',
+              endsAt: '2026-12-31T00:00:00.000Z',
+            },
+          ],
+        },
+      };
+    if (record.path === 'own.trade.draft')
+      return { ok: true, data: { side: 'buy', base: 'BTC', size: '0.0001', type: 'market', price: null, label: 'TEST' } };
+    return { ok: false, reason: 'error', message: 'unexpected' };
+  },
+};
+import { TestWalletProvider } from '../protocol';
+import { TestSessionProvider } from '../session';
+import { AllowancePage } from './AgentAllowance';
 
-const { AllowancePage } = await import('./AgentAllowance');
+const testWallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 84532,
+  guard: null,
+  connected: null,
+  wallets: [],
+  problem: null,
+  connect: async () => undefined,
+  disconnect: () => undefined,
+  switchNetwork: async () => undefined,
+  sign: async () => ({ status: 'rejected' as const }),
+};
 
 const AGENT = {
   id: '55555555-5555-4555-8555-555555555555',
@@ -133,7 +130,15 @@ describe('Allowance page after an approved agent order (J-agents-08 #4 #6)', () 
   it("shows the allowance's Left as svc-trade holds it after the draw, with no reload (#14872)", async () => {
     const host = document.createElement('div');
     document.body.append(host);
-    await act(async () => createRoot(host).render(<AllowancePage agent={AGENT} />));
+    await act(async () =>
+      createRoot(host).render(
+        <TestWalletProvider value={testWallet}>
+          <TestSessionProvider value={{ api, userId: 'user-1' }}>
+            <AllowancePage agent={AGENT} />
+          </TestSessionProvider>
+        </TestWalletProvider>,
+      ),
+    );
     await settle();
     expect(host.querySelector('[data-testid="allowance-left"]')?.textContent).toBe('20 USDC left');
 

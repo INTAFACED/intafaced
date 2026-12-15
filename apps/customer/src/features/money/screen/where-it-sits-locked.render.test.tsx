@@ -5,33 +5,14 @@ import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import type { VenueRead } from './standing-data';
 import { venueRows } from './where-it-sits';
 
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestWalletProvider } from '../../protocol';
+import { TestSessionProvider } from '../../session';
+
 const state = vi.hoisted(() => ({
   rows: [] as VenueRead['rows'],
 }));
 
-vi.mock('../../session', () => ({ useSession: () => ({ api: {} }) }));
-vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'ready', data: { value: [] } } }) }));
-vi.mock('..', () => ({
-  PartnerHolds: () => null,
-  PartnerSend: () => null,
-  usePartnerWithdrawable: () => ({ state: 'none' }),
-}));
-vi.mock('../../protocol', async (original) => {
-  const real = await original<typeof import('../../protocol')>();
-  return {
-    ...real,
-    WalletProvider: ({ children }: { children: unknown }) => children,
-    createVenueAccountApi: () => ({ deposits: async () => ({ value: [] }) }),
-  };
-});
-vi.mock('../../trade', async (original) => {
-  const real = await original<typeof import('../../trade')>();
-  return {
-    ...real,
-    WalletBar: () => null,
-    useTradingAddress: () => '0x00000000000000000000000000000000000000aa',
-  };
-});
 vi.mock('./standing-data', async (original) => {
   const real = await original<typeof import('./standing-data')>();
   return {
@@ -55,9 +36,6 @@ vi.mock('./standing-data', async (original) => {
     }),
   };
 });
-vi.mock('./SourceActivity', () => ({ SourceActivity: () => null }));
-vi.mock('./WhereSide', () => ({ WhereSide: () => null }));
-vi.mock('./WhereHoldingsChange', () => ({ WhereHoldingsChange: () => null }));
 
 import { WhereItSits } from './WhereItSits';
 
@@ -74,7 +52,21 @@ function renderVenue(rows: VenueRead['rows']) {
   const prevLocation = globalThis.location;
   Object.defineProperty(globalThis, 'location', { value: win.location, configurable: true });
   try {
-    win.document.body.innerHTML = renderToString(<WhereItSits status={STATUS} />);
+    win.document.body.innerHTML = renderToString(
+      <TestResourceProvider
+        value={(_load, key) =>
+          key.startsWith('where-moving:')
+            ? { resource: { status: 'ready', data: { value: [] } as never }, reload: () => undefined }
+            : { resource: { status: 'loading' }, reload: () => undefined }
+        }
+      >
+        <TestWalletProvider value={{ status: 'connected', address: '0x00000000000000000000000000000000000000aa' }}>
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <WhereItSits status={STATUS} />
+          </TestSessionProvider>
+        </TestWalletProvider>
+      </TestResourceProvider>,
+    );
   } finally {
     Object.defineProperty(globalThis, 'location', { value: prevLocation, configurable: true });
   }

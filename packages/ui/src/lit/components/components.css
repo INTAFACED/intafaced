@@ -300,6 +300,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .lit-field-control label {
   color: var(--lit-text-2);
@@ -307,6 +309,8 @@
   font-weight: 400;
 }
 .lit-field-control input {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   min-height: var(--lit-control-h);
   padding: 0 10px;
   border: 0;
@@ -792,6 +796,17 @@
 .lt-menu:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
   translate: 0 calc(-1 * var(--if-enter-drop));
+}
+
+/* A menu's items take no press until the menu has stopped sliding, in whichever look it wears: a press on a moving item
+   was released beside it and did nothing (#15979). The menu itself still takes it, so it stays open. The wait is the
+   menu's own duration. */
+.lt-menu-layer [role^='menuitem'] {
+  transition: pointer-events 0s step-end allow-discrete;
+  transition-duration: inherit;
+}
+.lt-menu-layer [data-starting-style] > [role^='menuitem'] {
+  pointer-events: none;
 }
 
 .lt-menu > .lt-note {

@@ -25,8 +25,9 @@ const TEST = /\.(?:test|spec|node-test|compare)\.[cm]?[jt]sx?$/;
 const VITEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const DATABASE_TEST = /\.(?:pg|db|sql)\.(?:test|spec)\./;
 const GENERIC_STEM = /^(?:index|types|constants|utils|helpers)$/;
-const MAX_RELATED_TESTS = 24;
-const MAX_TOOLING_TESTS = 20;
+const MAX_RELATED_TESTS = 32;
+const MAX_TOOLING_TESTS = 36;
+const WORKFLOW_READER = /\b(?:readFileSync|readWorkflow|WORKFLOWS)\b|\bread\s*\(/;
 const WORKFLOW_GUARD_TESTS = [
   'tooling/ci/rules-from-main.test.mjs',
   'tooling/ci/setup-node-cache.test.mjs',
@@ -38,9 +39,17 @@ const WORKFLOW_GUARD_TESTS = [
 const SHARED_RENDER_SOURCES = /^(?:apps\/customer\/src\/(?:app|shared|styles|theme)\/|packages\/ui\/src\/)/;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/#-]/g, '\\$&');
 
+function sharedPrefixSegments(a, b) {
+  const pa = a.split('/');
+  const pb = b.split('/');
+  let n = 0;
+  while (n < pa.length && n < pb.length && pa[n] === pb[n]) n++;
+  return n;
+}
+
 function besideTests(dir, present, siblings, { packageTests = [], readSource = () => '' } = {}) {
   const out = new Set();
-  const stems = [];
+  const sources = [];
   for (const f of present) {
     if (!f.startsWith(`${dir}/`) || !CODE.test(f)) continue;
     if (VITEST_FILE.test(f)) out.add(f);
@@ -51,22 +60,61 @@ function besideTests(dir, present, siblings, { packageTests = [], readSource = (
       if (!TEST.test(f)) {
         const parent = basename(dirname(f));
         const token = GENERIC_STEM.test(stem) ? `${parent}/${stem}` : stem;
-        stems.push(new RegExp(`(?:from\\s+|import\\s*\\(|vi\\.mock\\s*\\()\\s*['"][^'"\\n]*\\/${escapeRe(token)}(?:\\.[cm]?[jt]sx?)?['"]`));
+        const patterns = [
+          new RegExp(`(?:from\\s+|import\\s*\\(|vi\\.mock\\s*\\()\\s*['"][^'"\\n]*\\/${escapeRe(token)}(?:\\.[cm]?[jt]sx?)?['"]`),
+        ];
         if (stem === 'index' && parent && parent !== 'src') {
-          stems.push(new RegExp(`(?:from\\s+|import\\s*\\(|vi\\.mock\\s*\\()\\s*['"][^'"\\n]*\\/${escapeRe(parent)}['"]`));
+          patterns.push(new RegExp(`(?:from\\s+|import\\s*\\(|vi\\.mock\\s*\\()\\s*['"][^'"\\n]*\\/${escapeRe(parent)}['"]`));
         }
+        sources.push({ dir: dirname(f), patterns });
       }
     }
   }
-  if (stems.length && packageTests.length) {
+  if (sources.length && packageTests.length) {
+    const candidates = packageTests.filter((t) => !out.has(t) && !DATABASE_TEST.test(t) && !/\.compare\.[cm]?[jt]sx?$/.test(t));
+    const textOf = new Map();
+    const read = (t) => {
+      if (!textOf.has(t)) textOf.set(t, readSource(t));
+      return textOf.get(t);
+    };
+    const queues = sources.map(({ dir: srcDir, patterns }) => {
+      const byDir = new Map();
+      for (const t of candidates) {
+        const src = read(t);
+        if (!patterns.some((re) => re.test(src))) continue;
+        const d = dirname(t);
+        const list = byDir.get(d);
+        if (list) list.push(t);
+        else byDir.set(d, [t]);
+      }
+      const groups = [...byDir.entries()]
+        .sort(([a], [b]) => sharedPrefixSegments(srcDir, b) - sharedPrefixSegments(srcDir, a) || a.localeCompare(b))
+        .map(([, list]) => list);
+      const flat = [];
+      for (let i = 0; ; i++) {
+        let progressed = false;
+        for (const g of groups) {
+          if (i < g.length) {
+            flat.push(g[i]);
+            progressed = true;
+          }
+        }
+        if (!progressed) break;
+      }
+      return flat;
+    });
+    const pos = queues.map(() => 0);
     let added = 0;
-    for (const t of packageTests) {
-      if (added >= MAX_RELATED_TESTS) break;
-      if (out.has(t) || DATABASE_TEST.test(t) || /\.compare\.[cm]?[jt]sx?$/.test(t)) continue;
-      const src = readSource(t);
-      if (stems.some((re) => re.test(src))) {
-        out.add(t);
-        added++;
+    for (let progressed = true; added < MAX_RELATED_TESTS && progressed;) {
+      progressed = false;
+      for (let qi = 0; qi < queues.length && added < MAX_RELATED_TESTS; qi++) {
+        const q = queues[qi];
+        while (pos[qi] < q.length && out.has(q[pos[qi]])) pos[qi]++;
+        if (pos[qi] < q.length) {
+          out.add(q[pos[qi]++]);
+          added++;
+          progressed = true;
+        }
       }
     }
   }
@@ -296,6 +344,28 @@ export function plan({
         'node apps/customer/scripts/futures-selectors.mjs --write, then commit the list it writes',
       ),
     );
+  if (
+    tests &&
+    under(changed, /^(?:apps\/customer\/src\/features\/pay\/portal\/|packages\/contracts\/src\/customer-pay-portal-)/) &&
+    has('apps/customer/src/features/pay/portal/copy-lint.test.ts')
+  )
+    checks.push(
+      vitest(
+        'portal copy',
+        '@intafaced/customer',
+        'src/features/pay/portal/copy-lint.test.ts',
+        'remove each unused merchant portal copy key named above (or restore its reference)',
+      ),
+    );
+  if (tests && under(changed, /^(?:apps\/customer|packages\/ui)\/src\/.+\.css$/) && has('apps/customer/src/app/kit-vars-declared.test.ts'))
+    checks.push(
+      vitest(
+        'kit vars',
+        '@intafaced/customer',
+        'src/app/kit-vars-declared.test.ts',
+        'declare each --if-* or --lit-* custom property read by apps/customer in a loaded sheet or remove the dead read',
+      ),
+    );
   if ((customer || ui) && has('apps/customer/src/app/render-record/compare-parts.tsx'))
     checks.push({
       id: 'render record',
@@ -350,10 +420,21 @@ export function plan({
 export function toolingTestsOf(changed, has, needsBuild = {}, { toolingTests = [], readSource = () => '' } = {}) {
   const out = new Set();
   const stems = [];
-  if (changed.some((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f))) {
+  const workflowStems = [];
+  if (changed.some((f) => /^\.github\/(?:workflows\/[^/]+\.ya?ml|actions\/)/.test(f))) {
     for (const t of WORKFLOW_GUARD_TESTS) if (has(t) && !(t in needsBuild)) out.add(t);
   }
   for (const f of changed) {
+    const wf = /^\.github\/workflows\/([^/]+\.ya?ml)$/.exec(f);
+    if (wf) {
+      workflowStems.push(new RegExp(`['"][^'"\\n]*${escapeRe(wf[1])}['"]`));
+      continue;
+    }
+    const act = /^\.github\/actions\/([^/]+)\//.exec(f);
+    if (act) {
+      workflowStems.push(new RegExp(`['"][^'"\\n]*\\.github\\/actions\\/${escapeRe(act[1])}(?:['"/])`));
+      continue;
+    }
     if (!/^tooling\/.*\.mjs$/.test(f) || /(?:^|\/)(?:node_modules|dist|\.turbo)\//.test(f)) continue;
     const own = f.endsWith('.test.mjs') ? [f] : [f.replace(/\.mjs$/, '.test.mjs'), `${dirname(f)}.test.mjs`];
     for (const t of own) if (has(t) && !(t in needsBuild)) out.add(t);
@@ -365,12 +446,16 @@ export function toolingTestsOf(changed, has, needsBuild = {}, { toolingTests = [
       stems.push(new RegExp(`['"][^'"\\n]*\\/${escapeRe(token)}['"]`));
     }
   }
-  if (stems.length && toolingTests.length) {
+  if ((stems.length || workflowStems.length) && toolingTests.length) {
     for (const t of toolingTests) {
       if (out.size >= MAX_TOOLING_TESTS) break;
       if (out.has(t) || !has(t) || t in needsBuild) continue;
       const src = readSource(t);
-      if (stems.some((re) => re.test(src))) out.add(t);
+      if (
+        stems.some((re) => re.test(src)) ||
+        (workflowStems.length && WORKFLOW_READER.test(src) && workflowStems.some((re) => re.test(src)))
+      )
+        out.add(t);
     }
   }
   return [...out].sort();

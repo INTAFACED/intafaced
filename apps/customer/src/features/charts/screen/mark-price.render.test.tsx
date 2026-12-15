@@ -14,65 +14,77 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+import { ChartSourceContext, type ChartSource } from '../../trade';
+import { TestSessionProvider } from '../../session';
+import { createPoller, setDefaultPoller, type Poller } from '../../../data/poll';
+import { MarketChartWidget } from './MarketChartWidget';
+
 const world = vi.hoisted(() => ({
   asked: [] as string[],
   marks: [] as { sampledAt: string; price: string }[],
   markDown: false,
 }));
-vi.mock('../../session/session', () => {
-  const api = {
-    query: () => new Promise(() => {}),
-    mutate: () => new Promise(() => {}),
-    call: () => new Promise(() => {}),
-    rest: async (path: string, _schema: unknown, opts: { query?: Record<string, string> }) => {
-      world.asked.push(`${path}?${new URLSearchParams(opts.query ?? {}).toString()}`);
-      if (path !== '/venue/price-history') return new Promise(() => {});
-      if (world.markDown) return { ok: false, reason: 'network', status: 503 };
-      return {
-        ok: true,
-        data: {
-          venueId: 'test-venue',
-          asOf: new Date(TEST_NOW_MS).toISOString(),
-          symbol: opts.query?.symbol,
-          kind: 'mark',
-          series: world.marks,
-          reason: null,
-          test: true,
-        },
-      };
-    },
+const api = {
+  query: () => new Promise(() => {}),
+  mutate: () => new Promise(() => {}),
+  call: () => new Promise(() => {}),
+  rest: async (path: string, _schema: unknown, opts: { query?: Record<string, string> }) => {
+    world.asked.push(`${path}?${new URLSearchParams(opts.query ?? {}).toString()}`);
+    if (path !== '/venue/price-history') return new Promise(() => {});
+    if (world.markDown) return { ok: false, reason: 'network', status: 503 };
+    return {
+      ok: true,
+      data: {
+        venueId: 'test-venue',
+        asOf: new Date(TEST_NOW_MS).toISOString(),
+        symbol: opts.query?.symbol,
+        kind: 'mark',
+        series: world.marks,
+        reason: null,
+        test: true,
+      },
+    };
+  },
+};
+const READY_OWNER = { status: 'ready' as const, data: {}, asOf: 0 };
+const OWNER_SOURCE = { subscribe: () => () => undefined, getSnapshot: () => READY_OWNER };
+const LOADING_SNAP = { status: 'loading' as const };
+const LOADING_SOURCE = { subscribe: () => () => undefined, getSnapshot: () => LOADING_SNAP };
+const VENUE_CANDLES = {
+  status: 'ready' as const,
+  data: {
+    asOf: new Date(TEST_NOW_MS).toISOString(),
+    value: [
+      {
+        openAt: new Date(Math.floor(TEST_NOW_MS / 900_000) * 900_000).toISOString(),
+        openPrice: '59000',
+        highPrice: '59000',
+        lowPrice: '59000',
+        closePrice: '59000',
+        baseVolume: '1',
+      },
+    ],
+  },
+  asOf: TEST_NOW_MS,
+};
+const VENUE_CANDLES_SOURCE = { subscribe: () => () => undefined, getSnapshot: () => VENUE_CANDLES };
+function makeTestPoller(): Poller {
+  const real = createPoller();
+  return {
+    ...real,
+    source: ((key, fetcher, options) => {
+      if (key.startsWith('chart-owner-values')) return OWNER_SOURCE;
+      if (key === 'desk-markets' || key.startsWith('desk-open-orders:')) return LOADING_SOURCE;
+      if (key.startsWith('venue-chart-candles:')) return VENUE_CANDLES_SOURCE;
+      return real.source(key, fetcher, options);
+    }) as Poller['source'],
   };
-  return { useSession: () => ({ userId: 'u1', api }) };
-});
-vi.mock('../../trade/screen/desk/data', () => ({
-  useDeskMarkets: () => ({ status: 'loading' }),
-  useDeskApi: () => ({}),
-  useOpenOrders: () => ({ status: 'loading' }),
-}));
-vi.mock('../../trade/screen/chart/candles', async (original) => ({
-  ...(await original<typeof import('../../trade')>()),
-  useChartCandles: () => ({
-    status: 'ready',
-    data: [{ t: Math.floor(TEST_NOW_MS / 900_000) * 900_000, o: '59000', h: '59000', l: '59000', c: '59000', v: '1', filled: false }],
-    asOf: TEST_NOW_MS,
-  }),
-}));
+}
 vi.mock('./WorkbenchChart', () => ({
   WorkbenchChart: ({ candles }: { candles: readonly Candle[] }) => (
     <div data-testid="price-chart" data-bars={candles.length} data-last={candles[candles.length - 1]?.c ?? ''} />
   ),
 }));
-vi.mock('./history', async (original) => ({
-  ...(await original<typeof import('./history')>()),
-  useChartHistory: () => ({ state: { status: 'idle' }, load: async () => ({ status: 'idle' }), oldestReachable: 0 }),
-}));
-vi.mock('./owner-values', async (original) => ({
-  ...(await original<typeof import('./owner-values')>()),
-  useChartOwnerValues: () => ({ status: 'ready', data: {}, asOf: 0 }),
-  useChartOwnerCounts: () => ({ status: 'ready', data: {}, asOf: 0 }),
-}));
-import { ChartSourceContext, type ChartSource } from '../../trade';
-import { MarketChartWidget } from './MarketChartWidget';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -114,6 +126,7 @@ const deskMarket = (symbol: string) => ({
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
+  setDefaultPoller(makeTestPoller());
   host = document.createElement('div');
   document.body.appendChild(host);
   world.asked = [];
@@ -123,6 +136,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
+  setDefaultPoller(null);
   host.remove();
 });
 
@@ -131,9 +145,11 @@ async function render(symbol: string) {
   const mounted = root;
   await act(async () =>
     mounted.render(
-      <ChartSourceContext.Provider value={source}>
-        <MarketChartWidget market={deskMarket(symbol)} interval="15m" mode="candles" onInterval={() => {}} onMode={() => {}} />
-      </ChartSourceContext.Provider>,
+      <TestSessionProvider value={{ userId: 'u1', api }}>
+        <ChartSourceContext.Provider value={source}>
+          <MarketChartWidget market={deskMarket(symbol)} interval="15m" mode="candles" onInterval={() => {}} onMode={() => {}} />
+        </ChartSourceContext.Provider>
+      </TestSessionProvider>,
     ),
   );
 }

@@ -16,14 +16,6 @@
   min-inline-size: 0;
 }
 
-.app-inline {
-  display: flex;
-  align-items: end;
-  gap: var(--app-sp-2);
-}
-.app-inline > .app-field {
-  flex: 1;
-}
 .app-keys {
   display: flex;
   flex-wrap: wrap;
@@ -929,7 +921,7 @@ body:has(dialog.app-sheet.app-wi[open]) > #root {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--app-sp-2) var(--app-sp-5);
+  gap: var(--app-sp-5); /* rows apart enough that each door's 44 tap band stays its own */
 }
 .app-wi__doors > .app-label {
   color: var(--app-text-2);

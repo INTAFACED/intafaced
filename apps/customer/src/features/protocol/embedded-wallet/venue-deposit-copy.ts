@@ -2,7 +2,7 @@ import { defineCopy } from '../../../shared/i18n';
 
 const en = {
   title: 'Deposit to the venue',
-  testVenue: 'TEST venue and TEST chain: TEST figures, no real money.',
+  testVenue: 'Sandbox venue and chain: simulated figures, no real money.',
   intro: 'Send from your wallet to the venue’s deposit address. You sign the transfer with your passkey; INTAFACED moves nothing.',
   loading: 'Reading the venue’s deposit terms…',
   noRoute: 'The venue publishes no deposit address, so nothing can be sent from here.',

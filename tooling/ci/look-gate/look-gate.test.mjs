@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEMO_ROOMS, connectDemoWallet } from '../../../apps/customer/tests/demo-world/page.mjs';
-import { decodePng } from './png.mjs';
+import { decodePng, encodePng } from './png.mjs';
 import {
   CLIPPED_COPY,
   DESK_STATES,
@@ -22,11 +22,15 @@ import {
   focusState,
   fontFindings,
   measure,
+  neededBeforeChecks,
   parkPointer,
+  picturesDiffer,
+  sameBuildDir,
   serveSides,
   venueTargets,
 } from './look-gate.mjs';
-import { placeOf } from './policy.mjs';
+import { readDrawn, readHeadings } from './drawn-rules.mjs';
+import { newFindings, placeOf } from './policy.mjs';
 
 let browser = null;
 let why = '';
@@ -563,5 +567,90 @@ test('serveSides: before and after share one origin without mixing files, and re
   } finally {
     server.close();
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Catches: sameBuildDir falsely skipping a changed build or picturesDiffer missing a 1-pixel change on the buffer fast-path.
+test('sameBuildDir and picturesDiffer fast-path identical bytes and catch 1-byte / 1-pixel planted faults', () => {
+  const root = mkdtempSync(join(tmpdir(), 'look-gate-same-'));
+  const a = join(root, 'a');
+  const b = join(root, 'b');
+  try {
+    mkdirSync(join(a, 'assets'), { recursive: true });
+    mkdirSync(join(b, 'assets'), { recursive: true });
+    writeFileSync(join(a, 'index.html'), '<html>same</html>');
+    writeFileSync(join(b, 'index.html'), '<html>same</html>');
+    writeFileSync(join(a, 'assets', 'app.js'), 'console.log(1);');
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(1);');
+    assert.equal(sameBuildDir(a, b), true);
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(2);');
+    assert.equal(sameBuildDir(a, b), false, '1-byte content diff must not skip');
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(1);');
+    writeFileSync(join(b, 'assets', 'extra.js'), 'export {};');
+    assert.equal(sameBuildDir(a, b), false, 'added file must not skip');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  const pngA = encodePng({ width: 2, height: 1, data: new Uint8Array([10, 20, 30, 255, 40, 50, 60, 255]) });
+  const pngSame = Buffer.from(pngA);
+  const pngDiff = encodePng({ width: 2, height: 1, data: new Uint8Array([10, 20, 30, 255, 80, 50, 60, 255]) });
+  assert.deepEqual(picturesDiffer(pngA, pngSame), { differ: false, differing: 0, diff: null });
+  const changed = picturesDiffer(pngA, pngDiff);
+  assert.equal(changed.differ, true);
+  assert.equal(changed.differing, 1);
+  assert.ok(Buffer.isBuffer(changed.diff));
+});
+
+// Catches: lazy before-side checking skipping a baseline check when after has a finding or cross-route date conflict,
+// or readHeadings drifting from readDrawn().headings for manifest before-headings.
+test('neededBeforeChecks skips clean rooms, checks every failing room, and widens cross-route dates across reached rooms', () => {
+  const reached = [{ name: '/home' }, { name: '/money' }, { name: '/pay' }];
+  const cleanAfter = [
+    { target: '/home', viewport: 'phone', findings: {} },
+    { target: '/home', viewport: 'phone rtl', findings: {} },
+    { target: '/money', viewport: 'computer', findings: {} },
+  ];
+  assert.deepEqual([...neededBeforeChecks(cleanAfter, reached)], [], 'clean after needs zero before checks');
+
+  const withFinding = [
+    ...cleanAfter,
+    { target: '/money', viewport: 'phone', findings: { contrast: ['p.faint 2.84 < 4.5'] } },
+    { target: '/pay', viewport: 'phone copy-130', findings: { copy: ['span.label is cut at 130%'] } },
+  ];
+  assert.deepEqual(
+    [...neededBeforeChecks(withFinding, reached)].sort(),
+    ['/money|phone', '/pay|phone copy-130'],
+    'only the exact failing (target, viewport) keys need a before check',
+  );
+
+  const beforeRows = [{ target: '/pay', viewport: 'phone copy-130', findings: { copy: ['span.label is cut at 130%'] } }];
+  assert.deepEqual(
+    newFindings(beforeRows, withFinding).map((f) => [f.target, f.viewport, f.kind]),
+    [['/money', 'phone', 'contrast']],
+    'planted fresh finding is caught while pre-existing baseline finding is filtered',
+  );
+
+  const withCrossDate = [
+    { target: '/money', viewport: 'phone', findings: { 'dates-cross-route': ['date style "Dec 9" conflicts'] } },
+    { target: '/home', viewport: 'computer', findings: {} },
+  ];
+  assert.deepEqual(
+    [...neededBeforeChecks(withCrossDate, reached)].sort(),
+    ['/home|phone', '/money|phone', '/pay|phone'],
+    'cross-route date finding on phone checks all reached rooms on phone',
+  );
+});
+
+// Catches: readHeadings drifting from readDrawn().headings when manifest takes before headings from the initial shot.
+test('readHeadings matches readDrawn().headings on rendered pages', { skip }, async () => {
+  const { page, close } = await pageOf(
+    `<main><div class="app-panel"><span class="app-head">Balances <span class="app-panel__count">4</span></span><h3>Inner</h3></div><section aria-label="Quick move"><span>Move</span></section><div role="dialog"><h2>Hidden dialog</h2></div></main>`,
+  );
+  try {
+    const [fast, full] = await Promise.all([page.evaluate(readHeadings, {}), page.evaluate(readDrawn, {})]);
+    assert.deepEqual(fast, full.headings);
+    assert.deepEqual(fast, ['Balances', 'Quick move']);
+  } finally {
+    await close();
   }
 });

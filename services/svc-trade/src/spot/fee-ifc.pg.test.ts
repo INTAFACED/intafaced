@@ -153,7 +153,13 @@ describe('settling a fill whose taker pays in the token', () => {
     const first = trade.settleFillEvent(event);
     await firstCharge;
     const second = trade.settleFillEvent(event).catch((err: unknown) => err);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    for (let i = 0; i < 2_000; i += 1) {
+      const [waiting] = await database().sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+      `;
+      if ((waiting?.n ?? 0) > 0) break;
+    }
     release();
     await first;
     expect(await second).toBeUndefined();

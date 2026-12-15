@@ -131,7 +131,7 @@ test(`${J} #6 adds a fill alert with a message template, then changes a strategy
   // The template with allowed fields, previewed with TEST values, then saved for version 1.
   await form.getByLabel('Message').fill(TEMPLATE);
   await expect(form.getByTestId('quant-alert-preview')).toHaveText(
-    'Preview with TEST values: TEST strategy v1 paper buy 0.01 TEST/USD at 100 (2026-01-01T00:00:00.000Z)',
+    'Preview with sample values: Sample strategy v1 paper buy 0.01 SAMPLE/USD at 100 (2026-01-01T00:00:00.000Z)',
   );
   await form.getByRole('button', { name: 'Save alert' }).click();
   await expect(alerts.getByTestId('quant-alerts-note')).toHaveText('The fill alert is saved for version 1.');

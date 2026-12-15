@@ -2,7 +2,7 @@ import { defineCopy } from '../../../shared/i18n';
 
 export const whereCopy = defineCopy('money.where', {
   Title: 'Money',
-  'Page words': 'Your wallet, your trading account and your spending account, in one place.',
+  'Page words': 'Wallet, trading and spending in one view.',
   'Split label': 'Where your total sits',
   'Split wallet': 'Wallet',
   'Split venue': 'Trading',
@@ -50,8 +50,7 @@ export const whereCopy = defineCopy('money.where', {
   'Vaults unread': '{venue} didn’t give your vault positions ({detail}), so none is shown or counted here.',
   'Account value': '{venue} counts your venue account’s value at {amount} {asset}, vault balances included.',
   'Parts add up': 'Your balances and vault positions here add up to the same {amount} {asset}.',
-  'Parts differ':
-    'Your balances and vault positions here add up to {amount} {asset}; the rest is what {venue} counts beyond them, such as an open position’s result.',
+  'Parts differ': 'Balances + vaults = {amount} {asset}; {venue} includes open position P&L.',
   'Venue read failed': 'Couldn’t read the venue: {detail}',
   'Total title': 'Total',
   'Partner title': 'In your account at {partner}',
@@ -106,8 +105,7 @@ export const whereCopy = defineCopy('money.where', {
   'Withdraw to title': 'Withdrawal address',
   'Withdraw to wallet': 'Your connected wallet',
   'Withdraw to ready': 'Ready',
-  'Withdraw to note':
-    'A withdrawal from your venue account goes to this wallet. To send it elsewhere, change the address when you withdraw.',
+  'Withdraw to note': 'Default venue withdrawal wallet. Editable per withdrawal.',
   'Level title': 'Your level',
   'Level reading': 'Reading your level…',
   'Level unread': 'Your level could not be read.',
@@ -128,8 +126,7 @@ export const whereCopy = defineCopy('money.where', {
   'Partner withdraw close': 'Close',
   'Records title': 'What makes your {asset}',
   'Records title source': 'What makes your {asset} on {source}',
-  'Records intro':
-    'The records behind this figure, as the place holding it keeps them: chain transactions, venue fills and deposits, partner lines. Newest first, each with its own reference.',
+  'Records intro': 'Source records (chain, venue, partner), newest first.',
   'Records all sources': 'Every source',
   'Records back': 'Back to your assets',
   'No price published': 'No price published',
@@ -138,11 +135,9 @@ export const whereCopy = defineCopy('money.where', {
   buy: 'buy',
   sell: 'sell',
   'As of': 'As of {time}',
-  TEST: 'TEST',
-  'TEST note': 'Every venue figure here is a TEST figure from a TEST venue.',
+  'TEST note': 'Figures reported by your venue.',
   'Connect first': 'Connect your wallet to see what it holds and your venue account.',
-  'Holdings change rule':
-    'What your venue account held then and now, worked out from its balances, fills and credits. Valued only where a price is published.',
+  'Holdings change rule': 'Derived from balances, fills and credits at published prices.',
   'Holdings change credits unavailable': 'The venue did not report its credits from outside, so starting amounts cannot be worked out.',
   Reading: 'Reading…',
   'Worked out': 'How this is worked out',

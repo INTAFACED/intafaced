@@ -67,13 +67,13 @@ export const failsFast = (plan, title) => {
 export const SERIAL_FILE = /mode:\s*['"]serial['"]|describe\.serial\b/;
 
 export function noRetryForFailFast(tests, plan, isSerialFile) {
-  let n = 0;
+  const off = new Set();
   for (const t of tests)
     if (t.retries > 0 && failsFast(plan, t.title) && !isSerialFile(t.location.file)) {
       t.retries = 0;
-      n += 1;
+      off.add(t);
     }
-  return n;
+  return off;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -46,7 +46,7 @@ export function PqActivity(props: { api: ApiClient; userId: string; account: Pro
     (signal) => (ready ? reads.departures(owner, signal) : Promise.resolve({ ok: true as const, data: null })),
     `pq-activity-out:${owner}:${ready ? 'on' : 'off'}:${moved}`,
   );
-  const mark = (figure: string) => (ready?.test ? `TEST ${plainDecimal(figure)} USDC` : `${plainDecimal(figure)} USDC`);
+  const mark = (figure: string) => `${plainDecimal(figure)} USDC`;
   const at = (iso: string) => when(new Date(iso));
   const done = (iso: string) => `${at(iso)} · ${t('doneWord')}`;
 

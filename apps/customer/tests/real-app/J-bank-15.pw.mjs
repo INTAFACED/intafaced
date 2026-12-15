@@ -187,7 +187,7 @@ test(`${J} #1 opens the charge and presses Dispute this charge: a prefilled form
   await expect(shown).toBeVisible();
   await expect(shown).toContainText(charges.a);
   await expect(shown).toContainText('TEST Shop');
-  await expect(shown).toContainText('TEST card partner: these rules are a stand-in’s, not a partner’s.');
+  await expect(shown).toContainText('Card partner: these rules are a stand-in’s, not a partner’s.');
   await expect(shown.getByLabel('Amount to dispute (USDC)')).toHaveValue('25');
   await expect(shown.getByTestId('dispute-window')).toContainText(
     'The card partner takes a dispute up to 120 days after the charge settled: file it by',

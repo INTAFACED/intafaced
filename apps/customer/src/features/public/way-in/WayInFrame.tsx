@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { DoneSoFar, Door, Icon, Key, Lines, StatusWord, Tag } from '@intafaced/ui/app';
+import { DoneSoFar, Door, Icon, Key, Lines, StatusWord } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -37,6 +37,7 @@ export function WayInFrame({
       ref={ref}
       data-system="app"
       data-room="way-in"
+      data-focus-sheet="v2-solid"
       data-testid="way-in"
       className="app-shell app-sheet app-wi"
       aria-labelledby={named === undefined ? titleId : undefined}
@@ -56,7 +57,6 @@ export function WayInFrame({
         <h2 className="app-head" id={titleId}>
           {title}
         </h2>
-        <Tag test>TEST</Tag>
         <Key variant="quiet" aria-label={closeLabel} onClick={onClose}>
           <Icon name="close" />
         </Key>

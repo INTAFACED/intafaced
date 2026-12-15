@@ -1,15 +1,34 @@
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-tools.css';
+import './finder.css';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { useApi, useSession } from '../features/session/session';
-import { ChipGroup, Coin, DateOrInput, Door, Icon, IconKey, Key, Lines, PanelLink, Sparkline, type IconName } from '@intafaced/ui/app';
+import {
+  ChipGroup,
+  Coin,
+  DateOrInput,
+  Door,
+  HIDDEN_MASK,
+  Icon,
+  IconKey,
+  Key,
+  Lines,
+  PanelLink,
+  Sparkline,
+  type IconName,
+} from '@intafaced/ui/app';
+import { SCALE } from '@intafaced/money-math';
 import {
   everyMarket,
   marketCoin,
   marketName,
   num,
+  UNKNOWN,
   useActivity,
+  useFavorites,
   useMarketCatalogue,
+  usePortfolio,
   useSparklines,
   useVenueDays,
   useVenueMarketStates,
@@ -17,13 +36,15 @@ import {
   type Decimal,
   type Loadable,
   type MarketRow,
+  type PortfolioSummary,
   type TickerRow,
 } from '../data';
-import { dec } from '../data/decimal';
+import { dec, toFixedString, type Scaled } from '../data/decimal';
 import { detailHref, groupActivity } from '../features/money';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { dayTime } from '../features/home/screen/clock';
 import { usePreferences } from '../shared/preferences';
+import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
 import { coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
@@ -37,8 +58,29 @@ import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-
 
 import type { Held, Kind } from './TopSearch';
 
-type Group = 'Markets' | 'Screens' | 'Help' | 'Your activity' | 'Jump to' | 'Most traded';
-const KINDS: readonly { id: Kind; group: Group | null; label: 'All' | Group }[] = [
+const finderCopy = defineCopy('customer.finder', {
+  'Quick actions': 'Quick actions',
+  'Next watchlist page': 'Next watchlist page',
+  'Loading markets': 'Loading markets',
+  'No live markets available': 'No live markets available',
+  Margin: 'Margin',
+  Equity: 'Equity',
+  'No live price series yet': 'No live price series yet',
+  Watchlist: 'Watchlist',
+  Jump: 'Jump',
+  Actions: 'Actions',
+  'Buy crypto': 'Buy crypto',
+  'Convert between assets': 'Convert between assets',
+  'Deposit, withdraw or send': 'Deposit, withdraw or send',
+  'Open trading desk': 'Open trading desk',
+  'Open wallet': 'Open wallet',
+  'Go to Home': 'Go to Home',
+  'Open Money': 'Open Money',
+  'Open Account': 'Open Account',
+});
+
+type Group = 'Quick actions' | 'Markets' | 'Screens' | 'Help' | 'Your activity' | 'Jump to' | 'Most traded';
+const KINDS: readonly { id: Kind; group: Group | null; label: 'All' | Exclude<Group, 'Quick actions' | 'Jump to' | 'Most traded'> }[] = [
   { id: 'all', group: null, label: 'All' },
   { id: 'markets', group: 'Markets', label: 'Markets' },
   { id: 'screens', group: 'Screens', label: 'Screens' },
@@ -47,9 +89,44 @@ const KINDS: readonly { id: Kind; group: Group | null; label: 'All' | Group }[] 
 ];
 const GROUPS: readonly Group[] = ['Markets', 'Screens', 'Help', 'Your activity'];
 const START: readonly Group[] = ['Jump to', 'Most traded'];
-const JUMP_TO = ['/money', '/agents', '/fees', '/status', '/developers'];
+const QUICK_JUMPS = ['/home', '/trade', '/money', '/wallet'] as const;
+const JUMP_TO = ['/home', '/trade', '/money', '/wallet', '/agents', '/fees', '/status', '/developers'] as const;
 const RECENT_KEY = 'intafaced.search.recent.v1';
 const RECENT_MAX = 4;
+const WATCHLIST_PAGE_SIZE = 3;
+const WATCHLIST_MAX_PAGES = 3;
+const GAUGE_RADIUS = 14;
+const GAUGE_CIRC = 88;
+
+interface SlashAction {
+  command: string;
+  labelKey:
+    | 'Buy crypto'
+    | 'Convert between assets'
+    | 'Deposit, withdraw or send'
+    | 'Open trading desk'
+    | 'Open wallet'
+    | 'Go to Home'
+    | 'Open Money'
+    | 'Open Account';
+  href: string;
+  icon: IconName;
+  keywords: string;
+}
+
+const SLASH_ACTIONS: readonly SlashAction[] = [
+  { command: '/buy', labelKey: 'Buy crypto', href: '/trade/buy', icon: 'deposit', keywords: 'buy sell crypto order' },
+  { command: '/convert', labelKey: 'Convert between assets', href: '/trade/convert', icon: 'swap', keywords: 'convert swap exchange' },
+  { command: '/move', labelKey: 'Deposit, withdraw or send', href: '/money/move', icon: 'send', keywords: 'move deposit withdraw send' },
+  { command: '/trade', labelKey: 'Open trading desk', href: '/trade/futures', icon: 'trade', keywords: 'trade desk perps futures' },
+  { command: '/wallet', labelKey: 'Open wallet', href: '/wallet', icon: 'wallet', keywords: 'wallet card balance' },
+  { command: '/home', labelKey: 'Go to Home', href: '/home', icon: 'home', keywords: 'home portfolio overview' },
+  { command: '/money', labelKey: 'Open Money', href: '/money', icon: 'money', keywords: 'money cash funds activity' },
+  { command: '/account', labelKey: 'Open Account', href: '/uc/account', icon: 'account', keywords: 'account security settings' },
+];
+
+const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
+const MOD_LABEL = isMac ? '⌘' : 'Ctrl+';
 
 function readRecent(): string[] {
   try {
@@ -90,6 +167,7 @@ interface Row {
   icon?: IconName;
   market?: MarketView;
   lang?: string;
+  shortcut?: string;
 }
 const perGroup = 8;
 const inAll = 4;
@@ -122,6 +200,7 @@ export default function Finder({
   boxRef,
   triggerRef,
   close,
+  closeAndFocus,
 }: {
   held: Held;
   helpCap?: number | null;
@@ -129,11 +208,12 @@ export default function Finder({
   boxRef: RefObject<HTMLDivElement | null>;
   triggerRef: RefObject<HTMLButtonElement | null>;
   close: () => void;
+  closeAndFocus?: () => void;
 }) {
   const { t, requestedLocale } = shellCopy.useCopy();
   const { mode } = useSession();
   const keysRef = useRef<((event: KeyboardEvent) => void) | null>(null);
-  const { query, setQuery, active, setActive, kind, setKind, counted } = held;
+  const { query, setQuery, active, setActive, kind, setKind, watchPage, setWatchPage, counted } = held;
   const listId = useId();
   useWhenSet(inputRef, (box) => {
     box.current?.focus();
@@ -163,27 +243,36 @@ export default function Finder({
     [query, mode, requestedLocale, t],
   );
 
-  return (
-    <div className="app-finder-veil" onPointerDown={(event) => event.target === event.currentTarget && close()}>
+  const dismissWithFocus = () => {
+    if (closeAndFocus) closeAndFocus();
+    else {
+      close();
+      triggerRef.current?.focus();
+    }
+  };
+
+  const overlay = (
+    <div className="finder-portal" data-system="app">
+      <div className="finder-scrim" aria-hidden="true" onPointerDown={close} />
       <div
         ref={boxRef}
-        className="app-finder"
+        className="finder-dialog"
         role="dialog"
         aria-modal="true"
         aria-label={t('Search')}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.stopPropagation();
-            close();
-            triggerRef.current?.focus();
+            dismissWithFocus();
           }
         }}
       >
-        <div className="app-finder__bar">
-          <span className="app-finder__back">
-            <IconKey icon="back" label={t('Close search')} onPress={close} />
+        <div className="finder-dialog__rim--gain" aria-hidden="true" />
+        <div className="finder-bar">
+          <span className="finder-back">
+            <IconKey icon="back" label={t('Close search')} onPress={dismissWithFocus} />
           </span>
-          <label className="app-finder__q">
+          <label className="finder-q">
             <Icon name="search" small />
             <DateOrInput
               ref={inputRef}
@@ -205,7 +294,7 @@ export default function Finder({
               }}
               onKeyDown={(event) => keysRef.current?.(event)}
             />
-            <kbd className="app-finder__esc">Esc</kbd>
+            <kbd className="finder-kbd finder-esc">Esc</kbd>
           </label>
         </div>
         <SearchData
@@ -217,6 +306,8 @@ export default function Finder({
           setActive={setActive}
           kind={kind}
           setKind={setKind}
+          watchPage={watchPage}
+          setWatchPage={setWatchPage}
           setQuery={setQuery}
           inputRef={inputRef}
           keysRef={keysRef}
@@ -226,9 +317,16 @@ export default function Finder({
       </div>
     </div>
   );
+
+  return typeof document === 'undefined' ? overlay : createPortal(overlay, document.body);
 }
 
-function SearchData({ helpCap, ...props }: Omit<PanelProps, 'help' | 'payment' | 'activity'> & { helpCap: number | null | undefined }) {
+function SearchData({
+  helpCap,
+  ...props
+}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'portfolio' | 'source' | 'perps' | 'tickers' | 'facts' | 'fromVenue'> & {
+  helpCap: number | null | undefined;
+}) {
   const catalogue = useMarketCatalogue();
   const markets = useMemo(() => everyMarket(catalogue), [catalogue]);
   const perps = useMemo(
@@ -263,6 +361,7 @@ function SearchData({ helpCap, ...props }: Omit<PanelProps, 'help' | 'payment' |
       help={help}
       payment={payment}
       activity={null}
+      portfolio={null}
       source={markets}
       perps={perps}
       tickers={catalogue.tickers}
@@ -272,9 +371,10 @@ function SearchData({ helpCap, ...props }: Omit<PanelProps, 'help' | 'payment' |
   );
 }
 
-function SignedInData(props: Omit<Parameters<typeof SearchPanel>[0], 'activity'>) {
+function SignedInData(props: Omit<PanelProps, 'activity' | 'portfolio'>) {
   const activity = useActivity();
-  return <SearchPanel {...props} activity={activity} />;
+  const portfolio = usePortfolio();
+  return <SearchPanel {...props} activity={activity} portfolio={portfolio} />;
 }
 
 interface PanelProps {
@@ -284,15 +384,23 @@ interface PanelProps {
   help: HelpState;
   payment: PaymentState;
   activity: Loadable<{ items: ActivityItem[] }> | null;
+  portfolio: Loadable<PortfolioSummary> | null;
   active: number;
   setActive: (index: number) => void;
   kind: Kind;
   setKind: (kind: Kind) => void;
+  watchPage: number;
+  setWatchPage: (page: number) => void;
   setQuery: (query: string) => void;
   inputRef: RefObject<HTMLInputElement | null>;
   keysRef: RefObject<((event: KeyboardEvent) => void) | null>;
   close: () => void;
   counted: RefObject<string | null>;
+  fromVenue: boolean;
+  source: Loadable<MarketRow[]>;
+  perps: ReadonlySet<string>;
+  tickers: Loadable<Record<string, TickerRow>>;
+  facts: Record<string, { funding: Decimal | null; interest: Decimal | null }>;
 }
 
 function SearchPanel({
@@ -302,10 +410,13 @@ function SearchPanel({
   help,
   payment,
   activity,
+  portfolio,
   active,
   setActive,
   kind,
   setKind,
+  watchPage,
+  setWatchPage,
   setQuery,
   inputRef,
   keysRef,
@@ -316,19 +427,18 @@ function SearchPanel({
   facts,
   fromVenue,
   counted,
-}: PanelProps & {
-  fromVenue: boolean;
-  source: Loadable<MarketRow[]>;
-  perps: ReadonlySet<string>;
-  tickers: Loadable<Record<string, TickerRow>>;
-  facts: Record<string, { funding: Decimal | null; interest: Decimal | null }>;
-}) {
+}: PanelProps) {
   const { t } = shellCopy.useCopy();
+  const fc = finderCopy.useCopy();
   const names = homeCopy.useCopy();
-  const { timeZone } = usePreferences();
-  const signedIn = Boolean(useSession().session);
+  const { timeZone, hideBalances } = usePreferences();
+  const { session, userId } = useSession();
+  const signedIn = Boolean(session);
+  const { favorites } = useFavorites(userId);
   const last = tickers.status === 'ready' ? tickers.data : undefined;
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const trimmed = query.trim();
+  const isSlash = trimmed.startsWith('/');
+  const words = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
   const loading = source.status === 'loading';
   const api = useApi();
   const fits = (text: string) => words.every((word) => text.toLowerCase().includes(word));
@@ -355,6 +465,61 @@ function SearchPanel({
     };
   };
 
+  const quickJumpTargets = QUICK_JUMPS.map((path) => (isHiddenPath(path) ? null : path));
+
+  const slashRows = ((): Row[] => {
+    if (!isSlash) return [];
+    const needle = trimmed.toLowerCase();
+    return SLASH_ACTIONS.filter((item) => {
+      const target = item.href === '/trade/futures' && isHiddenPath('/trade/futures') ? '/trade' : item.href;
+      if (isHiddenPath(target)) return false;
+      const haystack = `${item.command} ${fc.t(item.labelKey)} ${item.keywords}`.toLowerCase();
+      return needle === '/' || haystack.includes(needle.slice(1)) || item.command.startsWith(needle);
+    }).map<Row>((item) => {
+      const target = item.href === '/trade/futures' && isHiddenPath('/trade/futures') ? '/trade' : item.href;
+      return {
+        key: `slash:${item.command}`,
+        group: 'Quick actions',
+        label: item.command,
+        hint: fc.t(item.labelKey),
+        href: target,
+        icon: item.icon,
+      };
+    });
+  })();
+
+  const orderedMarkets = ((): MarketView[] => {
+    if (source.status !== 'ready') return [];
+    const futuresHidden = isHiddenPath('/trade/futures');
+    const favoriteSet = new Set(favorites);
+    return source.data
+      .filter((market) => market.orderable && !(perps.has(market.symbol) && futuresHidden))
+      .map((market) => ({
+        market,
+        fav: favoriteSet.has(market.symbol) || favoriteSet.has(marketCoin(market.base)),
+        volume: dec(last?.[market.symbol]?.quoteVolume24h) ?? -1n,
+      }))
+      .sort((a, b) => {
+        if (a.fav !== b.fav) return a.fav ? -1 : 1;
+        return b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : 0;
+      })
+      .map(({ market }) => view(market));
+  })();
+
+  const watchPages = useMemo(() => {
+    const capped = orderedMarkets.slice(0, WATCHLIST_PAGE_SIZE * WATCHLIST_MAX_PAGES);
+    const chunked: MarketView[][] = [];
+    for (let i = 0; i < capped.length; i += WATCHLIST_PAGE_SIZE) {
+      chunked.push(capped.slice(i, i + WATCHLIST_PAGE_SIZE));
+    }
+    return chunked;
+  }, [orderedMarkets]);
+
+  const pageCount = watchPages.length;
+  const currentWatchPage = pageCount > 0 ? ((watchPage % pageCount) + pageCount) % pageCount : 0;
+  const pageMarkets = watchPages[currentWatchPage] ?? [];
+  const leadMarket = pageMarkets[0] ?? orderedMarkets[0] ?? null;
+
   const paymentList = ((): Row[] =>
     payment.status === 'ready'
       ? [
@@ -369,7 +534,7 @@ function SearchPanel({
         ]
       : [])();
   const activityList = ((): Row[] => {
-    if (!activity || activity.status !== 'ready' || !words.length) return [];
+    if (!activity || activity.status !== 'ready' || !words.length || isSlash) return [];
     return groupActivity(activity.data.items)
       .groups.filter((group) => fits(`${group.main.asset} ${names.t(`Activity ${group.main.kind}`)}`))
       .slice(0, perGroup)
@@ -387,7 +552,7 @@ function SearchPanel({
       });
   })();
   const helpList = ((): Row[] => {
-    if (help.status === 'idle') return [];
+    if (help.status === 'idle' || isSlash) return [];
     const articles =
       help.status === 'ready'
         ? help.rows.map<Row>((row) => ({
@@ -408,6 +573,7 @@ function SearchPanel({
       const room = findRoom(path);
       if (!room || room.hidden || isHiddenPath(path)) return [];
       const door = room.door;
+      const quickIndex = QUICK_JUMPS.indexOf(path as (typeof QUICK_JUMPS)[number]);
       return [
         {
           key: `jump:${path}`,
@@ -416,38 +582,32 @@ function SearchPanel({
           hint: door && door !== roomTitle(room) ? (roomPath(room) ?? '') : '',
           href: room.path,
           icon: (door && DOOR_ICON[door]) || ('compass' as const),
+          shortcut: quickIndex >= 0 ? `${MOD_LABEL}${quickIndex + 1}` : undefined,
         },
       ];
     });
-    const traded =
-      source.status === 'ready'
-        ? source.data
-            .filter((market) => market.orderable && !(perps.has(market.symbol) && isHiddenPath('/trade/futures')))
-            .map((market) => ({ market, volume: dec(last?.[market.symbol]?.quoteVolume24h) ?? -1n }))
-            .sort((a, b) => (b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : 0))
-            .slice(0, inAll)
-            .map<Row>(({ market }) => {
-              const shown = view(market);
-              return {
-                key: `traded:${market.symbol}`,
-                group: 'Most traded',
-                label: shown.name,
-                hint: '',
-                href: shown.perp ? shown.desk : shown.coinPage,
-                market: shown,
-              };
-            })
-        : [];
+    const traded = orderedMarkets.slice(0, inAll).map<Row>((shown) => ({
+      key: `traded:${shown.symbol}`,
+      group: 'Most traded',
+      label: shown.name,
+      hint: '',
+      href: shown.perp ? shown.desk : shown.coinPage,
+      market: shown,
+    }));
     return [...jump, ...traded];
   })();
   const rows = ((): Row[] => {
     if (!words.length) return [];
+    if (isSlash) return slashRows;
     if (source.status !== 'ready') return [...pages, ...helpList, ...paymentList, ...activityList];
     const listed = source.data.filter((market) => market.orderable);
     const futuresHidden = isHiddenPath('/trade/futures');
     const marketRows = listed
       .filter((market) => !(perps.has(market.symbol) && futuresHidden))
-      .filter((market) => fits(`${market.symbol} ${market.base} ${market.quote}`))
+      .filter((market) => {
+        const coinTitle = assetName(marketCoin(market.base), names) ?? '';
+        return fits(`${market.symbol} ${marketName(market.symbol)} ${market.base} ${market.quote} ${coinTitle}`);
+      })
       .slice(0, perGroup)
       .map<Row>((market) => {
         const shown = view(market);
@@ -505,28 +665,33 @@ function SearchPanel({
   const counts = (() => {
     const n = { all: 0, markets: 0, screens: 0, help: 0, activity: 0 } as Record<Kind, number>;
     for (const row of rows) {
-      if (row.key === 'help:all') continue;
-      const k = KINDS.find((kind) => kind.group === row.group)!.id;
-      n[k] += 1;
+      if (row.key === 'help:all' || row.group === 'Quick actions') continue;
+      const foundKind = KINDS.find((item) => item.group === row.group);
+      if (!foundKind) continue;
+      n[foundKind.id] += 1;
       n.all += 1;
     }
     return n;
   })();
   const kinds = KINDS.filter((k) => k.id !== 'activity' || signedIn);
   const chosen = kinds.some((k) => k.id === kind) ? kind : 'all';
-  const shownGroups = words.length
-    ? GROUPS.filter((group) => chosen === 'all' || KINDS.find((k) => k.id === chosen)?.group === group)
-    : START;
+  const shownGroups: readonly Group[] = !words.length
+    ? START
+    : isSlash
+      ? ['Quick actions']
+      : GROUPS.filter((group) => chosen === 'all' || KINDS.find((k) => k.id === chosen)?.group === group);
   const visible = !words.length
     ? start
-    : shownGroups.flatMap((group) => {
-        const inGroup = rows.filter((row) => row.group === group);
-        if (chosen !== 'all') return inGroup;
-        const cut = inGroup.filter((row) => row.key !== 'help:all').slice(0, inAll);
-        return group === 'Help' && inGroup.some((row) => row.key === 'help:all')
-          ? [...cut, inGroup.find((row) => row.key === 'help:all')!]
-          : cut;
-      });
+    : isSlash
+      ? slashRows
+      : shownGroups.flatMap((group) => {
+          const inGroup = rows.filter((row) => row.group === group);
+          if (chosen !== 'all') return inGroup;
+          const cut = inGroup.filter((row) => row.key !== 'help:all').slice(0, inAll);
+          return group === 'Help' && inGroup.some((row) => row.key === 'help:all')
+            ? [...cut, inGroup.find((row) => row.key === 'help:all')!]
+            : cut;
+        });
 
   const found = rows.some((row) => row.key !== 'help:all');
   const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && words.length > 0;
@@ -534,7 +699,7 @@ function SearchPanel({
     (source.status === 'ready' || source.status === 'empty') &&
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
     payment.status !== 'failed';
-  const missed = !found && settled && answered;
+  const missed = !isSlash && !found && settled && answered;
   const missKey = words.join(' ');
   function countMiss() {
     if (counted.current === missKey) return;
@@ -544,20 +709,48 @@ function SearchPanel({
   useTimeout(countMiss, missed ? MISS_SETTLE_MS : null, missKey);
 
   const [recent, setRecent] = useState(readRecent);
-  function choose(row: Row | undefined) {
-    if (!row) return;
-    if (words.length) writeRecent([query.trim(), ...recent.filter((x) => x !== query.trim())]);
+  function openPath(href: string) {
     close();
     inputRef.current?.blur();
-    navigate(row.href);
+    navigate(href);
+  }
+  function choose(row: Row | undefined) {
+    if (!row) return;
+    if (words.length && !isSlash) writeRecent([trimmed, ...recent.filter((x) => x !== trimmed)]);
+    openPath(row.href);
   }
   function pick(next: Kind) {
     setKind(next);
     setActive(0);
     inputRef.current?.focus();
   }
+  function cycleWatchPage(delta: number) {
+    if (pageCount <= 1) return;
+    setWatchPage((currentWatchPage + delta + pageCount) % pageCount);
+  }
+
   const at = Math.min(active, Math.max(0, visible.length - 1));
   function onKeyDown(event: KeyboardEvent) {
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && ['1', '2', '3', '4'].includes(event.key)) {
+      const target = quickJumpTargets[Number(event.key) - 1];
+      if (target) {
+        event.preventDefault();
+        openPath(target);
+      }
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && !words.length) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        cycleWatchPage(1);
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        cycleWatchPage(-1);
+        return;
+      }
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setActive(visible.length ? (at + 1) % visible.length : 0);
@@ -568,7 +761,7 @@ function SearchPanel({
       event.preventDefault();
       if (missed) countMiss();
       choose(visible[at]);
-    } else if (event.key === 'Tab' && words.length) {
+    } else if (event.key === 'Tab' && words.length && !isSlash) {
       event.preventDefault();
       const ids = kinds.map((k) => k.id);
       pick(ids[(ids.indexOf(chosen) + (event.shiftKey ? -1 : 1) + ids.length) % ids.length]!);
@@ -576,7 +769,12 @@ function SearchPanel({
   }
   useCommittedRef(keysRef, onKeyDown);
 
-  const sparkSymbols = visible.flatMap((row) => (row.market ? [row.market.symbol] : []));
+  const sparkSymbols = useMemo(() => {
+    const out = new Set<string>();
+    for (const row of visible) if (row.market) out.add(row.market.symbol);
+    if (!words.length && leadMarket) out.add(leadMarket.symbol);
+    return [...out];
+  }, [visible, words.length, leadMarket]);
   const sparks = useSparklines(fromVenue ? [] : sparkSymbols);
   const days = useVenueDays(fromVenue ? sparkSymbols : []);
   const points = (symbol: string) =>
@@ -595,15 +793,15 @@ function SearchPanel({
         const inGroup = visible.filter((row) => row.group === group);
         const note = group === 'Help' ? helpNote(help, t) : group === 'Markets' ? marketsNote(source, loading, words.length > 0, t) : null;
         if (!inGroup.length && !note) return null;
-        const all = words.length ? counts[KINDS.find((k) => k.group === group)!.id] : 0;
+        const kindEntry = KINDS.find((k) => k.group === group);
+        const all = words.length && kindEntry ? counts[kindEntry.id] : 0;
+        const groupLabel = group === 'Quick actions' ? fc.t('Quick actions') : t(group);
         return (
           <li key={group} role="presentation">
-            <div className="tb-group-title" role="presentation">
-              {t(group)}
-              {chosen === 'all' && all > inAll && (
-                <PanelLink onPress={() => pick(KINDS.find((k) => k.group === group)!.id)}>
-                  {t('All {count}', { count: String(all) })}
-                </PanelLink>
+            <div className="tb-group-title finder-group" role="presentation">
+              {groupLabel}
+              {chosen === 'all' && kindEntry && all > inAll && (
+                <PanelLink onPress={() => pick(kindEntry.id)}>{t('All {count}', { count: String(all) })}</PanelLink>
               )}
             </div>
             <ul role="presentation" className="app-rows">
@@ -618,7 +816,7 @@ function SearchPanel({
                     aria-label={row.label}
                     aria-describedby={row.hint && !row.market ? `${id}-${position}-where` : undefined}
                     aria-selected={position === at}
-                    className={`tb-option app-row${row.market ? '' : ' app-row--one'}`}
+                    className={`tb-option finder-option app-row${row.market ? '' : ' app-row--one'}`}
                     onMouseEnter={() => setActive(position)}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => choose(row)}
@@ -634,13 +832,14 @@ function SearchPanel({
                           <span className="app-row__name" lang={row.lang}>
                             {row.label}
                           </span>
-                          {row.hint ? <small className="app-row__sub app-finder__sub">{row.hint}</small> : null}
+                          {row.hint ? <small className="app-row__sub finder-sub">{row.hint}</small> : null}
                         </span>
                         {row.hint ? (
-                          <small className="app-finder__path" id={`${id}-${position}-where`}>
+                          <small className="finder-path" id={`${id}-${position}-where`}>
                             {row.hint}
                           </small>
                         ) : null}
+                        {row.shortcut ? <kbd className="finder-kbd">{row.shortcut}</kbd> : null}
                         <span className="app-row__chev" aria-hidden="true">
                           <Icon name="chev" small />
                         </span>
@@ -651,7 +850,7 @@ function SearchPanel({
               })}
             </ul>
             {note && (
-              <p className="tb-empty app-finder__note" role="status">
+              <p className="tb-empty finder-note" role="status">
                 {note}
               </p>
             )}
@@ -663,83 +862,109 @@ function SearchPanel({
 
   return (
     <>
-      <div className="app-finder__kinds">
-        <ChipGroup
-          scroll
-          label={t('Kind')}
-          chosen={chosen}
-          onChoose={pick}
-          options={kinds.map((k) => ({ id: k.id, label: t(k.label), count: words.length > 0 ? counts[k.id] : undefined }))}
+      {!words.length && (
+        <GlanceableWidgets
+          loading={loading}
+          pageMarkets={pageMarkets}
+          pageCount={pageCount}
+          currentPage={currentWatchPage}
+          onCyclePage={() => cycleWatchPage(1)}
+          onOpenMarket={(market) => openPath(market.perp ? market.desk : market.coinPage)}
+          portfolio={portfolio}
+          hideBalances={hideBalances}
+          leadMarket={leadMarket}
+          leadPoints={leadMarket ? points(leadMarket.symbol) : undefined}
         />
-      </div>
-      <div data-testid="tb-search-panel" className="tb-search-panel app-finder__results" role="presentation">
-        {!words.length && recent.length > 0 && (
-          <div className="app-finder__recent">
-            <div className="tb-group-title">
-              {t('Recent')}
-              <PanelLink
-                onPress={() => {
-                  writeRecent([]);
-                  setRecent([]);
-                }}
-              >
-                {t('Clear')}
-              </PanelLink>
+      )}
+      {words.length > 0 && !isSlash && (
+        <div className="finder-kinds">
+          <ChipGroup
+            scroll
+            label={t('Kind')}
+            chosen={chosen}
+            onChoose={pick}
+            options={kinds.map((k) => ({ id: k.id, label: t(k.label), count: counts[k.id] }))}
+          />
+        </div>
+      )}
+      <div className="finder-body">
+        <div data-testid="tb-search-panel" className="tb-search-panel finder-results" role="presentation">
+          {!words.length && recent.length > 0 && (
+            <div className="finder-recent">
+              <div className="tb-group-title finder-group">
+                {t('Recent')}
+                <PanelLink
+                  onPress={() => {
+                    writeRecent([]);
+                    setRecent([]);
+                  }}
+                >
+                  {t('Clear')}
+                </PanelLink>
+              </div>
+              <div className="finder-chips">
+                <ChipGroup
+                  quick
+                  label={t('Recent')}
+                  chosen={null}
+                  onChoose={(next) => {
+                    setQuery(next);
+                    inputRef.current?.focus();
+                  }}
+                  options={recent.map((item) => ({ id: item, label: item }))}
+                />
+              </div>
             </div>
-            <div className="app-finder__chips">
-              <ChipGroup
-                quick
-                label={t('Recent')}
-                chosen={null}
-                onChoose={(words) => {
-                  setQuery(words);
-                  inputRef.current?.focus();
-                }}
-                options={recent.map((words) => ({ id: words, label: words }))}
-              />
+          )}
+          {results}
+          {!found && settled && payment.status !== 'failed' && (
+            <div className="finder-none" role="status">
+              <span className="finder-none__name">{t('No match.')}</span>
+              <span className="finder-none__sub">{t('No results for "{query}"', { query })}</span>
+              <span className="finder-none__sub">{t('Try a market like BTC, or a screen like Fees.')}</span>
             </div>
-          </div>
-        )}
-        {results}
-        {!found && settled && payment.status !== 'failed' && (
-          <div className="app-finder__none" role="status">
-            <span className="app-finder__none-name">{t('No match.')}</span>
-            <span className="app-finder__none-sub">{t('No results for "{query}"', { query })}</span>
-            <span className="app-finder__none-sub">{t('Try a market like BTC, or a screen like Fees.')}</span>
-          </div>
-        )}
-        {payment.status === 'loading' && (
-          <p className="tb-empty app-finder__note" role="status">
-            {t('Looking up the payment')}
-          </p>
-        )}
-        {payment.status === 'failed' && (
-          <p className="tb-empty app-finder__note" role="status">
-            {t('The payment lookup did not load.')}
-          </p>
-        )}
+          )}
+          {payment.status === 'loading' && (
+            <p className="tb-empty finder-note" role="status">
+              {t('Looking up the payment')}
+            </p>
+          )}
+          {payment.status === 'failed' && (
+            <p className="tb-empty finder-note" role="status">
+              {t('The payment lookup did not load.')}
+            </p>
+          )}
+        </div>
+        <div className="finder-pane" aria-hidden={visible[at] ? undefined : true}>
+          <Preview row={visible[at]} points={visible[at]?.market ? points(visible[at]!.market!.symbol) : undefined} />
+        </div>
       </div>
-      <div className="app-finder__pane" aria-hidden={visible[at] ? undefined : true}>
-        <Preview row={visible[at]} points={visible[at]?.market ? points(visible[at]!.market!.symbol) : undefined} />
-      </div>
-      <div className="app-finder__foot" aria-hidden="true">
-        <span>
-          <kbd>↑</kbd>
-          <kbd>↓</kbd>
+      <div className="finder-foot" aria-hidden="true">
+        <span className="finder-foot__item">
+          <kbd className="finder-kbd">↑↓</kbd>
           {t('Move')}
         </span>
-        <span>
-          <kbd>Enter</kbd>
+        <span className="finder-foot__item">
+          <kbd className="finder-kbd">Enter</kbd>
           {t('Open')}
         </span>
-        <span>
-          <kbd>Tab</kbd>
-          {t('Next kind')}
+        <span className="finder-foot__item">
+          <kbd className="finder-kbd">{`${MOD_LABEL}1–4`}</kbd>
+          {fc.t('Jump')}
         </span>
-        <span className="app-finder__space" />
-        <span>{t('Hidden screens are never results')}</span>
-        <span>
-          <kbd>Esc</kbd>
+        <span className="finder-foot__item">
+          <kbd className="finder-kbd">/</kbd>
+          {fc.t('Actions')}
+        </span>
+        {!words.length && pageCount > 1 && (
+          <span className="finder-foot__item">
+            <kbd className="finder-kbd">{`${MOD_LABEL}⇧↑↓`}</kbd>
+            {fc.t('Watchlist')}
+          </span>
+        )}
+        <span className="finder-space" />
+        <span className="finder-foot__item">
+          <kbd className="finder-kbd">Esc</kbd>
           {t('Close')}
         </span>
       </div>
@@ -747,11 +972,270 @@ function SearchPanel({
   );
 }
 
+function computeMargin(portfolio: PortfolioSummary): { label: string; pct: number; high: boolean } | null {
+  const totalUsd = dec(portfolio.totalUsd);
+  if (totalUsd === null || totalUsd <= 0n) return null;
+  let committedUsd = 0n;
+  for (const holding of portfolio.holdings) {
+    const heldTotal = dec(holding.total);
+    const heldInOrders = dec(holding.inOrders);
+    const heldUsd = dec(holding.usdValue);
+    if (heldTotal && heldTotal > 0n && heldInOrders && heldInOrders > 0n && heldUsd && heldUsd > 0n) {
+      committedUsd += (heldUsd * heldInOrders) / heldTotal;
+    }
+  }
+  const scaledRatio = (committedUsd * SCALE) / totalUsd;
+  const pct = Number(scaledRatio >= SCALE ? 100n : (scaledRatio * 100n) / SCALE);
+  return {
+    label: num.share(toFixedString(scaledRatio, 6)),
+    pct: Math.max(0, Math.min(100, pct)),
+    high: pct >= 75,
+  };
+}
+
+function computeEquity(portfolio: PortfolioSummary, hideBalances: boolean): { label: string; pct: number } | null {
+  const totalUsd = dec(portfolio.totalUsd);
+  if (totalUsd === null) return null;
+  const label = hideBalances ? HIDDEN_MASK : num.money(portfolio.totalUsd);
+  if (totalUsd <= 0n) return { label, pct: 0 };
+  const cryptoUsd = dec(portfolio.cryptoUsd);
+  if (cryptoUsd !== null && cryptoUsd > 0n) {
+    const ratio = (cryptoUsd * 100n) / totalUsd;
+    return { label, pct: Math.max(12, Math.min(100, Number(ratio))) };
+  }
+  return { label, pct: 100 };
+}
+
+function sparkPath(points: readonly Decimal[]): { line: string; area: string } | null {
+  const values = points.map((p) => dec(p)).filter((v): v is Scaled => v !== null);
+  if (values.length < 2) return null;
+  let lo = values[0]!;
+  let hi = values[0]!;
+  for (const v of values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const span = hi - lo;
+  const coords = values.map((v, i) => {
+    const x = Math.round((i * 170) / (values.length - 1));
+    const y = span === 0n ? 18 : 30 - Number(((v - lo) * 26n) / span);
+    return `${x},${y}`;
+  });
+  const line = coords.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt}`).join(' ');
+  return { line, area: `${line} L170,36 L0,36 Z` };
+}
+
+function GlanceableWidgets({
+  loading,
+  pageMarkets,
+  pageCount,
+  currentPage,
+  onCyclePage,
+  onOpenMarket,
+  portfolio,
+  hideBalances,
+  leadMarket,
+  leadPoints,
+}: {
+  loading: boolean;
+  pageMarkets: readonly MarketView[];
+  pageCount: number;
+  currentPage: number;
+  onCyclePage: () => void;
+  onOpenMarket: (market: MarketView) => void;
+  portfolio: Loadable<PortfolioSummary> | null;
+  hideBalances: boolean;
+  leadMarket: MarketView | null;
+  leadPoints: readonly Decimal[] | undefined;
+}) {
+  const fc = finderCopy.useCopy();
+  const gradId = useId();
+  const readyPortfolio = portfolio?.status === 'ready' ? portfolio.data : null;
+  const margin = readyPortfolio ? computeMargin(readyPortfolio) : null;
+  const equity = readyPortfolio ? computeEquity(readyPortfolio, hideBalances) : null;
+  const marginOffset = margin ? Math.round((GAUGE_CIRC * (100 - margin.pct)) / 100) : GAUGE_CIRC;
+  const equityOffset = equity ? Math.round((GAUGE_CIRC * (100 - equity.pct)) / 100) : GAUGE_CIRC;
+  const leadTrend = leadMarket ? trendOf(leadMarket.change) : 'flat';
+  const leadSpark = leadPoints ? sparkPath(leadPoints) : null;
+  const watchQuotes = new Set(pageMarkets.map((market) => market.quote).filter(Boolean));
+  const sharedQuote = pageMarkets.length > 0 && watchQuotes.size === 1 ? [...watchQuotes][0]! : null;
+
+  return (
+    <div className="finder-widgets" data-testid="finder-widgets">
+      <div className="finder-tile finder-tile--watch" data-testid="finder-widget-watchlist" aria-pressed="true">
+        <div className="finder-watch__body">
+          {sharedQuote && (
+            <div className="finder-watch__head">
+              <span>{fc.t('Watchlist')}</span>
+              <span className="finder-watch__unit">{sharedQuote}</span>
+            </div>
+          )}
+          {pageMarkets.length > 0 ? (
+            pageMarkets.map((market) => {
+              const trend = trendOf(market.change);
+              const baseTicker = marketCoin(market.coin);
+              const priceLabel = market.last
+                ? sharedQuote
+                  ? market.quote === 'USD'
+                    ? num.priceUsd(market.last)
+                    : num.price(market.last)
+                  : num.priceIn(market.last, market.quote)
+                : null;
+              return (
+                <Key key={market.symbol} variant="quiet" aria-label={market.name} onPress={() => onOpenMarket(market)}>
+                  <span className="finder-watch__row">
+                    <span className="finder-watch__name">
+                      <span className="finder-watch__coin">
+                        <Coin asset={market.coin} />
+                      </span>
+                      <span className="finder-watch__ticker">{baseTicker}</span>
+                    </span>
+                    <span className="finder-watch__end">
+                      {priceLabel ? <span className="finder-watch__price">{priceLabel}</span> : null}
+                      <span
+                        className={`finder-watch__move${
+                          trend === 'gain' ? ' finder-watch__move--gain' : trend === 'loss' ? ' finder-watch__move--down' : ''
+                        }`}
+                      >
+                        {changeText(market.change)}
+                      </span>
+                    </span>
+                  </span>
+                </Key>
+              );
+            })
+          ) : (
+            <p className="finder-widget__empty">{loading ? fc.t('Loading markets') : fc.t('No live markets available')}</p>
+          )}
+        </div>
+        {pageCount > 1 && (
+          <Key variant="quiet" data-testid="finder-watchlist-pager" aria-label={fc.t('Next watchlist page')} onPress={onCyclePage}>
+            <span className="finder-pager">
+              {Array.from({ length: pageCount }, (_, i) => (
+                <span key={i} className="finder-pager__dot" data-active={i === currentPage ? 'true' : undefined} aria-hidden="true" />
+              ))}
+            </span>
+          </Key>
+        )}
+      </div>
+
+      <div className="finder-tile" data-testid="finder-widget-gauges">
+        <div className="finder-gauges">
+          <div className="finder-gauge">
+            <svg className="finder-gauge__svg" viewBox="0 0 36 36" aria-hidden="true">
+              <circle className="finder-gauge__track" cx="18" cy="18" r={GAUGE_RADIUS} />
+              <circle
+                className={`finder-gauge__arc ${margin?.high ? 'finder-gauge__arc--down' : 'finder-gauge__arc--gain'}`}
+                cx="18"
+                cy="18"
+                r={GAUGE_RADIUS}
+                strokeDasharray={GAUGE_CIRC}
+                strokeDashoffset={marginOffset}
+                transform="rotate(-90 18 18)"
+              />
+            </svg>
+            <div className="finder-gauge__meta">
+              <span className="finder-gauge__val">{margin ? margin.label : UNKNOWN}</span>
+              <span className="finder-gauge__lbl">{fc.t('Margin')}</span>
+            </div>
+          </div>
+          <div className="finder-gauge">
+            <svg className="finder-gauge__svg" viewBox="0 0 36 36" aria-hidden="true">
+              <circle className="finder-gauge__track" cx="18" cy="18" r={GAUGE_RADIUS} />
+              <circle
+                className="finder-gauge__arc"
+                cx="18"
+                cy="18"
+                r={GAUGE_RADIUS}
+                strokeDasharray={GAUGE_CIRC}
+                strokeDashoffset={equityOffset}
+                transform="rotate(-90 18 18)"
+              />
+            </svg>
+            <div className="finder-gauge__meta">
+              <span className="finder-gauge__val">{equity ? equity.label : UNKNOWN}</span>
+              <span className="finder-gauge__lbl">{fc.t('Equity')}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="finder-tile finder-tile--spark" data-testid="finder-widget-sparkline">
+        {leadMarket ? (
+          <Key variant="quiet" onPress={() => onOpenMarket(leadMarket)}>
+            <span className="finder-spark-btn">
+              <span className="finder-spark__head">
+                <span className="finder-spark__title">{leadMarket.name}</span>
+                <span className="finder-spark__nums">
+                  {leadMarket.last ? <span>{num.priceIn(leadMarket.last, leadMarket.quote)}</span> : null}
+                  <span
+                    className={
+                      leadTrend === 'gain'
+                        ? 'finder-watch__move--gain'
+                        : leadTrend === 'loss'
+                          ? 'finder-watch__move--down'
+                          : 'finder-watch__move'
+                    }
+                  >
+                    {changeText(leadMarket.change)}
+                  </span>
+                </span>
+              </span>
+              {leadSpark ? (
+                <svg className="finder-spark__svg" viewBox="0 0 170 36" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                      <stop
+                        offset="0%"
+                        stopOpacity="0.28"
+                        className={
+                          leadTrend === 'gain'
+                            ? 'finder-spark__stop--gain'
+                            : leadTrend === 'loss'
+                              ? 'finder-spark__stop--down'
+                              : 'finder-spark__stop'
+                        }
+                      />
+                      <stop
+                        offset="100%"
+                        stopOpacity="0"
+                        className={
+                          leadTrend === 'gain'
+                            ? 'finder-spark__stop--gain'
+                            : leadTrend === 'loss'
+                              ? 'finder-spark__stop--down'
+                              : 'finder-spark__stop'
+                        }
+                      />
+                    </linearGradient>
+                  </defs>
+                  <line className="finder-spark__base" x1="0" y1="24" x2="170" y2="24" />
+                  <path d={leadSpark.area} fill={`url(#${gradId})`} />
+                  <path
+                    className={`finder-spark__line${
+                      leadTrend === 'gain' ? ' finder-spark__line--gain' : leadTrend === 'loss' ? ' finder-spark__line--down' : ''
+                    }`}
+                    d={leadSpark.line}
+                  />
+                </svg>
+              ) : (
+                <span className="finder-widget__empty">{fc.t('No live price series yet')}</span>
+              )}
+            </span>
+          </Key>
+        ) : (
+          <p className="finder-widget__empty">{loading ? fc.t('Loading markets') : fc.t('No live price series yet')}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function trendOf(change: Decimal | null): 'gain' | 'loss' | 'flat' {
   const v = dec(change);
   return v === null || v === 0n ? 'flat' : v > 0n ? 'gain' : 'loss';
 }
-const changeText = (change: Decimal | null) => (change === null ? '—' : num.move(change));
+const changeText = (change: Decimal | null) => (change === null ? UNKNOWN : num.move(change));
 
 function MarketLine({ market, points }: { market: MarketView; points: readonly Decimal[] | undefined }) {
   const trend = trendOf(market.change);
@@ -765,9 +1249,9 @@ function MarketLine({ market, points }: { market: MarketView; points: readonly D
         <span className="app-row__sub">{market.perp ? market.coinName : `${market.coinName}, spot`}</span>
       </span>
       {points && points.length > 1 ? <Sparkline points={points} trend={trend} /> : null}
-      <span className="app-row__end app-finder__end">
+      <span className="app-row__end finder-end">
         <span className="app-row__value app-num" data-money>
-          {market.price ?? '—'}
+          {market.last ? num.priceIn(market.last, market.quote) : UNKNOWN}
         </span>
         <span className={`app-row__note app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
           {changeText(market.change)}
@@ -779,39 +1263,49 @@ function MarketLine({ market, points }: { market: MarketView; points: readonly D
 
 function Preview({ row, points }: { row: Row | undefined; points: readonly Decimal[] | undefined }) {
   const { t } = shellCopy.useCopy();
-  if (!row) return <span className="app-finder__quiet">{t('Nothing chosen')}</span>;
+  if (!row) return <span className="finder-quiet">{t('Nothing chosen')}</span>;
   const market = row.market;
   if (market) {
     const trend = trendOf(market.change);
     const lines = [
-      { label: t('24 h volume'), value: market.volume ? volumeText(market.volume, market.quote) : '—' },
-      { label: t('Funding, 1 h'), value: market.perp ? (market.funding ? fundingText(market.funding) : '—') : t('Spot') },
-      { label: t('Open interest'), value: market.perp && market.interest ? volumeText(market.interest, market.quote) : '—' },
+      { label: t('24 h volume'), value: market.volume ? volumeText(market.volume, market.quote) : UNKNOWN },
+      { label: t('Funding, 1 h'), value: market.perp ? (market.funding ? fundingText(market.funding) : UNKNOWN) : t('Spot') },
+      { label: t('Open interest'), value: market.perp && market.interest ? volumeText(market.interest, market.quote) : UNKNOWN },
     ];
     return (
       <>
-        <div className="app-finder__head">
+        <div className="finder-head">
           <Coin asset={market.coin} />
           <span className="app-row__main">
             <span className="app-row__name">{market.name}</span>
             <span className="app-row__sub">{market.perp ? market.coinName : `${market.coinName}, spot`}</span>
           </span>
         </div>
-        <div className="app-finder__px">
-          <span className="app-finder__fig app-num" data-money>
-            {market.price ?? '—'} <span className="app-finder__unit">{market.quote}</span>
+        <div className="finder-px">
+          <span className="finder-fig app-num" data-money>
+            {market.last ? (
+              market.quote === 'USD' ? (
+                num.priceUsd(market.last)
+              ) : (
+                <>
+                  {market.price} <span className="finder-unit">{market.quote}</span>
+                </>
+              )
+            ) : (
+              UNKNOWN
+            )}
           </span>
           <span className={`app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
-            {changeText(market.change)} <span className="app-finder__unit">24 h</span>
+            {changeText(market.change)} <span className="finder-unit">24 h</span>
           </span>
         </div>
         {points && points.length > 1 ? (
-          <div className="app-finder__spark">
+          <div>
             <Sparkline points={points} trend={trend} />
           </div>
         ) : null}
         <Lines lines={lines} />
-        <div className="app-finder__keys">
+        <div className="finder-keys">
           <Key variant="grey" href={market.desk}>
             <Icon name="trade" small />
             {t('Trade on the desk')}
@@ -823,8 +1317,8 @@ function Preview({ row, points }: { row: Row | undefined; points: readonly Decim
   }
   return (
     <>
-      <div className="app-finder__head">
-        <span className="app-finder__disc">
+      <div className="finder-head">
+        <span className="finder-disc">
           <Icon name={row.icon ?? 'compass'} />
         </span>
         <span className="app-row__main">
@@ -834,10 +1328,10 @@ function Preview({ row, points }: { row: Row | undefined; points: readonly Decim
           {row.hint ? <span className="app-row__sub">{row.hint}</span> : null}
         </span>
       </div>
-      <p className="app-finder__line">
+      <p className="finder-line">
         {row.group === 'Your activity' ? t('Opens this line in Activity, with its receipt.') : t('Opens it here. Press Enter.')}
       </p>
-      <div className="app-finder__keys">
+      <div className="finder-keys">
         <Key variant="grey" href={row.href}>
           {t('Open')}
         </Key>

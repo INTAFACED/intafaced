@@ -265,7 +265,7 @@ test(`${J} #2 reads the tier table: the venue's published tiers and maintenance 
   // The desk's tier table is those tiers, row for row: where each starts, its most leverage and its maintenance rate.
   const panel = page.getByTestId('venue-tiers');
   await expect(panel.getByRole('heading', { level: 2 })).toContainText(`Margin tiers on ${displayName}`);
-  await expect(panel.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(panel.getByTestId('venue-test')).toHaveCount(0);
   const table = panel.getByRole('region', { name: `Margin tiers ${SYMBOL}`, exact: true }).getByRole('table');
   await expect(table).toBeVisible();
   const rows = table.locator('tr[data-tier]');

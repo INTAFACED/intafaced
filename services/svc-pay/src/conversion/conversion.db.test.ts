@@ -62,7 +62,7 @@ function asUser(userId: string): Principal {
     scopes: ['pay:read', 'pay:write', 'pay:payout'],
     mfa: true,
     tier: 'full',
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
   } as Principal;
 }
 
@@ -456,7 +456,7 @@ describe('W6 USD to USDT conversion', () => {
     const ledger = new MemoryLedger();
     await fund(ledger, who.merchantId);
     const venue = memory(() => full);
-    let nowMs = Date.now();
+    let nowMs = Date.parse('2026-06-01T00:00:00.000Z');
     let planted: VenueOrder | null = null;
     const calls = { n: 0 };
     const innerOrder = venue.fetchOrder.bind(venue);

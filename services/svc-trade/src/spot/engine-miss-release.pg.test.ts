@@ -248,7 +248,6 @@ describe('#8560: an engine miss is not proof of no fill (PG-hard)', () => {
          WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
       `;
       if ((waiting?.n ?? 0) > 0) break;
-      await new Promise((resolve) => setImmediate(resolve));
     }
     releaseLock();
     await blocker;

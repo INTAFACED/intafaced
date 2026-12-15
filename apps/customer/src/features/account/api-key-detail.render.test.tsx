@@ -54,7 +54,6 @@ const api = {
     return Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId } });
   },
 };
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: USER, api }) }));
 vi.mock('../session/webauthn', () => ({
   requestPasskeyAssertion: () => {
     world.assertions += 1;
@@ -62,6 +61,7 @@ vi.mock('../session/webauthn', () => ({
   },
 }));
 
+import { TestSessionProvider } from '../session';
 import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 import { ApiKeyDetail } from './ApiKeyDetail';
@@ -116,7 +116,7 @@ const shows = (text: string) => () => Boolean(host.textContent?.includes(text));
 async function render(element: React.ReactElement) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(element));
+  await act(async () => mounted.render(<TestSessionProvider value={{ userId: USER, api }}>{element}</TestSessionProvider>));
   await settle();
 }
 const buttons = (pattern: RegExp, within: ParentNode = host) =>
@@ -265,7 +265,7 @@ describe('the key list on the app system (#15109)', () => {
     expect(heads).toEqual([
       'Keys on this account',
       'What a key can do',
-      'Try it on TEST first',
+      'Try it in the sandbox first',
       'Keeping a key safe',
       'Connected apps',
       'Limits',

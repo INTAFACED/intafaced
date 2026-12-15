@@ -39,7 +39,7 @@ const principalOf = (userId: string, over: Partial<Principal> = {}): Principal =
   scopes: ['pay:read', 'pay:write'],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
   ...over,
 });
 const ctxOf = (principal: Principal): Context => ({
@@ -279,7 +279,7 @@ describe('the payment methods a hosted checkout offers (M-adv-payments-core-11, 
   });
 
   describe('the method a hosted checkout opens with', () => {
-    const now = new Date();
+    const now = new Date('2026-06-01T00:00:00.000Z');
     const setMethods = async (methods: CheckoutMethodRule[]) => {
       const current = await as(owner).merchantCheckoutMethods.get({});
       await as(owner).merchantCheckoutMethods.save({ requestId: nid(), expectedVersion: current.version, methods });

@@ -181,7 +181,7 @@ export function WalletCard({
     <StatusWord tone="done">{t('cardReady')}</StatusWord>
   ) : null;
   return (
-    <div className="app-walletcard">
+    <div className="app-walletcard" data-surface="cnc-titanium">
       <MetalCard
         name={hideBalances || !read ? t('homeTitle') : t('cardName', { amount, coin })}
         onPress={onOpen}
@@ -208,7 +208,6 @@ export function WalletCard({
             <span>
               {gas} <span className="app-num app-mask">{hideBalances ? HIDDEN : read ? num.coin(read.gas.amount) : '—'}</span>
             </span>
-            <span>{t('testNetwork')}</span>
             <span className="app-grow" />
             {status}
           </>
@@ -392,7 +391,7 @@ export function ReceivePanel({ address, chainId, coin, t }: { address: string; c
     </Key>
   );
   return (
-    <Panel id={RECEIVE_ID} title={t('receiveTitle')} label={t('receiveTitle')} action={<Tag test>{t('testNetwork')}</Tag>}>
+    <Panel id={RECEIVE_ID} title={t('receiveTitle')} label={t('receiveTitle')}>
       <AddressCode value={receivePayload(address, chainId)} label={t('receiveCode')} failed={t('qrFailed')}>
         {(code) => <QrBox code={code} address={address} label={t('receiveAddress')} keys={key} />}
       </AddressCode>

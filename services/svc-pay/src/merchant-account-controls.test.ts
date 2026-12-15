@@ -364,11 +364,10 @@ describe('merchant founder controls real PostgreSQL', () => {
       changed = true;
       return r;
     });
-    for (let n = 0; n < 100; n++) {
+    for (let n = 0; n < 2_000; n++) {
       const rows =
         await db.sql`SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%FOR UPDATE%'`;
       if (Number(rows[0]?.count) > 0) break;
-      await new Promise((r) => setTimeout(r, 10));
     }
     expect(changed).toBe(false);
     release();

@@ -408,7 +408,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   // perpetual account's USDC; on the simulator the contract's settle asset).
   expect(settle).toBe(p.lock.asset);
   await expect(line(sheet, 'leverage')).toHaveText(`${LEVERAGE}x, Isolated`);
-  await expect(sheet.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(sheet.getByTestId('venue-test')).toHaveCount(0);
   await stepPicture();
 
   // Our builder fee is approved by the wallet itself, once, so the open in #8 asks for no other signature; asked for only
@@ -497,7 +497,7 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   // The as-of line names the venue's own time: the asOf of a positions read the desk made in this step, written to the
   // second as the app writes an event's time (VenueKit useAsOfText).
   await expectPositionsAsOf(page, room, reads, from);
-  await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(room.getByTestId('venue-test')).toHaveCount(0);
   // The step's picture is of the positions room, every figure the step names whole in it.
   await openPositionsRoom(page, row(page), ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
   await stepPicture();

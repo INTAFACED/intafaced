@@ -237,7 +237,7 @@ describe('copy leader directory and events', () => {
     expect(followed.leaderRef).toBe(rowA.leaderRef);
     expect(JSON.stringify(followed)).not.toContain(LEADER_A);
 
-    const closed = sqlLeaderDirectory(db!.sql, { now: () => new Date(), feeShareLaw: { published: false } });
+    const closed = sqlLeaderDirectory(db!.sql, { now: () => new Date('2026-06-01T00:00:00.000Z'), feeShareLaw: { published: false } });
     const unpublishedShare = await closed.listLeaders({ limit: 10 });
     expect(unpublishedShare.leaders[0]?.leaderShareBps).toEqual({ value: null, reason: 'leader_share_unpublished' });
 

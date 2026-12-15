@@ -25,5 +25,4 @@ export const copiedFeesCopy = defineCopy('money.copied-fees', {
   'No builder fee on this fill, so nothing is shared': 'No builder fee on this fill, so nothing is shared',
   'Nothing owed: the leader’s cap per follower is reached': 'Nothing owed: the leader’s cap per follower is reached',
   'Nothing owed: the share rounds to nothing': 'Nothing owed: the share rounds to nothing',
-  TEST: 'TEST',
 });

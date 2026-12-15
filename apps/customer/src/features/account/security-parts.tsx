@@ -14,7 +14,6 @@ import {
   Key,
   Note,
   Skel,
-  Tag,
   TextAreaField as AppTextArea,
   TextField,
   type IconName,
@@ -23,7 +22,6 @@ import {
 import { isVerifyFirst, type ApiResult } from '../../shared/api';
 import { useFailureWords } from '../../shared/failure-words';
 import { useModalDialog } from '../../shared/modal-dialog';
-import { isTestBuild } from '../../shared/test-build';
 import { uiCopy } from '../../shared/ui-copy';
 import { VerifyFirstNote } from '../../shared/verify-first';
 
@@ -250,7 +248,6 @@ export function Sheet({
         <h2 className="app-head" id={titleId} lang={titleLang}>
           {title}
         </h2>
-        {isTestBuild() ? <Tag test>TEST</Tag> : null}
         <IconKey icon="close" label={t('closeDialog')} onPress={onClose} />
       </div>
       <div className="app-sheet__body app-safe">

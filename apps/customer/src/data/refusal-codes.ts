@@ -107,6 +107,9 @@ export type RefusalKind =
   | 'proofInvalid'
   | 'proofNotAsked'
   | 'proofDone'
+  | 'statusSubUnset'
+  | 'agentSpendCapUnset'
+  | 'agentNameUnset'
   | 'unknown';
 
 export const EXACT: Readonly<Record<string, RefusalKind>> = {
@@ -339,6 +342,9 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'pay.wallet_not_found': 'notFound',
   'pay.wallet_unconfigured': 'tryAgain',
   'trade.candles_range_point_cap': 'chartRange',
+  'status.challenge_unset': 'statusSubUnset',
+  'agents.spend.cap_unset': 'agentSpendCapUnset',
+  'agents.own.name_unset': 'agentNameUnset',
 };
 
 export const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind]> = [

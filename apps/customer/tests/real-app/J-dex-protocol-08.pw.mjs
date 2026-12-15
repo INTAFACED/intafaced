@@ -385,7 +385,7 @@ test(`${J} #4 opens sub-accounts and a multi-signature account: the sub-account 
   }
   const named = page.getByTestId('venue-subs-venue');
   await expect(named).toContainText(displayName);
-  await expect(named.getByTestId('venue-test')).toHaveText('TEST');
+  await expect(named.getByTestId('venue-test')).toHaveCount(0);
   await expect(page.getByTestId('venue-as-of')).toContainText('As of');
   const multisig = page.getByRole('button', { name: 'Create a multi-signature account' });
   await expect(multisig).toBeDisabled();
@@ -602,7 +602,7 @@ test.describe('the embedded login', () => {
 
     // A fresh passkey check: the export is answered by a new assertion from the person's passkey for a new challenge.
     await expect(page.locator('[data-exported-key]')).toHaveCount(0);
-    await expect(page.getByText('TEST wallet provider shows your key once.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Passkey wallet provider shows your key once.', { exact: false })).toBeVisible();
     const before = (await held())[0].signCount;
     await page.getByRole('button', { name: 'Export my key' }).click();
     const shown = page.locator('[data-exported-key]');
@@ -630,7 +630,7 @@ test.describe('the embedded login', () => {
     await page.getByRole('button', { name: 'Export my key' }).click();
     await expect(page.getByText('This key was already exported', { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(
-      page.getByText('TEST wallet provider shows your key only once, and it was already shown. No key was shown or sent this time.'),
+      page.getByText('Passkey wallet provider shows your key only once, and it was already shown. No key was shown or sent this time.'),
     ).toBeVisible();
     await expect(page.getByText('wallet.export_spent')).toBeVisible();
     await expect(shown).toHaveCount(0);

@@ -1,15 +1,9 @@
 import type { ReactNode } from 'react';
 import { WalletProvider } from '../protocol';
-import { venueCopy, type VenueMode } from '../trade';
+import { type VenueMode } from '../trade';
 
-export function FeesTestMark({ test }: { test: boolean }) {
-  const { t } = venueCopy.useCopy();
-  if (!test) return null;
-  return (
-    <span className="lt-test" data-testid="venue-test" title={t('Venue TEST note')}>
-      {t('TEST')}
-    </span>
-  );
+export function FeesTestMark({ test: _test }: { test: boolean }) {
+  return null;
 }
 
 export function FeesVenueFrame({ mode, children }: { mode: VenueMode; children: ReactNode }) {

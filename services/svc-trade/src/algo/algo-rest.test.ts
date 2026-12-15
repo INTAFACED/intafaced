@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client';
 import { DeskError } from '../desk/errors.js';
@@ -11,6 +11,15 @@ import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { installAgentKeyConfinement } from '../venue/agent-key-confinement.js';
 import type { VenueAlgoOrders } from '../venue/venue-algo.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const EDGE_SECRET = 'algo-rest-test-edge-secret-0123456789';
 const SESSION_ID = '22222222-2222-4222-8222-222222222222';
 const OWNER = {
@@ -20,7 +29,7 @@ const OWNER = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date(TEST_NOW_MS + 60_000),
 } as Principal;
 
 function signedHeaders(p: Principal, region = 'DE'): Record<string, string> {

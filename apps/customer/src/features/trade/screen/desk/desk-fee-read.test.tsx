@@ -38,29 +38,14 @@ const venue = new Proxy({} as Record<string, unknown>, {
   get: (_, name) => (name === 'publicFees' ? publicFees : typeof name === 'string' && name !== 'then' ? refused : undefined),
 });
 
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return { ...real, useOwner: () => null, useVenueApi: () => venue };
-});
-vi.mock('../../venue/venue-words', async (original) => {
-  const real = await original<typeof import('../../venue/venue-words')>();
-  return { ...real, useVenueApi: () => venue };
-});
-vi.mock('../../../protocol', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return { ...real, useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }) };
-});
 const SESSION = { userId: 'u-fees', api: { rest: refused, call: refused } };
-const ENV = { poller: { recordExternalRequest: () => undefined } };
-vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ENV }));
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
 
 let spotTif: 'GTC' | 'IOC' | 'ALO' | undefined;
-vi.mock('../perps/desk-settings', () => ({
-  useDeskSettings: () => ({ record: { status: 'ready', value: { orders: { spot: { timeInForce: spotTif } } } } }),
-}));
 
 import { venueStatusSchema, type VenueMarket } from '../../venue-api';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+import { DeskSettingsProvider } from '../perps/desk-settings';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { TestSessionProvider } from '../../../session';
 
@@ -127,9 +112,18 @@ describe('the spot desk reads the venue’s fee page once', () => {
     const mounted = root;
     await act(async () =>
       mounted.render(
-        <TestSessionProvider value={SESSION}>
-          <VenueSpotDesk status={status} market={MARKET} />
-        </TestSessionProvider>,
+        <TestVenueProvider owner={null} api={venue} wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}>
+          <TestSessionProvider value={SESSION}>
+            <DeskSettingsProvider
+              value={{
+                record: { status: 'ready', value: { orders: { spot: { timeInForce: spotTif } } } },
+                change: async () => ({ ok: true }),
+              }}
+            >
+              <VenueSpotDesk status={status} market={MARKET} />
+            </DeskSettingsProvider>
+          </TestSessionProvider>
+        </TestVenueProvider>,
       ),
     );
     const line = 'Venue fees: maker 0.04%, taker 0.07%, a new account’s rate. Your own tier’s rate shows at review.';

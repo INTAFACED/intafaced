@@ -81,7 +81,7 @@ if (!available) {
     mail: { send: async (message) => void sent.push(message) },
     linkTtlSeconds: 900,
     subjectKey: 'a-support-recovery-flow-key-that-is-long-enough',
-    now: () => new Date(),
+    now: () => new Date('2026-06-01T00:00:00.000Z'),
     ...over,
   });
 
@@ -120,7 +120,7 @@ if (!available) {
       ) VALUES (
         ${approvalId}, ${SUPPORT_RECOVERY_ACTION_TYPE}, 'svc-identity', ${opts.userId}, '1',
         ${opts.hash ?? supportRecoveryPayloadHash(opts.userId, opts.caseId)}, ${opts.requester}, ${opts.approver}, '1', ${randomUUID()},
-        ${opts.approver ? 'APPROVED' : 'PENDING'}, now(), now() + interval '1 hour', ${opts.approver ? new Date() : null}
+        ${opts.approver ? 'APPROVED' : 'PENDING'}, now(), now() + interval '1 hour', ${opts.approver ? new Date('2026-06-01T00:00:00.000Z') : null}
       )`;
     return approvalId;
   }
@@ -277,7 +277,12 @@ if (!available) {
       expect(mailed[0]).toMatchObject({ recipient: `${who.handle}@example.com`, status: 'pending' });
       expect(JSON.stringify(view)).not.toContain(mailed[0]!.code!);
       expect(
-        localMailLine({ email: mailed[0]!.recipient, code: mailed[0]!.code!, expiresAt: new Date(), purpose: 'support-recovery' }),
+        localMailLine({
+          email: mailed[0]!.recipient,
+          code: mailed[0]!.code!,
+          expiresAt: new Date('2026-06-01T00:00:00.000Z'),
+          purpose: 'support-recovery',
+        }),
       ).toContain(`link=recover-account?token=${mailed[0]!.code}`);
       expect((await sendSupportRecoveryLink(deps(), agent.context, { caseId: opened.caseId, approvalId: good })).state).toBe('link_sent');
       expect(await links(who.userId)).toHaveLength(1);

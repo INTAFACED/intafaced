@@ -61,11 +61,10 @@ export type EntryView = {
 const bankId = (entry: Entry): string | null => entry.line?.entry?.id ?? entry.group?.id ?? null;
 const noteId = (entry: Entry): string => entry.line?.entry?.id ?? entry.group?.main.id ?? entry.id;
 
-function wherefrom({ entry, test }: EntryView, t: T): string {
+function wherefrom({ entry }: EntryView, t: T): string {
   const place = placeWord(entry.place, t);
   if (!entry.sourceName || entry.place === 'wallet') return place;
-  const name = entry.sourceName;
-  return t('{place}, {venue}', { place, venue: test && !/^TEST\b/.test(name) ? `TEST ${name}` : name });
+  return t('{place}, {venue}', { place, venue: entry.sourceName });
 }
 
 function factLines(view: EntryView, t: T, facts: readonly { label: string; value: ReactNode }[]) {

@@ -13,6 +13,9 @@ import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { AccountInfo, todayChange } from './DeskAccount';
 import { panelKey } from './frame/frame-keys';
 import { savePreferences } from '../../../../shared/preferences';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -32,8 +35,6 @@ const state = vi.hoisted(() => ({
   watched: [] as { channel: { ch: string; market: string }; watcher: { update: (u: unknown) => void; down: () => void } }[],
 }));
 
-vi.mock('../../../session/session', () => ({ useSession: () => state.session }));
-vi.mock('../../../../app/location', () => ({ navigate: (to: string) => state.navigated.push(to), useLocation: () => state.here }));
 vi.mock('../../../watchlists', async (original) => {
   const real = await original<typeof import('../../../watchlists')>();
   return {
@@ -52,11 +53,6 @@ vi.mock('../../../watchlists', async (original) => {
     }),
   };
 });
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { asOf: '2026-12-07T09:00:00Z', value: state.tickers } }),
-  useVenueMarketStates: () => (state.states ? { status: 'ready', asOf: 0, data: state.states } : { status: 'loading' }),
-}));
 vi.mock('../../venue/live-market', () => ({
   liveMarket: {
     watch: (channel: { ch: string; market: string }, watcher: { update: (u: unknown) => void; down: () => void }) => {
@@ -83,14 +79,34 @@ const ticker = (symbol: string, fig: Record<string, string | null> = {}) => ({
   quoteVolume: null,
   ...fig,
 });
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_load: unknown, key: string) => ({
-    data: state.polled[key] ?? null,
-    failure: state.polledFailure[key] ?? null,
-    reload: vi.fn(),
-  }),
-}));
+const LOADING = { status: 'loading' as const };
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function stableSnap(slot: string, value: unknown) {
+  const sig = JSON.stringify(value);
+  const prev = snapCache.get(slot);
+  if (prev && prev.sig === sig) return prev.value;
+  snapCache.set(slot, { sig, value });
+  return value;
+}
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key === 'venue-tickers')
+        return stableSnap('tickers', { status: 'ready', asOf: 0, data: { asOf: '2026-12-07T09:00:00Z', value: state.tickers } });
+      if (key === 'venue-market-states')
+        return state.states ? stableSnap('states', { status: 'ready', asOf: 0, data: state.states }) : LOADING;
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const onPopState = () => {
+  state.navigated.push(location.pathname + location.search);
+};
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -132,6 +148,10 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   chosen = [];
+  setDefaultPoller(testPoller);
+  snapCache.clear();
+  history.replaceState(null, '', '/trade/futures');
+  window.addEventListener('popstate', onPopState);
   state.session = { api: {}, userId: 'user-1' };
   state.lists = [];
   state.status = 'ready';
@@ -154,12 +174,30 @@ afterEach(() => {
     act(() => mounted.unmount());
   }
   host.remove();
+  window.removeEventListener('popstate', onPopState);
+  setDefaultPoller(null);
 });
+
+function withProviders(node: React.ReactElement) {
+  return (
+    <TestSessionProvider value={state.session}>
+      <TestVenueProvider
+        read={(_load: unknown, key: string) => ({
+          data: state.polled[key] ?? null,
+          failure: state.polledFailure[key] ?? null,
+          reload: vi.fn(),
+        })}
+      >
+        {node}
+      </TestVenueProvider>
+    </TestSessionProvider>
+  );
+}
 
 function render(node: React.ReactElement) {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(node));
+  act(() => mounted.render(withProviders(node)));
 }
 function Column({ selected, kind }: { selected: VenueMarket; kind?: 'perpetual' | 'spot' }) {
   const [list, setList] = useState<string | undefined>(state.layoutList);
@@ -219,7 +257,7 @@ describe('the watchlist', () => {
     expect($('tr[data-symbol="ETH-PERP"]')!.textContent).toContain('-0.002%');
     expect(cell('ETH-PERP', 'Open interest')).toBe('3.1M');
     expect(cell('BTC-PERP', 'Open interest')).toBe('970.0K');
-    expect($$('[data-testid="venue-contract-list"] [data-testid="venue-test"]')).toHaveLength(1);
+    expect($$('[data-testid="venue-contract-list"] [data-testid="venue-test"]')).toHaveLength(0);
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Perpetuals');
   });
 
@@ -392,7 +430,7 @@ describe('the watchlist', () => {
     expect((button('Move ETH-PERP up') as HTMLButtonElement).disabled).toBe(true);
     click(button('Remove PURR-USDC from Majors'));
     await flush();
-    act(() => root!.render(column()));
+    act(() => root!.render(withProviders(column())));
     click(button('Move BTC-PERP up'));
     await flush();
 
@@ -718,7 +756,7 @@ describe('the market search', () => {
     await flush();
     expect(chosen).toEqual([]);
     expect($('[data-testid="perps-market-search"]')).toBeNull();
-    act(() => root!.render(column()));
+    act(() => root!.render(withProviders(column())));
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
   });
 
@@ -734,7 +772,7 @@ describe('the market search', () => {
     await flush();
     expect(state.navigated).toEqual([]);
     expect($('[data-testid="perps-market-search"]')).toBeNull();
-    act(() => root!.render(column()));
+    act(() => root!.render(withProviders(column())));
     expect(rowIds()).toEqual(['PURR-USDC']);
   });
 
@@ -769,7 +807,7 @@ describe('the market search', () => {
         sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['ETH-PERP'] }],
       },
     ]);
-    act(() => root!.render(column()));
+    act(() => root!.render(withProviders(column())));
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Watchlist');
     expect(rowIds()).toEqual(['ETH-PERP']);
   });
@@ -793,7 +831,7 @@ describe('the market search', () => {
     open();
     click(button('Add BTC-PERP to Majors'));
     await flush();
-    act(() => root!.render(column()));
+    act(() => root!.render(withProviders(column())));
     expect(rowIds()).toEqual(['ETH-PERP', 'BTC-PERP']);
   });
 });
@@ -826,7 +864,7 @@ describe('the account panel', () => {
     expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC (+4.08%) Today');
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('up');
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One day');
-    expect(panel.querySelector('[data-testid="venue-test"]')).not.toBeNull();
+    expect(panel.querySelector('[data-testid="venue-test"]')).toBeNull();
     click(button('One week'));
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One week');
     expect(panel.querySelector('figure')?.getAttribute('data-empty')).toBeNull();
@@ -892,7 +930,7 @@ describe('the account panel', () => {
       value: { ...history('day', ['0', '0'], ['0', '0']).value, asset: 'USDC-PERP' },
     };
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect(host.querySelector('h2')?.textContent).toBe('Perp account TEST');
+    expect(host.querySelector('h2')?.textContent?.trim()).toBe('Perp account');
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('0.00 USDC');
     expect(host.textContent).not.toContain('USDC-PERP');
   });
@@ -907,18 +945,18 @@ describe('the account panel', () => {
   });
 
   it('Deposit keeps the desk’s market and asks for the move-money sheet; with no wallet yet the panel says the sheet waits for one', () => {
-    state.here = '/trade/futures?symbol=ETH-PERP';
+    window.history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
     render(<AccountInfo status={STATUS} owner={null} />);
     expect(button('Deposit')?.getAttribute('href')).toBe('/trade/futures?symbol=ETH-PERP&open=account');
     expect($('[data-testid="perps-account-move-waits"]')).toBeNull();
-    state.here = '/trade/futures?symbol=ETH-PERP&open=account';
+    window.history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP&open=account');
     render(<AccountInfo status={STATUS} owner={null} />);
     expect($('[data-testid="perps-account-move-waits"]')?.textContent).toBe(
       'Connect the wallet your venue account belongs to, and your trading account opens to move money.',
     );
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     expect($('[data-testid="perps-account-move-waits"]')).toBeNull();
-    state.here = '/trade/futures';
+    window.history.replaceState(null, '', '/trade/futures');
   });
 
   it('the move-money sheet is asked for by `?open=account` alone, and closing it takes only that off the address', () => {

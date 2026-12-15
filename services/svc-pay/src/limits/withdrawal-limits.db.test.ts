@@ -244,7 +244,7 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
   });
 
   describe('a founder override (J-ops-console-04 #12)', () => {
-    const inAnHour = () => new Date(Date.now() + 3_600_000);
+    const inAnHour = () => new Date('2099-01-01T00:00:00.000Z');
     const fixed =
       (o: Omit<LimitOverride, 'expiresAt'> | null): LimitOverrideOf =>
       async () =>
@@ -289,7 +289,7 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
     });
 
     it('with the identity override client wired: applied until its end time by our own clock too, then the base', async () => {
-      let clock = new Date();
+      let clock = new Date('2040-01-01T00:00:00.000Z');
       const expiresAt = new Date(clock.getTime() + 60_000).toISOString();
       const fetchImpl = (async (input: string | URL | Request) => {
         const url = new URL(String(input));

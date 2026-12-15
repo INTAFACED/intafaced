@@ -125,7 +125,7 @@ test("through the front, a service token's mailbox holds only the walk's mail, a
   const walkJwt = jwt({ common_name: 'e11ea159be0e5834de06e78022aa59f1.access', sub: '', type: 'app' });
   const walker = viewerFromAccess({ 'cf-access-jwt-assertion': walkJwt });
   const alice = viewerToken('alice@gmail.com');
-  const expires = new Date(Date.now() + 600_000).toISOString();
+  const expires = '2099-01-01T00:00:00.000Z';
   const line = (email, code) => `LOCAL-TEST purpose=signup-code email=${email} code=${code} expires=${expires}`;
   fs.writeFileSync(
     path.join(paths.state, 'email-outbox.log'),
@@ -1016,8 +1016,8 @@ test("the tour: turned on and off by its cookie; the page gets tour.js only with
   fs.mkdirSync(paths.state, { recursive: true });
   const alice = viewerToken('alice@gmail.com');
   const bob = viewerToken('bob@x.io');
-  const soon = new Date(Date.now() + 600_000).toISOString();
-  const gone = new Date(Date.now() - 60_000).toISOString();
+  const soon = '2099-01-01T00:00:00.000Z';
+  const gone = '2020-01-01T00:00:00.000Z';
   const line = (purpose, email, code, expires = soon) => `LOCAL-TEST purpose=${purpose} email=${email} expires=${expires} code=${code}`;
   fs.writeFileSync(
     path.join(paths.state, 'email-outbox.log'),
@@ -1265,8 +1265,8 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
   fs.mkdirSync(paths.state, { recursive: true });
   const alice = viewerToken('alice@gmail.com');
   const bob = viewerToken('bob@x.io');
-  const soon = new Date(Date.now() + 600_000).toISOString();
-  const gone = new Date(Date.now() - 60_000).toISOString();
+  const soon = '2099-01-01T00:00:00.000Z';
+  const gone = '2020-01-01T00:00:00.000Z';
   const line = (purpose, email, code, expires = soon) => `LOCAL-TEST purpose=${purpose} email=${email} expires=${expires} code=${code}`;
   fs.writeFileSync(
     path.join(paths.state, 'email-outbox.log'),
@@ -1493,6 +1493,8 @@ test('while the beta updates, a page load gets the drawn hold page, read from th
     assert.match(String(headers['content-security-policy']), new RegExp(`script-src ${allowed.replace(/[+/]/g, '\\$&')};`));
     assert.match(String(headers['content-security-policy']), /default-src 'none'/);
     assert.match(body, /<body data-system="app">/, 'the mark every page of the app system carries');
+    assert.doesNotMatch(body, /class="testbar"/, 'no visible amber testbar strip on hold pages');
+    assert.match(body, /id="local-test-stack-banner" hidden aria-hidden="true" data-money-mode="test"/, 'keeps non-visual test marker');
     const face = /@font-face\{font-family:'Manrope Variable';[^}]*url\(data:font\/woff2;base64,([A-Za-z0-9+/=]+)\)/.exec(body)?.[1] ?? '';
     assert.equal(Buffer.from(face, 'base64').subarray(0, 4).toString('latin1'), 'wOF2', "the app's own typeface travels inside the page");
     assert.match(String(headers['content-security-policy']), /font-src data:;/, 'and the page may use it');

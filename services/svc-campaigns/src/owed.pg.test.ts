@@ -49,7 +49,7 @@ const B = 'operator-b';
 const ME = '00000000-0000-4000-8000-0000000000a1';
 const YOU = '00000000-0000-4000-8000-0000000000b2';
 const FUNDER = '00000000-0000-4000-8000-0000000000c3';
-const HOUR = 3_600_000;
+const BASE_NOW = new Date('2020-06-01T00:00:00.000Z');
 const CEILING: RewardCeiling = { perCampaign: parseAmount('15'), total: parseAmount('25') };
 
 const people = new Map<string, CampaignParticipant>();
@@ -75,8 +75,8 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   name: `TEST owed campaign ${(names += 1)}`,
   type: 'task',
   rules: 'TEST rules',
-  startsAt: new Date(Date.now() - HOUR).toISOString(),
-  endsAt: new Date(Date.now() + 30 * 24 * HOUR).toISOString(),
+  startsAt: '2020-01-01T00:00:00.000Z',
+  endsAt: '2099-01-01T00:00:00.000Z',
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDC', limit: '100' },
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
@@ -137,7 +137,7 @@ function wireUp(ceiling: RewardCeiling | undefined) {
     markets: null,
     timeZone: () => 'UTC',
     rollbackWindowSeconds: 86_400,
-    now: () => clock ?? new Date(),
+    now: () => clock ?? BASE_NOW,
   });
 }
 
@@ -237,7 +237,7 @@ if (!db) {
       let mine = await tasks.myRewards({ accountId: ME });
       expect(mine.rewards[0]!.status).toBe('on_hold');
       expect(mine.totals).toEqual([{ status: 'on_hold', asset: 'USDC', amount: '10', count: 1 }]);
-      clock = new Date(Date.now() + 2 * HOUR);
+      clock = new Date('2090-01-01T00:00:00.000Z');
       const posts = wire.mode.posts.length;
       expect(await tasks.releaseHolds()).toBe(0);
       await tasks.releaseHolds();
@@ -259,7 +259,7 @@ if (!db) {
       const posts = [...wire.mode.posts];
       const engine = (await book.balance(rewardsEngine('USDC'))).amount;
       people.set(ME, { ...person(ME), status: 'frozen' });
-      clock = new Date(Date.now() + 2 * HOUR);
+      clock = new Date('2090-01-01T00:00:00.000Z');
       await tasks.releaseHolds();
       await tasks.releaseHolds();
       let reward = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!;

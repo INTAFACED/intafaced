@@ -141,10 +141,9 @@ if (!available) {
 
   async function proof(session: { userId: string; sessionId: string }) {
     const proofId = randomUUID();
-    const now = new Date();
     await db.sql`
       INSERT INTO pay_step_up_proofs (proof_id, user_id, session_id, method, verified_at, expires_at, bound_action, bound_key_id)
-      VALUES (${proofId}, ${session.userId}, ${session.sessionId}, 'totp', ${now}, ${new Date(now.getTime() + 300_000)}, 'create', NULL)
+      VALUES (${proofId}, ${session.userId}, ${session.sessionId}, 'totp', now(), now() + interval '5 minutes', 'create', NULL)
     `;
     return { proofId };
   }

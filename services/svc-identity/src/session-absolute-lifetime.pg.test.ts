@@ -76,10 +76,12 @@ if (!(await postgresAvailable(URL))) {
     it('a shorter configured TTL still bounds a rotation of an older, longer-lived row', async () => {
       const first = await signIn();
       await db.sql`UPDATE sessions SET expires_at = now() + interval '30 days' WHERE id = ${first.sessionId}`;
-      const before = Date.now();
+      const [beforeRow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const before = beforeRow!.now.getTime();
       const next = await auth.refresh(first.refreshToken);
       const row = await expiryOf(next.sessionId);
-      expect(row.expires_at.getTime()).toBeLessThanOrEqual(Date.now() + TTL_SECONDS * 1000);
+      const [afterRow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      expect(row.expires_at.getTime()).toBeLessThanOrEqual(afterRow!.now.getTime() + TTL_SECONDS * 1000);
       expect(row.expires_at.getTime()).toBeGreaterThanOrEqual(before + TTL_SECONDS * 1000 - 1000);
     });
   });

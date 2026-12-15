@@ -520,7 +520,7 @@ const messages = {
   'rooms.issuer.connectivity.and.card.outcomes.are.separate': 'Order a card, set its limits and see every payment.',
   'rooms.issuer.programme': 'Issuer programme',
   'rooms.card.issuer.is.not.connected': 'Card issuer is not connected',
-  'rooms.simulation.programme.it.does.not.issue.a': 'TEST card: it has no real card number and can’t pay anywhere.',
+  'rooms.simulation.programme.it.does.not.issue.a': 'Virtual sandbox card: it has no real card number and can’t pay anywhere.',
   'rooms.a.live.card.requires.a.connected.issuer': 'A live card requires a connected issuer programme. There is no card to activate.',
   'rooms.issuer.programme.confirmed.by.the.service': 'Issuer programme confirmed by the service.',
   'rooms.new.card.issuance.is.unavailable.until.live':
@@ -1245,7 +1245,7 @@ const es = {
   'rooms.issuer.connectivity.and.card.outcomes.are.separate': 'Pide una tarjeta, fija sus límites y mira cada pago.',
   'rooms.issuer.programme': 'Programa del emisor',
   'rooms.card.issuer.is.not.connected': 'El emisor de la tarjeta no está conectado',
-  'rooms.simulation.programme.it.does.not.issue.a': 'Tarjeta TEST: no tiene número de tarjeta real y no sirve para pagar.',
+  'rooms.simulation.programme.it.does.not.issue.a': 'Tarjeta virtual de prueba: no tiene número de tarjeta real y no sirve para pagar.',
   'rooms.a.live.card.requires.a.connected.issuer':
     'Una tarjeta real requiere un programa de emisor conectado. No hay ninguna tarjeta que activar.',
   'rooms.issuer.programme.confirmed.by.the.service': 'El servicio ha confirmado el programa del emisor.',
@@ -1973,7 +1973,8 @@ const fr = {
   'rooms.issuer.connectivity.and.card.outcomes.are.separate': 'Commande une carte, fixe ses limites et vois chaque paiement.',
   'rooms.issuer.programme': 'Programme de l’émetteur',
   'rooms.card.issuer.is.not.connected': 'L’émetteur de la carte n’est pas connecté',
-  'rooms.simulation.programme.it.does.not.issue.a': 'Carte TEST : elle n’a pas de vrai numéro de carte et ne permet de payer nulle part.',
+  'rooms.simulation.programme.it.does.not.issue.a':
+    'Carte virtuelle bac à sable : elle n’a pas de vrai numéro de carte et ne permet de payer nulle part.',
   'rooms.a.live.card.requires.a.connected.issuer':
     'Une carte réelle nécessite un programme d’émetteur connecté. Il n’y a aucune carte à activer.',
   'rooms.issuer.programme.confirmed.by.the.service': 'Le programme de l’émetteur a été confirmé par le service.',

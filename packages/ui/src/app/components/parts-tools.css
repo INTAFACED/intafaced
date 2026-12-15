@@ -604,7 +604,7 @@
 }
 
 /* ── Fees: a sub-head inside a panel; a table that scrolls sideways on a phone, its rows read by their first cell; a short list of lines ── */
-.app-subhead {
+.app-tools .app-subhead {
   margin: 0;
   padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
   font-size: var(--app-t-body);
@@ -636,6 +636,20 @@
 }
 .app-feetable .app-table td {
   font-variant-numeric: tabular-nums;
+}
+.app-sheet--wide .app-feetable .app-table th,
+.app-sheet--wide .app-feetable .app-table td {
+  white-space: normal;
+  padding: var(--app-sp-2);
+  block-size: auto;
+}
+.app-sheet--wide .app-feetable .app-table th:first-child,
+.app-sheet--wide .app-feetable .app-table td:first-child {
+  padding-inline-start: var(--app-sp-3);
+}
+.app-sheet--wide .app-feetable .app-table th:last-child,
+.app-sheet--wide .app-feetable .app-table td:last-child {
+  padding-inline-end: var(--app-sp-3);
 }
 .app-feelist {
   margin: 0;

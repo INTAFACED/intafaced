@@ -6,17 +6,40 @@ import type { Candle } from '../../../data/types';
 import type { DeskMarket } from '../../trade';
 import type { ChartHost, ChartLib, ChartSeries } from './chart-host';
 
-const world = vi.hoisted(() => ({ candles: new Map<string, unknown>() }));
-vi.mock('../../trade/screen/chart/candles', async (original) => ({
-  ...(await original<typeof import('../../trade')>()),
-  useChartCandles: (symbol: string) => world.candles.get(symbol),
-}));
-vi.mock('./owner-values', async (original) => {
-  const values = () => ({ status: 'ready', data: { compareCap: 3 }, asOf: 0 });
-  return { ...(await original<typeof import('./owner-values')>()), useChartOwnerValues: values, useChartOwnerCounts: values };
-});
-vi.mock('../../../shared/box-colours', () => ({ boxColours: () => () => '#112233' }));
+import { setDefaultPoller, type Poller } from '../../../data/poll';
+import { TestSessionProvider } from '../../session';
 import { CompareTools } from './CompareTools';
+
+const world = { candles: new Map<string, { status: 'ready'; data: Candle[]; asOf: number }>() };
+vi.mock('../../../shared/box-colours', () => ({ boxColours: () => () => '#112233' }));
+const READY_OWNER = { status: 'ready' as const, data: { compareCap: 3 }, asOf: 0 };
+const LOADING = { status: 'loading' as const };
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function ohlcvFor(symbol: string) {
+  const entry = world.candles.get(symbol);
+  if (!entry) return LOADING;
+  const sig = JSON.stringify(entry);
+  const prev = snapCache.get(symbol);
+  if (prev && prev.sig === sig) return prev.value;
+  const value = { status: 'ready' as const, data: entry.data.map((c) => [c.t, c.o, c.h, c.l, c.c, c.v]), asOf: entry.asOf };
+  snapCache.set(symbol, { sig, value });
+  return value;
+}
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key.startsWith('chart-owner-values')) return READY_OWNER;
+      if (key.startsWith('desk-candles:')) return ohlcvFor(key.split(':')[1]!);
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const sessionApi = { rest: () => new Promise(() => undefined) };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,7 +75,10 @@ const market = (symbol: string) => ({ symbol, tickSize: '0.1' }) as DeskMarket;
 const BTC = bars([50_000, 51_000, 52_000, 53_000]);
 
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   vi.useFakeTimers();
+  vi.setSystemTime(START + 3 * MINUTE);
+  snapCache.clear();
   element = document.createElement('div');
   container = document.createElement('div');
   document.body.append(element, container);
@@ -66,6 +92,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  setDefaultPoller(null);
   host.chart.remove();
   element.remove();
   container.remove();
@@ -75,17 +102,19 @@ afterEach(() => {
 const render = (compared: string[], percent = false) =>
   act(() =>
     root.render(
-      <CompareTools
-        host={host}
-        market={market('BTC-PERP')}
-        markets={['BTC-PERP', 'ETH-PERP', 'PURR-USDC'].map(market)}
-        interval="1m"
-        style="candles"
-        bars={BTC}
-        percent={percent}
-        compared={compared}
-        onCompared={() => undefined}
-      />,
+      <TestSessionProvider value={{ userId: null, api: sessionApi }}>
+        <CompareTools
+          host={host}
+          market={market('BTC-PERP')}
+          markets={['BTC-PERP', 'ETH-PERP', 'PURR-USDC'].map(market)}
+          interval="1m"
+          style="candles"
+          bars={BTC}
+          percent={percent}
+          compared={compared}
+          onCompared={() => undefined}
+        />
+      </TestSessionProvider>,
     ),
   );
 const view = (from: number, to: number) =>

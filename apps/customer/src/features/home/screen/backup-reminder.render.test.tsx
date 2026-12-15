@@ -1,14 +1,13 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
 import { BackupCard, useBackupReminder } from './BackupReminder';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const world = vi.hoisted(() => ({ wallet: null as string | null, fills: [] as unknown[] }));
-vi.mock('../../protocol', () => ({ useEmbeddedWalletAddress: () => world.wallet }));
-vi.mock('../../session', () => ({ useSession: () => ({ api: {}, userId: 'u1' }) }));
-vi.mock('../../trade', () => ({ venueApi: () => ({ fills: async () => ({ ok: true, data: { value: world.fills } }) }) }));
+const world = { wallet: null as string | null, fills: [] as unknown[] };
 
 let host: HTMLDivElement;
 let root: Root;
@@ -29,7 +28,31 @@ function Reminder() {
 }
 async function shown() {
   root = createRoot(host);
-  await act(async () => root.render(<Reminder />));
+  await act(async () =>
+    root.render(
+      <TestResourceProvider
+        value={(_load, key) =>
+          key.startsWith('embedded-wallet-address:')
+            ? {
+                resource: { status: 'ready', data: (world.wallet ? { wallet: { address: world.wallet } } : null) as never },
+                reload: () => undefined,
+              }
+            : key.startsWith('home-backup:')
+              ? { resource: { status: 'ready', data: { value: world.fills } as never }, reload: () => undefined }
+              : { resource: { status: 'loading' }, reload: () => undefined }
+        }
+      >
+        <TestSessionProvider
+          value={{
+            userId: 'u1',
+            api: { rest: async () => ({ ok: true, data: { value: world.fills } }) },
+          }}
+        >
+          <Reminder />
+        </TestSessionProvider>
+      </TestResourceProvider>,
+    ),
+  );
   return host.querySelector('[data-testid="home-backup"]');
 }
 

@@ -7,6 +7,7 @@ import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { authenticatorCopy as copy } from './authenticator-copy';
 import { CodesHelp } from './CodesHelp';
+import { SetupCode } from './SetupCode';
 import {
   isProof,
   isSixDigits,
@@ -317,6 +318,9 @@ export function Authenticator({
       {mode.kind === 'replace' && (
         <form ref={form} onSubmit={(e) => void replace(e, mode)} noValidate>
           <p>{t('replaceBody')}</p>
+          <div data-security-sensitive="true">
+            <SetupCode value={mode.uri} label={t('replaceQr')} failed={t('replaceQrFailed')} testId="authenticator__replace-qr" />
+          </div>
           <p>
             {t('replaceKey')}: <code data-security-sensitive="true">{mode.secret}</code>
           </p>
