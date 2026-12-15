@@ -6,7 +6,7 @@
 
 /* A heading no sheet sizes takes the look's titles, never the browser's own. */
 @layer base {
-  :where(.if-app, .public-shell) :where(h1):not([class*='app-']) {
+  :where(.if-app, .public-shell) :where(h1):not([class*='app-'], [data-sr-only]) {
     font-size: var(--lit-type-title-size);
     line-height: var(--lit-type-title-line);
     font-weight: var(--lit-type-title-weight);
@@ -25,7 +25,7 @@
 
 /* Every money figure in the wide grotesk. */
 :root .if-num,
-:root [data-slot='hero-number'],
+:root [data-slot='hero-number']:not(:where([class*='app-'])),
 :root [data-slot='money'] {
   font-family: var(--lit-font-figure);
   font-stretch: 112%;
@@ -45,7 +45,10 @@
 }
 /* A reading or form page (the kit's reading and flow templates) takes PageGrid's width and gutter, as the desk's
    pages do, so its panels fill the page instead of its first half. */
-:root :is(.if-app, .public-shell) > main .lt-room:is([data-template='reading'], [data-template='flow']):not(.lt-room .lt-room, :has(.lt-page)) {
+:root
+  :is(.if-app, .public-shell)
+  > main
+  .lt-room:is([data-template='reading'], [data-template='flow']):not(.lt-room .lt-room, :has(.lt-page)) {
   max-inline-size: var(--lt-page-max);
   padding-inline: var(--lt-page-gutter);
 }

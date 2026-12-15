@@ -85,8 +85,8 @@ export function AccountCard({
           />
         ))}
       </svg>
-      <h3 ref={headingRef} tabIndex={-1}>
-        <button type="button" onClick={onPress}>
+      <h3 className="app-account-title" ref={headingRef} tabIndex={-1}>
+        <button className="app-account-trigger" type="button" onClick={onPress}>
           <Icon name={icon} small />
           {label}
           <Icon name="chev" small />

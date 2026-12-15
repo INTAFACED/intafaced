@@ -22,7 +22,7 @@ export function ActionBar<Id extends string>({
 }) {
   if (!actions.length) return null;
   return (
-    <Plane role="group" aria-label={label} className="app-actionbar">
+    <Plane role="group" data-layer="glass" aria-label={label} className="app-actionbar">
       {actions.map((a, i) => {
         const cls = a.tone === 'danger' ? 'app-act--danger' : a.tone === 'lime' || (!a.tone && i === 0) ? 'app-act--lime' : undefined;
         const body = (

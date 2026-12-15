@@ -121,7 +121,7 @@ body:has(.finder-portal, dialog[open], [aria-modal='true']) .app-canvas > .app-t
   outline: var(--app-focus-ring);
   outline-offset: var(--app-sp-1);
 }
-.app-accountcard button:focus-visible {
+.app-accountcard .app-account-trigger:focus-visible {
   outline: none;
 }
 .app-actionbar > :active,
@@ -328,12 +328,12 @@ body:has(.finder-portal, dialog[open], [aria-modal='true']) .app-canvas > .app-t
   transform: scaleY(-1);
   transform-origin: center;
 }
-.app-accountcard h3 {
+.app-account-title {
   margin: 0;
   font-size: var(--app-t-body);
   font-weight: var(--app-w-body);
 }
-.app-accountcard button {
+.app-accountcard .app-account-trigger {
   display: flex;
   align-items: center;
   gap: var(--app-sp-2);
@@ -344,12 +344,12 @@ body:has(.finder-portal, dialog[open], [aria-modal='true']) .app-canvas > .app-t
   background: none;
   cursor: pointer;
 }
-.app-accountcard button::after {
+.app-accountcard .app-account-trigger::after {
   content: '';
   position: absolute;
   inset: 0;
 }
-.app-accountcard button svg:first-child {
+.app-accountcard .app-account-trigger svg:first-child {
   color: var(--tint);
 }
 .app-accountcard strong {
