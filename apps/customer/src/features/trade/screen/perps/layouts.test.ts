@@ -369,6 +369,24 @@ describe('the phone parts', () => {
     );
     expect(shownTab(null, 'scanner', tabs, scanner)).toBe('markets');
   });
+  // Catches: a layout that sets P&L or closed trades above the positions on a wide screen pushing the positions, orders and
+  // Cancel all below the phone's first screen (issue 15965); no type or lint knows the order a phone part stacks its panels in.
+  it('the Positions part leads with the positions and orders, ahead of the P&L and closed trades in every layout (#15965)', () => {
+    for (const desk of Object.values(DESK_PERP_PRESETS)) {
+      for (const stepFirst of [false, true]) {
+        const part = phoneTabs(desk, stepFirst).find((one) => one.tab === 'positions');
+        if (!part) continue;
+        const types = part.panels.map((one) => one.type);
+        const lead = types.filter((type) => type === 'positions' || type === 'orders');
+        expect(types.slice(0, lead.length), `${desk.preset} ${stepFirst}`).toEqual(lead);
+      }
+    }
+    expect(
+      phoneTabs(DESK_PERP_PRESETS.pnl)
+        .find((one) => one.tab === 'positions')
+        ?.panels.map((one) => one.type),
+    ).toEqual(['positions', 'pnl', 'closed-trades']);
+  });
   it('J-desk-walk S90 S91: the Scanner layout opens on the part that holds its scanner', () => {
     const tabs = phoneTabs(DESK_PERP_PRESETS.scanner);
     expect(tabs.find((one) => one.tab === firstTab(tabs))?.panels.map((one) => one.type)).toContain('scanner');
