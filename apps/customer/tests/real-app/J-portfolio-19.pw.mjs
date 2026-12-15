@@ -351,6 +351,9 @@ test(`${J} #3 opens the point of the trade whose widened stop won after its pric
   );
   await expect(figure(point, 'net')).toHaveText(usdc(won.net));
   await expect(figure(point, 'rules')).toHaveText(usdc(won.rules));
+  await point.getByTestId('equity-point-why').scrollIntoViewIfNeeded();
+  await expect(point.getByTestId('equity-point-verdict')).toBeInViewport({ ratio: 0.99 });
+  await expect(point.getByTestId('equity-point-why')).toBeInViewport({ ratio: 0.99 });
   await stepPicture();
 });
 
