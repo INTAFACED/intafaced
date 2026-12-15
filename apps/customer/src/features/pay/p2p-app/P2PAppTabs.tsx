@@ -1,0 +1,26 @@
+import { payCopy } from '../copy';
+
+const P2P_ROOMS = [
+  { href: '/p2p', key: 'offers' },
+  { href: '/uc/order', key: 'yourOrders', match: ['/p2p/orders', '/chat'] },
+  { href: '/uc/ad', key: 'yourOffers', match: ['/p2p/offers'] },
+  { href: '/p2p/methods', key: 'paymentMethods' },
+  { href: '/p2p/access', key: 'tradingAccess' },
+] as const;
+
+function roomOf(path: string): string | undefined {
+  return P2P_ROOMS.find((room) => room.href === path || ('match' in room && (room.match as readonly string[]).includes(path)))?.href;
+}
+
+export function P2PAppTabs({ current, order = false }: { current?: string; order?: boolean }) {
+  const lit = current ?? (typeof location === 'undefined' ? undefined : roomOf(location.pathname));
+  return (
+    <nav className="app-chips app-chips--scroll" aria-label={payCopy.t('p2pRooms')} data-testid="p2p-rooms" data-order={order || undefined}>
+      {P2P_ROOMS.map(({ href, key }) => (
+        <a key={href} href={href} className="app-chip" aria-current={href === lit ? 'page' : undefined}>
+          {payCopy.t(key)}
+        </a>
+      ))}
+    </nav>
+  );
+}
