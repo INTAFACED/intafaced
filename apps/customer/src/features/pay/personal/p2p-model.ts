@@ -177,8 +177,8 @@ export function feePercent(feeBps: number): string {
   return fraction ? `${whole}.${fraction}` : String(whole);
 }
 
-export function exceedsAvailable(amountText: string, available: string): boolean {
-  const text = amountText.trim();
+export function exceedsAvailable(entered: string, available: string): boolean {
+  const text = entered.trim();
   if (!/^\d+(\.\d{1,18})?$/.test(text)) return false;
   const typed = dec(text);
   const have = dec(available);
@@ -191,11 +191,11 @@ export type TakeRequestCheck =
 
 export function takeRequest(
   offer: Pick<Offer, 'id' | 'status' | 'priceType' | 'price' | 'minAmount' | 'maxAmount' | 'remainingAmount' | 'methods'>,
-  amountText: string,
+  entered: string,
   method: string,
 ): TakeRequestCheck {
   if (offer.status !== 'active') return { ok: false, kind: 'inactive' };
-  const check = checkTake(offer, amountText);
+  const check = checkTake(offer, entered);
   if (check.kind !== 'ok') return { ok: false, kind: check.kind };
   if (!method || !offerMethodIds(offer).includes(method)) return { ok: false, kind: 'noMethod' };
   return { ok: true, request: { offerId: offer.id.toLowerCase(), amount: check.amount, method } };

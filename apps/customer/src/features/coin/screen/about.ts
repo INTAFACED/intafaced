@@ -1,23 +1,23 @@
 const ABOUT: Readonly<Record<string, readonly string[]>> = {
   BTC: [
-    'Bitcoin is a digital currency that runs on its own network of computers instead of being issued by a bank or a company.',
+    'Decentralised digital currency running on its own peer-to-peer network.',
     'People use it to hold value and to send money to anyone, anywhere, at any hour.',
-    'Its price moves with what buyers and sellers are willing to pay, so it can change quickly.',
+    'Market-priced and volatile.',
   ],
   ETH: [
-    'Ether is the coin of the Ethereum network, a shared computer that runs programs and records who owns what.',
-    'It pays the fees for using that network, and people also hold it as an investment.',
-    'Its price moves with what buyers and sellers are willing to pay, so it can change quickly.',
+    'Native asset of Ethereum, a programmable blockchain network.',
+    'Pays network fees and is held as a digital asset.',
+    'Market-priced and volatile.',
   ],
   USDT: [
-    'Tether (USDT) is a stablecoin: a coin designed to stay worth one US dollar.',
-    'People use it to hold dollars on a crypto network and to buy and sell other coins without leaving crypto.',
-    'On INTAFACED it is counted at 1 USD in your total.',
+    'US-dollar stablecoin targeting $1.00.',
+    'Used to hold dollar value and trade across crypto markets.',
+    'Counted at $1.00 in your total.',
   ],
   USDC: [
-    'USD Coin (USDC) is a stablecoin: a coin designed to stay worth one US dollar.',
-    'People use it to hold dollars on a crypto network and to buy and sell other coins without leaving crypto.',
-    'On INTAFACED it is counted at 1 USD in your total.',
+    'US-dollar stablecoin targeting $1.00.',
+    'Used to hold dollar value and trade across crypto markets.',
+    'Counted at $1.00 in your total.',
   ],
 };
 
