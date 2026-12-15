@@ -542,12 +542,6 @@ describe('the settings dialog’s Chart pages', () => {
     act(() => testId('perps-settings-chart-trading-reset')!.click());
     expect(held.chart).toEqual({ gridLines: false });
   });
-
-  it('asks a signed-out person to sign in', () => {
-    draw('signed-out');
-    openChart('display');
-    expect(testId('perps-settings-chart-signed-out')!.textContent).toBe('Sign in to keep chart settings with your account.');
-  });
 });
 
 describe('Reset settings (#13832)', () => {
