@@ -61,7 +61,14 @@ function YourOrders({ pay, userId }: { pay: PersonalPayApi; userId: string | nul
   const tab = filter === 'all' ? undefined : TAB[filter];
   const first = useResource((signal) => pay.orderPage({ limit: PAGE, tab }, signal), `pay:order-page:${userId}:${filter}`);
   return (
-    <Panel title={payCopy.t('yourOrders')} action={<PanelLink onPress={first.reload}>{payCopy.t('refreshOrders')}</PanelLink>}>
+    <Panel
+      title={payCopy.t('yourOrders')}
+      action={
+        <PanelLink icon="refresh" onPress={first.reload}>
+          {payCopy.t('refreshOrders')}
+        </PanelLink>
+      }
+    >
       <PLine top>{payCopy.t('terminalStatusAndLedgerSettlementTimeStay')}</PLine>
       <AppState resource={first.resource} retry={first.reload}>
         {(page) => <OrderPages pay={pay} userId={userId} first={page} filter={filter} tab={tab} onFilter={setFilter} />}
