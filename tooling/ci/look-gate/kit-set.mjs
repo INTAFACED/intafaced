@@ -15,10 +15,10 @@ const APP_OLD_NAMES =
 
 const APP_SET = {
   font: '^--app-font-',
-  size: '^--app-t-[a-z]+$',
+  size: '^--app-t-[a-z0-9-]+$',
   radius: '^--app-r-',
-  duration: '^--app-m-[a-z]+$',
-  easing: '^--app-ease$',
+  duration: '^--app-m-[a-z0-9-]+$',
+  easing: '^--app-ease(?:-[a-z0-9-]+)?$',
   hit: '^--app-hit$',
 };
 
@@ -26,7 +26,7 @@ const KIT_CONTROL_WRAPPER =
   '^(?:lit|lt)-[a-z-]*(?:field|choice|radio|date|amount|search|select|chip|segment|tab|switch|check|pick|sort|star|stepper|toggle|input|key|button|tip|legal|chart-mark|disclosure-head)';
 
 const APP_CONTROL_WRAPPER =
-  '^app-(?:[a-z0-9-]*(?:key|field|chip|switch|tick|choice|pick|search|link|door|file|seg|pad|selbox|code6|act(?:$|link|--))|bento__tile|metal--press|row__press)';
+  '^(?:app|ti)-(?:[a-z0-9-]*(?:key|btn|button|field|chip|pill|switch|tick|choice|pick|search|link|door|file|seg|pad|selbox|code6|tab|toggle|check|radio|select|input|ctrl|control|trigger|close|dismiss|stepper|slider|range|amount|copy|cmd|action|act(?:$|link|--))|bento__tile|[a-z0-9-]+--press|row__press|dock__item|nav__item|tabbar__item|topbar__item)';
 
 const APP_SYSTEM = '[data-system="app"]:not(.app-bare)';
 
