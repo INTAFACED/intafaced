@@ -9,6 +9,7 @@ import { openRoom, recorded } from './embedded-wallet.mjs';
 import { ledgerView } from './venue-door.mjs';
 import { sameDecimal, testDeposit, testVenue, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 import { chainRpc } from './chain-node.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-wallet-27, in the running app: the person's post-quantum account. One test per step, titled "J-wallet-27 #<n>", run in
 // order by one signed-up, verified TEST person whose embedded wallet #1 makes as J-wallet-22 does. The post-quantum keys are
@@ -387,6 +388,15 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
     await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
   }
 
+  /** The time it becomes usable, shown in words on the person's own clock ("Usable from Today, 14:32"), the instant the account holds. */
+  async function expectUsableShown(at, { waiting = false } = {}) {
+    const iso = new Date(Number(at) * 1000).toISOString();
+    const time = entry.locator('[data-pq-usable-at]');
+    await expect(time).toHaveAttribute('data-pq-usable-at', iso);
+    await expect(time).toHaveText(await shownStamp(page, iso));
+    if (waiting) await expect(entry).toContainText(`Waiting · Usable from ${await shownStamp(page, iso)}`);
+  }
+
   async function add() {
     await openSheet(page, 'Add an address');
     await addresses.getByLabel('Address to add', { exact: true }).fill(second);
@@ -407,8 +417,36 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   expect(prompts, 'adding the address asked for one passkey prompt').toBe(1);
   const first = await usableAt();
   expect(first).toBeGreaterThan(0n);
-  await expect(entry.locator('[data-pq-usable-at]')).toHaveAttribute('data-pq-usable-at', new Date(Number(first) * 1000).toISOString());
+  await expectUsableShown(first, { waiting: true });
   await stepPicture(page);
+
+  // Usable only after its wait: a withdrawal to it now is refused by the account, naming why, before anything is signed.
+  const moved = async () => ({
+    balance: (await venueBalance(address, 'USDC')).total,
+    to: (await venueBalance(second, 'USDC')).total,
+    sends: (await venueRecord(address, '/departures')).value.length,
+  });
+  const before = await moved();
+  await openSheet(page, 'Withdraw');
+  const withdraw = account(page).locator('[data-pq-withdraw]');
+  await expect(withdraw.locator(`[data-pq-withdraw-to="${second}"]`)).toHaveCount(0);
+  await expect(withdraw.getByText('No withdrawal address has finished its wait yet.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await withdraw.getByLabel('Amount to withdraw (USDC)', { exact: true }).fill('5');
+  await withdraw.getByLabel('Another address', { exact: true }).fill(second);
+  await withdraw.getByRole('button', { name: 'Withdraw to another address', exact: true }).click();
+  const refusal = page.locator('[data-refusal="refused"]');
+  await expect(refusal.getByText('protocol.pq_address_waiting', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(refusal.getByText('Nothing was withdrawn', { exact: true })).toBeVisible();
+  await expect(
+    refusal.getByText('That address is still waiting out its delay. It can receive money once its wait is over. Nothing moved.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
+  expect(await moved()).toEqual(before);
+  expect(prompts, 'the refused withdrawal reached no passkey').toBe(1);
+  await withdraw.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(entry.locator('[data-pq-address-status]')).toHaveText('Waiting');
 
   // Cancelled before its wait is over: gone from the room and from the account.
   await entry.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -423,7 +461,7 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   await add();
   const again = await usableAt();
   expect(again).toBeGreaterThanOrEqual(first);
-  await expect(entry.locator('[data-pq-usable-at]')).toHaveAttribute('data-pq-usable-at', new Date(Number(again) * 1000).toISOString());
+  await expectUsableShown(again);
   // Read in one look, so the minute ending between two reads can't split them: Cancel is there exactly while it waits.
   const shown = await entry.evaluate((el) => ({
     status: el.querySelector('[data-pq-address-status]')?.textContent,
