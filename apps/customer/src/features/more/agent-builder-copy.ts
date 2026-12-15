@@ -2,7 +2,7 @@ import { defineCopy } from '../../shared/i18n';
 const en = {
   newAgent: 'New agent',
   templatesTitle: 'Templates',
-  templatesIntro: 'Start from a template. Choosing one makes a new draft for you; nothing runs and nothing is charged.',
+  templatesIntro: 'Pick a template to create a draft; nothing runs or charges.',
   useServiceStarter: 'Use the service starter',
   makeFromStarter: 'Make a service agent',
   startBlank: 'Start blank',
@@ -16,7 +16,7 @@ const en = {
   name: 'Name',
   instructions: 'Instructions',
   cap: 'Spend cap per session',
-  capHint: 'In the fee asset. Left blank, it stays blank: the agent cannot be published or open a session until you set it.',
+  capHint: 'Fee asset. Required before publishing or running.',
   toolsTitle: 'Tools',
   toolShapesTitle: 'Tool shapes',
   shapeInput: 'Input',
@@ -65,8 +65,7 @@ const en = {
   byDayTask: 'Task',
   byDayWindows: 'Windows',
   byDayCost: 'Cost',
-  byDayNote:
-    'Every agent you built. Each row is the exact sum of that agent’s sealed usage windows on that day; an open window counts once it seals.',
+  byDayNote: 'Sum of sealed usage windows per agent and day.',
   byDayEmpty: 'None of your agents has sealed usage.',
   page_Rules: 'Rules',
   page_Permissions: 'Permissions',

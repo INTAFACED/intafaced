@@ -8,7 +8,7 @@ import { useJournalRestore } from '../../shared/journal-restore';
 import { useLifetime } from '../../shared/lifetime';
 import { keyOf } from '../../shared/object-key';
 import { Button } from '@intafaced/ui/lit';
-import { displayAmount } from '../../shared/money';
+import { num } from '../../data/figures';
 import { type PersonalPayApi } from './pay-api';
 import { id, type Trade } from './schemas';
 import { payCopy, PayCopy, payRefusal } from './copy';
@@ -29,8 +29,8 @@ function OrderCounterparty({ pay, userId }: { pay: PersonalPayApi; userId: strin
 
 function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }) {
   const { t } = orderCopy.useCopy();
-  const fiat = `${displayAmount(trade.fiatAmount)} ${trade.fiatCurrency}`;
-  const quantity = { amount: displayAmount(trade.amount), asset: trade.asset };
+  const fiat = `${num.asSent(trade.fiatAmount)} ${trade.fiatCurrency}`;
+  const quantity = { amount: num.asSent(trade.amount), asset: trade.asset };
   return (
     <section aria-label={t('resultTitle')} data-testid="order-result">
       <h3>{t('resultTitle')}</h3>
@@ -49,18 +49,18 @@ function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }) {
                     ? ([
                         [
                           t('serviceFee'),
-                          t('serviceFeeRateValue', { amount: displayAmount(trade.fee), asset: trade.asset, rate: percentOf(trade.feeBps) }),
+                          t('serviceFeeRateValue', { amount: num.asSent(trade.fee), asset: trade.asset, rate: percentOf(trade.feeBps) }),
                         ],
                       ] satisfies [string, string][])
                     : []),
                 ]
               : trade.netAmount && trade.fee && trade.feeBps !== undefined
                 ? [
-                    [t('youReceived'), t('receivedNetValue', { amount: displayAmount(trade.netAmount), asset: trade.asset })],
+                    [t('youReceived'), t('receivedNetValue', { amount: num.asSent(trade.netAmount), asset: trade.asset })],
                     [t('youPaidExternal'), fiat],
                     [
                       t('serviceFee'),
-                      t('serviceFeeRateValue', { amount: displayAmount(trade.fee), asset: trade.asset, rate: percentOf(trade.feeBps) }),
+                      t('serviceFeeRateValue', { amount: num.asSent(trade.fee), asset: trade.asset, rate: percentOf(trade.feeBps) }),
                     ],
                   ]
                 : [
@@ -282,7 +282,7 @@ export function P2POrder({
                     values={[
                       [
                         payCopy.t('price'),
-                        payCopy.t('per2', { value1: displayAmount(trade.price), fiatCurrency: trade.fiatCurrency, asset: trade.asset }),
+                        payCopy.t('per2', { value1: num.asSent(trade.price), fiatCurrency: trade.fiatCurrency, asset: trade.asset }),
                       ],
                       [payCopy.t('deadline'), trade.deadlineAt ? <PayTime value={trade.deadlineAt} /> : payCopy.t('notSupplied')],
                       [payCopy.t('ledgerSettlement'), trade.settledAt ? <PayTime value={trade.settledAt} /> : payCopy.t('notConfirmed')],
