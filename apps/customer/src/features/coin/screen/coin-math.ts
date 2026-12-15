@@ -90,7 +90,10 @@ export function coinMarkets(
   if (stable) return { spot: [], perpetual: null };
   const own = spot.filter((m) => m.orderable && m.base === asset);
   return {
-    spot: COIN_QUOTES.flatMap((q) => own.filter((m) => m.quote === q).slice(0, 1)),
+    spot: COIN_QUOTES.flatMap((q) => {
+      const first = own.find((m) => m.quote === q);
+      return first ? [first] : [];
+    }),
     perpetual: perpetuals.find((m) => m.orderable && m.base === asset) ?? null,
   };
 }

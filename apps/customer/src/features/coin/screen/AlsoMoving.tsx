@@ -69,7 +69,7 @@ export function AlsoMoving({
   }, [asset, markets, tickers]);
   const kinds = useMemo(() => new Map(markets.map((m) => [m.symbol, m])), [markets]);
   return (
-    <section className="app-panel coin-movers" aria-labelledby="coin-movers-title" data-testid="coin-movers">
+    <section className="app-panel" aria-labelledby="coin-movers-title" data-testid="coin-movers">
       <div className="app-panel__head">
         <h2 className="app-head" id="coin-movers-title">
           {t('Also moving')}

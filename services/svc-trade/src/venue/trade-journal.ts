@@ -32,6 +32,7 @@ import {
   type UserVenueOrderRecord,
   type VenueCandle,
   type VenueCandleInterval,
+  type VenuePrint,
   venueClientOrderId,
 } from '@intafaced/venue-contracts';
 import type { DailyLossWarnedOrder } from './daily-loss-limit-store.js';
@@ -388,12 +389,37 @@ export function candlesCover(trip: RoundTrip, candles: readonly VenueCandle[]): 
   });
 }
 
+function sharedMinutes(trip: RoundTrip, fills: readonly UserVenueFill[]): number[] {
+  const own = new Set(trip.parts.map((p) => p.fillId));
+  const edges = [...new Set([bucketOf(trip.openedAt), bucketOf(trip.closedAt)])];
+  return edges.filter((m) => fills.some((f) => f.symbol === trip.symbol && !own.has(f.fillId) && bucketOf(f.filledAt) === m));
+}
+
+type PriceRange = { readonly lowPrice: Amount; readonly highPrice: Amount };
+
+function pricesIn(
+  trip: RoundTrip,
+  prints: readonly VenuePrint[] | null,
+  { minute, from, to }: { readonly minute: number; readonly from: number; readonly to: number },
+): PriceRange | null {
+  const start = Math.max(minute, from);
+  const end = Math.min(minute + MINUTE_MS - 1, to);
+  const own = trip.parts.filter((p) => p.filledAt.getTime() >= start && p.filledAt.getTime() <= end).map((p) => p.price);
+  const mine = prints?.filter((p) => p.symbol === trip.symbol) ?? [];
+  const reaches = mine.some((p) => p.tradedAt.getTime() <= start);
+  if (!reaches) return null;
+  const seen = [...own, ...mine.filter((p) => p.tradedAt.getTime() >= start && p.tradedAt.getTime() <= end).map((p) => p.price)];
+  if (seen.length === 0) return null;
+  return { lowPrice: seen.reduce(min), highPrice: seen.reduce(max) };
+}
+
 export function journalTrade(
   trip: RoundTrip,
   levels: { stop: Amount | null; target: Amount | null; laterStops?: readonly Amount[] },
   read: {
     readonly candles: readonly VenueCandle[];
     readonly funding: readonly UserVenueFundingPayment[] | null;
+    readonly boundary?: { readonly shared: readonly number[]; readonly prints: readonly VenuePrint[] | null };
   } & Partial<RulesContext>,
 ): JournalTradeFigures {
   const { candles, funding } = read;
@@ -424,8 +450,24 @@ export function journalTrade(
   const net = realised === null || funding === null ? null : add(sub(realised, fees), fundingTotal);
 
   const fromEntry = candles.filter((c) => c.openAt.getTime() >= bucketOf(openedAt)).sort((a, b) => a.openAt.getTime() - b.openAt.getTime());
-  const window = fromEntry.filter((c) => c.openAt.getTime() <= closedAt.getTime());
-  const complete = candlesCover(trip, candles);
+  const shared = new Set(read.boundary?.shared ?? []);
+  const prints = read.boundary?.prints ?? null;
+  const window: (PriceRange | null)[] = fromEntry
+    .filter((c) => c.openAt.getTime() <= closedAt.getTime())
+    .map((c) =>
+      shared.has(c.openAt.getTime())
+        ? pricesIn(trip, prints, { minute: c.openAt.getTime(), from: openedAt.getTime(), to: closedAt.getTime() })
+        : c,
+    );
+  const complete = candlesCover(trip, candles) && window.every((c) => c !== null);
+  const openMinute = bucketOf(openedAt);
+  const planPath: PriceRange[] = fromEntry.flatMap((c) => {
+    if (c.openAt.getTime() !== openMinute || !shared.has(openMinute)) return [c];
+    const known = pricesIn(trip, prints, { minute: openMinute, from: openedAt.getTime(), to: Number.MAX_SAFE_INTEGER });
+    if (known) return [known];
+    const own = trip.parts.filter((p) => bucketOf(p.filledAt) === openMinute).map((p) => p.price);
+    return own.length === 0 ? [] : [{ lowPrice: own.reduce(min), highPrice: own.reduce(max) }];
+  });
   const excursion = (price: Amount, perUnit: Amount) => ({
     price: formatAmount(price),
     perUnit: formatAmount(perUnit),
@@ -435,8 +477,9 @@ export function journalTrade(
   let mae: JournalTradeFigures['excursion']['mae'] = null;
   let mfe: JournalTradeFigures['excursion']['mfe'] = null;
   if (complete) {
-    const low = window.map((c) => c.lowPrice).reduce(min);
-    const high = window.map((c) => c.highPrice).reduce(max);
+    const seen = window.filter((c): c is PriceRange => c !== null);
+    const low = seen.map((c) => c.lowPrice).reduce(min);
+    const high = seen.map((c) => c.highPrice).reduce(max);
     const worst = long ? low : high;
     const best = long ? high : low;
     mae = excursion(worst, max(ZERO, long ? sub(entry, worst) : sub(worst, entry)));
@@ -458,7 +501,7 @@ export function journalTrade(
   if (levels.stop !== null || levels.target !== null) {
     disciplined = { exit: 'unresolved', exitPrice: null, netPnl: null };
     const { stop, target } = levels;
-    for (const c of fromEntry) {
+    for (const c of planPath) {
       const stopHit = stop !== null && (long ? compare(c.lowPrice, stop) <= 0 : compare(c.highPrice, stop) >= 0);
       const targetHit = target !== null && (long ? compare(c.highPrice, target) >= 0 : compare(c.lowPrice, target) <= 0);
       const level = stopHit ? stop : targetHit ? target : null;
@@ -520,7 +563,10 @@ export function journalTrade(
   };
 }
 
-export type JournalVenue = Pick<UserVenue, 'venue' | 'markets' | 'fills' | 'positions' | 'orderHistory' | 'candles' | 'fundingPayments'>;
+export type JournalVenue = Pick<
+  UserVenue,
+  'venue' | 'markets' | 'fills' | 'positions' | 'orderHistory' | 'candles' | 'fundingPayments' | 'trades'
+>;
 
 export interface TradeJournalDeps {
   readonly venue: () => Promise<JournalVenue>;
@@ -620,6 +666,16 @@ export async function workTradeJournal(
       .map((r) => [r.trade.tradeId, r.trade] as const),
   );
   const candleReads = new Map<string, Promise<readonly VenueCandle[]>>();
+  const tradesOf = venue.trades?.bind(venue);
+  const printReads = new Map<string, Promise<readonly VenuePrint[] | null>>();
+  const printsFor = (symbol: string) => {
+    let read = printReads.get(symbol);
+    if (!read) {
+      read = tradesOf ? printsOrUnknown(tradesOf, symbol) : Promise.resolve(null);
+      printReads.set(symbol, read);
+    }
+    return read;
+  };
   const replays: KeptReplay[] = [];
   const worked = await Promise.all(
     trips.map(async (trip) => {
@@ -635,8 +691,11 @@ export async function workTradeJournal(
       const warned = openedBy(trip, warnedBy);
       const cooledDown = openedBy(trip, cooledBy);
       const candles = await read;
+      const shared = sharedMinutes(trip, perpFills);
+      const prints = shared.length === 0 ? null : await printsFor(trip.symbol);
       const trade = journalTrade(trip, plannedLevels(trip, orders.value, moves), {
         candles,
+        boundary: { shared, prints },
         funding: funding?.value ?? null,
         warned,
         cooledDown,
@@ -683,6 +742,17 @@ export async function workTradeJournal(
     },
   };
   return { journal, book };
+}
+
+const JOURNAL_PRINTS_PER_READ = 500;
+
+async function printsOrUnknown(tradesOf: NonNullable<UserVenue['trades']>, symbol: string): Promise<readonly VenuePrint[] | null> {
+  try {
+    return (await tradesOf(symbol, JOURNAL_PRINTS_PER_READ)).value;
+  } catch (err) {
+    if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return null;
+    throw err;
+  }
 }
 
 async function fundingOrUnknown(
