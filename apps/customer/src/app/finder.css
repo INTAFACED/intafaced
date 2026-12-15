@@ -103,7 +103,6 @@ html:has(.finder-portal) {
   max-block-size: 40dvh;
 }
 .finder-pane summary {
-  cursor: pointer;
   list-style: revert;
 }
 .finder-pane[open] {
@@ -189,17 +188,17 @@ html:has(.finder-portal) {
   box-shadow: inset 0 0 0 var(--app-hairline) var(--app-ctl-edge);
 }
 
-.finder-sub {
-  display: inline;
+.finder-feedback:not(:empty) {
+  padding: var(--app-sp-2) var(--app-pad);
+  color: var(--app-text-1);
+  font-size: var(--app-t-body);
 }
-
-.finder-path {
-  display: none;
-  font-size: var(--app-t-label);
-  color: var(--app-text-3);
-  white-space: nowrap;
+@media (max-width: 599px), (hover: none) and (pointer: coarse) and (max-width: 767px) {
+  .finder-option kbd,
+  .finder-pane kbd {
+    display: none;
+  }
 }
-
 .finder-end {
   min-inline-size: var(--app-price-col);
 }

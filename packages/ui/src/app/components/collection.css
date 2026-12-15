@@ -502,6 +502,7 @@ dialog.app-plane--glass,
 }
 .app-commandbar label input {
   flex: 1;
+  min-block-size: var(--app-hit);
   min-inline-size: 0;
   padding: 0;
   background: none;
