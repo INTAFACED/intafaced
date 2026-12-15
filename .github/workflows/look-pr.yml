@@ -57,7 +57,7 @@ jobs:
         if: matrix.side == 'before'
         with:
           ref: ${{ inputs.after || github.sha }}
-          fetch-depth: 0
+          fetch-depth: ${{ inputs.before != '' && 0 || 2 }}
           filter: blob:none
           sparse-checkout: |
             tooling/ci

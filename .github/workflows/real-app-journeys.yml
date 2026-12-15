@@ -170,6 +170,7 @@ jobs:
       fast_plan: ${{ steps.fast.outputs.plan }}
       leave_out: ${{ steps.leave.outputs.list }}
       waits: ${{ steps.touch.outputs.waits }}
+      f2_replay: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -675,7 +676,7 @@ jobs:
   build:
     name: Build the stack once
     needs: [touch]
-    if: ${{ !cancelled() && needs.touch.result == 'success' && needs.touch.outputs.mode != 'none' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !cancelled() && needs.touch.result == 'success' && needs.touch.outputs.mode != 'none' && needs.touch.outputs.f2_replay != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30 # healthy run: about 3 minutes, and about 5 more when it seeds the stack
     permissions:
@@ -1053,16 +1054,77 @@ jobs:
           rm -rf "$RUNNER_TEMP/seed-state" "$RUNNER_TEMP/stack-seed"
           echo "seeded stack from the build job: $(du -sh "$LOCAL_STACK_STATE" | cut -f1)"
 
+      - name: Restore main's turbo cache (F2 replay)
+        if: needs.touch.outputs.f2_replay == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: The Rust builds' key (F2 replay)
+        id: f2-bins-key
+        if: needs.touch.outputs.f2_replay == 'true'
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust builds (F2 replay)
+        if: needs.touch.outputs.f2_replay == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.f2-bins-key.outputs.key }}
+          restore-keys: ${{ steps.f2-bins-key.outputs.prefix }}
+      - name: The seeded stack snapshot's key (F2 replay)
+        id: f2-snap-key
+        if: needs.touch.outputs.f2_replay == 'true' && env.LOCAL_STACK_CUSTODY_LAYER != 'off'
+        continue-on-error: true
+        run: |
+          name="real-app-journeys-snapshot-$(node tooling/scripts/local-test-snapshot.mjs key)"
+          { echo "find=$name-none"; echo "prefix=$name-"; } >> "$GITHUB_OUTPUT"
+      - name: Find a seeded stack snapshot (F2 replay)
+        id: f2-snap-find
+        if: needs.touch.outputs.f2_replay == 'true' && env.LOCAL_STACK_CUSTODY_LAYER != 'off' && steps.f2-snap-key.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/stack-snapshot
+          key: ${{ steps.f2-snap-key.outputs.find }}
+          restore-keys: ${{ steps.f2-snap-key.outputs.prefix }}
+      - name: Take the seeded stack snapshot (F2 replay)
+        id: f2-snap-take
+        if: needs.touch.outputs.f2_replay == 'true' && env.LOCAL_STACK_CUSTODY_LAYER != 'off' && steps.f2-snap-find.outputs.cache-matched-key != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          MATCHED: ${{ steps.f2-snap-find.outputs.cache-matched-key }}
+        run: |
+          set -euo pipefail
+          snap="$RUNNER_TEMP/stack-snapshot" next="$RUNNER_TEMP/stack-state-snapshot"
+          echo "snapshot $MATCHED"
+          node tooling/scripts/local-test-snapshot.mjs fresh "$snap/seeded-at"
+          rm -rf "$next" && mkdir -p "$next"
+          tar -C "$next" -xf "$snap/state.tar"
+          [ -d "$next/data/postgres" ]
+          mkdir -p "$LOCAL_STACK_STATE"
+          cp -a "$next/." "$LOCAL_STACK_STATE/"
+          chmod 700 "$LOCAL_STACK_STATE"
+          rm -rf "$next" "$snap"
+          echo "seeded snapshot in place for F2 replay: $(du -sh "$LOCAL_STACK_STATE" | cut -f1)"
+
       # The stack from here to the journeys is tooling/ci/journey-shard.sh, the one setup the journeys revert's probes run
       # too (project-state#4151), so a red that depends on how this run sets up its stack reproduces there.
       - name: Start the local test stack (TEST funds only)
+        env:
+          F2_REPLAY: ${{ needs.touch.outputs.f2_replay }}
         run: bash tooling/ci/journey-shard.sh start
 
       # The TEST gates, the market maker's accounts and, unless this shard's files read no market's past, the chart
       # history (journey-shard.sh markets says why each). A shard on the build job's seeded stack skips it: the gates,
       # the accounts and the history are already there, and `Start the TEST market maker` below starts the maker alone.
       - name: Open the TEST markets, write TEST chart history, start the TEST market maker
-        if: steps.seed-take.outcome != 'success'
+        if: steps.seed-take.outcome != 'success' && steps.f2-snap-take.outcome != 'success'
         env:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
@@ -1072,7 +1134,7 @@ jobs:
         run: bash tooling/ci/journey-shard.sh content
 
       - name: Start the TEST market maker (seeded stack)
-        if: steps.seed-take.outcome == 'success'
+        if: steps.seed-take.outcome == 'success' || steps.f2-snap-take.outcome == 'success'
         run: bash tooling/ci/journey-shard.sh maker
 
       - name: Wait for the first BTC/USDT trade
@@ -1146,7 +1208,7 @@ jobs:
       # The shard's blob (merged by the scoreboard job), each test's end picture, and its own JSON report (which the
       # early-break job reads as the shard ends); the run's TEST account files stay on the runner.
       - name: Keep the shard's report
-        if: always()
+        if: always() && needs.touch.outputs.f2_replay != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-app-journeys-shard-${{ matrix.shard }}
@@ -1156,6 +1218,14 @@ jobs:
             /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
+      - name: Keep the F2 replay report
+        if: always() && needs.touch.outputs.f2_replay == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys
+          path: ${{ runner.temp }}/journeys/report.json
+          if-no-files-found: warn
+          retention-days: 1
 
       # A journey that failed leaves the shard green (the run's verdict judges it), so the logs print then too: otherwise a
       # flaky step's service-side cause goes with the runner (#8044: svc-ledger did not answer, and nothing kept why).
@@ -1182,7 +1252,7 @@ jobs:
           }
 
       - name: Stop the stack
-        if: always()
+        if: always() && needs.touch.outputs.f2_replay != 'true'
         run: node tooling/scripts/local-test-stack.mjs stop || true
 
   # Merges the shards into one report: the scoreboard in the summary, and the `real-app-journeys` artifact with
@@ -1191,7 +1261,7 @@ jobs:
   scoreboard:
     name: Real-app journeys
     needs: [touch, journeys]
-    if: always()
+    if: ${{ always() && needs.touch.outputs.f2_replay != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100 # healthy run: a few minutes; the shard download may take up to 20 and the verdict wait up to 61 for a spent API budget to reset
     env:
@@ -1492,7 +1562,7 @@ jobs:
     name: Start the seal
     # prettier-ignore
     needs: [touch, release, early-break, release-after-dispatch, build, journeys, scoreboard, drop, stop, carry-wait]
-    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && needs.touch.outputs.f2_replay != 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:
