@@ -1,16 +1,21 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Field, Popover, PopoverContent, PopoverTrigger } from './deps';
 import { templateRefusal, templatesCopy } from './templates-copy';
-import { CHART_TEMPLATE_NAME_MAX, findTemplate, saveTemplate, useChartTemplates, type ChartTemplate } from './templates';
+import type { DrawingLimits } from './drawings/model';
+import { awaitsDrawingCap, CHART_TEMPLATE_NAME_MAX, findTemplate, saveTemplate, useChartTemplates, type ChartTemplate } from './templates';
 import type { StudyStore } from './studies/model';
 import type { ChartStyle, ColourScheme } from './chart-style';
 
 type SaveForm = { name: string; replacing: boolean; problem: string | null };
 
 export function TemplatesMenu({
+  symbol,
+  limits,
   current,
   onApply,
 }: {
+  symbol: string;
+  limits: DrawingLimits;
   current: () => { studies: StudyStore; style: ChartStyle; scheme: ColourScheme };
   onApply: (template: ChartTemplate) => void;
 }) {
@@ -83,6 +88,8 @@ export function TemplatesMenu({
                       type="button"
                       role="menuitem"
                       className="cw-templates-item"
+                      disabled={awaitsDrawingCap(template, symbol, limits)}
+                      title={awaitsDrawingCap(template, symbol, limits) ? t('Drawing cap loading') : undefined}
                       onClick={() => {
                         setOpen(false);
                         onApply(template);

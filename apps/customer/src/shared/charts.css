@@ -290,6 +290,10 @@
   .cw-templates-item:focus-visible {
     background: var(--lit-solid-bg-raised);
   }
+  .cw-templates-item:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
   .cw-templates-name {
     font-weight: 500;
   }

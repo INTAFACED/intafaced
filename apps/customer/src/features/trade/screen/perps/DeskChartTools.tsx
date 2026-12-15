@@ -241,6 +241,8 @@ export function DeskChartTools({
             {PERP_DESK.templates ? (
               <div className="pdc-fly-more" hidden={!managing}>
                 <TemplatesMenu
+                  symbol={symbol}
+                  limits={limits}
                   current={() => ({
                     studies: studies?.store ?? deskStudies(readStudies(studiesKey)),
                     style: mode,
