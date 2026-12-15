@@ -676,7 +676,7 @@ jobs:
   build:
     name: Build the stack once
     needs: [touch]
-    if: ${{ !cancelled() && needs.touch.result == 'success' && needs.touch.outputs.mode != 'none' && needs.touch.outputs.f2_replay != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !cancelled() && needs.touch.result == 'success' && needs.touch.outputs.mode != 'none' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.touch.outputs.f2_replay != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30 # healthy run: about 3 minutes, and about 5 more when it seeds the stack
     permissions:
