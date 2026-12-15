@@ -505,12 +505,16 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       </TestSessionProvider>
     );
     await act(async () => root.render(view(true)));
+    const slash = new KeyboardEvent('keydown', { key: '/', cancelable: true });
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }));
+      window.dispatchEvent(slash);
     });
+    expect(slash.defaultPrevented).toBe(false);
     expect(portal()).toBeNull();
     await act(async () => root.render(view(false)));
     await openViaKey();
+    expect(searchInput().value).toBe('');
     await typeInFinder('fees');
     for (const shiftKey of [false, true]) {
       const key = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
