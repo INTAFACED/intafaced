@@ -529,7 +529,6 @@ jobs:
           [ "$had" = "0" ] || { echo "an earlier attempt of this run already read this head; that read counts"; exit 0; }
           node "$GITHUB_WORKSPACE/tooling/ci/step-read.mjs" prepare "$dir" || no "its input can't be built"
           if [ -f "$dir/skip.txt" ]; then echo "no read: $(cat "$dir/skip.txt")"; exit 0; fi
-          if [ -f "$dir/carried.txt" ]; then echo "carried proof read: $(cat "$dir/carried.txt")"; echo "read=1" >> "$GITHUB_OUTPUT"; exit 0; fi
           # The screen each step's test ended on (project-state #2693: J-charts-desk-14 merged with eight FAITHFUL reads
           # while its chart had zero height). It waits for the Real-app journeys runs on this head, takes each step's
           # picture from their shards, and names it in the prompt; a step with none reads NOT READ, which never counts. The

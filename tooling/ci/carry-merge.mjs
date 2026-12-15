@@ -9,8 +9,6 @@ export const everyFileIndexed = (diff) =>
     .slice(1)
     .every((sec) => /^index [0-9a-f]+\.\.[0-9a-f]+/m.test(sec));
 
-export const JOURNEY_WORDS_PATH = /^operation-zero\/modules\/[^/]+\/acceptance\/journeys\.md$/;
-
 const SHA40 = /^[0-9a-f]{40}$/i;
 
 const TWO_SEGMENT_ROOTS = new Set(['packages', 'services', 'crates', 'apps', 'tooling', '.github', 'sdks', 'sites', 'plugins', 'docs']);
@@ -27,7 +25,7 @@ const SHARED_CONTRACT_OR_SCHEMA =
 const SHARED_MANIFEST_OR_CONFIG =
   /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|tsconfig(?:\.[^/]+)?\.json|turbo\.json|knip\.jsonc|\.oxlintrc\.json|Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|clippy\.toml|Dockerfile(?:\.[^/]+)?|docker-compose(?:\.[^/]+)?\.ya?ml|\.env(?:\.[^/]+)?)$/i;
 
-export function normalizePath(path) {
+function normalizePath(path) {
   if (typeof path !== 'string') return '';
   return path.replace(/^(?:\.\/)+/, '').replace(/^\/+/, '');
 }
@@ -55,7 +53,7 @@ export function isHighRiskOrSharedMainPath(path) {
   return false;
 }
 
-export function checkDisjointMainFiles({ prFiles, mainFiles, extraForbidden = null }) {
+export function checkDisjointMainFiles({ prFiles, mainFiles }) {
   if (!Array.isArray(prFiles) || prFiles.length === 0) {
     return { ok: false, why: 'PR changed files are empty or unreadable' };
   }
@@ -76,9 +74,6 @@ export function checkDisjointMainFiles({ prFiles, mainFiles, extraForbidden = nu
     if (!scope) return { ok: false, why: 'main contains an unreadable path' };
     if (isHighRiskOrSharedMainPath(f)) {
       return { ok: false, why: `main changed high-risk or shared path ${f}` };
-    }
-    if (typeof extraForbidden === 'function' && extraForbidden(f)) {
-      return { ok: false, why: `main changed carry-disallowed path ${f}` };
     }
     if (prScopes.has(scope)) {
       return { ok: false, why: `main changed overlapping scope ${scope} (${f})` };
@@ -108,16 +103,7 @@ export function compareFilesOf(cmp) {
   return [...new Set(out)];
 }
 
-export async function verifyCleanDisjointMerge({
-  head,
-  base,
-  candidate,
-  prFiles,
-  headParents,
-  isAncestor,
-  mainFilesBetween,
-  extraForbidden = null,
-}) {
+export async function verifyCleanDisjointMerge({ head, base, candidate, prFiles, headParents, isAncestor, mainFilesBetween }) {
   const h = String(head ?? '').toLowerCase();
   const b = String(base ?? '').toLowerCase();
   const want = String(candidate ?? '').toLowerCase();
@@ -159,7 +145,7 @@ export async function verifyCleanDisjointMerge({
   } catch {
     return { ok: false, why: 'could not read files changed on main between old_base and base' };
   }
-  const disjoint = checkDisjointMainFiles({ prFiles, mainFiles, extraForbidden });
+  const disjoint = checkDisjointMainFiles({ prFiles, mainFiles });
   if (!disjoint.ok) return disjoint;
   return { ok: true, p1, p2, mainFilesCount: disjoint.mainFilesCount, why: disjoint.why };
 }
