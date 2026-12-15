@@ -48,8 +48,9 @@ const person = (userId: string, over: Partial<CampaignParticipant> = {}): Campai
   ...over,
 });
 
+const BASE_NOW = Date.parse('2040-01-01T00:00:00.000Z');
 let clock: Date | null = null;
-const now = () => clock ?? new Date();
+const now = () => clock ?? new Date(BASE_NOW);
 const later = (ms: number) => new Date(now().getTime() + ms).toISOString();
 
 let names = 0;
@@ -57,8 +58,8 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   name: `TEST vouchers ${(names += 1)}`,
   type: 'voucher',
   rules: 'TEST voucher rules',
-  startsAt: new Date(Date.now() - HOUR).toISOString(),
-  endsAt: new Date(Date.now() + 30 * 24 * HOUR).toISOString(),
+  startsAt: new Date(BASE_NOW - HOUR).toISOString(),
+  endsAt: new Date(BASE_NOW + 30 * 24 * HOUR).toISOString(),
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDT', limit: '100' },
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
@@ -224,7 +225,7 @@ if (!db) {
       expect(wrong.code).toBe('campaigns.voucher_invalid');
       expect(await answer(vouchers.validate({ code: 'TEST-HELD', accountId: ME, source: ADDRESS }))).toEqual(wrong);
       await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-LATE', actor: A });
-      clock = new Date(Date.now() + 25 * HOUR);
+      clock = new Date(BASE_NOW + 25 * HOUR);
       expect(await answer(vouchers.claim({ code: 'TEST-LATE', accountId: ME, source: ADDRESS }))).toEqual(wrong);
     });
 
@@ -299,7 +300,7 @@ if (!db) {
       await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-EXPIRE', actor: A });
       const v = await vouchers.claim({ code: 'TEST-EXPIRE', accountId: ME, source: ADDRESS });
       await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME });
-      clock = new Date(Date.now() + 49 * HOUR);
+      clock = new Date(BASE_NOW + 49 * HOUR);
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe('campaigns.voucher_expired');
       const [read] = (await vouchers.mine({ accountId: ME })).vouchers;
       expect(read).toMatchObject({ state: 'expired', expiredAt: null });
@@ -408,7 +409,7 @@ if (!db) {
       );
       expect((await vouchers.validate({ code: 'TEST-LIMIT', accountId: YOU, source: ADDRESS })).claimable).toBe(true);
       expect(await code(vouchers.claim({ code: 'TEST-LIMIT', accountId: YOU, source: ADDRESS }))).toBe('campaigns.attempt_limit_reached');
-      clock = new Date(Date.now() + 2 * HOUR);
+      clock = new Date(BASE_NOW + 2 * HOUR);
       expect((await vouchers.claim({ code: 'TEST-LIMIT', accountId: YOU, source: ADDRESS })).state).toBe('claimed');
       expect(await vouchers.pruneAttempts()).toBe(3);
       expect(await vouchers.pruneAttempts()).toBe(0);
