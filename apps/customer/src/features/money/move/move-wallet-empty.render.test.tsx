@@ -2,34 +2,27 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { TestResourceProvider } from '../../../shared/resource';
 import { TestSessionProvider } from '../../session';
-import { TestWalletProvider } from '../../protocol';
+import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const state = vi.hoisted(() => ({ wallet: '0' as string | null, free: '25' }));
+const DEPOSIT_ROUTE = {
+  chainId: 421614,
+  token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+  tokenDecimals: 6,
+  address: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
+  asset: 'USDC',
+  minimum: '5',
+  confirmations: null,
+  network: 'Arbitrum Sepolia',
+  warning: null,
+};
 
-vi.mock('../../protocol', async (original) => ({
-  ...(await original<typeof import('../../protocol')>()),
-  useVenueDepositRoute: () => ({
-    chainId: 421614,
-    token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
-    tokenDecimals: 6,
-    address: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
-    asset: 'USDC',
-    minimum: '5',
-    confirmations: null,
-    network: 'Arbitrum Sepolia',
-    warning: null,
-  }),
-}));
 vi.mock('../../trade', async (original) => ({
   ...(await original<typeof import('../../trade')>()),
   useOwner: () => OWNER,
   useVenueApi: () => ({}),
   useVenueMode: () => ({ mode: 'on', status: { available: true, test: true, venue: { id: 'test-venue', displayName: 'TEST venue' } } }),
-}));
-vi.mock('../screen/standing-data', async (original) => ({
-  ...(await original<typeof import('../screen/standing-data')>()),
-  usePartnerRead: () => ({ state: 'none' }),
 }));
 
 import { MoveMoneySheet } from './MoveMoneySheet';
@@ -38,19 +31,23 @@ const sheet = () =>
   renderToString(
     <TestResourceProvider
       value={(_load, key) => ({
-        resource: key.startsWith('move-wallet:')
-          ? { status: 'ready', data: state.wallet as never }
-          : key.startsWith('move-venue:')
-            ? { status: 'ready', data: { asset: 'USDC', withdrawable: state.free } as never }
-            : { status: 'loading' },
+        resource: key.startsWith('venue-deposit-panel:')
+          ? { status: 'ready', data: { enabled: true, available: true, deposit: DEPOSIT_ROUTE } as never }
+          : key.startsWith('move-wallet:')
+            ? { status: 'ready', data: state.wallet as never }
+            : key.startsWith('move-venue:')
+              ? { status: 'ready', data: { asset: 'USDC', withdrawable: state.free } as never }
+              : { status: 'loading' },
         reload: () => undefined,
       })}
     >
-      <TestSessionProvider value={{ api: {}, userId: 'TEST-user' }}>
-        <TestWalletProvider value={{ chainId: 421614, read: async () => null, sign: async () => ({ status: 'rejected' }) }}>
-          <MoveMoneySheet start="deposit" onClose={() => {}} />
-        </TestWalletProvider>
-      </TestSessionProvider>
+      <TestPolledProvider value={() => ({ data: null, failure: null, reload: () => undefined })}>
+        <TestSessionProvider value={{ api: {}, userId: 'TEST-user' }}>
+          <TestWalletProvider value={{ chainId: 421614, read: async () => null, sign: async () => ({ status: 'rejected' }) }}>
+            <MoveMoneySheet start="deposit" onClose={() => {}} />
+          </TestWalletProvider>
+        </TestSessionProvider>
+      </TestPolledProvider>
     </TestResourceProvider>,
   ).replace(/<!-- -->/g, '');
 

@@ -62,12 +62,11 @@ async function ctxOf(userId: string, scopes: Principal['scopes'] = ['pay:read', 
 }
 
 async function waitForBlock(adminSql: postgres.Sql, blockedPid: number, maxChecks = 300): Promise<boolean> {
-  for (let i = 0; i < maxChecks; i++) {
+  for (let i = 0; i < Math.max(maxChecks, 2_000); i++) {
     const [row] = await adminSql<Array<{ count: number }>>`
       SELECT cardinality(pg_blocking_pids(${blockedPid}))::int AS count
     `;
     if (Number(row?.count ?? 0) > 0) return true;
-    await adminSql`SELECT pg_sleep(0.01)`;
   }
   return false;
 }
@@ -559,7 +558,7 @@ describe('PayFac child disclosure field scope and committed permission ordering 
               status: 'cancelled',
               intent,
               code: 'admission.cancelled',
-              decidedAt: new Date().toISOString(),
+              decidedAt: '2026-06-01T00:00:00.000Z',
             }),
           }),
         );

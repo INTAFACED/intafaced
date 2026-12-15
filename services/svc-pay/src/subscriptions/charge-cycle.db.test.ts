@@ -97,7 +97,7 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
        RESTART IDENTITY CASCADE`,
     );
     ledger = new MemoryLedger();
-    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
     opened = [];
     failOn = new Set();
     declineOn = new Map();
@@ -148,12 +148,13 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
   } {
     let subs: SubscriptionService;
     pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       defaultFeeBps: options.defaultFeeBps,
       afterPaymentEvent: async (event) => {
         if (event.type === 'payment.captured') await subs.markExecutionSettledForPayment(event.payment.id);
       },
     });
-    subs = new SubscriptionService(sql, () => new Date(), opener, {
+    subs = new SubscriptionService(sql, () => new Date('2026-06-01T00:00:00.000Z'), opener, {
       defaultFeeBps: options.defaultFeeBps,
       resolveMerchantFeeBps: async (merchantId) => (await pay.getMerchant(merchantId)).pricing.feeBps,
       notifyPreCharge: options.notifyPreCharge,
@@ -195,7 +196,7 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
   async function payInvoice(paymentId: string, amount: string): Promise<void> {
     const payment = await pay.authorize(paymentId);
     const body = JSON.stringify({ id: `evt_${paymentId}`, type: 'captured', ref: payment.railRef, amount });
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
     await pay.handleWebhook('card-sandbox', {
       body,
       headers: {

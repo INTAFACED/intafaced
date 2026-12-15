@@ -170,8 +170,14 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     );
     ledger = new MemoryLedger();
     chain = new MemoryChain();
-    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    crypto = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
+    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2099-01-01T00:00:00.000Z') });
+    crypto = new CryptoNativeAdapter({
+      chain,
+      secret: SECRET,
+      minConfirmations: 6,
+      toleranceSeconds: 300,
+      now: () => new Date('2099-01-01T00:00:00.000Z'),
+    });
     rails = new RailRegistry([card, crypto, new BankPayoutAbsentAdapter()]);
     dests = memoryPayoutDestinations();
     pay = new PayService(sql, payLedgerOver(ledger), rails, {
@@ -226,7 +232,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
   }
 
   async function expectEligibilityReadWaiting(): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
+    for (let attempt = 0; attempt < 2_000; attempt += 1) {
       const [row] = await sql<{ waiting: number }[]>`
         SELECT count(*)::int AS waiting
           FROM pg_stat_activity
@@ -235,7 +241,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
            AND query ILIKE '%FROM pay.merchants%FOR SHARE%'
       `;
       if ((row?.waiting ?? 0) > 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 10));
     }
     throw new Error('money door never waited on the concurrent merchant cutoff lock');
   }
@@ -311,7 +316,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
   const events = async (paymentId: string) => (await pay.history(paymentId, 50)).map((e) => e.event);
 
-  function signed(rail: 'card-sandbox' | 'crypto-native', payload: Record<string, unknown>, at = new Date()) {
+  function signed(rail: 'card-sandbox' | 'crypto-native', payload: Record<string, unknown>, at = new Date('2099-01-01T00:00:00.000Z')) {
     const body = JSON.stringify(payload);
     const timestamp = Math.floor(at.getTime() / 1000).toString();
     const prefix = rail === 'card-sandbox' ? 'x-sandbox' : 'x-chain';
@@ -2084,7 +2089,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
             return event ? { ...event, type: 'voided' } : null;
           }
         }
-        const voiding = new VoidingCard({ secret: SECRET, toleranceSeconds: 300 });
+        const voiding = new VoidingCard({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2099-01-01T00:00:00.000Z') });
         const local = new PayService(sql, payLedgerOver(ledger), new RailRegistry([voiding, crypto, new BankPayoutAbsentAdapter()]), {
           checkoutRiskBand: 'low',
           payoutDestinations: dests,

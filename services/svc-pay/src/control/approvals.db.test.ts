@@ -49,7 +49,7 @@ describe('payout maker-checker', () => {
   let pay!: PayService;
   let merchantId = '';
   let otherMerchantId = '';
-  let clock = new Date();
+  let clock = new Date('2040-01-01T00:00:00.000Z');
 
   const team = (mid: () => string): ControlAccessPorts => ({
     canViewMerchant: async (p: Principal, m: string) =>
@@ -76,7 +76,7 @@ describe('payout maker-checker', () => {
       new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
       new BankPayoutAbsentAdapter(),
     ]);
-    clock = new Date();
+    clock = new Date('2040-01-01T00:00:00.000Z');
     setBeforePayoutApprovalRequestLock(undefined);
     pay = new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: new MerchantPayoutDestinationStore(sql),
@@ -293,7 +293,7 @@ describe('payout maker-checker', () => {
 
     const r3 = await approvals.request(maker(), { merchantId, settlementId: s.id, railId: 'crypto-native' });
     expect((await approvals.decide(finance(), decideInput(r3))).status).toBe('approved');
-    clock = new Date(Date.now() + (TEST_TIER.approvalTtlSeconds + 5) * 1000);
+    clock = new Date(Date.parse('2040-01-01T00:00:00.000Z') + (TEST_TIER.approvalTtlSeconds + 5) * 1000);
     const late = new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: new MerchantPayoutDestinationStore(sql),
       guards: composeGuards(createControlGuards({ sql, mode: 'required', now: () => clock })),
@@ -608,7 +608,7 @@ describe('payout maker-checker', () => {
     const team2 = () => new ApprovalService(sql, { access: teamAccessPorts(sql), now: () => clock });
     const join = (mid: string, userId: string, role: string, status = 'active') =>
       sql`INSERT INTO pay.merchant_team_members (merchant_id, user_id, role, status, invited_by, activated_at)
-          VALUES (${mid}, ${userId}, ${role}, ${status}, ${OWNER_A}, ${status === 'active' ? new Date() : null})`;
+          VALUES (${mid}, ${userId}, ${role}, ${status}, ${OWNER_A}, ${status === 'active' ? new Date('2040-01-01T00:00:00.000Z') : null})`;
 
     it('an owner who asks cannot also approve, so a finance team member is the one who can; an owner-only wiring could never approve', async () => {
       const s = await settled(merchantId, ['60'], 'w-team');
