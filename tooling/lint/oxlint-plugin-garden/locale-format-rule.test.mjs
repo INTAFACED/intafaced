@@ -1,3 +1,4 @@
+// tooling-tests: first. Takes ~38 s on CI (run 49468002666).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
