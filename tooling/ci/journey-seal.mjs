@@ -2014,17 +2014,25 @@ export function sealNow({ files, headCi, going, red = [], verdict = false, green
   if (gh.length && !appOnly)
     return {
       now: true,
+      open: true,
       why: `the change touches ${gh[0]}${gh.length > 1 ? ` and ${gh.length - 1} more under .github/` : ''}, which could add its own seal`,
     };
   if (!appOnly && !namesCiJobs(headCi))
-    return { now: true, why: "the head's ci.yml still names its seal job `CI merge seal` on a pull request" };
+    return { now: true, open: true, why: "the head's ci.yml still names its seal job `CI merge seal` on a pull request" };
   if (draft && appOnly && !verdict)
-    return { now: false, why: "a draft, which can't merge: `gh pr ready` starts the CI review, whose end starts the seal" };
-  if (!going.length && !red.length) return { now: true, why: 'every input on this head has finished' };
-  if (going.length && verdict) return { now: true, why: 'a seal verdict is already on this head, so this change re-judges it now' };
-  if (going.length) return { now: false, why: `waiting for ${going.join(', ')}; the re-check starts the seal when the last one finishes` };
-  if (green) return { now: true, why: 'a green seal verdict is on this head while an input is red, so this change re-judges it now' };
-  return { now: false, why: redWait(red) };
+    return { now: false, open: false, why: "a draft, which can't merge: `gh pr ready` starts the CI review, whose end starts the seal" };
+  if (!going.length && !red.length) return { now: true, open: true, why: 'every input on this head has finished' };
+  if (going.length && verdict)
+    return { now: true, open: true, why: 'a seal verdict is already on this head, so this change re-judges it now' };
+  if (going.length)
+    return {
+      now: false,
+      open: !draft,
+      why: `waiting for ${going.join(', ')}; the re-check starts the seal when the last one finishes`,
+    };
+  if (green)
+    return { now: true, open: true, why: 'a green seal verdict is on this head while an input is red, so this change re-judges it now' };
+  return { now: false, open: false, why: redWait(red) };
 }
 
 export const PR_READ_STEPS = new Set(['Require the named journey steps on this exact head', 'Require the CI review on this exact head']);
@@ -2346,6 +2354,20 @@ export const MONEY_PATHS = [
 export const touchesMoney = (files) =>
   (files ?? []).some((f) => MONEY_PATHS.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : f === p)));
 
+export const MODEL_WORKFLOW_PATH = '.github/workflows/model-check.yml';
+export const MODEL_PATHS = [
+  'services/**',
+  'packages/**',
+  'crates/**',
+  '**/*.tla',
+  '.github/workflows/model-check.yml',
+  'tooling/ci/model-check.mjs',
+];
+export const touchesModel = (files) =>
+  (files ?? []).some((f) =>
+    MODEL_PATHS.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : p === '**/*.tla' ? f.endsWith('.tla') : f === p)),
+  );
+
 const CI_SEAL_JOBS = [SEAL, 'CI jobs', START_JOB];
 const LOOK_JOBS = /^Look( \/ .+)?$/;
 
@@ -2394,7 +2416,7 @@ export async function readRed({ get, repo, sha, pulls, reportOf, files = null, l
     };
     const ci = await read(CI_WORKFLOW);
     const money = files === null || touchesMoney(files) ? await read('customer-money-browser.yml') : null;
-    const model = await read('model-check.yml');
+    const model = files === null || touchesModel(files) ? await read('model-check.yml') : null;
     const review = await read('ci-review.yml', 'pull_request_target');
     const pull = pulls?.length === 1 ? pulls[0] : null;
     const beta = Boolean(pull && isBetaPull({ headRef: pull?.head?.ref, headRepo: pull?.head?.repo?.full_name, repo }));
@@ -2431,7 +2453,7 @@ async function sealNowStep({ repo, token }) {
     } catch {}
     if (appOnly) {
       console.log('waits: this edit changes no title, base or body line the seal reads, so the verdict on the head stands');
-      if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, 'now=false\n', { flag: 'a' });
+      if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, 'now=false\nopen=false\n', { flag: 'a' });
       return;
     }
   }
@@ -2459,7 +2481,7 @@ async function sealNowStep({ repo, token }) {
       : { any: false, green: false, live: false };
   const v = sealNow({ files, headCi, going, red, appOnly, draft, verdict: verdicts.any, green: verdicts.live });
   console.log(`${v.now ? 'seals now' : 'waits'}: ${v.why}`);
-  if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, `now=${v.now}\n`, { flag: 'a' });
+  if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, `now=${v.now}\nopen=${v.open}\n`, { flag: 'a' });
 }
 
 export function waitStep({ pull, sha, going }) {

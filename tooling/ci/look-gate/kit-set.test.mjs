@@ -208,7 +208,7 @@ test(
       font-family: var(--app-font-ui);
       font-size: var(--app-t-body);
     }
-    .app-key { font-family: var(--app-font-ui); font-size: var(--app-t-body); min-width: 44px; min-height: 44px; border-radius: var(--app-r-panel); }
+    .app-key, .app-pill, .ti-btn { font-family: var(--app-font-ui); font-size: var(--app-t-body); min-width: 44px; min-height: 44px; border-radius: var(--app-r-panel); }
     .app-chip { position: relative; font-family: var(--app-font-ui); font-size: var(--app-t-body); width: 44px; height: 28px; }
     .app-chip::after { content: ''; position: absolute; width: 44px; height: 44px; }`;
     const planted = `<div data-system="app" class="app-shell"><section class="app-panel">
@@ -232,6 +232,8 @@ test(
       <p style="font-size: var(--app-t-body)">Clean copy</p>
       <button class="app-key">Send</button>
       <button class="app-chip">1D</button>
+      <button class="app-pill">Glass pill</button>
+      <button class="ti-btn">Titanium</button>
     </section></div>`;
     assert.deepEqual((await kitOn(clean, appCss)).findings, {});
 
