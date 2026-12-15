@@ -1862,7 +1862,7 @@ test('recheckTargets: only pull requests with auto-merge armed are re-sealed; ar
 
 test('merge-seal.yml: arming runs the seal afresh, in a group of its own, so one armed after its inputs finished is sealed', () => {
   const text = readFileSync('.github/workflows/merge-seal.yml', 'utf8');
-  assert.match(text, /\n    types: \[opened, synchronize, reopened, edited, auto_merge_enabled\]\n/);
+  assert.match(text, /\n    types: \[opened, synchronize, reopened, ready_for_review, edited, auto_merge_enabled\]\n/);
   assert.match(
     text,
     /\(github\.event\.action != 'edited' && github\.event\.action != 'auto_merge_enabled'\) \|\| github\.event\.changes\.base/,
@@ -1960,7 +1960,7 @@ function sealJobSkipProblems(text) {
 
 test('review 7552-R1: merge-seal.yml seals a pull request retargeted to main (edited, base change only)', () => {
   const text = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
-  assert.match(text, /types: \[opened, synchronize, reopened, edited, auto_merge_enabled\]/);
+  assert.match(text, /types: \[opened, synchronize, reopened, ready_for_review, edited, auto_merge_enabled\]/);
   assert.deepEqual(sealJobSkipProblems(text), []);
   assert.match(
     sealJobSkipProblems(text.replace(/name: \$\{\{ \(github\.run_attempt[^\n]*\n/, 'name: CI merge seal\n')).join(),
@@ -2149,6 +2149,22 @@ test('#4332 sealNow: a draft with no verdict on its head waits with no job while
   );
   assert.match(sealNow({ files, headCi, going: [], appOnly: true, draft: true }).why, /gh pr ready/);
   assert.equal(sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: true }).now, false);
+  assert.equal(
+    sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: true }).open,
+    false,
+    'waiting draft opens no App check',
+  );
+  assert.equal(sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: false }).now, false);
+  assert.equal(
+    sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: false }).open,
+    true,
+    'waiting ready PR opens pending App check',
+  );
+  assert.equal(
+    sealNow({ files, headCi, going: [], red: ['CI run 1: failure'], appOnly: true, draft: false }).open,
+    false,
+    'already-red PR opens no pending check',
+  );
   assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: true, verdict: true }).now, true, 'a verdict to re-judge');
   assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: false }).now, true, 'ready');
   assert.equal(sealNow({ files, headCi, going: [], appOnly: false, draft: true }).now, true, 'not the App alone');
