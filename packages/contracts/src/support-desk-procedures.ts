@@ -97,6 +97,8 @@ const STATUS = {
   'support.kb_vendor_name': 'BAD_REQUEST',
   'support.kb_version_unknown': 'PRECONDITION_FAILED',
   'support.kb_audience_invalid': 'BAD_REQUEST',
+  'support.link_record_not_owned': 'PRECONDITION_FAILED',
+  'support.link_record_unverifiable': 'PRECONDITION_FAILED',
 } as const satisfies Record<string, RefusalStatus>;
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
@@ -355,6 +357,21 @@ export const SUPPORT_DESK_TICKET_LINKS = defineProcedure({
   samples: [
     { verdict: 'accept', input: { ticketId: TICKET } },
     { verdict: 'refuse', input: { ticketId: TICKET, kind: 'order' } },
+  ],
+});
+
+export const SUPPORT_DESK_LINK_RECORD = defineProcedure({
+  ...base,
+  name: 'support.linkRecord',
+  kind: 'mutation',
+  path: 'linkRecord',
+  access: OPS,
+  refusals: refuse('support.not_found', 'support.ticket_closed', 'support.link_record_not_owned', 'support.link_record_unverifiable'),
+  input: z.object({ ticketId: guid, kind: z.enum(SUPPORT_TICKET_LINK_KINDS), recordId: z.string().min(1).max(200) }).strict(),
+  output: supportTicketLinkSchema,
+  samples: [
+    { verdict: 'accept', input: { ticketId: TICKET, kind: 'withdrawal', recordId: 'withdraw:0xabc:1' } },
+    { verdict: 'refuse', input: { ticketId: TICKET, kind: 'card', recordId: 'x' } },
   ],
 });
 
@@ -1026,6 +1043,7 @@ export const SUPPORT_DESK_PROCEDURES = [
   SUPPORT_DESK_TICKET_PROPERTIES,
   SUPPORT_DESK_ACCOUNT_STATE,
   SUPPORT_DESK_TICKET_LINKS,
+  SUPPORT_DESK_LINK_RECORD,
   SUPPORT_DESK_TICKET_LIFECYCLE,
   SUPPORT_DESK_RATING_SUMMARY,
   SUPPORT_DESK_PREVIEW_MERGE,

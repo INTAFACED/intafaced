@@ -356,7 +356,7 @@ test(`${J} #1 opens /charts/BTC-PERP on the launch model and sees the last bars 
   await pick(focused, '15m');
   focused = await focus(FOCUS, SYMBOL);
   await namesBoth(focused, SYMBOL, '15m');
-  await expect(focused.getByTestId('venue-test').first()).toBeVisible();
+  await expect(focused.getByTestId('venue-test')).toHaveCount(0);
   // The seeded history is 90 hours deep, so 15m draws the full last 240 bars.
   expect((await drawsLastBars(focused.getByTestId('pc-host'), '15m')).bars).toBe(240);
   await expect(focused.getByTestId('pc-host').locator('canvas').first()).toBeVisible();

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { TESTNET_GRANT, units } from './beta-testnet.mjs';
+import { ACTIVATION_FEE, grantCost, TESTNET_GRANT, units } from './beta-testnet.mjs';
 import { backupLimit } from './beta-backup.mjs';
 
 export const FUNDER_WARN_TESTERS = 5;
@@ -110,11 +110,11 @@ export function funderLimit({ funder, free, error = null }) {
   const name = 'funder';
   if (!funder) return { name, state: 'unread', line: 'testnet funder: unread: the funder is not named in testnet-funded.json yet' };
   if (free == null) return { name, state: 'unread', line: `testnet funder ${funder}: unread: ${error ?? 'its balance could not be read'}` };
-  const testers = units(free) / units(TESTNET_GRANT.amount);
+  const testers = units(free) / grantCost();
   return {
     name,
     state: testers < BigInt(FUNDER_WARN_TESTERS) ? 'warn' : 'ok',
-    line: `testnet funder ${funder}: ${free} free TEST USDC, covers ${testers} testers at ${TESTNET_GRANT.amount} each (warns under ${FUNDER_WARN_TESTERS})`,
+    line: `testnet funder ${funder}: ${free} free TEST USDC, covers ${testers} testers at ${TESTNET_GRANT.amount} plus ${ACTIVATION_FEE} activation gas each (warns under ${FUNDER_WARN_TESTERS})`,
   };
 }
 

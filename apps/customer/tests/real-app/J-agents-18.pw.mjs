@@ -243,7 +243,7 @@ test(`${J} #1 asks the Portfolio agent for a rebalance: a proposal listing each 
   await openPortfolio(page);
   const article = await ask(page, 'BTC 25');
   await expect(article.getByTestId('proposal-status')).toHaveText('Proposed: nothing has been sent');
-  await expect(article.getByRole('heading', { name: /Rebalance proposal TEST/ })).toBeVisible();
+  await expect(article.getByRole('heading', { name: /Rebalance proposal/ })).toBeVisible();
   // The proposal as svc-trade stored it: the holdings as the venue reports them on Sub-account A, at the venue's mids.
   const [stored] = await trading('rebalances');
   expect(stored).toMatchObject({ status: 'proposed', asset: 'USDC', subAccount: await subA() });

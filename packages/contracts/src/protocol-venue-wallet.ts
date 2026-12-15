@@ -39,7 +39,7 @@ export const protocolVenueWalletConnectionSchema = z.object({
 });
 export const protocolVenueWalletMadeSchema = z.object({
   address: z.string(),
-  status: z.enum(['live', 'disconnected', 'blocked']),
+  status: z.enum(['live', 'expired', 'disconnected', 'blocked']),
 });
 export const protocolVenueWalletStatusOutputSchema = z.object({
   connections: z.array(protocolVenueWalletConnectionSchema),

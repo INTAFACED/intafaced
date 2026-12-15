@@ -15,8 +15,8 @@ const en = {
   leg: '{leg} leg: {side} {qty} {symbol}, checked, {outcome}',
   legReason: ' — {reason}',
   noShortRule: 'no short rule: spot paper has no published rule for opening a short',
-  ticksTitle: 'TEST price path',
-  ticksNote: 'After the script, resting limit orders meet this TEST path once. It is a fixture, not a feed.',
+  ticksTitle: 'Sample price path',
+  ticksNote: 'After the script, resting limit orders meet this sample path once. It is a fixture, not a feed.',
   ticks: '{symbol}: {path}',
 } as const;
 

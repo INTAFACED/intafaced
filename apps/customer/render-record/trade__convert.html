@@ -70,7 +70,7 @@
 </div>
 <div class="app-tradepage">
 <div class="app-tradepage__side">
-<section data-look="app" data-testid="cvt-card" class="app-sheet app-tradesheet" aria-label="Convert">
+<section data-look="app" data-focus-sheet="v2-solid" data-testid="cvt-card" class="app-sheet app-tradesheet" aria-label="Convert">
 <div class="app-sheet__head" data-testid="cvt-card__head">
 <h2 class="app-head">Trade</h2>
 <a class="app-iconkey" href="/money/activity?tab=all" aria-label="Conversion history">
@@ -119,6 +119,7 @@
 </li>
 </ul>
 </div>
+<div data-entry-role="entry-hero">
 <div class="app-entry app-tradeentry">
 <div class="app-entry__amount app-num">
 <div class="app-field">
@@ -128,7 +129,11 @@
 <span class="app-entry__cur">USDT</span>
 </div>
 </div>
+</div>
 <div class="app-chips app-chips--quick" role="group" aria-label="Amount shortcuts">
+<button type="button" class="app-chip" aria-pressed="false">100</button>
+<button type="button" class="app-chip" aria-pressed="false">250</button>
+<button type="button" class="app-chip" aria-pressed="false">500</button>
 <button type="button" class="app-chip" aria-pressed="false">Max</button>
 </div>
 </div>
@@ -218,7 +223,7 @@
 <h2 class="app-head">Large conversions at the desk price</h2>
 </div>
 <div class="app-panel__tools app-stack">
-<p class="app-label app-t2">For a large amount, the quote desk names one firm price for the whole size. You confirm it, and it settles.</p>
+<p class="app-label app-t2">One firm quote for large sizes.</p>
 <p data-testid="convert-otc-range" class="app-label app-t2">Desk size range: <span>Couldn’t read the size range.</span>
 </p>
 <div class="app-stack">
@@ -269,7 +274,7 @@
 </button>
 </div>
 <div id="_r_6_-a0" role="region" aria-labelledby="_r_6_-q0" hidden="">
-<p class="app-tradefaq__a">We price a conversion from the live market and add a small spread, which is already inside the numbers you see. The price you review is the price you get.</p>
+<p class="app-tradefaq__a">Live market price plus a small spread. The price you review is the price you get.</p>
 </div>
 </li>
 <li>
@@ -287,7 +292,7 @@
 </button>
 </div>
 <div id="_r_6_-a1" role="region" aria-labelledby="_r_6_-q1" hidden="">
-<p class="app-tradefaq__a">Markets move. We hold a price for a few seconds so you can check it, then get a fresh one. If it changes while you look, we show you the new numbers before anything happens.</p>
+<p class="app-tradefaq__a">Quotes hold briefly and refresh automatically if the market moves.</p>
 </div>
 </li>
 <li>
@@ -305,7 +310,7 @@
 </button>
 </div>
 <div id="_r_6_-a2" role="region" aria-labelledby="_r_6_-q2" hidden="">
-<p class="app-tradefaq__a">Open Activity. Every conversion is listed there with what you paid and what you got.</p>
+<p class="app-tradefaq__a">Every conversion is listed in Activity.</p>
 </div>
 </li>
 </ul>

@@ -457,7 +457,7 @@ test(`${J} #3 reveals card details and sets a PIN: details clear after 60 second
     await expect(pan).toHaveText(/^999999\d{10}$/);
     await expect(details.getByTestId('card-expiry')).toHaveText(/^(0[1-9]|1[0-2])\/\d{2}$/);
     await expect(details.getByTestId('card-cvv')).toHaveText(/^\d{3}$/);
-    await expect(details).toContainText('TEST card details from a stand-in card partner');
+    await expect(details).toContainText('Sample card details from a stand-in card partner');
     const shownAt = Date.now();
     const number = await pan.textContent();
     // svc-bank's 60 seconds: still shown a little before, gone after.
@@ -481,7 +481,7 @@ test(`${J} #3 reveals card details and sets a PIN: details clear after 60 second
     await pinPanel.getByRole('button', { name: 'View PIN' }).click();
     await confirmIn(pinPanel);
     await expect(pinPanel.getByTestId('card-pin-shown')).toHaveText('2468');
-    await expect(pinPanel).toContainText('TEST PIN kept by a stand-in card partner');
+    await expect(pinPanel).toContainText('Sample PIN kept by a stand-in card partner');
 
     // At a terminal: the right PIN goes through; wrong PINs block at the owner's TEST count of 3, and then even the right
     // PIN declines. Nothing is held for a decline.
@@ -515,7 +515,7 @@ test(`${J} #4 adds the card to a mobile wallet: one token row in state added; a 
   await wallets.getByRole('button', { name: 'Add to Apple Wallet' }).click();
   const apple = wallets.locator('li[data-wallet="apple"]');
   await expect(apple).toHaveText('Apple Wallet: Added');
-  await expect(wallets).toContainText('TEST wallet tokens from a stand-in card partner');
+  await expect(wallets).toContainText('Sample wallet tokens from a stand-in card partner');
   // The same wallet again is the same token: once the second add is answered (the buttons free again), still one row.
   const addApple = wallets.getByRole('button', { name: 'Add to Apple Wallet' });
   const second = page.waitForResponse((res) => res.url().includes('cards.walletProvision') && res.request().method() === 'POST');
@@ -570,7 +570,7 @@ function challengeFor(amount, merchant) {
 }
 /** The TEST partner's code for one challenge, as the card room shows it. */
 async function testCodeIn(item) {
-  const said = await item.getByText(/TEST code from a stand-in card partner: \d{6}\./).textContent();
+  const said = await item.getByText(/Sample code from a stand-in card partner: \d{6}\./).textContent();
   return said.match(/(\d{6})\./)[1];
 }
 const notCode = (code) => (code === '000000' ? '111111' : '000000');

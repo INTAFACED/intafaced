@@ -1,20 +1,14 @@
 import { Button } from '@intafaced/ui/lit';
 import { fmtAmount, fmtPct, fmtPrice, fmtUsd, type MarketRow } from '../../../../data';
-import type { Draft, Preview } from '../../trade-api';
 import { KitDialog } from '../kit-parts';
 import { buyCopy } from './copy';
 import { costRows, spreadOf } from './cost';
 import { formatGet } from './cost-format';
 import { fractionDigits } from './trade-math';
 
-export interface ReviewState {
-  draft: Draft;
-  preview: Preview;
-  price: string | null;
-  bid: string | null;
-  ask: string | null;
-  changed: boolean;
-}
+import type { ReviewState } from './BuyTicket';
+
+export type { ReviewState };
 
 export function BuyReview({
   review,

@@ -134,5 +134,4 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   fromWalletPartnerFee: 'Partner fee',
   fromWalletSend: 'Send from your wallet',
   fromWalletNone: 'Nothing has arrived at this address yet.',
-  TEST: 'TEST',
 });

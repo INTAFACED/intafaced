@@ -108,5 +108,5 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   Calculator: 'Calculator',
   Collateral: 'Collateral',
   'Desk panels': 'Positions, orders, history, funding and risk events',
-  'Test banner': 'TEST DATA — not real money',
+  'Test banner': 'Simulated data — not real money',
 });

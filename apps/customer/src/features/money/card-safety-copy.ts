@@ -10,7 +10,7 @@ const en = {
   threeDSCode: 'Code from the card partner',
   threeDSSubmit: 'Confirm this purchase',
   threeDSDigits: 'The code is 4 to 8 digits.',
-  threeDSTestCode: 'TEST code from a stand-in card partner: {code}. A real card partner sends its code to you itself.',
+  threeDSTestCode: 'Sample code from a stand-in card partner: {code}. A real card partner sends its code to you itself.',
   threeDSTriesLeft: {
     one: 'Wrong code. {count} try left before this check locks.',
     other: 'Wrong code. {count} tries left before this check locks.',
@@ -48,7 +48,7 @@ const es = {
   threeDSCode: 'Código del socio de la tarjeta',
   threeDSSubmit: 'Confirmar esta compra',
   threeDSDigits: 'El código tiene de 4 a 8 cifras.',
-  threeDSTestCode: 'Código TEST de un socio de tarjeta de prueba: {code}. Un socio de tarjeta real te envía su código él mismo.',
+  threeDSTestCode: 'Código de ejemplo de un socio de tarjeta sustituto: {code}. Un socio de tarjeta real te envía su código él mismo.',
   threeDSTriesLeft: {
     one: 'Código incorrecto. Queda {count} intento antes de que esta comprobación se bloquee.',
     other: 'Código incorrecto. Quedan {count} intentos antes de que esta comprobación se bloquee.',
@@ -86,7 +86,8 @@ const fr = {
   threeDSCode: 'Code du partenaire de la carte',
   threeDSSubmit: 'Confirmer cet achat',
   threeDSDigits: 'Le code compte de 4 à 8 chiffres.',
-  threeDSTestCode: 'Code TEST d’un partenaire de carte de test : {code}. Un vrai partenaire de carte vous envoie son code lui-même.',
+  threeDSTestCode:
+    'Code d’exemple d’un partenaire de carte de substitution : {code}. Un vrai partenaire de carte vous envoie son code lui-même.',
   threeDSTriesLeft: {
     one: 'Code erroné. Il reste {count} essai avant que cette vérification se verrouille.',
     other: 'Code erroné. Il reste {count} essais avant que cette vérification se verrouille.',

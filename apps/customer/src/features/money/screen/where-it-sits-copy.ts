@@ -138,8 +138,7 @@ export const whereCopy = defineCopy('money.where', {
   buy: 'buy',
   sell: 'sell',
   'As of': 'As of {time}',
-  TEST: 'TEST',
-  'TEST note': 'Every venue figure here is a TEST figure from a TEST venue.',
+  'TEST note': 'Figures reported by your venue.',
   'Connect first': 'Connect your wallet to see what it holds and your venue account.',
   'Holdings change rule':
     'What your venue account held then and now, worked out from its balances, fills and credits. Valued only where a price is published.',

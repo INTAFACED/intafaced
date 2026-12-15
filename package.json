@@ -101,7 +101,7 @@
     "knip": "6.55.0",
     "oxc-parser": "0.162.0",
     "oxlint": "1.97.0",
-    "postgres": "^3.4.10",
+    "postgres": "^3.4.11",
     "prettier": "^3.10.2",
     "rimraf": "^6.1.4",
     "tsrs": "7.1.0-rc.3",
