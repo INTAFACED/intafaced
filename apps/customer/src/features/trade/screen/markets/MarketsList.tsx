@@ -436,7 +436,7 @@ export function MarketsList({
         const target = targetOf(entry);
         if (target === null) return wrap(null);
         return wrap(
-          <a className="app-key app-key--grey" role="button" href={target} aria-label={aria}>
+          <a className="app-key app-key--grey" href={target} aria-label={aria}>
             {text}
           </a>,
         );

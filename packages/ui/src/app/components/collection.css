@@ -613,6 +613,7 @@ dialog.app-plane--glass,
   }
   .app-widget {
     display: grid;
+    min-block-size: var(--app-hit);
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .app-widget > small {
@@ -657,6 +658,7 @@ dialog.app-plane--glass,
 }
 .app-gridlines {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--app-sp-1);
   min-inline-size: 0;
 }

@@ -63,6 +63,7 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
 
   function show() {
     if (!open) {
+      if (document.querySelector('dialog[open], [aria-modal="true"]')) return;
       returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
       setKind('all');
     }
@@ -80,7 +81,7 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
   useEventListener<globalThis.KeyboardEvent>(window, 'keydown', (event) => {
     const slash = event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typingTarget(event.target);
     const chord = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k';
-    if ((slash || chord) && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
+    if ((slash || chord) && !event.defaultPrevented) {
       event.preventDefault();
       if (open && chord) return close(true);
       inputRef.current?.focus();

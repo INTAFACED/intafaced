@@ -10,6 +10,8 @@ import { DEMO_WALLET_USDC } from './wallet.mjs';
 function load() {
   const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
   const beta = JSON.parse(readFileSync(new URL('beta.json', dir), 'utf8'));
+  const prices = beta.calls.trpc?.['GET /api/ops/trpc/valuation.prices']?.json?.result?.data;
+  if (prices?.test && prices.source === 'TEST price list') prices.source = 'Simulation prices';
   for (const group of [beta.calls.signedOut, beta.calls.signedIn]) {
     for (const { json } of Object.values(group)) {
       for (const venue of [json?.venue, json?.value?.venue, ...(json?.venues ?? [])]) {

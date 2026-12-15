@@ -271,7 +271,7 @@ export default function Finder({
         onKeyDown={(event) => {
           if (event.key === 'Tab' && !event.defaultPrevented) {
             const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('input,button:not(:disabled),a[href],summary')].filter(
-              (el) => el.getClientRects().length,
+              (el) => el.tabIndex >= 0 && el.getClientRects().length,
             );
             const edge = event.shiftKey ? stops[0] : stops.at(-1);
             if (edge && event.target === edge) {
@@ -822,10 +822,6 @@ function SearchPanel({
       }
       if (missed) countMiss();
       choose(visible[at]);
-    } else if (event.key === 'Tab' && words.length && !isSlash && !selectedMarket) {
-      event.preventDefault();
-      const ids = kinds.map((k) => k.id);
-      pick(ids[(ids.indexOf(chosen) + (event.shiftKey ? -1 : 1) + ids.length) % ids.length]!);
     }
   }
   useCommittedRef(keysRef, onKeyDown);

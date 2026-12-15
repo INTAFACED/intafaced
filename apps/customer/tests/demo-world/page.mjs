@@ -73,7 +73,7 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
   });
   await page.routeWebSocket(/\/ws(\/|$)/, (ws) => ws.close({ code: 1011, reason: refusal.code }));
   if (signedIn && DEMO_CHAIN_ID && node)
-    await installTestWallet(page, { chainId: DEMO_CHAIN_ID, privateKey: demoWalletKey(), rpcUrl: node });
+    await installTestWallet(page, { chainId: DEMO_CHAIN_ID, name: 'Demo Wallet', privateKey: demoWalletKey(), rpcUrl: node });
 }
 
 export async function connectDemoWallet(page, { signedIn }) {
@@ -90,7 +90,7 @@ export async function connectDemoWallet(page, { signedIn }) {
 }
 
 async function connectWallet(page) {
-  const connect = page.getByRole('button', { name: 'Connect TEST Wallet' }).first();
+  const connect = page.getByRole('button', { name: 'Connect Demo Wallet' }).first();
   if (walletPath(new URL(page.url()).pathname)) {
     const own = page.getByRole('button', { name: 'Connect the one I use' });
     await connect.or(own).first().waitFor({ state: 'visible', timeout: 30_000 });

@@ -496,6 +496,31 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       });
     }
   });
+  // Catches: opening a second modal over a payment sheet or trapping keyboard users in the search box.
+  it('respects the open sheet and leaves Tab navigation available on screen results', async () => {
+    const view = (sheet: boolean) => (
+      <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+        <SearchHarness />
+        {sheet && <section role="dialog" aria-modal="true" aria-label="Deposit" />}
+      </TestSessionProvider>
+    );
+    await act(async () => root.render(view(true)));
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }));
+    });
+    expect(portal()).toBeNull();
+    await act(async () => root.render(view(false)));
+    await openViaKey();
+    await typeInFinder('fees');
+    for (const shiftKey of [false, true]) {
+      const key = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      await act(async () => {
+        searchInput().dispatchEvent(key);
+      });
+      expect(key.defaultPrevented).toBe(false);
+    }
+  });
+
   // Catches: the opening slash being selected and lost on the next key, and incidental keyword matches outranking a command prefix.
   it('opens directly in command mode and completes the leading verb with Tab', async () => {
     await act(async () => {
