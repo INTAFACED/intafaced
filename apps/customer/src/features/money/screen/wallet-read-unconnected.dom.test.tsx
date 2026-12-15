@@ -45,22 +45,18 @@ const resourceOverride = (_load: unknown, key: string) => {
     };
   return { resource: { status: 'loading' as const }, reload };
 };
-vi.mock('../../trade', async (original) => {
-  const real = await original<typeof import('../../trade')>();
-  const unanswered = () => new Promise(() => undefined);
-  const venue = {
-    balances: unanswered,
-    openOrders: unanswered,
-    vaultHoldings: unanswered,
-    stakingAccount: unanswered,
-    markets: unanswered,
-  };
-  return { ...real, useVenueApi: () => venue as never };
-});
+const venue = {
+  balances: unanswered,
+  openOrders: unanswered,
+  vaultHoldings: unanswered,
+  stakingAccount: unanswered,
+  markets: unanswered,
+};
 
 import { APP_CHAIN_ID } from '../../protocol';
 import { TestResourceProvider } from '../../../shared/resource';
 import { TestSessionProvider } from '../../session';
+import { TestVenueProvider } from '../../trade/venue/venue.testkit';
 import { StandingTotal } from './StandingTotal';
 import { useStanding } from './standing-data';
 
@@ -109,11 +105,13 @@ async function render(route: typeof PAYOUT | null = null, on = PAYOUT.chainId) {
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () =>
     root!.render(
-      <TestSessionProvider value={{ session: null, userId: 'u-1', api: sessionApi }}>
-        <TestResourceProvider value={resourceOverride as never}>
-          <Probe />
-        </TestResourceProvider>
-      </TestSessionProvider>,
+      <TestVenueProvider api={venue}>
+        <TestSessionProvider value={{ session: null, userId: 'u-1', api: sessionApi }}>
+          <TestResourceProvider value={resourceOverride as never}>
+            <Probe />
+          </TestResourceProvider>
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   await vi.waitFor(() => expect(seen?.data).not.toBeNull());

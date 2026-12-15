@@ -36,6 +36,11 @@ const sessionApi = {
   call: async (record: { name: string }, input: never) =>
     known[record.name] ? { ok: true, data: known[record.name]!(input) } : { ok: false, reason: 'error', message: `unread ${record.name}` },
   rest: async (path: string, _schema: unknown, opts: { body?: { stepUpApprovalId?: string } }) => {
+    if (path === '/venue/status')
+      return {
+        ok: true,
+        data: { enabled: true, available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } },
+      };
     if (path === '/venue/balances')
       return {
         ok: true,
@@ -48,18 +53,10 @@ const sessionApi = {
     return { ok: false, reason: 'error', message: `unread ${path}` };
   },
 };
-vi.mock('../../trade', async (original) => {
-  const status = { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } };
-  const reads = { accountSummary: async () => ({ ok: true, data: { asOf: AT, value: { asset: server.asset } } }) };
-  return {
-    ...(await original<object>()),
-    useOwner: () => OWNER,
-    useVenueApi: () => reads,
-    useVenueMode: () => ({ mode: 'on', status, reload: () => undefined }),
-  };
-});
+const venueReads = { accountSummary: async () => ({ ok: true, data: { asOf: AT, value: { asset: server.asset } } }) };
 
 import { TestSessionProvider } from '../../session';
+import { TestVenueProvider } from '../../trade/venue/venue.testkit';
 import { MoveMoneySheet } from './MoveMoneySheet';
 
 // Catches: the withdraw sheet sending a person with no second factor on with no approval, which the server refuses; types allow either way out and no other test opens this sheet for such a person.
@@ -104,9 +101,11 @@ it('a first withdrawal with no second factor adds a passkey in the sheet, then g
   };
   await act(async () =>
     root.render(
-      <TestSessionProvider value={{ session: null, userId: USER, api: sessionApi }}>
-        <MoveMoneySheet start="withdraw" onClose={() => undefined} />
-      </TestSessionProvider>,
+      <TestVenueProvider owner={OWNER} api={venueReads}>
+        <TestSessionProvider value={{ session: null, userId: USER, api: sessionApi }}>
+          <MoveMoneySheet start="withdraw" onClose={() => undefined} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   await press(/^250$/);
@@ -141,9 +140,11 @@ it('the withdraw sheet names the coin, not the venue account, and takes an amoun
   const root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () =>
     root.render(
-      <TestSessionProvider value={{ session: null, userId: USER, api: sessionApi }}>
-        <MoveMoneySheet start="withdraw" onClose={() => undefined} />
-      </TestSessionProvider>,
+      <TestVenueProvider owner={OWNER} api={venueReads}>
+        <TestSessionProvider value={{ session: null, userId: USER, api: sessionApi }}>
+          <MoveMoneySheet start="withdraw" onClose={() => undefined} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   await act(async () => {

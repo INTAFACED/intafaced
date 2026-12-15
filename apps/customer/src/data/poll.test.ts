@@ -32,8 +32,12 @@ afterEach(() => vi.useRealTimers());
 
 describe('poller: request budget', () => {
   it('a frozen wall clock never stops the budget refilling: a read past the burst still starts (#14326)', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
-    const poller = createPoller({ visibility: visibility(), budgetPerMinute: 120 });
+    const poller = createPoller({
+      visibility: visibility(),
+      budgetPerMinute: 120,
+      now: () => 1_800_000_000_000,
+      elapsed: () => Number(vi.getMockedSystemTime()),
+    });
     const stops: Array<() => void> = [];
     for (let i = 0; i < 20; i += 1)
       stops.push(poller.source(`k${i}`, async () => ok(i), { intervalMs: 60_000 }).subscribe(() => undefined));
@@ -66,10 +70,10 @@ describe('poller: failures', () => {
   it('retries a failed first read soon, not a whole slow interval later, and backs off from there', async () => {
     const poller = createPoller({ visibility: visibility() });
     let fails = 3;
-    const fetcher: Fetcher<number> = vi.fn(async (): Promise<Outcome<number>> =>
+    const fetcher = vi.fn<Fetcher<number>>(async (): Promise<Outcome<number>> =>
       fails-- > 0 ? { ok: false, reason: 'unreachable', status: 502 } : ok(9),
     );
-    const calls = () => vi.mocked(fetcher).mock.calls.length;
+    const calls = () => fetcher.mock.calls.length;
     const source = poller.source('markets', fetcher, { intervalMs: 300_000 });
     const stop = source.subscribe(() => undefined);
     await vi.advanceTimersByTimeAsync(1);
@@ -93,7 +97,7 @@ describe('poller: failures', () => {
 
   it('a rate limit (429) is never retried early: it waits the whole backoff', async () => {
     const poller = createPoller({ visibility: visibility() });
-    const fetcher: Fetcher<number> = vi.fn(async (): Promise<Outcome<number>> => ({
+    const fetcher = vi.fn<Fetcher<number>>(async (): Promise<Outcome<number>> => ({
       ok: false,
       reason: 'error',
       status: 429,
@@ -103,9 +107,9 @@ describe('poller: failures', () => {
     const stop = source.subscribe(() => undefined);
     await vi.advanceTimersByTimeAsync(599_999);
     expect(source.getSnapshot().status).toBe('error');
-    expect(vi.mocked(fetcher).mock.calls.length).toBe(1);
+    expect(fetcher.mock.calls.length).toBe(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(vi.mocked(fetcher).mock.calls.length).toBe(2);
+    expect(fetcher.mock.calls.length).toBe(2);
     stop();
     poller.dispose();
   });
@@ -141,13 +145,13 @@ describe('poller: failures', () => {
 
   it('stops retrying early after three tries, then backs off as before', async () => {
     const poller = createPoller({ visibility: visibility() });
-    const fetcher: Fetcher<number> = vi.fn(async (): Promise<Outcome<number>> => ({ ok: false, reason: 'unreachable', status: 503 }));
+    const fetcher = vi.fn<Fetcher<number>>(async (): Promise<Outcome<number>> => ({ ok: false, reason: 'unreachable', status: 503 }));
     const source = poller.source('parked', fetcher, { intervalMs: 60_000 });
     const stop = source.subscribe(() => undefined);
     await vi.advanceTimersByTimeAsync(14_000);
-    expect(vi.mocked(fetcher).mock.calls.length).toBe(4);
+    expect(fetcher.mock.calls.length).toBe(4);
     await vi.advanceTimersByTimeAsync(14 * 60_000);
-    expect(vi.mocked(fetcher).mock.calls.length).toBe(5);
+    expect(fetcher.mock.calls.length).toBe(5);
     stop();
     poller.dispose();
   });

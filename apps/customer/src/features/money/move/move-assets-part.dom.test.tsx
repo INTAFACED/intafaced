@@ -4,22 +4,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestResourceProvider } from '../../../shared/resource';
 import { TestSessionProvider } from '../../session';
-import { TestWalletProvider } from '../../protocol';
+import { TestPolledProvider, TestWalletProvider } from '../../protocol';
+import { TestVenueProvider } from '../../trade/venue/venue.testkit';
 
-vi.mock('../../protocol', async (original) => ({
-  ...(await original<typeof import('../../protocol')>()),
-  useVenueDepositRoute: () => 'checking',
-}));
-vi.mock('../../trade', async (original) => ({
-  ...(await original<typeof import('../../trade')>()),
-  useOwner: () => null,
-  useVenueApi: () => ({}),
-  useVenueMode: () => ({ mode: 'on', status: { available: true, test: true, venue: { id: 'test-venue', displayName: 'TEST venue' } } }),
-}));
-vi.mock('../screen/standing-data', async (original) => ({
-  ...(await original<typeof import('../screen/standing-data')>()),
-  usePartnerRead: () => ({ state: 'none' }),
-}));
 vi.mock('../SupportedAssets', () => ({ SupportedAssets: () => <p data-testid="supported-assets-part" /> }));
 
 import { MoveMoneySheet } from './MoveMoneySheet';
@@ -43,15 +30,27 @@ const part = () => host.querySelector('[data-testid="supported-assets-part"]');
 describe('Move money at Supported assets and networks (beta blueprint fold of /uc/assets, issue 15059)', () => {
   // Catches: /uc/assets opening Move money at its form, so the asset and network list (J-wallet-01 #5) is not on the
   // screen its address names; and the part's close leaving Move money instead of going back to it.
-  it('opens at the list, and closing the list goes back to Move money', () => {
-    act(() =>
+  it('opens at the list, and closing the list goes back to Move money', async () => {
+    const venueStatus = { enabled: true, available: true, test: true, venue: { id: 'test-venue', displayName: 'TEST venue' } };
+    await act(async () =>
       root.render(
         <TestResourceProvider>
-          <TestSessionProvider value={{ api: {}, userId: 'TEST-user' }}>
-            <TestWalletProvider value={{ chainId: 421614, read: async () => null, sign: async () => ({ status: 'rejected' }) }}>
-              <MoveMoneySheet start="deposit" at="assets" onClose={() => {}} />
-            </TestWalletProvider>
-          </TestSessionProvider>
+          <TestPolledProvider value={() => ({ data: null, failure: null, reload: () => undefined })}>
+            <TestSessionProvider
+              value={{
+                api: {
+                  rest: async (path: string) => (path === '/venue/status' ? { ok: true, data: venueStatus } : new Promise(() => undefined)),
+                },
+                userId: 'TEST-user',
+              }}
+            >
+              <TestWalletProvider value={{ chainId: 421614, read: async () => null, sign: async () => ({ status: 'rejected' }) }}>
+                <TestVenueProvider owner={null} api={{}}>
+                  <MoveMoneySheet start="deposit" at="assets" onClose={() => {}} />
+                </TestVenueProvider>
+              </TestWalletProvider>
+            </TestSessionProvider>
+          </TestPolledProvider>
         </TestResourceProvider>,
       ),
     );
