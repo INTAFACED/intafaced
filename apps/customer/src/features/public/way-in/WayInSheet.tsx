@@ -22,7 +22,7 @@ import { AboutYou, type AboutAnswers } from './AboutYou';
 import { SignInStep, type SignInCard } from './SignInStep';
 import { TestMoney } from './TestMoney';
 import { wayInCopy } from './way-in-copy';
-import { SoFar, WayInFoot, WayInFrame, WayInRefusal } from './WayInFrame';
+import { WayInFoot, WayInFrame, WayInRefusal } from './WayInFrame';
 
 type Step = SignInCard | 'about' | 'signedIn' | 'wallet' | 'done' | 'checks';
 const TITLES = {
@@ -147,7 +147,6 @@ export default function WayInSheet({ way }: { way: WayIn }) {
           again={again}
           onAgain={setAgain}
           onMade={() => setMade(true)}
-          settled={[...settled, { label: t('aboutTitle'), done: checked(aboutAt) }]}
           passedAt={aboutAt}
         />
       )}
@@ -176,7 +175,6 @@ function WalletStep({
   again,
   onAgain,
   onMade,
-  settled,
   passedAt,
 }: {
   onReady: () => void;
@@ -185,7 +183,6 @@ function WalletStep({
   again: boolean;
   onAgain: (again: boolean) => void;
   onMade: () => void;
-  settled: readonly { label: string; done: string }[];
   passedAt: number | null;
 }) {
   const { t } = wayInCopy.useCopy();
@@ -193,12 +190,9 @@ function WalletStep({
   const up = venue.mode === 'on' && venue.status.available ? venue.status : undefined;
   if (venue.mode === 'checking')
     return venue.retrying ? <WayInRefusal role="status">{t('walletWaiting')}</WayInRefusal> : <Skel rows={2} />;
-  const name = up?.venue.displayName;
   return (
     <WalletProvider chainId={up?.chainId ?? undefined} scope="way-in">
       <YourWallet
-        network={name}
-        settled={<SoFar title={t('soFar')} steps={settled} />}
         choosingAgain={again}
         onChosen={() => onAgain(false)}
         onMade={onMade}

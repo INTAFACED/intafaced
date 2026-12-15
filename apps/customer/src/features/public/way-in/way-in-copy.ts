@@ -3,7 +3,6 @@ import { defineCopy } from '../../../shared/i18n';
 const en = {
   close: 'Close',
   startTitle: 'Sign in or create your account',
-  startBody: 'New or returning, it starts with your email.',
   identifier: 'Email or phone number',
   otherWays: 'Other ways in',
   cardOf: 'Card {n} of {of}',
@@ -13,7 +12,6 @@ const en = {
   passkeySub: 'Face, fingerprint or screen lock',
   passkeyNeedsName: 'Type your email first, then press Use a passkey.',
   wallet: 'Connect a wallet',
-  walletSub: 'Sign in with the wallet you use',
   walletNone: 'No wallet answered in this browser. Nothing was signed in.',
   walletRejected: 'You declined in your wallet. Nothing was signed in.',
   walletFailed: 'The wallet could not sign. Nothing was signed in.',
@@ -22,7 +20,6 @@ const en = {
   passwordSub: 'If your account has one',
   back: 'Back',
   network: 'Network',
-  networkTest: '{name} network',
   networkBeta: 'Hyperliquid network',
   testMoney: 'Starter funds',
   testMoneyAfter: '25 USDC after sign-up',

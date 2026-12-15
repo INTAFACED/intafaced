@@ -33,16 +33,12 @@ export type ConnectedWallet = { address: string; made: boolean; expiresAt: strin
 export function YourWallet({
   children,
   foot = (key) => key,
-  network,
-  settled,
   choosingAgain = false,
   onChosen,
   onMade,
 }: {
   children: (connected: ConnectedWallet) => React.ReactNode;
   foot?: (key: React.ReactNode) => React.ReactNode;
-  network?: string | undefined;
-  settled?: React.ReactNode;
   choosingAgain?: boolean;
   onChosen?: () => void;
   onMade?: () => void;
@@ -135,7 +131,6 @@ export function YourWallet({
       value: <span data-embedded-provider>{providerName(made.provider, t)}</span>,
     });
   if (!choosing) facts.push({ label: t('cardWhoSigns'), value: t('cardOnlyYou') });
-  if (network) facts.push({ label: t('cardNetwork'), value: network });
   const only = others.length === 1 ? others[0] : undefined;
   return (
     <div className="app-wi__form" data-panel="your-wallet">
@@ -145,7 +140,7 @@ export function YourWallet({
           <ChoiceRow name="wallet" value="create" checked={!choosing} sub={t('cardNoSeed')} onChoose={() => setChoosing(false)}>
             {t('create')}
           </ChoiceRow>
-          <ChoiceRow name="wallet" value="own" checked={choosing} sub={t('cardOwnSub')} onChoose={() => setChoosing(true)}>
+          <ChoiceRow name="wallet" value="own" checked={choosing} onChoose={() => setChoosing(true)}>
             {t('cardOwn')}
           </ChoiceRow>
         </div>
@@ -186,7 +181,6 @@ export function YourWallet({
         </div>
       ) : null}
       {refused}
-      {settled}
       {foot(
         !choosing ? (
           made.wallet ? (
