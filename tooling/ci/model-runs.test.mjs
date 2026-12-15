@@ -1,3 +1,4 @@
+// tooling-tests: first. Takes ~28 s on CI (run 49477975603).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';

@@ -13,7 +13,7 @@ export function readSeconds(root = ROOT) {
 
 export const PIECE_SECONDS = 70;
 
-export const SERVICE_PIECE_SECONDS = 45;
+export const SERVICE_PIECE_SECONDS = 34;
 
 export const WHOLE_SHARD_SECONDS = 69;
 

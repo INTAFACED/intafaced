@@ -155,6 +155,36 @@ test("#11192's daily recordings reach the reviewer as their calls, in one call, 
   }
 });
 
+// Catches: the review failing every daily recording unread once a recorded call names its asker (#15989, 18 MB as one line per file). The form is checked on parsed JSON, so no type or lint sees a new key.
+test('#15989: one-line recordings whose calls the journey itself asked are summarised, and the mark shows', async () => {
+  const names = ['J-cex-spot-01-hl-venue', 'J-derivatives-01-hl-orders-venue'];
+  const book = (journey) => ({
+    path: '/info',
+    request: { type: 'l2Book', coin: 'BTC' },
+    status: 200,
+    answer: { coin: 'BTC', levels: [[{ px: '41000' }], [{ px: '41001' }]] },
+    source: 'testnet',
+    journey,
+  });
+  const day = (n, d, journey) => JSON.stringify(recording(n, d, { extra: [book(journey)] })) + '\n';
+  const files = (d, journey) => Object.fromEntries(names.map((n) => [`${DIR}/${n}.json`, day(n, d, journey)]));
+  const r = repo(files(26, true), files(27, true));
+  const planted = repo(files(26, true), files(27, 'hidden'));
+  try {
+    const out = summarizeGenerated(r.diff, { readBlob: r.readBlob });
+    const got = await inputs(r, out);
+    assert.ok(!got.skipped && got.verdict === null, `the reviewer is asked: ${got.said}`);
+    const changed = repo({}, files(27, true));
+    const added = summarizeGenerated(changed.diff, { readBlob: changed.readBlob });
+    changed.done();
+    assert.ok(added.includes('/info 200 testnet journey {"type":"l2Book","coin":"BTC"} -> '), 'the mark shows');
+    assert.equal(summarizeGenerated(planted.diff, { readBlob: planted.readBlob }), planted.diff, 'any other mark stays whole');
+  } finally {
+    r.done();
+    planted.done();
+  }
+});
+
 test('planted on the daily diff: a signature, a key, a trader not held, a status change and a call added each show', () => {
   const day = recording('J-derivatives-01-hl-venue', 27, {
     status: 429,
