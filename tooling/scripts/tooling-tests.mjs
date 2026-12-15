@@ -237,7 +237,7 @@ export function shardFiles(files, index, total, { alone = [], first = [] } = {})
   aloneOnly.forEach((f, k) => {
     const b = buckets[total - 1 - (k % total)];
     b.files.push(f);
-    b.load += 18;
+    b.load += 30;
   });
   for (const f of rest) {
     let best = buckets[0];
