@@ -1007,16 +1007,6 @@ export function Ticket({
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
       <TicketFields>
         <LeverageInForce symbol={market.symbol} inForce={inForce ?? null} read={leverageSet.data !== null} />
-        <MarginStep
-          market={market}
-          owner={owner}
-          run={run}
-          disabled={false}
-          held={heldPosition !== undefined}
-          draft={leverageDraft}
-          onDraft={setLeverageDraft}
-          round={reviews}
-        />
         {!review && attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
         <DeskDailyLoss view={dailyLoss} />
         <Segmented
@@ -1172,6 +1162,37 @@ export function Ticket({
             clearChecks();
           }}
         />
+        <TextField
+          label={p('Take profit optional')}
+          inputMode="decimal"
+          aria-label={p('Take profit optional')}
+          value={takeProfit}
+          onChange={(next) => {
+            setTakeProfit(next);
+            clearChecks();
+          }}
+        />
+        <TextField
+          label={p('Stop loss optional')}
+          inputMode="decimal"
+          aria-label={p('Stop loss optional')}
+          value={stopLoss}
+          onChange={(next) => {
+            setStopLoss(next);
+            clearChecks();
+          }}
+        />
+        {stopPast && liquidationEstimate !== null ? (
+          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-stop-past-liquidation">
+            {t(side === 'buy' ? 'Stop past liquidation long' : 'Stop past liquidation short', {
+              stop: displayAmount(canonicalDecimal(stopLoss)),
+              liquidation: fmtPrice(liquidationEstimate, market.tickSize),
+            })}
+          </p>
+        ) : null}
+        <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
+          {p('Reduce-only')}
+        </Checkbox>
         {type === 'limit' && view.orders ? (
           <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
             <Select
@@ -1227,37 +1248,16 @@ export function Ticket({
             ) : null}
           </div>
         ) : null}
-        <TextField
-          label={p('Take profit optional')}
-          inputMode="decimal"
-          aria-label={p('Take profit optional')}
-          value={takeProfit}
-          onChange={(next) => {
-            setTakeProfit(next);
-            clearChecks();
-          }}
+        <MarginStep
+          market={market}
+          owner={owner}
+          run={run}
+          disabled={false}
+          held={heldPosition !== undefined}
+          draft={leverageDraft}
+          onDraft={setLeverageDraft}
+          round={reviews}
         />
-        <TextField
-          label={p('Stop loss optional')}
-          inputMode="decimal"
-          aria-label={p('Stop loss optional')}
-          value={stopLoss}
-          onChange={(next) => {
-            setStopLoss(next);
-            clearChecks();
-          }}
-        />
-        {stopPast && liquidationEstimate !== null ? (
-          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-stop-past-liquidation">
-            {t(side === 'buy' ? 'Stop past liquidation long' : 'Stop past liquidation short', {
-              stop: displayAmount(canonicalDecimal(stopLoss)),
-              liquidation: fmtPrice(liquidationEstimate, market.tickSize),
-            })}
-          </p>
-        ) : null}
-        <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
-          {p('Reduce-only')}
-        </Checkbox>
         <Disclosure
           items={[
             {
@@ -1290,36 +1290,6 @@ export function Ticket({
               : t('Margin available', { amount: balance(`${displayAmount(free)} ${marginAsset}`) })}
           </p>
         </div>
-        {summary ? (
-          <div data-testid="venue-ticket-summary">
-            <KeyValue
-              rows={[
-                fundingRow,
-                { label: t('Order value'), value: quoted(summary.value) },
-                {
-                  label: summary.leverage
-                    ? t(chosenLeverage ? 'Margin at unsigned' : 'Margin at', { times: summary.leverage })
-                    : t('Margin'),
-                  value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
-                },
-                ...feeRows(summary, t, market.quoteAsset, summary.feeRole === null ? t('At review') : t('Not published')),
-                {
-                  label: t('Line liquidation'),
-                  value:
-                    summary.liquidationGap !== null
-                      ? t(`Liquidation gap ${summary.liquidationGap}`)
-                      : priced(summary.liquidation ?? summary.liquidationMarginAlone),
-                  note:
-                    summary.liquidationMarginAlone !== null
-                      ? t('Liquidation margin alone')
-                      : chosenLeverage && summary.leverage && summary.liquidationGap === null
-                        ? t('Liquidation at unsigned', { times: summary.leverage })
-                        : undefined,
-                },
-              ]}
-            />
-          </div>
-        ) : null}
         {short !== null ? (
           <p className="lt-note lt-note-bad" role="alert" id={shortId} data-testid="venue-margin-short" data-short={short}>
             {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
@@ -1335,6 +1305,34 @@ export function Ticket({
           {reviewKey}
         </div>
       </div>
+      {summary ? (
+        <div data-testid="venue-ticket-summary">
+          <KeyValue
+            rows={[
+              fundingRow,
+              { label: t('Order value'), value: quoted(summary.value) },
+              {
+                label: summary.leverage ? t(chosenLeverage ? 'Margin at unsigned' : 'Margin at', { times: summary.leverage }) : t('Margin'),
+                value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
+              },
+              ...feeRows(summary, t, market.quoteAsset, summary.feeRole === null ? t('At review') : t('Not published')),
+              {
+                label: t('Line liquidation'),
+                value:
+                  summary.liquidationGap !== null
+                    ? t(`Liquidation gap ${summary.liquidationGap}`)
+                    : priced(summary.liquidation ?? summary.liquidationMarginAlone),
+                note:
+                  summary.liquidationMarginAlone !== null
+                    ? t('Liquidation margin alone')
+                    : chosenLeverage && summary.leverage && summary.liquidationGap === null
+                      ? t('Liquidation at unsigned', { times: summary.leverage })
+                      : undefined,
+              },
+            ]}
+          />
+        </div>
+      ) : null}
       {priceCorrected ? (
         <p className="lt-note" role="status" data-testid="venue-price-moved">
           {r('Price moved')}:{' '}
