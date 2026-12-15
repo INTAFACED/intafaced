@@ -134,9 +134,9 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     await expect(pay.refund(payment.id, amt('4'), options)).rejects.toThrow('before send');
     const forward = await ledger.getTxByKey(`payment.refund:${payment.id}:${options.refundId}`);
     expect(forward).not.toBeNull();
+    const from = new Date(forward!.postedAt.getTime() + 1_000);
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(forward!.postedAt.getTime() + 1_000);
-    const from = new Date();
+    vi.setSystemTime(from);
     expect(from.getTime()).toBeGreaterThan(forward!.postedAt.getTime());
 
     crypto.refund = async (railRef, amount) =>

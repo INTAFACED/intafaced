@@ -58,11 +58,16 @@ describe(
     const ledger = new MemoryLedger();
     const chain = new MemoryChain();
     const crypto = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
-    const bank = new BankTransferSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    const bank = new BankTransferSandboxAdapter({
+      secret: SECRET,
+      toleranceSeconds: 300,
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
+    });
     const rails = new RailRegistry([crypto, new BankPayoutAbsentAdapter(), bank]);
 
     const service = (rule: PayerNameMatchRule | null) =>
       new PayService(sql, payLedgerOver(ledger), rails, {
+        now: () => new Date('2026-06-01T00:00:00.000Z'),
         checkoutRails: [
           { railId: 'crypto-native', method: 'crypto' },
           { railId: 'bank-transfer-sandbox', method: 'bank_transfer' },
@@ -402,7 +407,7 @@ describe(
         amount: '30',
         assetId: 'EUR',
       });
-      const timestamp = Math.floor(Date.now() / 1000).toString();
+      const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
       const forged = {
         headers: {
           'x-bank-signature': signPayload('not-the-secret-at-least-32-characters!!', timestamp, body),
