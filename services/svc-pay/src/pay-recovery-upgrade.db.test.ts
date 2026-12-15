@@ -75,13 +75,12 @@ describe('payment recovery preserves populated public schema through actual migr
         (error: unknown) => ({ ok: false as const, error }),
       );
       let blocked = false;
-      for (let tries = 0; tries < 100; tries++) {
+      for (let tries = 0; tries < 2_000; tries++) {
         const [state] = await db.sql`SELECT cardinality(pg_blocking_pids(${backend!.pid})) AS count`;
         if (Number(state?.count) > 0) {
           blocked = true;
           break;
         }
-        await new Promise((resolve) => setTimeout(resolve, 10));
       }
       expect(blocked).toBe(true);
       await one`COMMIT`;

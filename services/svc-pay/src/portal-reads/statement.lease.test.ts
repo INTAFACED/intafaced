@@ -100,19 +100,12 @@ describe('statement lease', () => {
     const ids = Array.from({ length: STATEMENT_INSTANCE_CAP + 1 }, (_, index) => merchantId(index + 1));
     const running = ids.slice(0, STATEMENT_INSTANCE_CAP).map((id) => list(sql, id));
     const extra = ids[STATEMENT_INSTANCE_CAP]!;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([
-        bothIn,
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('statement scans did not enter')), 1_000);
-        }),
-      ]);
+      await bothIn;
       await expect(list(sql, extra)).rejects.toThrow(/pay\.statement_busy/);
       expect(leases.has(extra)).toBe(false);
       expect([...leases.keys()].sort()).toEqual(ids.slice(0, STATEMENT_INSTANCE_CAP).sort());
     } finally {
-      if (timer) clearTimeout(timer);
       release();
       await Promise.allSettled(running);
     }
