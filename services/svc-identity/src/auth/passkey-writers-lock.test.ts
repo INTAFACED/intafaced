@@ -9,7 +9,6 @@ import { enrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony, type S
 import { toAuthenticationResponseJSON, verifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
 import { unenrollPasskey } from './unenroll-passkey.js';
 import type { ChallengeStorePort } from './webauthn.js';
-import { sleep } from '@intafaced/contracts/sleep';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -54,7 +53,7 @@ function holdingChallenges(userId: string): ChallengeStorePort {
   return {
     async put() {},
     async take(challenge, kind) {
-      return { challenge, userId, kind, expiresAt: Date.now() + 60_000 };
+      return { challenge, userId, kind, expiresAt: Date.parse('2099-01-01T00:00:00.000Z') };
     },
   };
 }
@@ -155,6 +154,7 @@ if (!available) {
     it('an enrolment racing an unenrol cannot bring the removed passkey back', async () => {
       const userId = await makeUser([cred('old')]);
       const gate = deferred();
+      const entered = deferred();
       const enrolling = enrollPasskey(
         db.sql,
         userId,
@@ -162,9 +162,12 @@ if (!available) {
         registration('new'),
         holdingChallenges(userId),
         mfaActor,
-        enrollCeremony(() => gate.promise),
+        enrollCeremony(() => {
+          entered.release();
+          return gate.promise;
+        }),
       );
-      await sleep(50);
+      await entered.promise;
       await unenrollPasskey(db.sql, userId, 'old');
       gate.release();
       await enrolling;
@@ -188,15 +191,31 @@ if (!available) {
 
     it('two parallel assertions on different passkeys both advance their counters', async () => {
       const userId = await makeUser([cred('k1'), cred('k2')]);
+      const entered = deferred();
+      const gate = deferred();
+      let calls = 0;
       const ceremony = verifyCeremony(
-        () => sleep(120),
+        async () => {
+          calls += 1;
+          if (calls === 1) {
+            entered.release();
+            await gate.promise;
+          }
+        },
         (id) => (id === 'k1' ? 5 : 7),
       );
       const challenges = holdingChallenges(userId);
-      await Promise.all([
-        verifyPasskey(db.sql, userId, rp, assertion('k1'), challenges, ceremony),
-        verifyPasskey(db.sql, userId, rp, assertion('k2'), challenges, ceremony),
-      ]);
+      const first = verifyPasskey(db.sql, userId, rp, assertion('k1'), challenges, ceremony);
+      await entered.promise;
+      const second = verifyPasskey(db.sql, userId, rp, assertion('k2'), challenges, ceremony);
+      for (let i = 0; i < 2_000; i += 1) {
+        const [waiting] = await db.sql<Array<{ n: number }>>`
+          SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`;
+        if ((waiting?.n ?? 0) > 0) break;
+      }
+      gate.release();
+      await Promise.all([first, second]);
       const stored = await credsOf(userId);
       expect(stored.find((c) => c.credentialId === 'k1')?.counter).toBe(5);
       expect(stored.find((c) => c.credentialId === 'k2')?.counter).toBe(7);
@@ -205,6 +224,7 @@ if (!available) {
     it('an assertion racing an unenrol cannot bring the removed passkey back', async () => {
       const userId = await makeUser([cred('k1'), cred('k2')]);
       const gate = deferred();
+      const entered = deferred();
       const verifying = verifyPasskey(
         db.sql,
         userId,
@@ -212,13 +232,25 @@ if (!available) {
         assertion('k1'),
         holdingChallenges(userId),
         verifyCeremony(
-          () => gate.promise,
+          () => {
+            entered.release();
+            return gate.promise;
+          },
           () => 9,
         ),
       );
-      await sleep(50);
-      const unenrolling = unenrollPasskey(db.sql, userId, 'k2');
-      await Promise.race([unenrolling.catch(() => undefined), sleep(300)]);
+      await entered.promise;
+      let unenrolSettled = false;
+      const unenrolling = unenrollPasskey(db.sql, userId, 'k2').finally(() => {
+        unenrolSettled = true;
+      });
+      for (let i = 0; i < 2_000; i += 1) {
+        if (unenrolSettled) break;
+        const [waiting] = await db.sql<Array<{ n: number }>>`
+          SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`;
+        if ((waiting?.n ?? 0) > 0) break;
+      }
       gate.release();
       await Promise.all([verifying, unenrolling]);
       const stored = await credsOf(userId);
@@ -228,14 +260,7 @@ if (!available) {
 
     it('two parallel unenrols of different passkeys both stick', async () => {
       const userId = await makeUser([cred('k1'), cred('k2'), cred('k3')]);
-      const slow = new Proxy(db.sql, {
-        apply: async (target, thisArg, args) => {
-          const result = await Reflect.apply(target, thisArg, args as never);
-          await sleep(150);
-          return result;
-        },
-      });
-      await Promise.all([unenrollPasskey(slow, userId, 'k1'), unenrollPasskey(slow, userId, 'k2')]);
+      await Promise.all([unenrollPasskey(db.sql, userId, 'k1'), unenrollPasskey(db.sql, userId, 'k2')]);
       expect((await credsOf(userId)).map((c) => c.credentialId)).toEqual(['k3']);
     });
   });

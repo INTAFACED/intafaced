@@ -1816,7 +1816,8 @@ if (!available) {
         sessionId: session.sessionId,
         totpCode: totpNext(secret),
       });
-      const lifetimeSeconds = (elevated.expiresAt.getTime() - Date.now()) / 1000;
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const lifetimeSeconds = (elevated.expiresAt.getTime() - dbNow!.now.getTime()) / 1000;
 
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
@@ -1883,7 +1884,8 @@ if (!available) {
       const principal = await verifyAccessToken(elevated.accessToken, tokenConfig);
       expect(hasScope(principal.scopes, 'trade:withdraw')).toBe(true);
       expect(principal.mfa).toBe(true);
-      const lifetimeSeconds = (elevated.expiresAt.getTime() - Date.now()) / 1000;
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const lifetimeSeconds = (elevated.expiresAt.getTime() - dbNow!.now.getTime()) / 1000;
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
 
@@ -1973,7 +1975,8 @@ if (!available) {
       const principal = await verifyAccessToken(elevated.accessToken, tokenConfig);
       expect(hasScope(principal.scopes, 'trade:withdraw')).toBe(true);
       expect(principal.mfa).toBe(true);
-      const lifetimeSeconds = (elevated.expiresAt.getTime() - Date.now()) / 1000;
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const lifetimeSeconds = (elevated.expiresAt.getTime() - dbNow!.now.getTime()) / 1000;
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
 

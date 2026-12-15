@@ -59,7 +59,7 @@ describe('SqlAgentConnectionStore on Postgres (trade.user_venue_agent_connection
         direction: 'into_sub_account',
         amount: parseAmount('150'),
         state: 'pending',
-        createdAt: new Date(),
+        createdAt: new Date('2026-06-01T00:00:00.000Z'),
       });
     }
   }, 120_000);
