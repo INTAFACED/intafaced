@@ -12,7 +12,6 @@ const readOr = (path) => {
     return '';
   }
 };
-const merged = readOr('../../.github/workflows/bug-test-merged.yml');
 const foundYml = readOr('../../.github/workflows/bug-test-found.yml');
 const job = (name) => {
   const at = ci.indexOf(`\n  ${name}:\n`);
@@ -125,32 +124,11 @@ export function replayFromMain(text) {
   );
 }
 
-test("a merged fix's replay runs main's rules on its merge commit, started by hand on main alone, its code fenced in the judge", () => {
-  assert.equal(replayFromMain(merged), true);
-});
-
-test("fails (planted): a replay that runs the branch's copy, runs on a pull request, may write, or runs the fix outside the judge", () => {
-  const planted = [
-    merged.replace('run: node "$SCRIPT" --issue', 'run: node tooling/ci/bug-test-base.mjs --issue'),
-    merged.replace('git worktree add --detach "$RUNNER_TEMP/rules" HEAD', 'true'),
-    merged.replace("    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)\n", ''),
-    merged.replace('on:\n  workflow_dispatch:\n', 'on:\n  pull_request:\n  workflow_dispatch:\n'),
-    merged.replace('      contents: read\n', '      contents: write\n'),
-    merged.replace(/\nrun-name: .*\n/, '\nrun-name: replay\n'),
-    merged.replace('node "$script" --merged "$PR" --issue "$ISSUE"', 'echo "sha=$PR" >> "$GITHUB_OUTPUT"'),
-    merged.replace('      - name: Restore turbo', '      - run: pnpm install --frozen-lockfile\n      - name: Restore turbo'),
-    merged.replace(' --base HEAD^1 --install', ' --base HEAD^1'),
-    merged.replace('      - name: Restore turbo', '      - uses: ./.github/actions/test-infra\n      - name: Restore turbo'),
-    merged.replace('    steps:\n', '    services:\n      postgres:\n        image: postgres:16-alpine\n    steps:\n'),
-    merged.replace('          node-version-file: .node-version\n', '          node-version-file: .node-version\n          cache: pnpm\n'),
-    `${merged}      - run: echo done\n`,
-    merged.replace('          persist-credentials: false\n', ''),
-    merged.replace('persist-credentials: false', 'persist-credentials: true'),
-  ];
-  for (const text of planted) {
-    assert.notEqual(text, merged);
-    assert.equal(replayFromMain(text), false);
-  }
+test('bug-test-merged.yml is retired while ci.yml bug-test and bug-test-found.yml keep base-replay coverage', () => {
+  assert.equal(readOr('../../.github/workflows/bug-test-merged.yml'), '');
+  assert.equal(replayFromMain(''), false);
+  assert.equal(foundFromMain(foundYml), true);
+  assert.equal(mainDecides(ci), true);
 });
 
 export function mainDecides(text) {
