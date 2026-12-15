@@ -64,10 +64,6 @@
   background: var(--app-e0);
   box-shadow: var(--app-e-field);
 }
-.app-search--w220 {
-  flex: none;
-  inline-size: 220px;
-}
 
 /* ── a day's or a group's label inside a list ── */
 .app-daylabel {
@@ -164,11 +160,6 @@
   box-shadow: var(--app-e2-depth);
   color: var(--app-text-1);
 }
-.app-unit {
-  display: flex;
-  justify-content: center;
-  gap: var(--app-sp-2);
-}
 
 /* the amount's message under it: a plain line, never red; red is a loss */
 .app-entry__warn {
@@ -246,11 +237,6 @@
 .app-methods .app-chip {
   flex: 1 0 auto;
 }
-.app-panel > .app-label--pad {
-  display: block;
-  padding: 0 var(--app-pad) var(--app-sp-3);
-  margin: 0;
-}
 .app-panel > .app-lines {
   border-block-start: var(--app-hairline) solid var(--app-line);
 }
@@ -265,9 +251,6 @@
 }
 
 /* a small figure at a row's end */
-.app-row__value--sm {
-  font-size: var(--app-t-label);
-}
 
 /* a text door in a row or a table: the open order's cancel */
 .app-row .app-door,
@@ -283,9 +266,6 @@
 }
 .app-receipt .app-title.app-num {
   font-weight: var(--app-w-figure);
-}
-.app-hero__sign {
-  margin-inline-end: 0.04em;
 }
 .app-row .app-avatar {
   flex: none;
@@ -331,31 +311,11 @@
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
-.app-pnlchart__grid {
-  stroke: var(--app-grid-line);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
 .app-pnlchart__x {
   stroke: var(--app-text-3);
   stroke-width: 1;
   opacity: 0;
   vector-effect: non-scaling-stroke;
-}
-.app-pnlchart__dot {
-  fill: var(--app-text-1);
-  stroke: var(--app-page);
-  stroke-width: 2;
-  opacity: 0;
-}
-.app-pnlchart__endpoint {
-  fill: var(--app-down);
-}
-.app-pnlchart--gain .app-pnlchart__endpoint {
-  fill: var(--app-gain);
-}
-.app-pnlchart--flat .app-pnlchart__endpoint {
-  fill: var(--app-line-2);
 }
 .app-pnlchart__pill {
   position: absolute;
@@ -372,7 +332,6 @@
   pointer-events: none;
 }
 .app-pnlchart--scrubbing .app-pnlchart__x,
-.app-pnlchart--scrubbing .app-pnlchart__dot,
 .app-pnlchart--scrubbing .app-pnlchart__pill {
   opacity: 1;
 }
@@ -1603,9 +1562,6 @@ dialog.app-sheet::backdrop {
 .app-tradesheet__out[data-loading] .app-field__in {
   color: var(--app-text-3);
 }
-.app-tradesheet__route .app-row__end {
-  max-inline-size: 50%;
-}
 
 /* a message in the sheet: its words on the sunk box and at most a few keys */
 .app-tradenote {
@@ -1818,27 +1774,6 @@ dialog.app-sheet::backdrop {
 .app-moneyhero > * {
   min-inline-size: 0;
 }
-.app-moneyhero__keys {
-  display: flex;
-  gap: var(--app-sp-2);
-}
-.app-moneyhero__keys > .app-key {
-  flex: 1;
-}
-.app-moneypair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--app-gap-panel);
-  align-items: start;
-}
-.app-moneypair--one {
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (max-width: 1023.98px) {
-  .app-moneypair {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 .app-moneyacct {
   padding-block-end: var(--app-sp-3);
 }
@@ -1934,26 +1869,6 @@ dialog.app-sheet::backdrop {
   }
   .app-sourcetab tbody tr > td:has(> .app-key)::before {
     content: none;
-  }
-}
-/* the withdrawable, locked and moving tiles: their sentences wrap in their column; one tile a line on a phone */
-.app-moneytiles {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.app-moneytiles dd.app-pline {
-  padding: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 1023.98px) {
-  .app-moneytiles {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .app-moneytiles > div + div::before {
-    inset-block: 0 auto;
-    inset-inline: var(--app-pad);
-    inline-size: auto;
-    block-size: var(--app-hairline);
   }
 }
 /* a name said, not shown: a table's hidden columns, a figure's spoken label */

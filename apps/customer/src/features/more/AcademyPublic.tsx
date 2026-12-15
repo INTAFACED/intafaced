@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { navigate } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
 import { EmptyState, Panel, Tabs } from '../../shared/ui';
-import './academy-public.css';
 import { t as copyText } from './copy';
 import { academyLmsCopy as copy } from './academy-lms-copy';
 import { academyTabHref, academyTabs, type AcademyRoute } from './academy-lms';
