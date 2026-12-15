@@ -1,3 +1,6 @@
+import type { Refusal } from '../contracts.js';
+export type { Refusal, RefusalVariant } from '../contracts.js';
+
 export const LIT_LOOK = 'lit' as const;
 
 /**
@@ -175,15 +178,6 @@ export type TemplateState = (typeof templateStates)[number];
 export type MoneyStatus = 'pending' | 'failed' | 'done' | 'unknown';
 
 export type GateReason = 'signed-out' | 'not-verified' | 'no-business-account' | 'region';
-
-export type RefusalVariant = 'parked' | 'refused' | 'unreachable' | 'account-hold' | 'platform-pause';
-export interface Refusal {
-  variant: RefusalVariant;
-  title: string;
-  body: string;
-  reference?: string;
-  action?: { label: string; href: string; onPress?: () => void };
-}
 
 export type Jurisdiction = 'uk' | 'eu' | 'unset';
 

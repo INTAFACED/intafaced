@@ -1,10 +1,7 @@
 export { renderAppCss, APP_SCOPE } from './tokens.js';
 export { BrandBar, BrandIris, BrandLockup, BrandMark, BrandWordmark } from '../brand/brand.js';
-export { HIDDEN_MASK } from '../lit/components/hero-figure.js';
-export { encodeQr } from '../lit/components/qr-encode.js';
-export { DateOrInput } from '../lit/components/date-input.js';
-export type { Refusal, RefusalVariant } from '../lit/contracts.js';
-export type { NotConnectedCode } from '../lit/templates/service-off.js';
+export { HIDDEN_MASK, type Refusal, type RefusalVariant, type NotConnectedCode } from '../contracts.js';
+export { encodeQr } from '../qr-encode.js';
 export { scaled, grouped, amountText, typeKey, type PadKey } from './amount.js';
 export { heldStateOf, totalFreshness, type HeldState } from '../components/freshness.js';
 export { useFreshnessClock } from '../components/use-freshness-clock.js';
@@ -60,7 +57,7 @@ export {
   PnlChart,
   type PnlPoint,
 } from './components/money-parts.js';
-export { SearchBox, DayField, KeyedField, SmallIconKey, RowName, LinkKey } from './components/activity-parts.js';
+export { SearchInput, SearchBox, DayField, KeyedField, SmallIconKey, RowName, LinkKey } from './components/activity-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
 export { DeadEnd, CardNote, ShortAddress, DoneSoFar, HelpSearch } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';

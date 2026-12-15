@@ -7,7 +7,7 @@ import { useApi, useSession } from '../features/session/session';
 import {
   ChipGroup,
   Coin,
-  DateOrInput,
+  SearchInput,
   Door,
   WidgetCard,
   CommandBar,
@@ -278,9 +278,8 @@ export default function Finder({
         }}
       >
         <CommandBar back={<IconKey icon="back" label={t('Close search')} onPress={dismissWithFocus} />}>
-          <DateOrInput
+          <SearchInput
             ref={inputRef}
-            type="text"
             name="global-search"
             role="combobox"
             aria-expanded="true"
@@ -288,8 +287,6 @@ export default function Finder({
             aria-autocomplete="list"
             aria-label={t('Search markets')}
             aria-activedescendant={`${listId}-${active}`}
-            autoComplete="off"
-            spellCheck={false}
             placeholder={fc.t('Find or run')}
             value={query}
             onChange={(event) => {
