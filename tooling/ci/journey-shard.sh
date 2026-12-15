@@ -44,7 +44,12 @@ case "${1:-}" in
 
   start)
     df -h /
-    node tooling/scripts/local-test-stack.mjs start
+    if [ "${F2_REPLAY:-}" = true ] && [ -n "${JOURNEYS_TARGET:-}" ] && [ -f tooling/scripts/journey-local.mjs ] &&
+      ! node -e 'import("./tooling/scripts/journey-local.mjs").then((m) => process.exit(m.consoleNeeded(process.env.JOURNEYS_TARGET.trim().split(/\s+/)) ? 0 : 1))'; then
+      node tooling/scripts/local-test-stack.mjs start --no-admin
+    else
+      node tooling/scripts/local-test-stack.mjs start
+    fi
     ;;
 
   # A fresh stack trades only after the TEST gates open the markets and verify the market maker's two TEST accounts
