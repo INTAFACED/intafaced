@@ -1,10 +1,9 @@
-// tooling-tests: first. Takes ~38 s on CI (run 49468002666).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countPlanted, countRule } from '../count-rule.mjs';
+import { countPlanted, countRule, slimRuleConfig } from '../count-rule.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const skip = !existsSync(join(ROOT, 'node_modules', '.bin', 'oxlint')) && 'no node_modules';
@@ -58,4 +57,23 @@ test('a customer screen writing a date its own way fires, each form once (#15595
 test('the customer app writes every date through shared/time.ts', skip, () => {
   const { total, files } = countRule(DATE_RULE, ['apps/customer/src']);
   assert.equal(total, 0, JSON.stringify(files, null, 1));
+});
+
+// Catches: slimRuleConfig dropping a rule's overrides or disabling a category-only rule silently, which the locale/date repo scans miss.
+test('slimRuleConfig keeps explicit rule config and overrides and returns null for category-only rules', () => {
+  const cfg = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
+  const slim = slimRuleConfig(cfg, DATE_RULE, ROOT);
+  assert.ok(slim, 'date rule is explicitly configured');
+  assert.equal(slim.categories.correctness, 'off');
+  assert.deepEqual(slim.rules, { [DATE_RULE]: cfg.rules[DATE_RULE] });
+  const withOverride = slimRuleConfig(
+    {
+      ...cfg,
+      overrides: [{ files: ['**/*.test.ts'], rules: { [DATE_RULE]: 'off', 'no-console': 'error' } }],
+    },
+    DATE_RULE,
+    ROOT,
+  );
+  assert.deepEqual(withOverride.overrides, [{ files: ['**/*.test.ts'], rules: { [DATE_RULE]: 'off' } }]);
+  assert.equal(slimRuleConfig(cfg, 'nonexistent/category-only-rule', ROOT), null);
 });

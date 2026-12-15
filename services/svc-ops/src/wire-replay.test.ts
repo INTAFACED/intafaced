@@ -160,14 +160,14 @@ async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
       confirmAccount: env.OPS_STAFF_HOLD_CONFIRM_ACCOUNT ?? null,
       expiryMaxHours: env.OPS_STAFF_HOLD_EXPIRY_MAX_HOURS ?? null,
     },
-    now: () => new Date(),
+    now: () => new Date('2026-06-01T00:00:00.000Z'),
     onWorkerError: () => undefined,
   });
   const ledgerReversals = new LedgerReversalDesk({
     store: crmSql ? new SqlReversalStore(crmSql) : undefined,
     ledger: createReversalLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
     approvals: approvalConsumer,
-    now: () => new Date(),
+    now: () => new Date('2026-06-01T00:00:00.000Z'),
     onWorkerError: () => undefined,
   });
   const protocolReasonCodes = env.OPS_PROTOCOL_REASON_CODES
@@ -215,7 +215,7 @@ async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
             approvals: approvalConsumer,
             archiveUrl: () => env.OPS_RESTORE_ARCHIVE_URL,
             target: () => env.OPS_RESTORE_TARGET ?? null,
-            now: () => new Date().toISOString(),
+            now: () => new Date('2026-06-01T00:00:00.000Z').toISOString(),
           })
         : undefined,
       venueCosts: crmSql ? createPgVenueCostStore(crmSql) : undefined,
@@ -224,7 +224,9 @@ async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
         secret: env.INTERNAL_SERVICE_SECRET,
         s2s: s2sKey,
       }),
-      alertRules: alertRuleStore ? new AlertRules(alertRuleStore, () => new Date().toISOString(), randomUUID, alertDesk) : undefined,
+      alertRules: alertRuleStore
+        ? new AlertRules(alertRuleStore, () => new Date('2026-06-01T00:00:00.000Z').toISOString(), randomUUID, alertDesk)
+        : undefined,
       alertState: alertState ?? undefined,
       alertDesk,
       alertHeartbeatMaxAgeSeconds: env.OPS_ALERT_HEARTBEAT_MAX_AGE_SECONDS ?? null,
@@ -255,9 +257,9 @@ async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
             reasonCodes: createReasonCodes({
               store: createPgReasonCodeStore(crmSql),
               envCodes: protocolReasonCodes,
-              now: () => new Date().toISOString(),
+              now: () => new Date('2026-06-01T00:00:00.000Z').toISOString(),
             }),
-            now: () => new Date().toISOString(),
+            now: () => new Date('2026-06-01T00:00:00.000Z').toISOString(),
           })
         : undefined,
     },

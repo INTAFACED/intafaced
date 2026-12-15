@@ -74,7 +74,7 @@ function readColors(box: Element | null): Colors {
   return {
     bg: v('--lt-ground') || v('--lit-page'),
     text: v('--lit-text-2'),
-    grid: v('--lit-line'),
+    grid: v('--lit-line-strong'),
     line: v('--lit-line-strong'),
     up: v('--market-up'),
     down: v('--market-down'),

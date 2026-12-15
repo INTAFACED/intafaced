@@ -8,7 +8,7 @@ import { createPostgresLibraryRepository } from './postgres-repository.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVICE = join(HERE, '../..');
-const SCHEMA = `qlib_${process.pid}_${Date.now().toString(36)}`;
+const SCHEMA = `qlib_${process.pid}_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 const OWNER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const READER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const databaseUrl = process.env.TEST_DATABASE_URL_QUANT?.trim() || process.env.TEST_DATABASE_URL?.trim();
@@ -29,7 +29,7 @@ describe.skipIf(!ready)('strategy library store on Postgres (AL-library-01, AL-l
     visibility,
     licence: 'TEST licence',
     checklistVersion: 'TEST v1',
-    at: new Date(),
+    at: new Date('2026-06-01T00:00:00.000Z'),
   });
 
   beforeAll(async () => {
@@ -79,7 +79,7 @@ describe.skipIf(!ready)('strategy library store on Postgres (AL-library-01, AL-l
 
   it('keeps access rows insert-only and idempotent per seq, and one clone and one review per person', async () => {
     const [invite] = (await repo.listingsOf(OWNER)).filter((row) => row.visibility === 'invite');
-    const at = new Date();
+    const at = new Date('2026-06-01T00:00:00.000Z');
     await repo.addAccess({ listingId: invite!.id, userId: READER, action: 'request', seq: 0, actor: READER, at });
     await repo.addAccess({ listingId: invite!.id, userId: READER, action: 'request', seq: 0, actor: READER, at });
     await repo.addAccess({ listingId: invite!.id, userId: READER, action: 'grant', seq: 1, actor: OWNER, at });
@@ -98,7 +98,7 @@ describe.skipIf(!ready)('strategy library store on Postgres (AL-library-01, AL-l
 
   it('keeps moderation rows and disputes insert-only, one per (listing, seq), and resolves a dispute once (AL-library-03)', async () => {
     const [open] = await repo.listingsOf(OWNER);
-    const at = new Date();
+    const at = new Date('2026-06-01T00:00:00.000Z');
     const operator = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     await repo.moderate({ listingId: open!.id, seq: 0, action: 'hide', actor: operator, reason: 'TEST rule', at });
     const again = await repo.moderate({ listingId: open!.id, seq: 0, action: 'remove', actor: operator, reason: 'TEST other', at });
