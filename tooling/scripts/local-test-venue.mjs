@@ -188,6 +188,9 @@ async function hyperliquidNotOffered() {
   return (await import(pathToFileURL(VENUE_HL_DIST).href)).HYPERLIQUID_NOT_OFFERED;
 }
 
+// External: a Hyperliquid account lists its arrivals only when asked, and svc-trade asks only once the account's totals move.
+const recordArrivals = (venue, owner) => venue.arrivals({ venueId: venue.venue.id, owner, subAccount: null });
+
 async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, recording = null, trader = null }) {
   if (!fs.existsSync(VENUE_HL_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_HL_DIST)} is not built: pnpm --filter @intafaced/venue-hyperliquid... build`);
@@ -236,6 +239,7 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     ...(fetch ? { fetch } : {}),
     ...(onStreamed ? { marketStream: true, onStreamed } : {}),
   });
+  if (live && file) await recordArrivals(started.venue, trader);
   process.stdout.write(
     `${JSON.stringify({ msg: 'test-venue.listening', label: 'TEST', url: started.url, venue: started.venue.venue.id, kind, recording, trader })}\n`,
   );
