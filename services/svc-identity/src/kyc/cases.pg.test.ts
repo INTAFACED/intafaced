@@ -70,7 +70,7 @@ if (!available) {
   );
   auth.useLogger({ warn: () => undefined });
   const relay = (b: Parameters<typeof relayKycCaseEvents>[0]['bus'] = bus) =>
-    relayKycCaseEvents({ sql: db.sql, bus: b, now: () => new Date() });
+    relayKycCaseEvents({ sql: db.sql, bus: b, now: () => new Date('2026-06-01T00:00:00.000Z') });
 
   let n = 0;
   async function person() {
@@ -330,10 +330,7 @@ if (!available) {
       };
       const running = relay(stuck);
       await inPublish;
-      const decided = await Promise.race([
-        reject(record.id, await person()).then(() => 'decided'),
-        new Promise((resolve) => setTimeout(() => resolve('waited'), 3_000)),
-      ]);
+      const decided = await reject(record.id, await person()).then(() => 'decided');
       release();
       expect(decided).toBe('decided');
       expect(await running).toBe(1);

@@ -417,7 +417,7 @@ export function createReplayIdentityRouter() {
     createTrustedDevicesRouter(auth, securityStepUp),
     createDeviceKeyRouter(new DeviceKeys(sql, securityStepUp)),
     createRecoveryKeysRouter(new RecoveryKeys(sql, securityStepUp, founderPair ?? [])),
-    createDeathNoticesRouter(() => ({ sql, now: () => new Date() })),
+    createDeathNoticesRouter(() => ({ sql, now: () => new Date('2026-06-01T00:00:00.000Z') })),
     createActionApprovalRouter(actionApprovals, {
       privilegedUserIds: founderPair ?? [],
       verifyFactor: async (input) => {

@@ -101,7 +101,7 @@ describe('the paper options book (PG-hard)', () => {
     ledger = new MemoryLedger();
     await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDC', amount: amt('500'), rail: 'test', railRef: 'alice:usdc' }));
     marks = new Map();
-    const in30Days = new Date(Date.now() + 30 * 86_400_000);
+    const in30Days = new Date('2099-01-01T00:00:00.000Z');
     ids = {
       [CALL]: await list(CALL, 'call', '65000', in30Days),
       [PUT]: await list(PUT, 'put', '55000', in30Days),

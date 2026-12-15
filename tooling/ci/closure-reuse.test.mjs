@@ -472,6 +472,52 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   assert.deepEqual(turboRuns({}), [warm]);
   assert.deepEqual(turboRuns({ FULL: 'true', BUILD_MODE: 'fallback' }), ['turbo run build typecheck', warm]);
   assert.deepEqual(turboRuns({ FULL: 'true', EVENT: 'pull_request' }), ['turbo run build typecheck']);
+  {
+    const runAffected = (buildList, tcList, diffFiles) => {
+      const dir = mkdtempSync(join(tmpdir(), 'build-step-aff-'));
+      writeFileSync(join(dir, 'pnpm'), '#!/bin/sh\necho "$*" >> "$PNPM_LOG"\n');
+      chmodSync(join(dir, 'pnpm'), 0o755);
+      writeFileSync(
+        join(dir, 'node'),
+        `#!/bin/sh\nif [ "$1" = "tooling/ci/ci-affected.mjs" ] && [ "$2" = "--build-filters" ]; then printf '%s\\n' ${buildList.map((x) => `'${x}'`).join(' ')}; exit 0; fi\nif [ "$1" = "tooling/ci/ci-affected.mjs" ] && [ "$2" = "--filters" ]; then printf '%s\\n' ${tcList.map((x) => `'${x}'`).join(' ')}; exit 0; fi\nexec "${process.execPath}" "$@"\n`,
+      );
+      chmodSync(join(dir, 'node'), 0o755);
+      writeFileSync(
+        join(dir, 'git'),
+        `#!/bin/sh\nif [ "$1" = "diff" ]; then printf '%s\\n' ${diffFiles.map((x) => `'${x}'`).join(' ')}; exit 0; fi\nexec /usr/bin/git "$@"\n`,
+      );
+      chmodSync(join(dir, 'git'), 0o755);
+      writeFileSync(join(dir, 'pnpm.log'), '');
+      execFileSync('bash', ['-c', buildStep], {
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          PATH: `${dir}:${process.env.PATH}`,
+          PNPM_LOG: join(dir, 'pnpm.log'),
+          RUNNER_TEMP: dir,
+          FULL: '',
+          AFFECTED: 'true',
+          BUILD_MODE: '',
+          MAIN_BASE: 'deadbeef',
+          EVENT: 'pull_request',
+        },
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+      return readFileSync(join(dir, 'pnpm.log'), 'utf8').trim().split('\n').filter(Boolean);
+    };
+    assert.deepEqual(
+      runAffected(['...[deadbeef]', './packages/ui', './apps/customer'], ['...[deadbeef]', './packages/ui'], ['apps/customer/src/a.tsx']),
+      ['turbo run build typecheck --filter=...[deadbeef] --filter=./packages/ui'],
+    );
+    assert.deepEqual(
+      runAffected(
+        ['...[deadbeef]', './apps/admin', './services/svc-trade', './services/svc-edge', './apps/customer'],
+        ['...[deadbeef]', './apps/admin'],
+        ['services/svc-trade/src/a.ts'],
+      ),
+      ['turbo run build --filter=./services/svc-edge', 'turbo run build typecheck --filter=...[deadbeef] --filter=./apps/admin'],
+    );
+  }
   const dry = (filters) =>
     JSON.parse(
       execFileSync('pnpm', ['turbo', 'run', 'build', ...filters, '--dry=json'], {

@@ -288,7 +288,7 @@ if (!available) {
         credentialId: 'cred-frozen',
         publicKey: Buffer.from('pk').toString('base64'),
         counter: 0,
-        createdAt: new Date().toISOString(),
+        createdAt: '2026-06-01T00:00:00.000Z',
       };
       await expect(enrollPasskeyAfterRecoveryCode(db.sql, { userId: a.userId, code: WRONG, cred })).rejects.toMatchObject({
         code: 'auth.account_frozen',
@@ -338,7 +338,7 @@ if (!available) {
 
     it('enroll: appends the credential and burns the code', async () => {
       const a = await account();
-      const cred = { credentialId: 'cred-1', publicKey: 'pk', counter: 0, createdAt: new Date().toISOString() };
+      const cred = { credentialId: 'cred-1', publicKey: 'pk', counter: 0, createdAt: '2026-06-01T00:00:00.000Z' };
       await expect(enrollPasskeyAfterRecoveryCode(db.sql, { userId: a.userId, code: a.codes[0]!, cred })).resolves.toEqual({
         credentialId: 'cred-1',
       });

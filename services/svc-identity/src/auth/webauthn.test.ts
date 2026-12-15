@@ -111,7 +111,7 @@ function makeSharedChallengeSql() {
       const text = strings.join('?').replace(/\s+/g, ' ').trim().toLowerCase();
 
       if (text.startsWith('delete from webauthn_challenges where expires_at < now()')) {
-        const now = Date.now();
+        const now = Number(vi.getMockedSystemTime() ?? Date.parse('2026-10-01T00:00:00.000Z'));
         for (const [k, v] of table) {
           if (v.expires_at.getTime() < now) table.delete(k);
         }
@@ -173,7 +173,7 @@ describe('SqlChallengeStore (shared backend — multi-pod simulation)', () => {
         challenge: 'stale',
         kind: 'registration',
         user_id: 'x',
-        expires_at: new Date(Date.now() - 1000),
+        expires_at: new Date('2026-09-30T23:59:59.000Z'),
       });
       await store.put('registration', 'fresh', 'user-b');
       expect(table.has('stale')).toBe(false);
@@ -318,7 +318,7 @@ describe('authentication ceremony', () => {
         credentialId: b64urlEncode(credId),
         publicKey: b64urlEncode(keys.cose),
         counter: 1,
-        createdAt: new Date().toISOString(),
+        createdAt: '2026-06-01T00:00:00.000Z',
       },
     };
   }
@@ -452,7 +452,7 @@ describe('authenticator extension boundaries', () => {
       credentialId: b64urlEncode(id),
       publicKey: b64urlEncode(keys.cose),
       counter: 0,
-      createdAt: new Date().toISOString(),
+      createdAt: '2026-06-01T00:00:00.000Z',
     };
     const assertion = (data: Buffer): AuthenticationResponseJSON => {
       const client = buildClientDataJSON({ type: 'webauthn.get', challenge, origin: config.origin });
@@ -659,7 +659,7 @@ describe('real-device-style ES256 assertion (ASN.1 DER)', () => {
       credentialId: b64urlEncode(credId),
       publicKey: b64urlEncode(keys.cose),
       counter: 0,
-      createdAt: new Date().toISOString(),
+      createdAt: '2026-06-01T00:00:00.000Z',
     };
     const challenge = generateChallenge();
     const clientDataJSON = buildClientDataJSON({ type: 'webauthn.get', challenge, origin: config.origin });
@@ -689,7 +689,7 @@ describe('real-device-style ES256 assertion (ASN.1 DER)', () => {
       credentialId: b64urlEncode(credId),
       publicKey: b64urlEncode(keys.cose),
       counter: 0,
-      createdAt: new Date().toISOString(),
+      createdAt: '2026-06-01T00:00:00.000Z',
     };
     const challenge = generateChallenge();
     const clientDataJSON = buildClientDataJSON({ type: 'webauthn.get', challenge, origin: config.origin });
@@ -712,7 +712,7 @@ describe('real-device-style ES256 assertion (ASN.1 DER)', () => {
 describe('options builders', () => {
   it('exclude already-registered credentials on registration', async () => {
     const existing: StoredWebAuthnCredential[] = [
-      { credentialId: 'abc', publicKey: 'pk', counter: 0, createdAt: new Date().toISOString(), transports: ['usb'] },
+      { credentialId: 'abc', publicKey: 'pk', counter: 0, createdAt: '2026-06-01T00:00:00.000Z', transports: ['usb'] },
     ];
     const opts = createRegistrationOptions(
       config,
@@ -731,7 +731,7 @@ describe('options builders', () => {
   it('lists allowCredentials on authentication', async () => {
     const opts = createAuthenticationOptions(
       config,
-      [{ credentialId: 'xyz', publicKey: 'pk', counter: 0, createdAt: new Date().toISOString() }],
+      [{ credentialId: 'xyz', publicKey: 'pk', counter: 0, createdAt: '2026-06-01T00:00:00.000Z' }],
       'chal',
     );
     expect(opts.allowCredentials).toEqual([{ type: 'public-key', id: 'xyz' }]);

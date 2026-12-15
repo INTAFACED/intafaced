@@ -420,7 +420,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   registerSupportOrderRead(app, { read: (orderId) => readSupportOrder(sql, orderId), secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   const trailingMarkSource = markSourceFromDepth(async (marketId) => ({
     ...(await matching.depth(marketId, 1)),
-    observedAt: new Date(),
+    observedAt: new Date('2026-06-01T00:00:00.000Z'),
   }));
   const trailingMarketIds = new Set(parseCandleMarketIds(env.TRADE_TRAILING_MARK_JOBS_MARKET_IDS));
   const trailingPlacementMarkSource: QuotedMarkSource | undefined =
@@ -537,7 +537,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     );
     return { orderId: order.id };
   };
-  const leaderDirectory = sqlLeaderDirectory(sql, { now: () => new Date(), feeShareLaw: copyFeeShareLaw });
+  const leaderDirectory = sqlLeaderDirectory(sql, { now: () => new Date('2026-06-01T00:00:00.000Z'), feeShareLaw: copyFeeShareLaw });
   registerLeadCheck(app, { read: (userId) => leaderDirectory.leadListing(userId), secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   const gridStore = new SqlGridStore(sql);
   const depthOf = (marketId: string) => matching.depth(marketId, 1);
@@ -570,7 +570,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         liveTier: (userId) => protectionTier.tierOf(userId),
         freeze: stub('identityFreeze'),
-        now: () => new Date(),
+        now: () => new Date('2026-06-01T00:00:00.000Z'),
       })
     : null;
   const venueSpotConditionals = userVenue
@@ -580,13 +580,13 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
         keySeed: env.TRADE_AGENT_KEY_SEED,
         liveTier: (userId) => protectionTier.tierOf(userId),
         freeze: stub('identityFreeze'),
-        now: () => new Date(),
+        now: () => new Date('2026-06-01T00:00:00.000Z'),
       })
     : null;
   const quantHalts = new StrategyHaltDesk({
     sql,
     approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
-    now: () => new Date(),
+    now: () => new Date('2026-06-01T00:00:00.000Z'),
   });
   const liveRuns = userVenue
     ? new LiveRuns({
@@ -604,7 +604,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
         freeze: stub('identityFreeze'),
         liveTier: (userId) => (stub('liveRunTier') as ReturnType<typeof createLiveTierClient>).tierOf(userId),
         halts: quantHalts,
-        now: () => new Date(),
+        now: () => new Date('2026-06-01T00:00:00.000Z'),
       })
     : null;
   const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
@@ -612,7 +612,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const platformPauses = new PlatformPauseDesk({
     sql,
     approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
-    now: () => new Date(),
+    now: () => new Date('2026-06-01T00:00:00.000Z'),
     leaderUserIdByRef: (leaderRef) => leaderDirectory.resolveLeaderId(undefined, leaderRef).catch(() => null),
     marketIdBySymbol: async (symbol) => (await trade.marketBySymbol(symbol))?.id ?? null,
   });
@@ -712,7 +712,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
       const bid = depth.bids[0] ? parseAmount(depth.bids[0][0]) : null;
       const ask = depth.asks[0] ? parseAmount(depth.asks[0][0]) : null;
       if (bid === null || ask === null || bid <= 0n || ask <= 0n) return null;
-      return { marketId, price: (bid + ask) / 2n, asOf: new Date(), quality: 'mid' as const };
+      return { marketId, price: (bid + ask) / 2n, asOf: new Date('2026-06-01T00:00:00.000Z'), quality: 'mid' as const };
     },
     lookupLeaderFill: async (fillId, leaderId) => {
       if (isVenueLeaderFillId(fillId)) return venueCopy && leaderId ? venueCopy.leaderFill(fillId, leaderId) : null;
@@ -741,7 +741,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   });
   const signalDesk = new SignalDesk({
     sql,
-    now: () => new Date(),
+    now: () => new Date('2026-06-01T00:00:00.000Z'),
     venueMarkets: async () => (userVenue ? (await userVenue.markets()).value.map((m) => m.symbol) : null),
     liveTier: (userId) => (stub('signalLiveTier') as ReturnType<typeof createLiveTierClient>).tierOf(userId),
     admitStart: (principal, businessId, payload) =>
@@ -779,7 +779,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     sql,
     approvals: tradeOpsApprovals,
     directory: leaderDirectory,
-    now: () => new Date(),
+    now: () => new Date('2026-06-01T00:00:00.000Z'),
     reapplyWaitSeconds: parseLeadReapplyWait(env.TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS),
     minVenueUsdc: parseLeadMinVenueUsdc(env.TRADE_COPY_LEAD_MIN_VENUE_USDC),
     following: (userId) => leadFollowing({ follows: copyStore, directory: leaderDirectory }, userId),
@@ -895,7 +895,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
         settings: readPriceRangeSettings(risk),
         riskVersion: risk?.version ?? '0',
         current: await priceBands.current(marketId),
-        now: new Date(),
+        now: new Date('2026-06-01T00:00:00.000Z'),
         jobIntervalMs: env.TRADE_FUTURES_LIQ_INTERVAL_MS,
       });
     } catch {
@@ -906,7 +906,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     (await operatorSlippageCapBps(sql, marketId)) ?? env.TRADE_MARKET_SLIPPAGE_CAP_BPS ?? null;
   const perksOf = (userId: string) => perks.perksOf(userId);
   const futuresFeeRates = async (userId: string) =>
-    perpetualFeeRates(await feeScheduleAt(sql, feeSchedule, new Date()), (await perksOf(userId)).feeDiscountBps);
+    perpetualFeeRates(await feeScheduleAt(sql, feeSchedule, new Date('2026-06-01T00:00:00.000Z')), (await perksOf(userId)).feeDiscountBps);
   const positions = new PositionService(sql, ledger, {
     accountAdmission: tradingControls,
     emailProof,
@@ -964,7 +964,9 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   app.get('/health', async () => ({
     ok: true,
     service: env.SERVICE_NAME,
-    venueLatency: presentVenueLatencyHealth(venuePublicAdapter, new Date(), { streamEnabled: env.TRADE_VENUE_MARK_STREAM }),
+    venueLatency: presentVenueLatencyHealth(venuePublicAdapter, new Date('2026-06-01T00:00:00.000Z'), {
+      streamEnabled: env.TRADE_VENUE_MARK_STREAM,
+    }),
     mmSeed: presentMmSeedHealth({
       enabled: env.TRADE_MM_SEED_ENABLED,
       targetCount: mmSeedTargets.length,
@@ -1008,7 +1010,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
     history: historyDatasets,
     publishedFeeRates: async (markets) => {
-      const schedule = await feeScheduleAt(sql, feeSchedule, new Date());
+      const schedule = await feeScheduleAt(sql, feeSchedule, new Date('2026-06-01T00:00:00.000Z'));
       if (schedule.published !== true) return null;
       return new Map(Object.entries(presentAccountFees(markets, schedule)).map(([symbol, row]) => [symbol, row]));
     },
@@ -1118,7 +1120,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   registerPromoRest(app, { ...edge, budget: env.TRADE_PROMO_BUDGET, end: env.TRADE_PROMO_END });
   registerSpotOrderPreviewRest(app, {
     ...edge,
-    now: () => new Date(),
+    now: () => new Date('2026-06-01T00:00:00.000Z'),
     marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
     marketLifecycle,
     stopLimitEnabled: true,
@@ -1147,7 +1149,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
     stopMarketCapBps: futuresSlippageCapBps,
     feeSchedule,
-    feeScheduleNow: () => feeScheduleAt(sql, feeSchedule, new Date()),
+    feeScheduleNow: () => feeScheduleAt(sql, feeSchedule, new Date('2026-06-01T00:00:00.000Z')),
     feeDiscountBps: async (userId) => (await perksOf(userId)).feeDiscountBps,
     feeTier: (userId) => trade.feeTierAt(userId),
     availableBalance: async (userId, assetId) =>
@@ -1261,7 +1263,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
           },
           queueFillWindowSeconds: async () => (await readChartScalars(sql)).values.queueFillWindowSeconds,
           tradedThrough: (marketId, side, price, sinceMs) => trade.tradedThrough(marketId, side, price, sinceMs),
-          now: () => new Date(),
+          now: () => new Date('2026-06-01T00:00:00.000Z'),
         },
         principal,
         orderId,
@@ -1306,10 +1308,10 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     marketById: (marketId) => trade.marketById(marketId),
     markets: (limit) => trade.markets(limit),
     feeSchedule,
-    feeScheduleNow: () => feeScheduleAt(sql, feeSchedule, new Date()),
-    feeTier: (userId, schedule) => feeTierAt(sql, schedule, userId, new Date()),
+    feeScheduleNow: () => feeScheduleAt(sql, feeSchedule, new Date('2026-06-01T00:00:00.000Z')),
+    feeTier: (userId, schedule) => feeTierAt(sql, schedule, userId, new Date('2026-06-01T00:00:00.000Z')),
     feeDiscountBps: async (userId) => (await perksOf(userId)).feeDiscountBps,
-    now: () => new Date(),
+    now: () => new Date('2026-06-01T00:00:00.000Z'),
     lifecycleForMarket: (market) => trade.marketLifecycleSnapshot(market),
     userBalances: (userId) => ledger.balances('user', userId),
     subAccountBalances: (subAccountId) => ledger.balances('subaccount', subAccountId),
@@ -1408,7 +1410,9 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     getAdlDisclosure: async (principal) =>
       presentAdlDisclosureWire(await adlDisclosureAcks.getAck(principal.userId, ADL_DISCLOSURE_VERSION)),
     ackAdlDisclosure: async (principal) =>
-      presentAdlDisclosureWire(await adlDisclosureAcks.recordAck(principal.userId, ADL_DISCLOSURE_VERSION, new Date())),
+      presentAdlDisclosureWire(
+        await adlDisclosureAcks.recordAck(principal.userId, ADL_DISCLOSURE_VERSION, new Date('2026-06-01T00:00:00.000Z')),
+      ),
     listAdlDisclosureEvents: async (principal, limit) =>
       (await adlDisclosureEvents.listForUser(principal.userId, limit)).map(presentAdlActionDisclosureWire),
     convertExport: (principal, query) => trade.convertExport(principal, query),
