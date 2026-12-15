@@ -17,13 +17,27 @@ export function useMounted(fromFirstRender = false): RefObject<boolean> {
   return mounted;
 }
 
-export function useInterval(callback: () => void, ms: number | null): void {
+function onEachTurn(run: () => void, ms: number, clockOffsetMs: number): () => void {
+  let timer: ReturnType<typeof setTimeout>;
+  const arm = () => {
+    const into = (((Date.now() + clockOffsetMs) % ms) + ms) % ms;
+    timer = setTimeout(() => {
+      run();
+      arm();
+    }, ms - into);
+  };
+  arm();
+  return () => clearTimeout(timer);
+}
+
+export function useInterval(callback: () => void, ms: number | null, onTurnsOfClock?: number): void {
   const latest = useLatest(callback);
   useEffect(() => {
     if (ms === null) return;
+    if (onTurnsOfClock !== undefined) return onEachTurn(() => latest.current(), ms, onTurnsOfClock);
     const timer = setInterval(() => latest.current(), ms);
     return () => clearInterval(timer);
-  }, [ms, latest]);
+  }, [ms, onTurnsOfClock, latest]);
 }
 
 export function useTimeout(callback: () => void, ms: number | null, restart?: unknown): void {
@@ -45,6 +59,12 @@ export function useWhenSet<T>(value: T | null, callback: (value: T) => void): vo
 export function useNow(ms: number | null): number {
   const [now, setNow] = useState(() => Date.now());
   useInterval(() => setNow(Date.now()), ms);
+  return now;
+}
+
+export function useNowOnTheSecond(offsetMs: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useInterval(() => setNow(Date.now()), 1000, offsetMs);
   return now;
 }
 
