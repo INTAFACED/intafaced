@@ -37,20 +37,14 @@ async function reactions(page, control) {
   return { rest, over, down };
 }
 
-async function choose(page, item) {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.getByTestId('perps-settings-key').click();
-  await page.getByTestId(item).click();
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-}
-
 const changes = (rest, state) => Object.keys(LOOK).filter((g) => rest.look[g] !== state.look[g]);
 
 const share = (image) => (image === 'none' ? null : Number(/\/ ([\d.]+)\)/.exec(image)?.[1] ?? 1));
 
 test('desk settings and shortcuts: the close key, Theme list, ticks and group tabs react at once, as the redesign', async ({ page }) => {
   await openDesk(page, 1710, 985, () => routeDeskSettings(page));
-  await choose(page, 'perps-menu-settings');
+  await page.getByTestId('perps-settings-key').click();
+  await page.getByTestId('perps-menu-settings').click();
   const dialog = page.getByTestId('perps-settings');
   await expect(page.getByTestId('perps-settings-display')).toBeVisible();
 
@@ -91,7 +85,8 @@ test('desk settings and shortcuts: the close key, Theme list, ticks and group ta
   const shut = await reactions(page, close);
   expect([changes(shut.rest, shut.over), changes(shut.rest, shut.down)]).toEqual([['fill'], ['fill']]);
   await expect(dialog).toHaveCount(0);
-  await choose(page, 'perps-menu-shortcuts');
+  await page.getByTestId('perps-settings-key').click();
+  await page.getByTestId('perps-menu-shortcuts').click();
   const tab = page.getByTestId('perps-shortcuts-tab-trading');
   await expect(tab).toBeVisible();
   expect((await read(tab, ['border-top-left-radius']))['border-top-left-radius']).toBe('4px');
