@@ -62,4 +62,16 @@ export const deskOptionsCopy = defineCopy('trade.perps.options', {
   'You receive': 'Estimated premium',
   'Per contract': '{size} a contract',
   'Paper only': 'Options here are paper: no live option order is offered.',
+  'Paper positions': 'Paper option positions',
+  'Paper positions note':
+    'Paper positions are practice: marked at each contract’s bid, they settle at expiry against the underlying’s mark and never touch your real balance.',
+  'Paper positions unread': 'Could not read your paper option positions',
+  'Paper positions unread body': 'Nothing has changed with them. Try again.',
+  'Paper contract': 'Contract',
+  Paper: 'Paper',
+  'Paper size': 'Contracts',
+  'Paper average': 'Avg price',
+  'Paper mark': 'Mark',
+  'Paper cost': 'Cost',
+  'Paper P&L': 'P&L',
 });

@@ -13,6 +13,7 @@ import {
   UNLIMITED,
   type BlockInput,
   type Leg,
+  paperUse,
 } from './model';
 
 const leg = (side: Leg['side'], right: Leg['right'], strike: string, premium: string, qty = '1'): Leg => ({
@@ -245,5 +246,31 @@ describe('chart geometry', () => {
 
   it('is null with fewer than two points', () => {
     expect(chartGeometry([])).toBeNull();
+  });
+});
+
+describe('paperUse: a paper order against the paper options balance (#13806)', () => {
+  const base = { buyingPower: '800', side: 'buy' as const, price: '500', size: '1', contractSize: '0.1' };
+  it('a buy uses its cost, price × size × contract size, and leaves the rest', () => {
+    expect(paperUse({ ...base, size: '2' })).toEqual({ buyingPower: '800', use: '100', after: '700', total: '100', short: false });
+  });
+  it('a buy that costs more than the buying power is short; one that costs exactly it is not', () => {
+    expect(paperUse({ ...base, size: '17' })?.short).toBe(true);
+    expect(paperUse({ ...base, size: '16' })).toMatchObject({ use: '800', after: '0', short: false });
+  });
+  it('a sell uses none of it: it closes contracts held and brings its price in', () => {
+    expect(paperUse({ ...base, side: 'sell', buyingPower: '0' })).toEqual({
+      buyingPower: '0',
+      use: '0',
+      after: '0',
+      total: '50',
+      short: false,
+    });
+  });
+  it('nothing until size, price and contract size are usable numbers', () => {
+    expect(paperUse({ ...base, size: '' })).toBeNull();
+    expect(paperUse({ ...base, price: '' })).toBeNull();
+    expect(paperUse({ ...base, contractSize: '' })).toBeNull();
+    expect(paperUse({ ...base, price: '-1' })).toBeNull();
   });
 });

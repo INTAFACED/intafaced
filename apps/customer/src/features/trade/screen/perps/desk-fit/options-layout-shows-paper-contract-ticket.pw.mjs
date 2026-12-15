@@ -63,6 +63,9 @@ for (const { width, height } of [
     expect(box.y + box.height).toBeLessThanOrEqual(height + 0.5);
     await expect(ticket.getByRole('button', { name: 'Review order' })).toBeEnabled();
     await expect(page.getByTestId('venue-phone-bar')).toBeHidden();
+    await ticket.getByLabel('Limit price').blur();
+    await expect(page.getByTestId('venue-phone-bar')).toBeHidden();
+    await ticket.getByRole('button', { name: 'Review order' }).click({ trial: true, timeout: 5_000 });
     await ticket.getByRole('button', { name: 'Close the option ticket' }).click();
     await page.locator('body').click({ position: { x: 1, y: 1 } });
     await page.keyboard.press('/');
