@@ -3,6 +3,7 @@ import { nextTotpStep } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { signOutBrowser, stackUrl } from './stack.mjs';
 import { traceSession } from './session-trace.mjs';
 import { traceSheet } from './sheet-trace.mjs';
+import { scanQr } from './qr-read.mjs';
 import { askAddPasskey, askAuthenticatorSetup, openSecurity, setUpAuthenticator } from './security-room.mjs';
 
 // Passkeys belong to the stack's relying party, `localhost` (an IP address cannot be one), so these steps use the
@@ -78,16 +79,20 @@ export async function addAuthenticator(page, totp, stepUp) {
     await sheet?.stop();
   }
   if (stepUp) await confirmSecondFactorStepUp(page, stepUp);
+  // The person scans the drawn QR code with their app; its key is the one the setup key field shows.
+  const scanned = await scanQr(page.getByTestId('security__setup-qr'));
+  expect(scanned, 'the authenticator setup draws a QR code an app can scan').toMatch(/^otpauth:\/\/totp\//);
+  const secret = new URL(scanned).searchParams.get('secret');
   await page.getByRole('button', { name: 'Show setup key' }).click();
-  const secret = await page.getByLabel('Authenticator setup key').inputValue();
+  await expect(page.getByLabel('Authenticator setup key', { exact: true })).toHaveValue(secret);
   // The code and its step from one 30-second window, so a later code is never this one again.
   let step, code;
   do {
     step = Math.floor(Date.now() / 30_000);
     code = totp(secret);
   } while (Math.floor(Date.now() / 30_000) !== step);
-  await page.getByLabel('Six-digit authenticator code').fill(code);
-  await page.getByRole('button', { name: 'Confirm authenticator' }).click();
+  await page.getByLabel('Six-digit authenticator code', { exact: true }).fill(code);
+  await page.getByRole('button', { name: 'Confirm authenticator', exact: true }).click();
   await expect(page.getByTestId('security__authenticator')).toContainText('accepted');
   return { secret, step };
 }

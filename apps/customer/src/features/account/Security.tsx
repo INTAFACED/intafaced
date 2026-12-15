@@ -19,6 +19,7 @@ import { IdentitySessions } from './IdentitySessions';
 import { ApiKeyRecords } from './ApiKeyRecords';
 import { ChangePassword } from './ChangePassword';
 import { Authenticator } from './Authenticator';
+import { SetupCode } from './SetupCode';
 import { PasskeyNames } from './PasskeyNames';
 import { SigninMethods } from './SigninMethods';
 import { RecoveryKeys } from './RecoveryKeys';
@@ -826,6 +827,9 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
               <p>
                 <Copy k="setupBody" />
               </p>
+              <div data-security-sensitive="true">
+                <SetupCode value={visibleSetup.data.uri} label={t('qrLabel')} failed={t('qrFailed')} testId="security__setup-qr" />
+              </div>
               <Button tone="secondary" onClick={() => setShowKey((value) => !value)}>
                 <Copy k={showKey ? 'hideKey' : 'showKey'} />
               </Button>
