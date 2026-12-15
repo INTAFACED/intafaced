@@ -221,10 +221,10 @@ if (!available) {
     opts: { ageMs?: number; keyId?: string | null; userId?: string } = {},
   ) {
     const proofId = randomUUID();
-    const verifiedAt = new Date(Date.now() - (opts.ageMs ?? 0));
+    const ageMs = opts.ageMs ?? 0;
     await db.sql`
       INSERT INTO pay_step_up_proofs (proof_id, user_id, session_id, method, verified_at, expires_at, bound_action, bound_key_id)
-      VALUES (${proofId}, ${opts.userId ?? session.userId}, ${session.sessionId}, 'totp', ${verifiedAt}, ${new Date(verifiedAt.getTime() + 5 * 60 * 1000)}, ${action}, ${opts.keyId ?? null})
+      VALUES (${proofId}, ${opts.userId ?? session.userId}, ${session.sessionId}, 'totp', now() - (${ageMs} * interval '1 millisecond'), now() - (${ageMs} * interval '1 millisecond') + interval '5 minutes', ${action}, ${opts.keyId ?? null})
     `;
     return { proofId };
   }
