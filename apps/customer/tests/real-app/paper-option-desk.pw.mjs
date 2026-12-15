@@ -89,8 +89,11 @@ async function buyAndSell(page, who, size, testInfo) {
 
   // The underlying's chart draws it at its strike (the chart shows the contract picked until it goes back to the market).
   await part('Chart');
-  const back = page.getByRole('button', { name: 'Back to the market chart', exact: true });
-  if (await back.isVisible()) await back.click();
+  const chartOf = page.getByTestId('perps-chart-of-menu');
+  await expect(chartOf).toBeVisible({ timeout: 30_000 });
+  await chartOf.click();
+  await page.getByTestId('perps-chart-of-underlying').click();
+  await expect(chartOf).toHaveText('Underlying');
   await expect(page.getByTestId('pc-host')).toBeVisible({ timeout: 30_000 });
   const line = page.getByTestId('chart-option-position');
   await expect(line).toHaveCount(1, { timeout: 30_000 });

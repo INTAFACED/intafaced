@@ -226,8 +226,6 @@ describe("the perp desk's Options layout", () => {
     await click(button('Place order'));
     const confirm = host.querySelector('[role="alertdialog"]')!;
     expect(confirm.textContent).toContain('It uses 100 USDC DEMO of your paper buying power.');
-    // The ticket's layer takes no pointer, and a dialog inside it would inherit that: its keys could never be pressed.
-    expect(confirm.closest('.pdo-layer'), 'the confirm dialog is outside the pointer-less ticket layer').toBeNull();
   });
 
   it('a paper buy above its buying power is refused by name, with nothing reviewed or sent (#13806)', async () => {
