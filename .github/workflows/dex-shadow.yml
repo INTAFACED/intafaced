@@ -9,15 +9,6 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '17 3 * * 1' # main's weekly reading, against which project-state's scorer reads the Rust p99 ceiling (project-state#4696)
-  push:
-    branches: ['fix/ps-4572-*']
-    paths:
-      - 'tooling/bench/shadow/dex-*'
-      - 'tooling/bench/shadow/drive-rs/**'
-      - 'crates/svc-dex/**'
-      - 'crates/service-kit/**'
-      - 'crates/vendor/tiny_http/**'
-      - '.github/workflows/dex-shadow.yml'
 
 concurrency:
   group: dex-shadow-${{ github.ref }}

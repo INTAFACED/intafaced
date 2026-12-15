@@ -12,7 +12,9 @@ import {
   MONEY_JOB,
   MONEY_PATHS,
   MONEY_WORKFLOW_PATH,
+  MODEL_PATHS,
   MODEL_WORKFLOW_PATH,
+  touchesModel,
   RULE_MARGIN_MS,
   RULE_PATHS,
   LINT_PATHS,
@@ -286,6 +288,25 @@ test('project-state#2962: a run that could not check is judge down, no verdict: 
   assert.match(v.lines[0], /^judge down: .*could not check/);
   const both = [xstep('Judge down', 'success'), xstep('Verdict', 'failure')];
   assert.equal(modelVerdict({ runs: [xrun(5)], jobs: xjob('failure', both), sha: SHA }).down, undefined);
+  assert.equal(
+    modelVerdict({ runs: [], jobs: [], files: ['apps/customer/src/app/Home.tsx'], sha: SHA }).ok,
+    true,
+    'non-modelled paths owe no run',
+  );
+  assert.equal(
+    modelVerdict({ runs: [], jobs: [], files: ['services/svc-pay/src/index.ts'], sha: SHA }).ok,
+    false,
+    'modelled paths still fail closed',
+  );
+  assert.equal(modelVerdict({ runs: [], jobs: [], files: ['docs/stray.tla'], sha: SHA }).ok, false, 'any .tla file owes a run');
+  assert.equal(touchesModel([MODEL_WORKFLOW_PATH]), true);
+  assert.equal(touchesModel(['apps/customer/src/app/Home.tsx']), false);
+  const modelYml = readFileSync(MODEL_WORKFLOW_PATH, 'utf8');
+  const modelLists = [...modelYml.matchAll(/\n {4}paths:\n((?: {6}- [^\n]+\n)+)/g)].map((m) =>
+    [...m[1].matchAll(/- '?([^'\n]+)'?\n/g)].map((x) => x[1]),
+  );
+  assert.equal(modelLists.length, 2, 'one list under pull_request and one under push');
+  for (const l of modelLists) assert.deepEqual(l, MODEL_PATHS);
 });
 
 test('project-state#3326: main changing a rule after CI took its rules fails and says to merge main and push', () => {

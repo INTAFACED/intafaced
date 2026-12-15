@@ -211,19 +211,20 @@ test("merge-seal.yml: the App's key reaches only its mint steps, the token only 
   assert.doesNotMatch(text, /job\.status/, 'the verdict is never read before the seal job has ended');
 });
 
-test("merge-seal.yml: a first attempt opens the App's check only once it seals now, so a waiting draft shows none in progress", () => {
+test("merge-seal.yml: a first attempt opens the App's check when sealing now or when a ready PR waits on inputs, never for a waiting draft", () => {
   const text = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
   const now = text.slice(text.indexOf('\n  now:\n'), text.indexOf('\n  seal:\n'));
   const at = (re) => now.search(re);
+  assert.match(text, /types: \[.*ready_for_review.*\]/, 'draft marked ready opens the pending App seal');
   assert.ok(at(/run: node tooling\/ci\/journey-seal\.mjs --seal-now/) > 0);
   assert.ok(
     at(/run: node tooling\/ci\/journey-seal\.mjs --seal-now/) < at(/- name: Mint the seal App's token\n/),
-    'the decision comes before the mint, so a waiting run mints nothing',
+    'the decision comes before the mint, so a waiting draft or harmless edit mints nothing',
   );
   assert.match(
     now,
-    /- name: Mint the seal App's token\n {8}id: app-token\n {8}continue-on-error: true\n {8}if: \$\{\{ !cancelled\(\) && \(steps\.now\.outcome != 'success' \|\| steps\.now\.outputs\.now == 'true'\) \}\}\n/,
-    'minted when the seal runs now, or when the decision failed and the seal runs at once',
+    /- name: Mint the seal App's token\n {8}id: app-token\n {8}continue-on-error: true\n {8}if: \$\{\{ !cancelled\(\) && \(steps\.now\.outcome != 'success' \|\| steps\.now\.outputs\.now == 'true' \|\| \(!github\.event\.pull_request\.draft && steps\.now\.outputs\.open == 'true'\)\) \}\}\n/,
+    'minted when sealing now, on decision failure, or when a ready PR waits for inputs (never for a waiting draft)',
   );
   assert.match(
     now,
