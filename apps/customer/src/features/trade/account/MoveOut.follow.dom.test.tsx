@@ -80,6 +80,7 @@ let sends: { to: string; data: string }[] = [];
 vi.mock('@intafaced/contracts/sleep', () => ({
   sleep: async (ms: number) => {
     now += ms;
+    vi.setSystemTime(now);
   },
 }));
 vi.mock('../../money', () => ({
@@ -135,7 +136,8 @@ let root: Root;
 beforeEach(() => {
   localStorage.clear();
   now = 0;
-  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(now);
   intents = [];
   stepUpFields = [];
   withdrawal = null;
@@ -155,7 +157,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 const render = (summary: VenueAccountSummary) =>

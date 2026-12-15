@@ -187,7 +187,7 @@ describe('merchantMetrics.settlementAssets', { timeout: 30_000 }, () => {
     await pay.capture(btc.id);
     await pay.settleWindow({
       merchantId: m.id,
-      window: new Date().toISOString().slice(0, 10),
+      window: '2026-06-01',
       assetId: 'USDT',
       from: new Date(0),
       to: new Date('2099-01-01T00:00:00Z'),

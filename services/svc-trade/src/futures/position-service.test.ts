@@ -325,7 +325,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     await positions.close(ALICE, second.id!);
     expect(await positions.listClosed(ALICE, { limit: 100 })).toHaveLength(2);
     expect(await positions.listClosed(ALICE, { limit: 1 })).toHaveLength(1);
-    expect(await positions.listClosed(ALICE, { limit: 100, sinceMs: Date.now() + 86_400_000 })).toEqual([]);
+    expect(await positions.listClosed(ALICE, { limit: 100, sinceMs: Date.parse('2099-01-01T00:00:00.000Z') })).toEqual([]);
     expect(await positions.listClosed(ALICE, { limit: 100, sinceMs: 0 })).toHaveLength(2);
   });
 

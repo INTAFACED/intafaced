@@ -54,7 +54,7 @@ describe('W1 control guards', () => {
     ledger = new MemoryLedger();
     chain = new MemoryChain();
     rails = new RailRegistry([
-      new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 }),
+      new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2099-01-01T00:00:00.000Z') }),
       new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
       new BankPayoutAbsentAdapter(),
     ]);
@@ -308,7 +308,7 @@ describe('W1 control guards', () => {
       expect(await usage(m.id, 'monthly_intake')).toBe('100');
       const webhook = (id: string) => {
         const body = JSON.stringify({ id, type: 'captured', ref: second.railRef, amount: '100', assetId: 'USDT' });
-        const timestamp = Math.floor(Date.now() / 1000).toString();
+        const timestamp = Math.floor(Date.parse('2099-01-01T00:00:00.000Z') / 1000).toString();
         return {
           headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
           body,

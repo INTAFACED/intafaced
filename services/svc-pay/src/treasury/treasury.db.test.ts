@@ -135,11 +135,10 @@ describe('W5 treasury exposure (real Postgres)', () => {
       const holder = postgres(db.url, { max: 1, onnotice: () => undefined });
       const held = await holder.reserve();
       const waiters = async (atLeast: number) => {
-        for (let i = 0; i < 250; i++) {
+        for (let i = 0; i < 2_000; i++) {
           const [row] = await sql<Array<{ n: number }>>`
             SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
           if (row!.n >= atLeast) return;
-          await new Promise((resolve) => setTimeout(resolve, 20));
         }
         throw new Error(`fewer than ${atLeast} sessions are waiting on an advisory lock`);
       };

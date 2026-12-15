@@ -93,13 +93,14 @@ const venue = {
     return { ok: true, data: { actionKey, outcome, readBack: null } };
   }),
 };
-const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: `0xsig${wallet.sign.mock.calls.length}` })) };
-const connect = async () => ({ ok: true });
-vi.mock('../../protocol', async (actual) => ({
-  ...(await actual<typeof import('../../protocol')>()),
-  useWallet: () => wallet,
-  useConnectWallet: () => connect,
-}));
+const wallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 421614,
+  guard: null,
+  wallets: [],
+  sign: vi.fn(async () => ({ status: 'signed', signature: `0xsig${wallet.sign.mock.calls.length}` })),
+};
 
 const { useVenueActions } = await import('./VenueKit');
 const { ReviewDialog } = await import('./VenueReview');
@@ -148,7 +149,7 @@ beforeEach(async () => {
   wallet.sign.mockClear();
   await act(async () =>
     root.render(
-      <TestVenueProvider api={venue}>
+      <TestVenueProvider api={venue} wallet={wallet}>
         <Desk />
       </TestVenueProvider>,
     ),

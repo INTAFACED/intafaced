@@ -383,7 +383,13 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
       expect(await store.getAcceptance(ALICE, 'derivatives_risk', 2)).toBeNull();
       expect(await store.getAcceptance(ALICE, 'derivatives_risk', 1)).toMatchObject({ textId: 'derivatives_risk:v1:DE' });
       await expect(
-        acceptAgreement(store, { userId: ALICE, kind: 'derivatives_risk', version: 2, region: 'GB', now: new Date() }),
+        acceptAgreement(store, {
+          userId: ALICE,
+          kind: 'derivatives_risk',
+          version: 2,
+          region: 'GB',
+          now: new Date('2026-06-01T00:00:00.000Z'),
+        }),
       ).rejects.toMatchObject({ code: 'trade.agreement_region_unavailable' });
     });
 
@@ -439,7 +445,13 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
 
       const results = await Promise.all(
         Array.from({ length: 10 }, () =>
-          acceptAgreement(store, { userId: BOB, kind: 'derivatives_risk', version: 1, region: 'GB', now: new Date() }),
+          acceptAgreement(store, {
+            userId: BOB,
+            kind: 'derivatives_risk',
+            version: 1,
+            region: 'GB',
+            now: new Date('2026-06-01T00:00:00.000Z'),
+          }),
         ),
       );
       expect(results.filter((r) => r.created)).toHaveLength(1);
@@ -451,7 +463,13 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
     it('records the jurisdiction text id the user saw; an acceptance of a text that was never published cannot be stored', async () => {
       await publishAgreement('derivatives_risk', '0', 'v1');
       const store = sqlRiskAgreementStore(db.sql);
-      await acceptAgreement(store, { userId: ALICE, kind: 'derivatives_risk', version: 1, region: 'gb', now: new Date() });
+      await acceptAgreement(store, {
+        userId: ALICE,
+        kind: 'derivatives_risk',
+        version: 1,
+        region: 'gb',
+        now: new Date('2026-06-01T00:00:00.000Z'),
+      });
       const [row] = await db.sql<Array<{ region: string; text_id: string }>>`SELECT region, text_id FROM trade.risk_agreement_acceptances`;
       expect(row).toEqual({ region: 'GB', text_id: 'derivatives_risk:v1:GB' });
       await expect(
