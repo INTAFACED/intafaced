@@ -253,8 +253,15 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     const option = document.body.querySelector<HTMLElement>('[role="option"][aria-label="GOLD-PERP"]')!;
     expect(option.querySelector('.app-row__note')?.textContent).toBe('▼ 0.84%');
     expect(dialog()!.textContent).toContain('285 mn USDC');
+    expect(dialog()?.querySelector('details')?.textContent).toMatch(/Funding, 1 h.*Open interest/);
     expect(dialog()!.textContent).not.toContain('xyz:');
     expect(dialog()!.textContent).not.toMatch(/\bTEST\b/);
+
+    await typeInFinder('AVAX');
+    await vi.waitFor(() => expect(dialog()?.querySelector('details')?.textContent).toContain('AVAX-USDC'));
+    const spot = dialog()?.querySelector('details')?.textContent;
+    expect(spot).toContain('KindSpot');
+    expect(spot).not.toMatch(/Funding|Open interest/);
 
     await typeInFinder('Bitcoin');
     await vi.waitFor(() => {

@@ -1234,11 +1234,13 @@ function MarketLine({ market, points }: { market: MarketView; points: readonly D
 
 function Preview({ market }: { market: MarketView }) {
   const { t } = shellCopy.useCopy();
-  const lines = [
-    { label: t('24 h volume'), value: market.volume ? num.volume(market.volume, market.quote) : UNKNOWN },
-    { label: t('Funding, 1 h'), value: market.perp ? (market.funding ? num.rate(market.funding) : UNKNOWN) : t('Spot') },
-    { label: t('Open interest'), value: market.perp && market.interest ? num.volume(market.interest, market.quote) : UNKNOWN },
-  ];
+  const lines = [{ label: t('24 h volume'), value: market.volume ? num.volume(market.volume, market.quote) : UNKNOWN }];
+  if (market.perp) {
+    lines.push(
+      { label: t('Funding, 1 h'), value: market.funding ? num.rate(market.funding) : UNKNOWN },
+      { label: t('Open interest'), value: market.interest ? num.volume(market.interest, market.quote) : UNKNOWN },
+    );
+  } else lines.push({ label: t('Kind'), value: t('Spot') });
   return (
     <>
       <Lines lines={lines} />
