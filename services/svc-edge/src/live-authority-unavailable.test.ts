@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { CurrentAuthorityInput } from '@intafaced/contracts';
 import { authorityTimeoutFor } from './authority-timeout.js';
@@ -18,7 +18,7 @@ const base = {
 
 const eligible = (sessionId: string) => {
   const subject: CurrentAuthorityInput = { userId, credential: { kind: 'session', sessionId } };
-  const now = new Date();
+  const now = new Date(Number(vi.getMockedSystemTime() ?? Date.parse('2026-06-01T00:00:00.000Z')));
   return {
     status: 'eligible',
     subject,
@@ -33,7 +33,7 @@ const eligible = (sessionId: string) => {
 const denied = (sessionId: string) => ({
   status: 'denied',
   subject: { userId, credential: { kind: 'session', sessionId } },
-  checkedAt: new Date().toISOString(),
+  checkedAt: new Date('2026-06-01T00:00:00.000Z').toISOString(),
   code: 'auth.credential_revoked',
 });
 async function session(sessionId = sessionA) {
@@ -41,6 +41,10 @@ async function session(sessionId = sessionA) {
   return { token: issued.token, principal: await verifyAccessToken(issued.token, tokens) };
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-06-01T00:00:00.000Z'));
+});
 afterEach(() => {
   vi.useRealTimers();
   resetEdgeAuthorityState();

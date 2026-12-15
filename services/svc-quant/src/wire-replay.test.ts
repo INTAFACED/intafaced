@@ -135,7 +135,7 @@ type Closer = () => Promise<unknown>;
 
 function build(env: QuantEnv, clock: (() => number) | undefined): { router: ReturnType<typeof createQuantRouter>; closers: Closer[] } {
   const dbEnv = { DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX };
-  const now = clock ?? (() => Date.now());
+  const now = clock ?? (() => Date.parse('2026-06-01T00:00:00.000Z'));
   const lake = missingLake();
   const history = env.TRADE_URL ? tradeHistoryPort({ tradeUrl: env.TRADE_URL, now, fetch: tradeStub as never }) : missingHistory();
   const fees = env.TRADE_URL ? tradeFeePort({ tradeUrl: env.TRADE_URL, fetch: tradeStub as never }) : missingFees();

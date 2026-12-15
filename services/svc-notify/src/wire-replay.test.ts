@@ -237,13 +237,18 @@ async function build(sql: TestDatabase['sql'], values: Record<string, string>) {
     outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
     disabledChannels: () => channelSettings.disabled(),
     mutePrefsOf: (userId) => muteStore.get(userId),
-    planOutOfApp: planOutOfApp({ account, holds: holdStore, now: () => new Date(), categories }),
+    planOutOfApp: planOutOfApp({ account, holds: holdStore, now: () => new Date('2026-06-01T00:00:00.000Z'), categories }),
     loadNotification: (userId, notificationId) => store.findById(userId, notificationId),
     recipientHealth: {
       quarantineOf: async (userId, channel, address) =>
         quarantineThreshold === null ? null : recipientHealth.quarantineOf(userId, channel, address),
       record: async (input) => {
-        await recipientHealth.record({ ...input, code: input.code ?? undefined, threshold: quarantineThreshold, now: new Date() });
+        await recipientHealth.record({
+          ...input,
+          code: input.code ?? undefined,
+          threshold: quarantineThreshold,
+          now: new Date('2026-06-01T00:00:00.000Z'),
+        });
       },
     },
   });
@@ -366,7 +371,7 @@ async function build(sql: TestDatabase['sql'], values: Record<string, string>) {
     opsSecret: env.NOTIFY_OPS_SERVICE_SECRET,
     supportSecret: env.NOTIFY_SUPPORT_SERVICE_SECRET,
   });
-  return { router, context, notices, statusPage: () => readStatusPage(statusPageDeps, new Date()) };
+  return { router, context, notices, statusPage: () => readStatusPage(statusPageDeps, new Date('2026-06-01T00:00:00.000Z')) };
 }
 
 type Built = Awaited<ReturnType<typeof build>>;
@@ -677,6 +682,8 @@ async function replaySetup(
   samples: Golden['inputs'],
   answers: Golden['answers'],
 ) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-06-01T00:00:00.000Z'));
   const ids = new Map<string, string>();
   const anyRouter: AnyRouter = built.router;
   const procedures: Record<string, Proc> = anyRouter._def.procedures;
@@ -688,7 +695,7 @@ async function replaySetup(
       headers: body === undefined ? h : { ...h, 'content-type': 'application/json' },
       ...(body === undefined ? {} : { payload: body }),
     });
-    return { status: res.statusCode, body: stable(res.body, ids, new Date().toISOString().slice(0, 10)) };
+    return { status: res.statusCode, body: stable(res.body, ids, new Date('2026-06-01T00:00:00.000Z').toISOString().slice(0, 10)) };
   };
   try {
     for (const path of Object.keys(procedures).sort()) {
@@ -719,6 +726,7 @@ async function replaySetup(
           personHeaders(PEOPLE.find(([n]) => n === name)![1]),
         );
   } finally {
+    vi.useRealTimers();
     await app.close();
   }
 }

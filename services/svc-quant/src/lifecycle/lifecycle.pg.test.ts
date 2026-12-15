@@ -9,7 +9,7 @@ import type { RecordPromotion } from './repository.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVICE = join(HERE, '../..');
-const SCHEMA = `qlife_${process.pid}_${Date.now().toString(36)}`;
+const SCHEMA = `qlife_${process.pid}_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 const ACCOUNT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 function testDatabaseUrl(): string {
