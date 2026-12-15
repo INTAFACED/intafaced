@@ -69,9 +69,9 @@ describe('the merchant portal renders on the kit, outside the older wrapper', ()
     }, 90_000);
   }
 
-  it('person-to-person draws in .desk-room, never .pay-room', async () => {
-    const main = await open('/p2p', '.desk-room');
-    expect(main.querySelector('.pay-room, .if-business')).toBeNull();
+  it('person-to-person uses the customer APP frame without a desk or merchant wrapper', async () => {
+    const main = await open('/p2p', '.app-scope[data-system="app"]');
+    expect(main.querySelector('.desk-room, .pay-room, .legacy-room, .if-business')).toBeNull();
   }, 90_000);
 
   for (const sheet of SHEETS)

@@ -325,7 +325,7 @@ export function App() {
   const coveredByModal = wayIn ? true : undefined;
   return (
     <>
-      <div onClick={followLink} aria-hidden={coveredByModal}>
+      <div onClick={followLink} aria-hidden={coveredByModal} inert={coveredByModal}>
         <ApplyView />
         <AccountViewSync />
         {betaEnabled ? (

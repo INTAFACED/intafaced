@@ -1439,7 +1439,11 @@ pre.lt-code {
 @keyframes lt-tabs-more {
   0%,
   95% {
-    mask-image: linear-gradient(to right, black calc(100% - 2.1875rem), transparent); /* look-drift-allow: mask alpha, not a colour; LTR end */
+    mask-image: linear-gradient(
+      to right,
+      black calc(100% - 2.1875rem),
+      transparent
+    ); /* look-drift-allow: mask alpha, not a colour; LTR end */
   }
   100% {
     mask-image: none;
@@ -1451,7 +1455,11 @@ pre.lt-code {
 @keyframes lt-tabs-more-rtl {
   0%,
   95% {
-    mask-image: linear-gradient(to left, black calc(100% - 2.1875rem), transparent); /* look-drift-allow: mask alpha, not a colour; RTL end */
+    mask-image: linear-gradient(
+      to left,
+      black calc(100% - 2.1875rem),
+      transparent
+    ); /* look-drift-allow: mask alpha, not a colour; RTL end */
   }
   100% {
     mask-image: none;
@@ -3238,7 +3246,7 @@ button.lt-tab:focus-visible {
 }
 
 /* Code in the look's mono face, never the browser's own monospace. */
-:where([data-look='lit']) :where(code, kbd, samp) {
+:where([data-look='lit']) :where(code, kbd, samp):not(:where([data-palette='titanium'] *)) {
   font-family: var(--lit-font-mono);
 }
 
