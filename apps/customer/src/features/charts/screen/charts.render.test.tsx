@@ -62,6 +62,10 @@ vi.mock('./WorkbenchChart', () => ({
 }));
 import { setDefaultPoller, type Poller } from '../../../data/poll';
 import ChartsScreen from './index';
+import { CHART_TEMPLATES_NAMESPACE, EMPTY_CHART_TEMPLATES } from '@intafaced/contracts/chart-templates-preferences';
+import { EMPTY_DOC, makeDrawing } from './drawings/model';
+import { EMPTY_STORE } from './studies/model';
+import { saveTemplate } from './templates';
 import { WATCHLIST_DRAG_TYPE } from '../../watchlists';
 import { TestSessionProvider } from '../../session';
 
@@ -267,5 +271,59 @@ describe('chart workbench', () => {
       window.dispatchEvent(new Event('dragend'));
     });
     expect(dropZone.getAttribute('data-watchlist-drag')).toBeNull();
+  });
+});
+
+describe('a template applied as the page opens, the drawing limit still being read (#15987)', () => {
+  const kept = saveTemplate(
+    EMPTY_CHART_TEMPLATES,
+    {
+      name: 'TEST studies',
+      studies: EMPTY_STORE,
+      style: 'heikin-ashi',
+      scheme: 'standard',
+      drawings: { symbol: 'BTC/USDT', doc: { ...EMPTY_DOC, drawings: [makeDrawing('d1', 'horizontal', [{ time: 60, price: '2' }])] } },
+    },
+    new Date(TEST_NOW_MS),
+  );
+  const call = async (_record: unknown, input: { namespace?: string }) =>
+    input?.namespace === CHART_TEMPLATES_NAMESPACE
+      ? { ok: true, data: { namespace: CHART_TEMPLATES_NAMESPACE, version: 1, value: kept } }
+      : { ok: false, reason: 'refused', message: 'not this test' };
+  const person = { userId: 'u1', api: { ...session.api, call } };
+  const show = async (symbol: string) => {
+    root ??= createRoot(host);
+    await act(async () =>
+      root!.render(
+        <TestSessionProvider value={person}>
+          <ChartsScreen path={`/charts/${symbol}`} search="" params={{ symbol }} />
+        </TestSessionProvider>,
+      ),
+    );
+  };
+  const press = (el: Element | null | undefined) => act(async () => (el as HTMLElement).click());
+  const item = () => document.querySelector<HTMLButtonElement>('.cw-templates-item')!;
+  const openMenu = () => press(host.querySelector('.cw-templates-btn'));
+  const refused = () => host.querySelector('[data-testid="cw-template-refused"]');
+  const applied = () => host.querySelector('[data-testid="cw-template"]');
+
+  // Catches: a template pressed while the drawing limit is still loading being refused as "not set", so the press is lost.
+  // The loading state is a valid value to types and schemas, and the journey meets it only when the limit's read is slow.
+  it('holds the template until the limit is read, so a press is never lost to a refusal, then places its drawing', async () => {
+    world.ownerStatus = 'loading';
+    await show('BTC-USDT');
+    await openMenu();
+    await press(item());
+    expect(refused()).toBeNull();
+    expect(item().disabled).toBe(true);
+    expect(document.querySelector('.cw-templates')?.textContent).toContain('Reading the drawing limit.');
+
+    world.ownerStatus = 'ready';
+    await show('BTC-USDT');
+    expect(item().disabled).toBe(false);
+    expect(document.querySelector('.cw-templates')?.textContent).not.toContain('Reading the drawing limit.');
+    await press(item());
+    expect(refused()).toBeNull();
+    expect(applied()?.getAttribute('data-drawings-placed')).toBe('1');
   });
 });

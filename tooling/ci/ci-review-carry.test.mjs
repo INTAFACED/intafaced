@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { carriedVerdict, writeCarried, readVerdicts, CARRY_HEADS, diffReadLine, failReadOf } from './ci-review.mjs';
+import { checkDisjointMainFiles, COMPARE_FILES_MAX, isHighRiskOrSharedMainPath, scopeOfPath } from './carry-merge.mjs';
 
 const PR = 41;
 
@@ -15,7 +16,10 @@ function repo() {
   git('config', 'user.email', 't@example.invalid');
   git('config', 'user.name', 't');
   const commit = (files, msg) => {
-    for (const [f, t] of Object.entries(files)) writeFileSync(join(dir, f), t);
+    for (const [f, t] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      writeFileSync(join(dir, f), t);
+    }
     git('add', '-A');
     git('commit', '-q', '-m', msg);
     return git('rev-parse', 'HEAD');
@@ -65,6 +69,22 @@ const io = (s, jobsByRun) => ({
   diffOf: s.diffOf,
   baseAtOf: async () => Date.parse('2026-11-22T08:00:00Z'),
   briefsAt: Date.parse('2026-11-22T07:00:00Z'),
+  headParents: async (sha) => (s.git ? s.git('rev-list', '--parents', '-n', '1', sha).split(/\s+/).slice(1) : null),
+  isAncestor: async (anc, desc) => {
+    if (!s.git) return false;
+    try {
+      s.git('merge-base', '--is-ancestor', anc, desc);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  mainFilesBetween: async (p1, base) => {
+    if (!s.git) return null;
+    const oldBase = s.git('merge-base', base, p1);
+    const out = s.git('diff', '--name-only', `${oldBase}..${base}`);
+    return out ? out.split('\n').filter(Boolean) : [];
+  },
 });
 const carry = async (s, runs, jobsByRun) => carriedVerdict({ ...io(s, jobsByRun), runs, diff: await s.diffOf(s.head) });
 
@@ -325,4 +345,205 @@ test('#15497: a FAIL with a real finding on the same diff still stands, carries 
   );
   const chained = `the CI review FAILed on ${'b'.repeat(40)}, whose diff against main is byte for byte this head's; a FAIL stands for the same patch, so push a fix that changes it`;
   assert.equal((await failing(s, async (sha) => failLog(await s.diffOf(sha), sha, [chained, REAL]))).review, 'FAIL');
+});
+
+function workspaceScene({ baseFiles, prPatch, mainPatch, extraMergeEdit = null, nonMainMerge = false }) {
+  const r = repo();
+  r.commit(baseFiles, 'base');
+  r.git('switch', '-q', '-c', 'pr');
+  const first = r.commit(prPatch, 'pr change');
+  r.git('switch', '-q', 'main');
+  const base = r.commit(mainPatch, 'main moves');
+  let head;
+  if (nonMainMerge) {
+    r.git('switch', '-q', '-c', 'side', `${base}~1`);
+    r.commit({ 'docs/side/note.md': 'side branch\n' }, 'side');
+    r.git('switch', '-q', 'pr');
+    r.git('merge', '-q', '--no-edit', 'side');
+    head = r.git('rev-parse', 'HEAD');
+  } else {
+    r.git('switch', '-q', 'pr');
+    if (extraMergeEdit) {
+      r.git('merge', '-q', '--no-commit', '--no-ff', 'main');
+      for (const [f, t] of Object.entries(extraMergeEdit)) {
+        mkdirSync(dirname(join(r.dir, f)), { recursive: true });
+        writeFileSync(join(r.dir, f), t);
+      }
+      r.git('add', '-A');
+      r.git('commit', '-q', '-m', 'merge with extra edit');
+    } else {
+      r.git('merge', '-q', '--no-edit', 'main');
+    }
+    head = r.git('rev-parse', 'HEAD');
+  }
+  const diffOf = async (sha) => r.git('diff', `${base}...${sha}`);
+  return { ...r, first, base, head, diffOf };
+}
+
+// Catches: clean disjoint merge of origin/main failing to carry forward PASS or omitting the P1 SHA / zero-overlap confirmation in written review output; unit-level scope or diff regressions wouldn't surface until live CI spend spikes.
+test('clean disjoint 2-parent merge carries forward PASS and names P1 SHA with zero-overlap confirmation', async () => {
+  const s = workspaceScene({
+    baseFiles: {
+      'apps/admin/src/view.ts': 'export const view = 1;\n',
+      'packages/i18n/src/en.ts': 'export const hello = "hi";\n',
+    },
+    prPatch: { 'apps/admin/src/view.ts': 'export const view = 2;\n' },
+    mainPatch: { 'packages/i18n/src/en.ts': 'export const hello = "hello";\n' },
+  });
+  const got = await carry(s, [run(1, s.first, '2026-11-22T10:00:00Z')], { 1: [job(s.first, 'success')] });
+  assert.deepEqual(got, { from: s.first.toLowerCase(), review: 'PASS', tests: 'PASS' });
+  const dir = mkdtempSync(join(tmpdir(), 'ci-review-disjoint-'));
+  const line = writeCarried(dir, { head: s.head, carried: got });
+  assert.match(line, new RegExp(s.first.toLowerCase()));
+  assert.match(line, /zero overlap/);
+  const reviewVerdict = JSON.parse(readFileSync(join(dir, 'verdict.json'), 'utf8'));
+  const testVerdict = JSON.parse(readFileSync(join(dir, 'tests', 'verdict.json'), 'utf8'));
+  assert.equal(reviewVerdict.verdict, 'PASS');
+  assert.equal(testVerdict.verdict, 'PASS');
+  assert.match(reviewVerdict.findings[0], new RegExp(s.first.toLowerCase()));
+  assert.match(reviewVerdict.findings[0], /zero overlapping or high-risk main changes/);
+  assert.equal(readVerdicts(dir).ok, true);
+});
+
+// Catches: a main commit in the same package/service/app/tooling scope as the PR silently carrying forward PASS even though the sibling file can change callers, exports, or runtime behavior outside the PR diff.
+test('same-package, same-service, same-app, or same-tooling main change forces full review', async () => {
+  const overlapCases = [
+    ['same package', 'packages/i18n/src/a.ts', 'packages/i18n/src/b.ts'],
+    ['same service', 'services/svc-quant/src/a.ts', 'services/svc-quant/src/b.ts'],
+    ['same app', 'apps/admin/src/a.ts', 'apps/admin/src/b.ts'],
+    ['same tooling dir', 'tooling/scripts/a.mjs', 'tooling/scripts/b.mjs'],
+  ];
+  for (const [label, prFile, mainFile] of overlapCases) {
+    const s = workspaceScene({
+      baseFiles: { [prFile]: 'export const a = 1;\n', [mainFile]: 'export const b = 1;\n' },
+      prPatch: { [prFile]: 'export const a = 2;\n' },
+      mainPatch: { [mainFile]: 'export const b = 2;\n' },
+    });
+    const got = await carry(s, [run(1, s.first, '2026-11-22T10:00:00Z')], { 1: [job(s.first, 'success')] });
+    assert.equal(got, null, `${label} must force full review`);
+  }
+});
+
+// Catches: a high-risk money/auth/security/shared-contract/manifest/workflow/judge change on main carrying forward a stale PASS into a PR whose review assumptions changed.
+test('money, auth, security, shared-contract, lockfile, workflow, or CI judge main change forces full review', async () => {
+  const highRiskMainFiles = [
+    'packages/ledger-client/src/post.ts',
+    'services/svc-pay/src/payout.ts',
+    'services/svc-bank/src/withdrawal.ts',
+    'services/svc-quant/src/reconciliation.ts',
+    'packages/auth/src/session.ts',
+    'services/svc-compliance/src/sanctions.ts',
+    'packages/shared/src/security/rbac.ts',
+    'packages/shared/src/permissions.ts',
+    'services/svc-custody/src/wallet.ts',
+    'services/svc-p2p/src/escrow.ts',
+    'packages/contracts/src/index.ts',
+    'packages/db/src/schema.ts',
+    'package.json',
+    'pnpm-lock.yaml',
+    'tsconfig.base.json',
+    'Cargo.toml',
+    'Cargo.lock',
+    '.github/workflows/ci.yml',
+    'tooling/ci/ci-review.mjs',
+  ];
+  for (const mainFile of highRiskMainFiles) {
+    assert.equal(isHighRiskOrSharedMainPath(mainFile), true, `${mainFile} must be classified high-risk/shared`);
+    const s = workspaceScene({
+      baseFiles: { 'apps/admin/src/view.ts': 'export const v = 1;\n', [mainFile]: 'old\n' },
+      prPatch: { 'apps/admin/src/view.ts': 'export const v = 2;\n' },
+      mainPatch: { [mainFile]: 'new\n' },
+    });
+    const got = await carry(s, [run(1, s.first, '2026-11-22T10:00:00Z')], { 1: [job(s.first, 'success')] });
+    assert.equal(got, null, `${mainFile} on main must force full review`);
+  }
+});
+
+// Catches: a merge commit carrying manual edits/conflict resolutions, a non-merge commit, a merge of a non-main branch, or an unreadable/truncated main diff bypassing full review.
+test('merge commit with extra edits, non-merge commit, non-main P2, or unreadable/truncated main diff forces full review', async () => {
+  const edited = workspaceScene({
+    baseFiles: {
+      'apps/admin/src/view.ts': 'export const view = 1;\n',
+      'packages/i18n/src/en.ts': 'export const hello = "hi";\n',
+    },
+    prPatch: { 'apps/admin/src/view.ts': 'export const view = 2;\n' },
+    mainPatch: { 'packages/i18n/src/en.ts': 'export const hello = "hello";\n' },
+    extraMergeEdit: { 'apps/admin/src/extra.ts': 'export const extra = true;\n' },
+  });
+  assert.equal(
+    await carry(edited, [run(1, edited.first, '2026-11-22T10:00:00Z')], { 1: [job(edited.first, 'success')] }),
+    null,
+    'extra edit during merge must force full review',
+  );
+
+  const nonMain = workspaceScene({
+    baseFiles: {
+      'apps/admin/src/view.ts': 'export const view = 1;\n',
+      'packages/i18n/src/en.ts': 'export const hello = "hi";\n',
+    },
+    prPatch: { 'apps/admin/src/view.ts': 'export const view = 2;\n' },
+    mainPatch: { 'packages/i18n/src/en.ts': 'export const hello = "hello";\n' },
+    nonMainMerge: true,
+  });
+  assert.equal(
+    await carry(nonMain, [run(1, nonMain.first, '2026-11-22T10:00:00Z')], { 1: [job(nonMain.first, 'success')] }),
+    null,
+    'merge of non-main branch must force full review',
+  );
+
+  const clean = workspaceScene({
+    baseFiles: {
+      'apps/admin/src/view.ts': 'export const view = 1;\n',
+      'packages/i18n/src/en.ts': 'export const hello = "hi";\n',
+    },
+    prPatch: { 'apps/admin/src/view.ts': 'export const view = 2;\n' },
+    mainPatch: { 'packages/i18n/src/en.ts': 'export const hello = "hello";\n' },
+  });
+  const baseIo = io(clean, { 1: [job(clean.first, 'success')] });
+  const diff = await clean.diffOf(clean.head);
+  const runs = [run(1, clean.first, '2026-11-22T10:00:00Z')];
+  assert.equal(
+    await carriedVerdict({ ...baseIo, runs, diff, headParents: async () => [clean.first] }),
+    null,
+    '1-parent commit must not carry PASS',
+  );
+  assert.equal(await carriedVerdict({ ...baseIo, runs, diff, headParents: undefined }), null, 'missing parent reader fails closed');
+  assert.equal(
+    await carriedVerdict({ ...baseIo, runs, diff, mainFilesBetween: async () => null }),
+    null,
+    'unreadable main diff fails closed',
+  );
+  assert.equal(
+    await carriedVerdict({
+      ...baseIo,
+      runs,
+      diff,
+      mainFilesBetween: async () => Array.from({ length: COMPARE_FILES_MAX }, (_, i) => `docs/notes/f${i}.md`),
+    }),
+    null,
+    'truncated >=300-file main diff fails closed',
+  );
+  assert.equal(scopeOfPath('apps/admin/src/a.ts'), 'apps/admin/');
+  assert.equal(checkDisjointMainFiles({ prFiles: ['apps/admin/src/a.ts'], mainFiles: ['docs/notes/x.md'] }).ok, true);
+});
+
+// Catches: a prior FAIL, error, or skipped CI review verdict ever carrying forward PASS across a clean disjoint merge.
+test('prior FAIL, error, or skipped verdict never carries forward PASS across a clean disjoint merge', async () => {
+  const s = workspaceScene({
+    baseFiles: {
+      'apps/admin/src/view.ts': 'export const view = 1;\n',
+      'packages/i18n/src/en.ts': 'export const hello = "hi";\n',
+    },
+    prPatch: { 'apps/admin/src/view.ts': 'export const view = 2;\n' },
+    mainPatch: { 'packages/i18n/src/en.ts': 'export const hello = "hello";\n' },
+  });
+  const runs = [run(1, s.first, '2026-11-22T10:00:00Z')];
+  const reviewFail = await carry(s, runs, { 1: [job(s.first, 'failure', 'success')] });
+  assert.notEqual(reviewFail?.review, 'PASS', 'prior review FAIL never carries PASS');
+  const testsFail = await carry(s, runs, { 1: [job(s.first, 'success', 'failure')] });
+  assert.notEqual(testsFail?.tests, 'PASS', 'prior test-judge FAIL never carries PASS');
+  const errored = { ...job(s.first, 'cancelled', 'cancelled'), conclusion: 'failure' };
+  assert.equal(await carry(s, runs, { 1: [errored] }), null, 'prior cancelled/error run carries nothing');
+  const skipped = { ...job(s.first, 'skipped', 'skipped'), conclusion: 'skipped' };
+  assert.equal(await carry(s, runs, { 1: [skipped] }), null, 'prior skipped run carries nothing');
 });
