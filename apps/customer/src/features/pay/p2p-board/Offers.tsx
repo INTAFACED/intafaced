@@ -211,7 +211,7 @@ function OffersPanel({ pay, userId, arrival, first }: Props & { first: OfferPage
             onChoose={(side) => set({ side })}
           />
         </div>
-        <div className="app-filters" data-testid="pay-filters" role="group" aria-label={words.t('filters')}>
+        <div className="app-filters" style={{ flexWrap: 'wrap' }} data-testid="pay-filters" role="group" aria-label={words.t('filters')}>
           {pickOf('asset', t('asset'), filter.asset ?? t('any'))}
           {pickOf('fiat', t('fiat'), filter.fiatCurrency ?? t('any'))}
           {pickOf('method', t('method'), filter.methodId ? (names.get(filter.methodId) ?? filter.methodId) : t('any'))}
