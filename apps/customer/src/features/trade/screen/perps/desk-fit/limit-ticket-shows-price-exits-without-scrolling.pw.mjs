@@ -19,7 +19,10 @@ for (const [width, height] of [
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
     await page.getByRole('option', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
-    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    await ticket.evaluate((panel) => {
+      for (const box of [document.scrollingElement, panel, ...panel.querySelectorAll('*')]) if (box.scrollTop) box.scrollTop = 0;
+      return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    });
 
     const seen = await ticket.evaluate((panel, names) => {
       const fields = panel.querySelector('.pdt-fields');
