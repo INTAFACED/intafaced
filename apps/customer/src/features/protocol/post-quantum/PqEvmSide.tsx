@@ -201,6 +201,7 @@ export function PqEvmSide(props: {
       if (!sent.ok) return refused(t('withdrawRefusedTitle'), sent);
       setOut(sent.data);
       setEpoch((n) => n + 1);
+      onMoved();
     });
   });
 
