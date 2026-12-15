@@ -1502,10 +1502,22 @@ jobs:
             if [ "${build_filters[*]}" = "${tc_filters[*]}" ]; then
               pnpm turbo run build typecheck "${tc_filters[@]}"
             else
+              changed_dirs=""
+              if [ -n "$MAIN_BASE" ]; then
+                changed_dirs=$'\n'$(git diff --name-only "$MAIN_BASE" HEAD 2>/dev/null | awk -F/ 'NF>=2 {print $1"/"$2}' | sort -u)$'\n'
+              fi
               extra=()
               for bf in "${build_filters[@]}"; do
+                case "$bf" in
+                  --filter=./apps/*) continue ;;
+                esac
                 seen=false
                 for tf in "${tc_filters[@]}"; do [ "$bf" = "$tf" ] && seen=true && break; done
+                if [ "$seen" = false ] && [ -n "$changed_dirs" ]; then
+                  case "$changed_dirs" in
+                    *$'\n'"${bf#--filter=./}"$'\n'*) seen=true ;;
+                  esac
+                fi
                 [ "$seen" = false ] && extra+=("$bf")
               done
               [ ${#extra[@]} -gt 0 ] && pnpm turbo run build "${extra[@]}"
