@@ -6,29 +6,47 @@ import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import betaScreens from '../../../app/beta-screens.json';
 import { findRoom, rooms, safeReturnTo } from '../../../app/navigation';
 
-const venue = vi.hoisted(() => ({ on: true, owner: null as string | null, route: null as object | null }));
+const venue = { on: true, owner: null as string | null, route: null as object | null };
 const unanswered = () => new Promise(() => undefined);
-const sessionApi = { query: unanswered, mutate: unanswered, call: unanswered, rest: unanswered, canWrite: () => false };
-vi.mock('../../trade', async (original) => {
-  const real = await original<typeof import('../../trade')>();
-  const status = { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } };
-  return {
-    ...real,
-    useOwner: () => venue.owner,
-    useVenueMode: () => (venue.on ? { mode: 'on', status, reload: () => undefined } : { mode: 'off' }),
-  };
-});
-vi.mock('../../protocol', async (original) => ({
-  ...(await original<typeof import('../../protocol')>()),
-  useVenueDepositRoute: () => venue.route,
-}));
+const venueStatus = () =>
+  venue.on
+    ? { enabled: true, available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } }
+    : { enabled: false };
+const sessionApi = {
+  query: unanswered,
+  mutate: unanswered,
+  call: unanswered,
+  rest: (path: string) => (path === '/venue/status' ? Promise.resolve({ ok: true, data: venueStatus() }) : unanswered()),
+  canWrite: () => false,
+};
 
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
 import MoneyScreen from './index';
 const screen = (path: string) => (
-  <TestSessionProvider value={{ session: null, userId: null, api: sessionApi }}>
-    <MoneyScreen path={path} search="" params={{}} />
-  </TestSessionProvider>
+  <TestResourceProvider
+    value={(_load, key) =>
+      key.startsWith('venue-deposit-panel:')
+        ? {
+            resource: { status: 'ready', data: { enabled: true, available: true, deposit: venue.route } as never },
+            reload: () => undefined,
+          }
+        : { resource: { status: 'loading' }, reload: () => undefined }
+    }
+  >
+    <TestWalletProvider
+      value={
+        venue.owner
+          ? { status: 'connected', address: venue.owner, chainId: 421614, guard: null, wallets: [] }
+          : { status: 'disconnected', address: null, wallets: [] }
+      }
+    >
+      <TestSessionProvider value={{ session: null, userId: 'TEST-user', api: sessionApi }}>
+        <MoneyScreen path={path} search="" params={{}} />
+      </TestSessionProvider>
+    </TestWalletProvider>
+  </TestResourceProvider>
 );
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

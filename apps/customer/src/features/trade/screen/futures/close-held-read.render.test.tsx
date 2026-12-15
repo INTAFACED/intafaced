@@ -7,8 +7,18 @@ import { venueApi, type VenueMarket, type VenuePosition, type VenueUp } from '..
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,11 +27,6 @@ const held = { positions: [] as VenuePosition[] };
 const rest = vi.fn();
 const bestPrices = vi.fn();
 const EMPTY_LIST = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
-
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({ status: 'loading' }),
-}));
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -92,6 +97,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   host = document.createElement('div');
   document.body.append(host);
@@ -111,6 +117,7 @@ afterEach(() => {
   }
   host.remove();
   vi.useRealTimers();
+  setDefaultPoller(null);
 });
 
 const previews = () => rest.mock.calls.filter(([path]) => path === '/venue/preview');
