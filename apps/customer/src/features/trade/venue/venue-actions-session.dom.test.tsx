@@ -43,13 +43,14 @@ const venue = {
   ),
   submit: vi.fn(async (_key: string, _signature: unknown) => ({ ok: true, data: { actionKey: 'k', outcome: accepted, readBack: null } })),
 };
-const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: '0xownersig' })) };
-const connect = async () => ({ ok: true });
-vi.mock('../../protocol', async (actual) => ({
-  ...(await actual<typeof import('../../protocol')>()),
-  useWallet: () => wallet,
-  useConnectWallet: () => connect,
-}));
+const wallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 421614,
+  guard: null,
+  wallets: [],
+  sign: vi.fn(async () => ({ status: 'signed', signature: '0xownersig' })),
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { useVenueActions, SESSION_NEEDED, SESSION_KEY_GONE } = await import('./VenueKit');
@@ -64,7 +65,7 @@ function Probe({ session, owner }: { session: SessionSigning | null; owner: stri
 const mount = (session: SessionSigning | null, owner: string | null = OWNER) =>
   act(async () =>
     root.render(
-      <TestVenueProvider api={venue}>
+      <TestVenueProvider api={venue} wallet={wallet}>
         <Probe session={session} owner={owner} />
       </TestVenueProvider>,
     ),
