@@ -77,7 +77,7 @@ if (!available) {
     25,
   );
   auth.useLogger({ warn: () => undefined });
-  const deps: DeathNoticeDeps = { sql: db.sql, now: () => new Date() };
+  const deps: DeathNoticeDeps = { sql: db.sql, now: () => new Date('2026-06-01T00:00:00.000Z') };
 
   let n = 0;
   async function customer() {
@@ -107,7 +107,7 @@ if (!available) {
       ) VALUES (
         ${approvalId}, 'identity.death_notice_confirm', 'svc-identity', ${opts.userId}, '1',
         ${opts.hash ?? deathNoticePayloadHash(opts.userId, opts.noticeId)}, ${opts.requester}, ${opts.approver}, '1', ${randomUUID()},
-        ${opts.approver ? 'APPROVED' : 'PENDING'}, now(), now() + interval '1 hour', ${opts.approver ? new Date() : null}
+        ${opts.approver ? 'APPROVED' : 'PENDING'}, now(), now() + interval '1 hour', ${opts.approver ? new Date('2026-06-01T00:00:00.000Z') : null}
       )`;
     return approvalId;
   }
@@ -127,7 +127,7 @@ if (!available) {
       caseRef,
       reporterKind: over.reporterKind ?? 'executor',
       evidenceDocumentIds: [],
-      receivedAt: new Date().toISOString(),
+      receivedAt: '2026-06-01T00:00:00.000Z',
     });
   async function confirmed() {
     const who = await customer();
@@ -243,7 +243,7 @@ if (!available) {
         await approval({ userId: elsewhere.userId, noticeId: notice.noticeId, requester: agent.userId, approver: second.userId }),
       );
       const expired = await approval({ userId: who.userId, noticeId: notice.noticeId, requester: agent.userId, approver: second.userId });
-      await db.sql`UPDATE action_approvals SET expires_at = now() - interval '1 minute' WHERE approval_id = ${expired}`;
+      await db.sql`UPDATE action_approvals SET expires_at = ${new Date('2026-05-31T23:59:00.000Z')} WHERE approval_id = ${expired}`;
       await refuse(expired);
       expect(await account(who.userId)).toMatchObject({ status: 'active', live: 1, keys: 1 });
       expect((await listDeathNotices(deps, agent.context, who.userId))[0]).toMatchObject({ status: 'received' });
@@ -281,11 +281,11 @@ if (!available) {
       const second = await operator();
       const notice = await record(agent.context, who.userId);
       bus.reset();
-      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
       expect(bus.emitted('deathNoticeCreated').map((e) => e.payload)).toEqual([
         { userId: who.userId, noticeId: notice.noticeId, at: notice.receivedAt },
       ]);
-      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
+      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(0);
       const approvalId = await approval({
         userId: who.userId,
         noticeId: notice.noticeId,
@@ -293,12 +293,12 @@ if (!available) {
         approver: second.userId,
       });
       const done = await confirmDeathNotice(deps, agent.context, { noticeId: notice.noticeId, approvalId });
-      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
       const sent = bus.emitted('deathNoticeConfirmed');
       expect(sent.map((e) => e.payload)).toEqual([{ userId: who.userId, noticeId: notice.noticeId, at: done.decidedAt }]);
       expect(sent[0]!.idempotencyKey).toBe(`identity.death_notice.confirmed:${notice.noticeId}`);
       expect(bus.emitted('deathNoticeCreated')[0]!.idempotencyKey).toBe(`identity.death_notice.created:${notice.noticeId}`);
-      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
+      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(0);
     });
 
     it('a publish that fails leaves the row unpublished, for the next run to send again', async () => {
@@ -306,12 +306,14 @@ if (!available) {
       const who = await customer();
       const notice = await record((await operator()).context, who.userId);
       const failing = { publish: async () => Promise.reject(new Error('bus down')) };
-      await expect(relayDeathNoticeEvents({ sql: db.sql, bus: failing, now: () => new Date() })).rejects.toThrow('bus down');
+      await expect(relayDeathNoticeEvents({ sql: db.sql, bus: failing, now: () => new Date('2026-06-01T00:00:00.000Z') })).rejects.toThrow(
+        'bus down',
+      );
       const [row] = await db.sql<Array<{ created_published_at: Date | null }>>`
         SELECT created_published_at FROM death_notices WHERE id = ${notice.noticeId}`;
       expect(row!.created_published_at).toBeNull();
       bus.reset();
-      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
     });
 
     it('one notice whose publish keeps failing does not hold back the others', async () => {
@@ -326,7 +328,9 @@ if (!available) {
           sent.push(payload.noticeId);
         },
       } as unknown as Parameters<typeof relayDeathNoticeEvents>[0]['bus'];
-      await expect(relayDeathNoticeEvents({ sql: db.sql, bus: picky, now: () => new Date() })).rejects.toThrow('rejected');
+      await expect(relayDeathNoticeEvents({ sql: db.sql, bus: picky, now: () => new Date('2026-06-01T00:00:00.000Z') })).rejects.toThrow(
+        'rejected',
+      );
       expect(sent).toEqual([second.noticeId]);
       const rows = await db.sql<Array<{ id: string; published: boolean }>>`
         SELECT id, created_published_at IS NOT NULL AS published FROM death_notices WHERE id IN ${db.sql([first.noticeId, second.noticeId])}`;
