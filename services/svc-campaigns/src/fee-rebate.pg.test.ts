@@ -47,7 +47,7 @@ const A = 'operator-a';
 const B = 'operator-b';
 const ME = '00000000-0000-4000-8000-0000000000a7';
 const FUNDER = '00000000-0000-4000-8000-0000000000c7';
-const HOUR = 3_600_000;
+const BASE_ISO = '2040-01-01T00:00:00.000Z';
 const VENUE = 'test-venue';
 const participants = {
   read: async (userId: string): Promise<CampaignParticipant> => ({
@@ -68,16 +68,16 @@ const definition = (
   name: `TEST fee rebate ${(names += 1)}`,
   type: 'voucher',
   rules: 'TEST fee rebate rules',
-  startsAt: new Date(Date.now() - HOUR).toISOString(),
-  endsAt: new Date(Date.now() + 30 * 24 * HOUR).toISOString(),
+  startsAt: '2020-01-01T00:00:00.000Z',
+  endsAt: '2099-01-01T00:00:00.000Z',
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDC', limit: '10' },
   reward: { asset: 'USDC', amount: face },
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
-  vouchers: { claimBy: new Date(Date.now() + 24 * HOUR).toISOString(), useBy: new Date(Date.now() + 48 * HOUR).toISOString(), feeRebate },
+  vouchers: { claimBy: '2090-01-01T00:00:00.000Z', useBy: '2095-01-01T00:00:00.000Z', feeRebate },
   ...over,
 });
-const campaigns = () => new CampaignService({ sql: db!.sql, timeZone: () => 'UTC', participants });
+const campaigns = () => new CampaignService({ sql: db!.sql, timeZone: () => 'UTC', participants, now: () => new Date(BASE_ISO) });
 async function live(def: CampaignDefinitionInput) {
   const s = campaigns();
   const c = await s.create({ definition: def, actor: A });
@@ -103,7 +103,7 @@ let venue: { fills: CompetitionFill[]; unread: string | null };
 const fills: CompetitionFillSource = {
   async ourFills(_userId, since) {
     if (venue.unread) return { unread: venue.unread };
-    return { venueId: VENUE, asOf: new Date().toISOString(), fills: venue.fills.filter((f) => new Date(f.filledAt) >= since) };
+    return { venueId: VENUE, asOf: BASE_ISO, fills: venue.fills.filter((f) => new Date(f.filledAt) >= since) };
   },
 };
 let fillNo = 0;
@@ -115,7 +115,7 @@ const fill = (builderFee: string, over: Partial<CompetitionFill> = {}): Competit
   notional: '60',
   builderFee,
   feeAsset: 'USDC',
-  filledAt: new Date().toISOString(),
+  filledAt: BASE_ISO,
   ...over,
 });
 
@@ -124,8 +124,9 @@ let saga: PayoutSaga;
 let vouchers: VoucherService;
 let rebates: FeeRebateService;
 
+let seedNo = 0;
 async function seedRewardsEngine(amount: string) {
-  const ref = `seed-${Date.now()}-${Math.random()}`;
+  const ref = `seed-${(seedNo += 1)}`;
   await book.post(recipes.deposit({ userId: FUNDER, assetId: 'USDC', amount: parseAmount(amount), rail: 'test', railRef: ref }));
   await book.post(
     recipes.feeCharge({ chargeId: ref, userId: FUNDER, module: 'trade', mode: 'asset', assetId: 'USDC', amount: parseAmount(amount) }),
@@ -181,8 +182,15 @@ if (!db) {
         rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
       });
       const limits = { perAccount: 100, perAddress: 100, windowSeconds: 3600 };
-      vouchers = new VoucherService({ sql: db.sql, participants, campaigns: campaigns(), saga, attemptLimits: () => limits });
-      rebates = new FeeRebateService({ sql: db.sql, saga, fills, payDecimals: 6 });
+      vouchers = new VoucherService({
+        sql: db.sql,
+        participants,
+        campaigns: campaigns(),
+        saga,
+        attemptLimits: () => limits,
+        now: () => new Date(BASE_ISO),
+      });
+      rebates = new FeeRebateService({ sql: db.sql, saga, fills, payDecimals: 6, now: () => new Date(BASE_ISO) });
       venue = { fills: [], unread: null };
       await seedRewardsEngine('5');
     });
@@ -204,7 +212,7 @@ if (!db) {
       await claimed();
       const first = fill('0.0024');
       venue.fills.push(first);
-      expect(await rebates.accrueFor(ME, new Date(Date.now() - HOUR))).toHaveLength(1);
+      expect(await rebates.accrueFor(ME, new Date('2020-01-01T00:00:00.000Z'))).toHaveLength(1);
       await Promise.all([rebates.tick(), rebates.tick()]);
       await rebates.tick();
       let [v] = await mine();
@@ -227,7 +235,7 @@ if (!db) {
         [3, '0.0006', 'owed'],
       ]);
       for (const a of v!.feeRebate!.accruals) {
-        expect(Date.parse(a.payableAt)).toBeGreaterThan(Date.now() + 3590_000);
+        expect(Date.parse(a.payableAt)).toBeGreaterThan(Date.parse(first.filledAt) + 3590_000);
       }
       await invariant();
     });
@@ -235,12 +243,12 @@ if (!db) {
     it('#5 a fill before the claim, after the use-by or in another asset accrues nothing; a rebate that rounds to nothing accrues nothing', async () => {
       await claimed({ rebateBps: 1, delaySeconds: 0 });
       venue.fills.push(
-        fill('5', { filledAt: new Date(Date.now() - 2 * HOUR).toISOString() }),
-        fill('5', { filledAt: new Date(Date.now() + 72 * HOUR).toISOString() }),
+        fill('5', { filledAt: '2020-01-01T00:00:00.000Z' }),
+        fill('5', { filledAt: '2096-01-01T00:00:00.000Z' }),
         fill('5', { feeAsset: 'BTC' }),
         fill('0.00001'),
       );
-      await rebates.accrueFor(ME, new Date(Date.now() - 3 * HOUR));
+      await rebates.accrueFor(ME, new Date('2019-01-01T00:00:00.000Z'));
       const [v] = await mine();
       expect(v!.feeRebate!.accruals).toEqual([]);
       await invariant();
@@ -279,10 +287,10 @@ if (!db) {
       const [v] = await mine();
       const key = v!.redemptions[0]!.reward.rewardKey;
       const [held] = await db.sql<{ hold_until: Date }[]>`SELECT hold_until FROM campaigns.reward_intents WHERE reward_key = ${key}`;
-      expect(held!.hold_until.getTime()).toBeGreaterThan(Date.now());
+      expect(held!.hold_until.getTime()).toBeGreaterThan(Date.parse(v!.claimedAt!));
       const aged = await ageReward(db.sql)(key, 601_000);
       expect(aged).toMatchObject({ state: 'owed' });
-      expect(Date.parse(aged!.holdUntil!)).toBeLessThan(Date.now());
+      expect(Date.parse(aged!.holdUntil!)).toBeLessThan(Date.parse(v!.claimedAt!));
       await saga.reconcile();
       expect((await mine())[0]!.redemptions[0]!.reward.state).toBe('owed');
       await invariant();
