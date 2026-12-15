@@ -77,15 +77,16 @@ function livePills(mode: PillMode) {
   });
 }
 
-function ActionPills({ mode }: { mode: PillMode }) {
+function ActionPills({ mode, loading }: { mode: PillMode; loading: boolean }) {
   const { t } = moneyCopy.useCopy();
   const pills = livePills(mode);
   return (
-    <nav data-testid="money-actions" aria-label={t('Actions')}>
+    <nav data-testid="money-actions" inert={loading} aria-label={t('Actions')}>
       <ActionBar
         label={t('Actions')}
         actions={pills.map(({ id, href }) => ({
           id,
+          disabled: loading,
           href,
           label: t(id),
           icon: ({ Buy: 'deposit', Sell: 'withdraw', Convert: 'swap', Send: 'send', Receive: 'money' } as const)[id],
@@ -573,10 +574,17 @@ export default function Portfolio() {
       </div>
     );
   }
-  const hero = loading ? null : (
-    <div data-testid="money-head" className="lt-stack">
+  const hero = (
+    <div data-testid="money-head" className="app-balance-stack">
       {label}
-      {view ? (
+      {loading ? (
+        <>
+          <span aria-hidden="true" className="app-hero app-skel__bar" />
+          <span aria-hidden="true" className="app-skel__bar" />
+          <span aria-hidden="true" className="app-skel__bar" />
+          <span aria-hidden="true" className="app-skel__bar" />
+        </>
+      ) : view ? (
         <Headline view={view} hidden={hideBalances} copy={copy} />
       ) : portfolio.status === 'empty' && !atPartner ? (
         <div data-testid="money-total">
@@ -585,7 +593,7 @@ export default function Portfolio() {
       ) : (
         failure
       )}
-      <NoRateNote currency={displayCurrency} rate={rate} copy={copy} />
+      {!loading && <NoRateNote currency={displayCurrency} rate={rate} copy={copy} />}
     </div>
   );
 
@@ -685,27 +693,29 @@ export default function Portfolio() {
 
   return (
     <UnitContext.Provider value={unit}>
-      <div data-testid="if-money" data-source={view?.source ?? undefined} data-unit={unit.code}>
+      <div data-testid="if-money" aria-busy={loading || undefined} data-source={view?.source ?? undefined} data-unit={unit.code}>
         <AppScope>
           <h1 className="app-sr">{t('Money')}</h1>
-          {loading ? (
-            <Skel rows={5} label={t('Money')} />
-          ) : (
-            <div className="app-statement">
-              <HeroBalance label={copyText('rooms.balance')} masked={hideBalances}>
-                {hero}
-                <ActionPills mode={mode} />
-              </HeroBalance>
-              <aside className="lt-stack">
-                {scoped || (accounts.status === 'ready' && accounts.data.length > 0) ? (
-                  <PickSelect label={t('Accounts shown')} value={scope} onChange={setScope} options={scopeOptions} />
-                ) : null}
-                {view && portfolio.status !== 'empty' && <AllocationBar rows={view.rows} />}
-                {watching}
-              </aside>
-              <div className="lt-stack">{body}</div>
-            </div>
-          )}
+          <div className="app-statement">
+            <HeroBalance label={copyText('rooms.balance')} masked={hideBalances}>
+              {hero}
+              <ActionPills mode={mode} loading={loading} />
+            </HeroBalance>
+            {loading ? (
+              <Skel rows={5} label={t('Money')} />
+            ) : (
+              <>
+                <aside className="lt-stack">
+                  {scoped || (accounts.status === 'ready' && accounts.data.length > 0) ? (
+                    <PickSelect label={t('Accounts shown')} value={scope} onChange={setScope} options={scopeOptions} />
+                  ) : null}
+                  {view && portfolio.status !== 'empty' && <AllocationBar rows={view.rows} />}
+                  {watching}
+                </aside>
+                <div className="lt-stack">{body}</div>
+              </>
+            )}
+          </div>
         </AppScope>
       </div>
     </UnitContext.Provider>

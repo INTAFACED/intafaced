@@ -219,7 +219,7 @@ export function Shell({
           )}
           {!guest && (
             <nav aria-label={labels.nav ?? 'App'}>
-              {TABS.filter((t) => widgets || t.id !== 'trade').map((t) => (
+              {TABS.map((t) => (
                 <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
                   {t.label}
                 </a>
@@ -246,12 +246,6 @@ export function Shell({
           ) : (
             <>
               {bellKey}
-              {!widgets && (
-                <Key variant="lime" href={links.trade}>
-                  <Icon name="trade" small />
-                  Trade
-                </Key>
-              )}
               {avatar}
             </>
           )}

@@ -10,6 +10,15 @@ describe('one number part', () => {
     expect(num.moneyChange('-0.001', '-0.1234')).toBe('−<$0.01 (−12.34%)');
     expect(['1234.5', '0.004', '0'].map((v) => num.cents(v))).toEqual(['1,234.50', '<0.01', '0.00']);
     expect(num.money(null)).toBe('—');
+    expect(['0.61725', '0.000001', '-0.000001', '0.5', '0', '1.205', null].map(num.holdingUsd)).toEqual([
+      '$0.6173',
+      '<$0.0001',
+      '−<$0.0001',
+      '$0.50',
+      '$0.00',
+      '$1.21',
+      '—',
+    ]);
   });
 
   // Catches: a cheap coin priced in cents, so $0.00001234 reads $0.00 and its price looks like nothing, or a day's traded value

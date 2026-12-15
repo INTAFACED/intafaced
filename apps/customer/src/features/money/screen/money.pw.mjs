@@ -146,16 +146,7 @@ const heroText = (page) =>
     return figure.trim();
   });
 const token = (page, name) =>
-  page.evaluate((n) => parseFloat(getComputedStyle(document.querySelector('.lt-room')).getPropertyValue(n)), name);
-const tokenColour = (page, name) =>
-  page.evaluate((n) => {
-    const probe = document.createElement('span');
-    probe.style.color = `var(${n})`;
-    document.body.append(probe);
-    const colour = getComputedStyle(probe).color;
-    probe.remove();
-    return colour;
-  }, name);
+  page.evaluate((n) => parseFloat(getComputedStyle(document.querySelector('[data-system="app"]')).getPropertyValue(n)), name);
 const appRow = async (page) =>
   parseFloat(
     await page
@@ -175,7 +166,6 @@ const appColour = (page, name) =>
       probe.remove();
       return colour;
     }, name);
-const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 const rowHeight = (page) => token(page, '--lit-row-h');
 const expectHero = (page, text) => expect.poll(() => heroText(page).catch(() => null), { timeout: 7000 }).toBe(text);
 const texts = (locator) => locator.evaluateAll((nodes) => nodes.map((node) => node.textContent.trim().replace(/\s+/g, ' ')));
@@ -218,35 +208,36 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
     'Not counted: ZED',
   );
 
-  expect(await texts(page.locator('[data-testid="money-actions"] > *'))).toEqual(['Buy', 'Sell', 'Convert', 'Send', 'Receive']);
-  expect(await page.getByTestId('money-actions').locator('a[data-variant="primary"]').count()).toBe(1);
+  expect(await texts(page.getByTestId('money-actions').getByRole('link'))).toEqual(['Buy', 'Sell', 'Convert', 'Send', 'Receive']);
+  await expect(page.getByTestId('money-actions').locator('a.app-act--lime')).toHaveText(['Buy']);
   await expect(page.getByTestId('money-actions').locator('a').nth(0)).toHaveAttribute('href', '/trade/buy?side=buy');
   await expect(page.getByTestId('money-actions').locator('a').nth(1)).toHaveAttribute('href', '/trade/buy?side=sell');
   for (const height of await page
     .getByTestId('money-actions')
     .locator('a')
     .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height))))
-    expect(height).toBe(await token(page, '--lit-control-h'));
+    expect(height).toBe(72);
 
-  const bar = page.getByTestId('money-alloc').locator('.lt-parts-bar');
-  expect(Math.round((await bar.boundingBox()).height)).toBe(Math.round(0.65625 * (await rem(page))));
+  const bar = page.getByTestId('money-alloc').locator('.app-split__bar');
+  expect(Math.round((await bar.boundingBox()).height)).toBe(await token(page, '--app-bar-split'));
   expect(await texts(page.getByTestId('money-alloc__legend').locator('li'))).toEqual([
     'BTC54.33%',
     'USDT32.85%',
     'ETH12.82%',
     'DOGE<0.01%',
   ]);
-  expect(await bar.locator('span').count()).toBe(4);
+  await expect(bar.locator('i')).toHaveCount(4);
+  expect(await bar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
   await expect(page.getByTestId('money-alloc').locator('table')).toContainText('Share of your total');
 
   await expect(page.locator('#cash [data-testid="money-card__head"]')).toContainText('Cash');
   await expect(page.locator('#cash [data-testid="money-card__head"]')).toContainText('$4,100.00');
   await expect(page.locator('#crypto [data-testid="money-card__head"]')).toContainText('Crypto');
   await expect(page.locator('#crypto [data-testid="money-card__head"]')).toContainText('$8,381.91');
-  expect(await texts(page.locator('#cash tbody tr [data-testid="money-coin__text"]'))).toEqual(['USDT· 32.8%Tether']);
+  expect(await texts(page.locator('#cash tbody tr [data-testid="money-coin__text"]'))).toEqual(['USDT· 32.85%Tether']);
   expect(await texts(page.locator('#crypto > [data-testid="money-table"] tbody tr [data-testid="money-coin__text"]'))).toEqual([
-    'BTC· 54.3%Bitcoin',
-    'ETH· 12.8%Ethereum',
+    'BTC· 54.33%Bitcoin',
+    'ETH· 12.82%Ethereum',
     'ZED',
   ]);
   const btc = page.locator('#crypto tr[data-asset="BTC"]');
@@ -307,7 +298,7 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
     await page
       .locator('[data-slot="hero-number"] [data-slot="money"]')
       .evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('28px/34px');
+  ).toBe('64px/69.12px');
 
   expect(await root.innerText()).not.toMatch(forbidden);
   for (const value of await texts(page.locator('[data-slot="money"]:not([data-size])')))
@@ -321,7 +312,7 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
   await page.mouse.move(0, 0);
 
   await page.getByTestId('harness-bar').locator('a').last().focus();
-  const ring = await tokenColour(page, '--lit-focus');
+  const ring = await appColour(page, '--app-focus');
   const path = [];
   for (let step = 0; step < 40; step++) {
     await page.keyboard.press('Tab');
@@ -398,8 +389,8 @@ test('an older bank without the summary: falls back to the data layer and shows 
   await expect(page.getByTestId('money-change').locator('.lit-change')).toHaveAttribute('data-dir', 'up');
   await expect(page.getByTestId('money-change')).toContainText('Today, from price moves');
   expect(await texts(page.locator('#crypto > [data-testid="money-table"] tbody tr [data-testid="money-coin__text"]'))).toEqual([
-    'BTC· 54.3%Bitcoin',
-    'ETH· 12.8%Ethereum',
+    'BTC· 54.33%Bitcoin',
+    'ETH· 12.82%Ethereum',
   ]);
   expect(api.calls('rest:account/balance').length).toBeGreaterThan(0);
   await snap(page, 'portfolio-fallback-1440x900');
@@ -430,7 +421,7 @@ test('prices down: the bank refusal reads in plain words, with no fallback guess
   const text = await page.getByTestId('if-money').innerText();
   expect(text).not.toMatch(forbidden);
   expect(text).not.toContain('bank.prices_unavailable');
-  expect(await texts(page.locator('[data-testid="money-actions"] > *'))).toEqual(['Receive']);
+  expect(await texts(page.getByTestId('money-actions').getByRole('link'))).toEqual(['Receive']);
   expect(api.calls('rest:account/balance')).toHaveLength(0);
   await shootBoth(page, 'portfolio-refused');
 });
@@ -481,24 +472,41 @@ test('not verified yet: the balance card says to verify with its reference, and 
 test('loading shows final-size skeletons and nothing moves when data arrives', async ({ page }) => {
   const api = await mock(page, { bank: { 'portfolio.summary': null, 'spaces.list': null } });
   await open(page);
-  const room = page.locator('.lt-room');
+  const room = page.getByTestId('if-money');
   await expect(room).toHaveAttribute('aria-busy', 'true');
-  const heroGhost = page.locator('[data-region="hero"] .lt-ghost[data-ghost="figure"][data-busy]');
+  const balance = room.getByRole('region', { name: 'Balance', exact: true });
+  const heroGhost = balance.locator('.app-hero.app-skel__bar');
   await expect(heroGhost).toBeVisible();
-  const hero = await heroGhost.locator('.lt-ghost-item').boundingBox();
-  expect(Math.round(hero.height)).toBe(Math.round((await token(page, '--lit-type-hero-size')) * 1.6));
-  const keys = await page
-    .locator('[data-region="actions"] .lt-ghost[data-ghost="keys"] .lt-ghost-item')
-    .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)));
-  expect(keys.length).toBeGreaterThan(0);
-  for (const height of keys) expect(height).toBe(await token(page, '--lit-control-h'));
+  const hero = await heroGhost.boundingBox();
+  expect(Math.round(hero.height)).toBe(69);
+  const actions = page.getByTestId('money-actions');
+  await expect(actions).toHaveAttribute('inert', '');
+  const keyBoxes = () =>
+    actions.locator('.app-actionbar > *').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round);
+      }),
+    );
+  const keys = await keyBoxes();
+  expect(keys).toHaveLength(5);
+  for (const [, , width, height] of keys) {
+    expect(width).toBeGreaterThanOrEqual(44);
+    expect(height).toBe(72);
+  }
   await expect(page.locator('[data-slot="hero-number"]')).toHaveCount(0);
-  const before = await page.locator('[data-region="hero"]').boundingBox();
+  const before = await balance.boundingBox();
   await shootBoth(page, 'portfolio-loading');
   await api.release();
   await expectHero(page, '$12,481.91');
   await expect(room).not.toHaveAttribute('aria-busy', 'true');
-  const after = await page.locator('[data-region="hero"]').boundingBox();
+  await expect(actions).not.toHaveAttribute('inert', '');
+  await expect(actions.getByRole('link')).toHaveCount(5);
+  expect(await keyBoxes()).toEqual(keys);
+  const amount = await balance.locator('[data-slot="hero-figure"]').boundingBox();
+  expect(Math.round(amount.y)).toBe(Math.round(hero.y));
+  expect(Math.round(amount.height)).toBe(Math.round(hero.height));
+  const after = await balance.boundingBox();
   expect(Math.round(after.y)).toBe(Math.round(before.y));
   expect(Math.round(after.height)).toBe(Math.round(before.height));
   expect(Math.round(after.x)).toBe(Math.round(before.x));
@@ -513,7 +521,7 @@ test('an account with nothing in it: zero is right here, and there is a way forw
   await expect(block).toContainText('You don’t hold anything yet.');
   await expect(block.locator('a')).toHaveText('Buy crypto');
   await expect(block.locator('a')).toHaveAttribute('href', '/trade/buy?side=buy');
-  expect(await texts(page.locator('[data-testid="money-actions"] > *'))).toEqual(['Receive']);
+  expect(await texts(page.getByTestId('money-actions').getByRole('link'))).toEqual(['Receive']);
   await expect(page.locator('#cash')).toHaveCount(0);
   await shootBoth(page, 'portfolio-empty');
 });
@@ -668,7 +676,7 @@ test('Money: Available and In orders columns, the kit rows and the kit hero (cri
     await page
       .locator('[data-slot="hero-number"] [data-slot="money"]')
       .evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('28px/34px');
+  ).toBe('64px/69.12px');
   expect(await seen(page.locator('#crypto > [data-testid="money-table"] thead th'))).toEqual([
     'Coin',
     'Amount',

@@ -45,5 +45,5 @@ export const UnitContext = createContext<ValueUnit>(USD_UNIT);
 
 export function useValueText(): (usd: string | null) => string | null {
   const unit = useContext(UnitContext);
-  return (usd) => valueText(unit, usd, num.money);
+  return (usd) => valueText(unit, usd, num.holdingUsd);
 }

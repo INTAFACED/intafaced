@@ -152,6 +152,23 @@ dialog.app-plane--glass,
 .app-wealth {
   gap: var(--app-sp-3);
 }
+.app-balance-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(var(--app-sp-5), auto);
+  align-items: center;
+  gap: var(--app-sp-2);
+}
+.app-balance-stack .app-hero.app-skel__bar {
+  block-size: 1lh;
+}
+[inert] > .app-actionbar > button:disabled {
+  background: var(--app-e2);
+  box-shadow: none;
+}
+[inert] > .app-actionbar > button > * {
+  visibility: hidden;
+}
 .app-amount {
   --app-t-hero: var(--app-balance-size);
   --app-lh-hero: 1.08;

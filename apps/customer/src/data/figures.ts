@@ -21,10 +21,11 @@ const read = (value: Maybe, show: (parsed: Scaled) => string) => {
   return parsed === null ? UNKNOWN : show(parsed);
 };
 
-function dollars(value: Scaled, plus: boolean): string {
-  const cents = roundScaled(abs(value), 2);
-  const small = cents === 0n && value !== 0n;
-  const text = formatMoney(toFixedString(small ? CENT : cents, 2), 'USD', displayLocale(), { minFractionDigits: 2, maxFractionDigits: 2 });
+function dollars(value: Scaled, plus: boolean, places: 2 | 4 = 2): string {
+  const rounded = roundScaled(abs(value), places);
+  const small = rounded === 0n && value !== 0n;
+  const amount = small ? SCALE / 10n ** BigInt(places) : rounded;
+  const text = formatMoney(toFixedString(amount, places), 'USD', displayLocale(), { minFractionDigits: 2, maxFractionDigits: places });
   return `${sign(value, plus)}${small ? '<' : ''}${text}`;
 }
 
@@ -80,6 +81,7 @@ export const pricePlaces = (value: Maybe): number => {
   return parsed === null ? PRICE_PLACES : placesOfPrice(parsed);
 };
 export const num = {
+  holdingUsd: (value: Maybe) => read(value, (v) => dollars(v, false, abs(v) < SCALE ? 4 : 2)),
   money: (value: Maybe) => read(value, (v) => dollars(v, false)),
   cents: (value: Maybe) =>
     read(value, (v) => {

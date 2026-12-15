@@ -1772,7 +1772,7 @@ dialog.app-sheet::backdrop {
   block-size: var(--app-bar-split);
 }
 .app-split__bar i {
-  flex: 0 0 var(--app-share);
+  flex: 0 1 var(--app-share);
   border-radius: var(--app-r-mark);
   background: var(--app-text-1);
 }
