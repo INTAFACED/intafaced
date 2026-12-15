@@ -48,10 +48,6 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     // recorded into it, for the address the file's wallet signs as.
     withSettings(hl, () => restartWithSetting('trade', SWITCH, value));
   });
-  // Live only: the account's arrivals asked for outright, before any write. The balance watch asks for them only when the
-  // account's totals moved since its last read, and every live file trades one account on one stack, so a file that reads
-  // it unmoved records none while its replay, on a fresh stack, asks at once.
-  if (value === 'hl-testnet') test.beforeAll(async () => void (await venueRecord(trader, '/arrivals')));
   test.afterAll(async () => {
     test.setTimeout(240_000);
     // A replayed file fails on every request its recording had no answer for, by its key, even one no step checked,
