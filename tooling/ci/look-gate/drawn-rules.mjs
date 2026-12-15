@@ -1,3 +1,37 @@
+export function readHeadings({ root = 'main' } = {}) {
+  const scope = document.querySelector(root);
+  if (!scope) return [];
+  const away = '[role=dialog],[role=menu],[role=listbox],dialog,[aria-hidden=true],[inert],.app-sheet,.sheet';
+  const seen = (e) => {
+    if (e.closest(away) || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    const r = e.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  };
+  const clean = (s) => (s ?? '').replace(/\s+/g, ' ').trim();
+  const textsIn = (e) => {
+    const out = [];
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.textContent.trim() && seen(n.parentElement)) out.push(n);
+    return out;
+  };
+  const all = (s, e = scope) => [...e.querySelectorAll(s)].filter(seen);
+  const title = (h) => {
+    const c = h.cloneNode(true);
+    for (const n of c.querySelectorAll('[class*=count],[class*=tag]')) n.remove();
+    return clean(c.textContent);
+  };
+  const HEADING = 'h2,h3,h4,h5,h6,[role=heading],.app-head,.head';
+  const PANEL = '.app-panel,.panel';
+  const inner = (h) => {
+    const panel = h.parentElement.closest(PANEL);
+    return panel !== null && all(HEADING, panel)[0] !== h;
+  };
+  const heads = all(HEADING).filter((h) => !h.parentElement.closest(HEADING) && !inner(h));
+  const bare = all(`${PANEL},section`).filter((p) => !p.querySelector(`h1,${HEADING}`) && !p.parentElement.closest(PANEL));
+  const bareName = (p) => clean(p.getAttribute('aria-label') ?? textsIn(p)[0]?.textContent);
+  return [...new Set([...heads.map(title), ...bare.map(bareName)])].filter(Boolean);
+}
+
 export function readDrawn({ root = 'main' } = {}) {
   const scope = document.querySelector(root);
   if (!scope) return { headings: [], sizes: [], dates: [] };
