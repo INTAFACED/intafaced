@@ -120,8 +120,8 @@ export function AgentsHome({
             {pauseFailed ? <AppFailure result={pauseFailed} /> : null}
           </section>
         </Col>
-        <Col span={8} stack="col">
-          {agents && agents.length > 0 ? (
+        {agents && agents.length > 0 ? (
+          <Col span={12}>
             <Panel
               title={t('heroLabel')}
               count={agents.length}
@@ -129,7 +129,9 @@ export function AgentsHome({
             >
               <YourAgents agents={agents} />
             </Panel>
-          ) : null}
+          </Col>
+        ) : null}
+        <Col span={8} stack="col">
           <AgentsCatalogue
             log={log}
             compareAsked={comparing}
@@ -141,10 +143,10 @@ export function AgentsHome({
         </Col>
         <Col span={4} stack="col">
           <YourAssistant onConnect={() => setSheet({ kind: 'connect' })} />
-          <Templates onPick={(template) => setSheet({ kind: 'new', template })} />
           <Panel title={t('feedTitle')} action={<PanelLink onPress={() => onTab('Activity')}>{t('allActivity')}</PanelLink>}>
             <Feed log={log} reload={reload} agents={agents ?? []} />
           </Panel>
+          <Templates onPick={(template) => setSheet({ kind: 'new', template })} />
         </Col>
       </Grid>
       {sheet?.kind === 'new' ? <NewAgentSheet first={sheet.template} onClose={() => setSheet(null)} /> : null}

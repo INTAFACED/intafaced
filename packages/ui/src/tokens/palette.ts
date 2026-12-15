@@ -1,4 +1,4 @@
-// Customer material. Money and risk have their own ink; desk roles remain independent.
+// Consumer Titanium keeps financial signals separate from chrome and leaves desk roles intact (project-state decision PR #4966).
 export const TITANIUM = {
   page: '#07080A',
   'page-2': '#0A0B0D',

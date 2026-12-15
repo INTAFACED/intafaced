@@ -55,10 +55,7 @@ const requests = () => [
 
 const COMMENTS = {
   [REQUEST.waiting]: () => [
-    [
-      today('10:04'),
-      'Thanks for writing. The deposit landed on the venue at 09:33, and your trading account reads 7,520.52 USDC now.\n\nCould you send a screenshot of the screen that showed the old figure? Then we can check why it did not refresh.',
-    ],
+    [today('10:04'), 'Your deposit arrived at 09:33. Trading balance: 7,520.52 USDC.\n\nWhich screen still shows the previous balance?'],
   ],
   [REQUEST.solved]: () => [
     [

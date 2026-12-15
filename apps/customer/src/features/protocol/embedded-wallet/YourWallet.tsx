@@ -145,7 +145,7 @@ export function YourWallet({
           <ChoiceRow name="wallet" value="create" checked={!choosing} sub={t('cardNoSeed')} onChoose={() => setChoosing(false)}>
             {t('create')}
           </ChoiceRow>
-          <ChoiceRow name="wallet" value="own" checked={choosing} sub={t('cardOwnSub')} onChoose={() => setChoosing(true)}>
+          <ChoiceRow name="wallet" value="own" checked={choosing} onChoose={() => setChoosing(true)}>
             {t('cardOwn')}
           </ChoiceRow>
         </div>

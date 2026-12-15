@@ -86,7 +86,7 @@ export function GetBackInCard({
   );
   return (
     <section
-      className="app-plane app-plane--glass app-gbi__card"
+      className="app-plane app-plane--solid app-gbi__card"
       data-focus-sheet="v2-solid"
       aria-labelledby={heading}
       id={id}

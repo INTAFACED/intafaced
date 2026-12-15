@@ -45,7 +45,7 @@ export function Panel({
   );
   return (
     <section
-      className={surface === 'ledger' ? 'app-panel app-ledger-list' : 'app-panel'}
+      className={surface === 'ledger' ? 'app-ledger-list' : 'app-panel'}
       id={id}
       data-testid={testId}
       aria-label={headingId === undefined ? label : undefined}

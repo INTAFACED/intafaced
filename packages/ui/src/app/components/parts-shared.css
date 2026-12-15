@@ -995,10 +995,14 @@ select.app-field__in {
   block-size: var(--app-hit);
 }
 /* a heading that opens more: it reads as the heading, and a press opens what it names */
+.app-key--head,
+.app-panel__head > .app-head > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--app-hit);
+}
 .app-key--head {
-  display: inline;
   block-size: auto;
-  min-block-size: 0;
   padding: 0;
   font: inherit;
   color: inherit;

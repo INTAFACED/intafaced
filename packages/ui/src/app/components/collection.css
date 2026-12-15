@@ -19,7 +19,7 @@
 .app-canvas .app-search {
   border-radius: var(--app-r-round);
   background: var(--app-veil);
-  box-shadow: inset 0 0 0 var(--app-hairline) var(--app-glass-edge);
+  box-shadow: var(--app-hair-inset-edge);
 }
 .app-canvas > .app-tabbar,
 .app-plane--glass,
@@ -48,6 +48,12 @@ dialog.app-plane--glass,
 .app-plane {
   border-radius: var(--app-r-sheet);
   color: var(--app-text-1);
+}
+/* A modal owns the foreground. Don't composite a third lens behind it. */
+body:has(.finder-portal, dialog[open], [aria-modal='true']) .app-canvas > .app-tabbar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--app-raised);
 }
 .app-actionbar {
   display: grid;
@@ -153,6 +159,9 @@ dialog.app-plane--glass,
   letter-spacing: var(--app-balance-track);
   font-weight: var(--app-w-strong);
   overflow-wrap: anywhere;
+}
+.app-amount .app-hero + .app-balance__change {
+  padding-block-start: var(--app-sp-1);
 }
 .app-amount .app-hero__cents,
 .app-amount [data-slot='hero-figure'] > span {

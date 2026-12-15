@@ -6,7 +6,7 @@ import type { ApiClient, ApiResult } from '../../shared/api';
 import { defineCopy } from '../../shared/i18n';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
-import { Failure } from './kit-parts';
+import { Failure } from '../../shared/app-feedback';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../shared/time';
 
@@ -99,17 +99,14 @@ export function ApiKeysCallLog({ keys }: { keys: readonly ApiKeyRecord[] }) {
               <li key={call.requestId}>
                 <Row
                   lead={<Icon name="code" small />}
-                  name={
+                  name={<bdi lang="und">{call.keyName}</bdi>}
+                  sub={
                     <code lang="und">
                       {call.method} {call.path}
                     </code>
                   }
-                  sub={
-                    <>
-                      <bdi lang="und">{call.keyName}</bdi> · <time dateTime={call.at}>{stamp(call.at, timeZone, Date.now(), true)}</time>
-                    </>
-                  }
-                  trailing={
+                  note={<time dateTime={call.at}>{stamp(call.at, timeZone, Date.now(), true)}</time>}
+                  value={
                     call.status < 400 ? (
                       <StatusWord tone="done">{t('done')}</StatusWord>
                     ) : call.status === 429 ? (

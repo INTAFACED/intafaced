@@ -1642,10 +1642,13 @@ dialog.app-sheet::backdrop {
 }
 .app-tradesheet__entry .app-chips--quick {
   flex-wrap: wrap;
+  row-gap: var(--app-sp-4);
 }
 /* the limit's words open the quote desk and the questions: words first, so they keep the line's own look */
 .app-textkey {
   position: relative;
+  min-block-size: var(--app-hit);
+  min-inline-size: var(--app-hit);
   padding: 0;
   border: 0;
   background: transparent;
@@ -1710,7 +1713,7 @@ dialog.app-sheet::backdrop {
 }
 .app-swapkey > .app-key {
   background: var(--app-e2);
-  box-shadow: var(--app-e2-depth);
+  box-shadow: var(--app-hair-inset-edge), var(--app-e2-depth);
   color: var(--app-text-1);
 }
 

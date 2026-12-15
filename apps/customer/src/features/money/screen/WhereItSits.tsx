@@ -41,8 +41,8 @@ import { VALUATION_REFRESH_MS, usePartnerStanding, useStanding, venueTotals, typ
 import { collateralPar, type Standing, type ValuedPart } from './standing';
 import type { MoneyView } from './portfolio-source';
 import { StandingTotal } from './StandingTotal';
-import { ChangeLine, Shown, signOf } from './money-parts';
-import { marketName, num } from './deps';
+import { Shown, signOf } from './money-parts';
+import { besideArrow, marketName, num } from './deps';
 import { WhereTiles } from './WhereTiles';
 import { ValuationNote } from './ValuationNote';
 import { Movers, spokenOf } from './Movers';
@@ -330,7 +330,7 @@ function Read({
           renderHeadline={(balance, details) => (
             <>
               <HeroBalance label={t('Total title')} masked={hideBalances}>
-                <div>
+                <div className="app-balance">
                   <div className="app-balance__label">
                     <h2 id="assets-total-title" className="app-label app-t2">
                       {t('Total title')}
@@ -557,15 +557,25 @@ function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
       : view.source === 'derived'
         ? money.t('Today, from price moves')
         : money.t('Today');
+  const sign = signOf(view.change24hUsd);
+  const spoken = spokenOf(money);
+  const text = num.moneyChange(view.change24hUsd, view.change24hPct);
+  const toneClass = hidden || sign === 'flat' ? '' : sign === 'up' ? ' app-gain' : ' app-down';
+  const arrow = hidden || sign === 'flat' ? '' : sign === 'up' ? '▲ ' : '▼ ';
   return (
     <span data-testid="assets-change">
-      <ChangeLine
-        text={num.moneyChange(view.change24hUsd, view.change24hPct)}
-        sign={signOf(view.change24hUsd)}
-        hidden={hidden}
-        spoken={spokenOf(money)}
-      />{' '}
-      {label}
+      <span data-slot="change-text" className={`app-num${toneClass}`} dir="ltr">
+        {!hidden && spoken[sign] ? <span className="app-sr">{spoken[sign]} </span> : null}
+        {hidden ? (
+          '••••'
+        ) : (
+          <>
+            <span aria-hidden="true">{arrow}</span>
+            {besideArrow(text)}
+          </>
+        )}
+      </span>{' '}
+      <span className="app-balance__when">{label}</span>
     </span>
   );
 }

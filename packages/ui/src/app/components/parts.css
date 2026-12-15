@@ -331,7 +331,7 @@ button.app-avatar {
 }
 
 /* ── panel ── */
-.app-panel:where(:not(.app-ledger-list)) {
+.app-panel {
   background: var(--app-e1);
   border-radius: var(--app-r-panel);
   box-shadow: var(--app-e1-depth);
@@ -727,14 +727,16 @@ button.app-avatar {
 }
 .app-balance__label {
   display: flex;
+  min-block-size: var(--app-hit);
   align-items: center;
   gap: var(--app-sp-2);
   font-size: var(--app-t-label);
   color: var(--app-text-2);
 }
 .app-balance__label .app-iconkey {
-  inline-size: var(--app-mark-s);
-  block-size: var(--app-mark-s);
+  z-index: 1;
+  inline-size: var(--app-hit);
+  block-size: var(--app-hit);
 }
 .app-balance__change {
   font-size: var(--app-t-label);
@@ -937,6 +939,7 @@ button.app-avatar {
   box-shadow: var(--app-metal-depth);
 }
 .app-metal--press {
+  box-shadow: var(--app-hair-inset-edge), var(--app-metal-depth);
   inline-size: 100%;
   border: 0;
   text-align: start;

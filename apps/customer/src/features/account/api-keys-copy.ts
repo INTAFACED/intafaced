@@ -25,8 +25,9 @@ const messages = {
   capFull: 'This account holds as many keys as it may. Revoke one to make another.',
   empty: 'You have no API keys.',
   appsTitle: 'Connected apps',
-  appsEmpty:
-    'No connected apps. This platform gives no outside app access to an account, so there is none to remove. Your own programs use the API keys on this page.',
+  appsEmpty: 'No connected apps.',
+  outsideApps: 'This platform gives no outside app access to an account, so there is none to remove.',
+  ownPrograms: 'Your own programs use API keys.',
   loading: 'Reading your keys',
   colName: 'Name',
   colPrefix: 'Prefix',

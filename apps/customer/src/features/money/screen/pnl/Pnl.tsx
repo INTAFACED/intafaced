@@ -1402,9 +1402,14 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const methodCard = (
     <Card label={t('Matching method')} title={t('Method')} count={method === null ? undefined : t(METHOD_COPY[method])}>
       <MethodSwitch method={method} onChange={pick} copy={copy} />
-      <p data-testid="money-note" className="app-pline">
-        {t('Pnl method rule')}
-      </p>
+      <details className="app-moneyfold">
+        <summary>{t('Pnl basis details')}</summary>
+        <div>
+          <p data-testid="money-note">{t('Pnl method rule')}</p>
+          <p>{t('Pnl buy fees')}</p>
+          <p>{t('Pnl missing result')}</p>
+        </div>
+      </details>
       <p data-testid="money-note" className="app-pline" data-indicator="true">
         {t('Pnl indicator label')}
       </p>

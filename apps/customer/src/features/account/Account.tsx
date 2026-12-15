@@ -18,6 +18,7 @@ import {
   StatusWord,
   TextField,
 } from '@intafaced/ui/app';
+import { dates } from '../../data';
 import { AppScope } from '../../shared/app-system';
 import { useFailureWords } from '../../shared/failure-words';
 import { useFocusTrap } from '../../shared/focus-trap';
@@ -53,7 +54,6 @@ import { accountScreenCopy } from './screen/copy';
 import { AppPanel, HelpPanel, ProfilePanel, SecurityPanel, SettingsPanel, SignOut, ToolsPanel, useVerificationLevel } from './screen/hub';
 import { useIdentity } from '../pay';
 import { featureById } from '../../app/feature-registry';
-import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { IDENTITY_SUB_ACCOUNTS_CREATE, IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
 import { callAs } from '../../shared/api';
@@ -138,7 +138,7 @@ function CopyButton({ value, label }: { value: string; label?: string }) {
       <Key variant="line" aria-label={label ?? t('Copy account ID')} onClick={() => void copyValue()}>
         {state === 'done' ? t('Copied') : t('Copy')}
       </Key>
-      <span className="lt-sr" role="status">
+      <span className="app-sr" role="status">
         {state === 'done' ? t('Copied') : state === 'failed' ? t('Copy failed') : ''}
       </span>
     </>
@@ -441,7 +441,10 @@ export function Account() {
                   }
                 >
                   <PLine>
-                    <Copy k="boundary" /> <Copy k="window" params={{ limit }} />
+                    <Copy k="boundary" />
+                  </PLine>
+                  <PLine>
+                    <Copy k="window" params={{ limit }} />
                   </PLine>
                   {resource.status === 'loading' ? (
                     <Skel rows={2} />
@@ -489,7 +492,7 @@ export function Account() {
                             )}
                             <PLine>
                               <time data-testid="subaccounts__ref" className="app-mono" dateTime={row.createdAt} lang={requestedLocale}>
-                                {t('created', { time: stamp(row.createdAt, timeZone) })}
+                                {t('created', { time: dates.stamp(row.createdAt, timeZone) })}
                               </time>
                             </PLine>
                             {row.revoked && <PLine>{t('noAction')}</PLine>}

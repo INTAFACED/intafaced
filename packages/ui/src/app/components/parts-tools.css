@@ -372,17 +372,16 @@
   min-inline-size: 0;
 }
 .app-gainbars i {
+  background: currentColor;
   position: absolute;
   inset-inline: 0;
   border-radius: var(--app-r-bar);
 }
-.app-gainbars__up {
+.app-gainbars .app-gain {
   inset-block-end: calc(100% - var(--app-zero, 50%));
-  background: var(--app-gain);
 }
-.app-gainbars__down {
+.app-gainbars .app-down {
   inset-block-start: var(--app-zero, 50%);
-  background: var(--app-down);
 }
 .app-feepaid__fig {
   font-size: var(--app-t-head);
@@ -1092,6 +1091,14 @@ dialog.app-sheet .app-sheet__body > p {
   }
   .app-agenthero .app-figs[data-count='4'] {
     --app-n: 4;
+  }
+  .app-agenttable {
+    overflow-x: auto;
+  }
+  .app-agenttable .app-table th,
+  .app-agenttable .app-table td.app-table__l {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .app-agenttable .app-table :is(th, td):not(:first-child) {
     padding-inline-start: var(--app-sp-2);

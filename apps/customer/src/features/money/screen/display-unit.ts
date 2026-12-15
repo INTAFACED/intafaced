@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { dec, fmtUsd, toFixedString } from './deps';
+import { dec, num, toFixedString } from './deps';
 
 export type ValueUnit = { code: 'USD' } | { code: 'BTC'; priceUsd: string };
 
@@ -45,5 +45,5 @@ export const UnitContext = createContext<ValueUnit>(USD_UNIT);
 
 export function useValueText(): (usd: string | null) => string | null {
   const unit = useContext(UnitContext);
-  return (usd) => valueText(unit, usd, fmtUsd);
+  return (usd) => valueText(unit, usd, num.money);
 }

@@ -1,6 +1,7 @@
 import { useCommandValue } from '../../../shared/command-values';
 import type { ReactNode } from 'react';
-import { Fold, Tag, heldStateOf, totalFreshness, useFreshnessClock, type HeldState } from '@intafaced/ui/lit';
+import { Tag } from '@intafaced/ui/app';
+import { heldStateOf, totalFreshness, useFreshnessClock, type HeldState } from '@intafaced/ui';
 import type { UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
 import { useAsOfText } from '../../trade';
 import { STANDING_STALE_AFTER_MS, type PartId, type Standing, type ValuedPart } from './standing';
@@ -41,8 +42,8 @@ function Held({
   return (
     <span data-slot="held-mark" data-held={state}>
       {word ? (
-        <Tag tone="neutral" data-part="word">
-          {word}
+        <Tag>
+          <span data-part="word">{word}</span>
         </Tag>
       ) : null}
       {time ? (
@@ -211,16 +212,15 @@ export function StandingTotal({
       </>
     );
     const details = (
-      <Fold title={t('Worked out')} data-testid="standing-worked-out">
-        <div className="lt-stack">
-          <div className="lt-stack lt-stack-tight">
-            {foldLead}
-            <PartsLine standing={standing} hidden={hidden} t={t} />
-            {lines}
-          </div>
+      <details className="app-moneyfold" data-testid="standing-worked-out">
+        <summary>{t('Worked out')}</summary>
+        <div>
+          {foldLead}
+          <PartsLine standing={standing} hidden={hidden} t={t} />
+          {lines}
           {foldMore}
         </div>
-      </Fold>
+      </details>
     );
     return (
       <section data-testid={testId} data-standing="" data-face="headline" className="app-statement" aria-label={t('Title')}>

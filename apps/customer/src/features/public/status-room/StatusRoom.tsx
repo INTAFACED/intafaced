@@ -170,7 +170,7 @@ function MarketModes({ load }: { load: Loadable<MarketMode[]> }) {
       action={
         shown ? (
           <span className="app-label app-t3" data-testid="status-modes-asof">
-            {at ? `${copy.t('modesAsOf')} ${whenUtc(at)}` : copy.t('modesAsOfNone')}
+            {at ? <time dateTime={at}>{`${copy.t('modesAsOf')} ${whenUtc(at)}`}</time> : copy.t('modesAsOfNone')}
           </span>
         ) : undefined
       }

@@ -134,10 +134,10 @@ export function StatusHero({
               copy.t('noneWhen')
             ) : (
               <>
-                <span data-testid="status-asof">
-                  {copy.t('pageAsOf')} {whenUtc(page.asOf)}
-                </span>{' '}
-                · {page.overall === 'no_data' ? copy.t('overall_no_data_body') : copy.t('fromLastReading')}
+                <time dateTime={page.asOf} data-testid="status-asof">
+                  {`${copy.t('pageAsOf')} ${whenUtc(page.asOf)}`}
+                </time>
+                {page.overall === 'no_data' && <> · {copy.t('overall_no_data_body')}</>}
               </>
             )}
           </span>

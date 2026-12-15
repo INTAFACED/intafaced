@@ -25,7 +25,7 @@ import {
 import '@intafaced/ui/app/parts-account.css';
 import { AppScope } from '../../shared/app-system';
 import { apiKeysCopy as copy, type ApiKeysPlainKey } from './api-keys-copy';
-import { Failure } from './kit-parts';
+import { Failure } from '../../shared/app-feedback';
 import { capRefusal, changeRefusal, readDeveloperKeys, readKeySubaccounts, revokeDeveloperKey } from './developer-keys-api';
 import { OrgKeys } from './OrgKeys';
 import { ApiVersionPanel } from './ApiVersionPanel';
@@ -152,8 +152,17 @@ function SandboxPanel() {
 function ConnectedApps() {
   const { t } = copy.useCopy();
   return (
-    <Panel title={t('appsTitle')} headingId="api-keys-apps" testId="security__card">
-      <Note name={t('appsEmpty')} />
+    <Panel surface="ledger" title={t('appsTitle')} headingId="api-keys-apps" testId="security__card">
+      <details className="app-keys__choice">
+        <summary className="app-row">
+          <span className="app-row__main">{t('appsEmpty')}</span>
+          <span className="app-row__chev">
+            <Icon name="chev" small />
+          </span>
+        </summary>
+        <PLine>{t('outsideApps')}</PLine>
+        <PLine>{t('ownPrograms')}</PLine>
+      </details>
     </Panel>
   );
 }
@@ -347,13 +356,13 @@ export function ApiKeys() {
       {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
       {resource.status === 'ready' && (
         <>
-          <PLine top>
-            <span id="api-keys-cap-reason" role="status">
-              {resource.data.cap.limit !== null && t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })}
-              {capped === 'capFull' && ' '}
-              {capped && t(capped)}
-            </span>
-          </PLine>
+          <div id="api-keys-cap-reason" role="status">
+            {resource.data.cap.limit !== null && (
+              <PLine top>{t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })}</PLine>
+            )}
+            {capped === 'capFull' && ' '}
+            {capped && <PLine>{t(capped)}</PLine>}
+          </div>
           {keys.length === 0 ? (
             <>
               <Note name={<span role="status">{t('empty')}</span>} />
@@ -375,17 +384,11 @@ export function ApiKeys() {
                         <Row
                           lead={<Icon name={key.kind === 'agent' ? 'agent' : 'key'} small />}
                           name={<bdi lang="und">{key.name}</bdi>}
-                          sub={state === 'stateRevoked' ? <RevokedReason apiKey={key} /> : t(canDoOf(key.scopes))}
+                          sub={<code lang="und">{key.prefix}</code>}
                           href={`/uc/safe/api-keys/${key.id}`}
                           chevron
-                          trailing={
-                            <span className="app-row__end">
-                              <code lang="und" className="app-row__note">
-                                {key.prefix}
-                              </code>
-                              <StatusWord tone={state === 'stateActive' ? 'done' : 'plain'}>{t(state)}</StatusWord>
-                            </span>
-                          }
+                          value={<StatusWord tone={state === 'stateActive' ? 'done' : 'plain'}>{t(state)}</StatusWord>}
+                          note={state === 'stateRevoked' ? <RevokedReason apiKey={key} /> : t(canDoOf(key.scopes))}
                         />
                       </li>
                     );
@@ -497,15 +500,7 @@ export function ApiKeys() {
       <AppScope label={t('title')}>
         <div data-room="api-keys">
           <Grid>
-            <PageHead
-              title={t('title')}
-              words={t('intro')}
-              aside={
-                resource.status === 'ready' && keys.length > 0 && resource.data.cap.limit !== null
-                  ? t('capShort', { live: resource.data.cap.live, limit: resource.data.cap.limit })
-                  : undefined
-              }
-            />
+            <PageHead title={t('title')} />
             {keys.length > 0 ? (
               <>
                 <Col span={8} stack="col">

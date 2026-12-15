@@ -1,7 +1,5 @@
 import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { useEventListener, useWhenSet } from '../../../shared/outside';
-import { Eye, EyeOff } from 'lucide-react';
-import { Button, EmptyState, Fold, RefusalBox, Select } from '@intafaced/ui/lit';
 import { AllocationBar } from './allocation-chart';
 import { assetName, moneyCopy } from './copy';
 import {
@@ -44,7 +42,7 @@ import { fmtCoinPrice } from './price-text';
 import { ValuationNote } from './ValuationNote';
 import { HoldingsChange } from './HoldingsChange';
 import { ChangeLine, HeroTotal, Shown, btcParts, signOf, usdParts } from './money-parts';
-import { Coin, AppScope, Skel, HeroBalance, ActionBar } from '@intafaced/ui/app';
+import { Coin, AppScope, Skel, HeroBalance, ActionBar, Fail, IconKey, Key, Note, PickSelect } from '@intafaced/ui/app';
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-money.css';
 import { PartnerAccount } from './WhereItSits';
@@ -419,19 +417,17 @@ function HoldingsCard({
       </header>
       <CoinTable rows={main} hidden={hidden} markets={markets} copy={copy} head helds={helds} label={title} />
       {folded.length > 0 ? (
-        <Fold
-          data-testid="money-small"
-          title={
-            <>
-              {t('Small balances')}{' '}
-              <span className="lt-hint">
-                {folded.length === 1 ? t('1 coin under $1') : t('{count} coins under $1', { count: folded.length })}
-              </span>
-            </>
-          }
-        >
-          <CoinTable rows={folded} hidden={hidden} markets={markets} copy={copy} head={false} helds={helds} label={t('Small balances')} />
-        </Fold>
+        <details data-testid="money-small" className="app-moneyfold">
+          <summary>
+            {t('Small balances')}{' '}
+            <span className="app-label app-t2">
+              {folded.length === 1 ? t('1 coin under $1') : t('{count} coins under $1', { count: folded.length })}
+            </span>
+          </summary>
+          <div>
+            <CoinTable rows={folded} hidden={hidden} markets={markets} copy={copy} head={false} helds={helds} label={t('Small balances')} />
+          </div>
+        </details>
       ) : null}
       {note ? (
         <p className="lt-hint" data-testid="held-note">
@@ -528,36 +524,50 @@ export default function Portfolio() {
 
   const loading = portfolio.status === 'loading';
   const label = (
-    <div data-testid="money-label" className="lt-actions">
-      <span className="lt-hint">{t('Est. total value')}</span>
-      <Button
-        tone="quiet"
-        onClick={() => savePreferences({ hideBalances: !hideBalances })}
-        aria-label={hideBalances ? t('Show balances') : t('Hide balances')}
-      >
-        {hideBalances ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
-      </Button>
+    <div data-testid="money-label" className="app-balance__label">
+      <span className="app-label app-t2">{t('Est. total value')}</span>
+      <IconKey
+        icon="eye"
+        label={hideBalances ? t('Show balances') : t('Hide balances')}
+        pressed={hideBalances}
+        onPress={() => savePreferences({ hideBalances: !hideBalances })}
+      />
       <InfoTip text={t('Total value rule')} label={t('How the total is worked out')} side="right" />
     </div>
   );
   let failure: ReactNode = null;
   if (portfolio.status === 'error') {
     failure = (
-      <div data-testid="money-state" data-slot="state-block" data-kind="error" className="lt-stack">
-        <RefusalBox refusal={{ variant: 'unreachable', title: t('Couldn’t load your balance'), body: '' }} />
-        <div className="lt-actions">
-          <Button tone="secondary" onClick={portfolio.retry}>
-            {t('Try again')}
-          </Button>
-        </div>
+      <div data-testid="money-state" data-slot="state-block" data-kind="error">
+        <Fail
+          name={t('Couldn’t load your balance')}
+          action={
+            <Key variant="grey" onClick={portfolio.retry}>
+              {t('Try again')}
+            </Key>
+          }
+        />
       </div>
     );
   } else if (portfolio.status === 'refused') {
     const words = refusalCopy(portfolio.code);
     failure = (
       <div data-testid="money-state" data-slot="state-block" data-kind="refused">
-        <RefusalBox
-          refusal={{ variant: 'refused', title: words.title, body: words.body ?? '', reference: words.reference, action: words.action }}
+        <Fail
+          name={words.title}
+          action={
+            words.action && (
+              <Key variant="grey" href={words.action.href}>
+                {words.action.label}
+              </Key>
+            )
+          }
+          sub={
+            <>
+              {words.body ?? ''}
+              {words.reference ? ` ${words.reference}` : ''}
+            </>
+          }
         />
       </div>
     );
@@ -587,14 +597,14 @@ export default function Portfolio() {
     body = (
       <>
         <div data-testid="money-state" data-slot="state-block" data-kind="empty">
-          <EmptyState
-            title={t('Nothing held')}
-            body={t('Nothing held body')}
-            action={
+          <Note
+            name={t('Nothing held')}
+            sub={t('Nothing held body')}
+            keys={
               buyTarget ? (
-                <a className="lt-button lt-button-primary" href={buyTarget}>
+                <Key variant="lime" href={buyTarget}>
                   {t('Buy crypto')}
-                </a>
+                </Key>
               ) : undefined
             }
           />
@@ -687,7 +697,7 @@ export default function Portfolio() {
               </HeroBalance>
               <aside className="lt-stack">
                 {scoped || (accounts.status === 'ready' && accounts.data.length > 0) ? (
-                  <Select label={t('Accounts shown')} value={scope} onChange={setScope} options={scopeOptions} />
+                  <PickSelect label={t('Accounts shown')} value={scope} onChange={setScope} options={scopeOptions} />
                 ) : null}
                 {view && portfolio.status !== 'empty' && <AllocationBar rows={view.rows} />}
                 {watching}

@@ -20,26 +20,19 @@ import {
   Sparkline,
   type IconName,
 } from '@intafaced/ui/app';
-import {
-  everyMarket,
-  marketCoin,
-  marketName,
-  num,
-  UNKNOWN,
-  useActivity,
-  useFavorites,
-  useMarketCatalogue,
-  useSparklines,
-  useVenueDays,
-  useVenueMarketStates,
-  type ActivityItem,
-  type Decimal,
-  type Loadable,
-  type MarketRow,
-  type TickerRow,
-} from '../data';
+import { useActivity, type ActivityItem } from '../data/activity';
 import { dec } from '../data/decimal';
-import { detailHref, groupActivity } from '../features/money';
+import { useFavorites } from '../data/favorites';
+import { num } from '../data/figures';
+import { UNKNOWN } from '../data/format';
+import { useSparklines } from '../data/hooks';
+import { everyMarket, useMarketCatalogue } from '../data/market-catalogue';
+import { marketCoin, marketName } from '../data/market-name';
+import type { Decimal, Loadable, MarketRow, TickerRow } from '../data/types';
+import { useVenueDays } from '../data/venue-day';
+import { useVenueMarketStates } from '../data/venue-market-states';
+import { detailHref } from '../features/money/screen/activity-detail';
+import { groupActivity } from '../features/money/screen/activity-view';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { dayTime } from '../features/home/screen/clock';
 import { usePreferences } from '../shared/preferences';
