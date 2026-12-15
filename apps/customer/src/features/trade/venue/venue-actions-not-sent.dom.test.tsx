@@ -47,13 +47,14 @@ const venue = {
     transport.rest('/venue/submit', submitAnswerSchema, { method: 'POST', body: { actionKey, signature } }),
   ),
 };
-const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: '0xownersig' })) };
-const connect = async () => ({ ok: true });
-vi.mock('../../protocol', async (actual) => ({
-  ...(await actual<typeof import('../../protocol')>()),
-  useWallet: () => wallet,
-  useConnectWallet: () => connect,
-}));
+const wallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 421614,
+  guard: null,
+  wallets: [],
+  sign: vi.fn(async () => ({ status: 'signed', signature: '0xownersig' })),
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { useVenueActions } = await import('./VenueKit');
@@ -76,7 +77,7 @@ beforeEach(async () => {
   wallet.sign.mockClear();
   await act(async () =>
     root.render(
-      <TestVenueProvider api={venue}>
+      <TestVenueProvider api={venue} wallet={wallet}>
         <Probe />
       </TestVenueProvider>,
     ),

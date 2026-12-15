@@ -13,14 +13,6 @@ const state = vi.hoisted(() => ({
   rows: [] as VenueRead['rows'],
 }));
 
-vi.mock('../../protocol', async (original) => {
-  const real = await original<typeof import('../../protocol')>();
-  return {
-    ...real,
-    WalletProvider: ({ children }: { children: unknown }) => children,
-    createVenueAccountApi: () => ({ deposits: async () => ({ value: [] }) }),
-  };
-});
 vi.mock('./standing-data', async (original) => {
   const real = await original<typeof import('./standing-data')>();
   return {
