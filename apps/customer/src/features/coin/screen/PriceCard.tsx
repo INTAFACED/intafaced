@@ -58,7 +58,16 @@ function Change({ move, suffix }: { move: Move | null; suffix: ReactNode }) {
     <div className="app-balance__change" data-testid="change">
       <span className={`app-num${direction === 'up' ? ' app-gain' : direction === 'down' ? ' app-down' : ''}`} dir="ltr">
         {direction !== 'flat' ? (
-          <svg className="app-ic app-ic--s coin-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-arrow={direction}>
+          <svg
+            className="app-ic app-ic--s"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            stroke="none"
+            style={{ display: 'inline-block', marginInlineEnd: 'var(--app-sp-1)', verticalAlign: 'middle' }}
+            aria-hidden="true"
+            focusable="false"
+            data-arrow={direction}
+          >
             <path d={ARROW[direction]} />
           </svg>
         ) : null}
@@ -96,19 +105,21 @@ function rove(event: KeyboardEvent<HTMLDivElement>) {
 export function CoinHead({ asset, name, market }: { asset: string; name: string | null; market: ReactNode }) {
   const { t } = coinCopy.useCopy();
   return (
-    <div className="coin-head" data-testid="coin-head">
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--app-sp-3)' }} data-testid="coin-head">
       <Coin asset={asset} large />
-      <div className="coin-head__words">
-        <h1 className="coin-said">{t('{name} price', { name: name ?? asset })}</h1>
+      <div style={{ display: 'grid', minInlineSize: 0 }}>
+        <h1 className="coin-said" data-sr-only="">
+          {t('{name} price', { name: name ?? asset })}
+        </h1>
         {name ? (
-          <span className="coin-said" data-testid="coin-bar__ticker">
+          <span className="coin-said" data-sr-only="" data-testid="coin-bar__ticker">
             {asset}
           </span>
         ) : null}
-        <span className="coin-head__name" data-testid="coin-name" aria-hidden="true">
+        <span className="app-body" style={{ fontWeight: 'var(--app-w-body)' }} data-testid="coin-name" aria-hidden="true">
           {name ?? asset}
         </span>
-        {market !== null ? <span className="coin-head__sub">{market}</span> : null}
+        {market !== null ? <span className="app-label app-t2">{market}</span> : null}
       </div>
     </div>
   );
@@ -173,7 +184,7 @@ export function PriceCard({
   return (
     <section
       data-testid="coin-price-card"
-      className="app-panel app-heropanel app-heropanel--open coin-hero"
+      className="app-panel app-heropanel app-heropanel--open"
       aria-label={t('{name} price', { name: name ?? asset })}
     >
       <div className="app-balance" data-testid="coin-price-card__figure">
@@ -182,7 +193,7 @@ export function PriceCard({
           <Skel rows={1} label={t('Last trade price')} />
         ) : ticker.status === 'ready' ? (
           <>
-            <span className="coin-said" data-testid="price-label">
+            <span className="coin-said" data-sr-only="" data-testid="price-label">
               {scrub ? t('Closing price') : perpetual ? t('Mark price') : t('Last trade price')}
             </span>
             {scrub ? <Price value={scrub.c} unit={quote} testId="scrub-price" /> : <Price value={live} unit={quote} />}
@@ -193,7 +204,7 @@ export function PriceCard({
         )}
       </div>
 
-      <div className="coin-ranges" data-testid="coin-ranges" onKeyDown={rove}>
+      <div style={{ display: 'contents' }} data-testid="coin-ranges" onKeyDown={rove}>
         <ChipGroup
           label={t('Chart range')}
           options={RANGES.map((r) => ({ id: r.id, label: r.id }))}
@@ -206,7 +217,7 @@ export function PriceCard({
 
       <DayFigures ticker={tickerRow} day={day} quote={quote} />
 
-      <div className="app-chartwrap app-chartwrap--axis app-bleed" data-testid="chart-area">
+      <div className="app-chartwrap app-bleed" data-testid="chart-area">
         <ChartBody asset={asset} candles={candles} range={rangeId} onScrub={setScrub} />
       </div>
     </section>
@@ -220,7 +231,10 @@ function DayFigures({ ticker, day, quote }: { ticker: TickerRow | null; day: Loa
   const low = ticker?.low24h ?? fromCandles?.low ?? null;
   const volume = ticker?.quoteVolume24h ?? null;
   return (
-    <div className="coin-day" data-testid="coin-stats">
+    <div
+      style={{ gridColumn: '1 / -1', order: 2, paddingInline: 'var(--app-pad)', marginBlockEnd: 'var(--app-sp-2)' }}
+      data-testid="coin-stats"
+    >
       <BentoGrid cols={3} label={t('The past 24 hours')}>
         <BentoTile label={t('24h high')} value={<span data-testid="stat-high">{num.price(high)}</span>} />
         <BentoTile label={t('24h low')} value={<span data-testid="stat-low">{num.price(low)}</span>} />
@@ -255,7 +269,7 @@ function ChartBody({
   const { timeZone } = usePreferences();
   if (candles.status === 'loading')
     return (
-      <div className="coin-wait" role="status" aria-busy="true">
+      <div style={{ display: 'grid', alignContent: 'center', minBlockSize: 'var(--app-chart-h)' }} role="status" aria-busy="true">
         <Skel rows={2} label={t('Loading the chart')} />
       </div>
     );
@@ -263,7 +277,7 @@ function ChartBody({
     return <Problem load={candles} title={t('Couldn’t load the chart')} testId="coin-chart-failed" />;
   if (candles.status === 'empty' || candles.data.length < 2)
     return (
-      <div className="coin-wait">
+      <div style={{ display: 'grid', alignContent: 'center', minBlockSize: 'var(--app-chart-h)' }}>
         <Empty testId="chart-empty" name={t('No trades yet')} />
       </div>
     );
