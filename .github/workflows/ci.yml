@@ -850,6 +850,9 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: steps.bug.outputs.issue != ''
         uses: ./.github/actions/test-infra
+        with:
+          evm: ${{ steps.bug.outputs.evm != 'false' }}
+          java: ${{ steps.bug.outputs.java != 'false' }}
       - name: Restore main's turbo cache
         if: steps.bug.outputs.issue != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1147,7 +1150,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 0
+          fetch-depth: ${{ startsWith(github.event.pull_request.head.ref, 'revert/auto-') && 0 || 1 }}
           filter: blob:none
           persist-credentials: false
       - name: Whether the change reaches svc-dex
@@ -1155,7 +1158,11 @@ jobs:
         env:
           RUST_CRATES: ${{ needs.changes.outputs.rust_crates }}
         run: |
-          git fetch --no-tags --quiet origin "$MERGE_SHA" "$PR_HEAD_SHA"
+          if [[ "$PR_HEAD_REF" == revert/auto-* ]]; then
+            git fetch --no-tags --quiet origin "$MERGE_SHA" "$PR_HEAD_SHA"
+          else
+            git fetch --no-tags --quiet --depth=1 origin "$MERGE_SHA"
+          fi
           git worktree add --detach -q "$RUNNER_TEMP/pr" "$MERGE_SHA"
           scope=$(cd "$RUNNER_TEMP/pr" && rustup toolchain install > /dev/null && node tooling/ci/rust-scope.mjs $RUST_CRATES)
           echo "the change builds: $scope"
@@ -1167,22 +1174,62 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: Restore main's turbo cache
+        if: steps.reach.outputs.reach == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: Restore main's Rust release deps cache
+        if: steps.reach.outputs.reach == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: stack-rust-release-${{ runner.os }}-
+      - name: Cache shadow-drive binary
+        if: steps.reach.outputs.reach == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tooling/bench/shadow/drive-rs/target/release/shadow-drive
+          key: rust-drive-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'tooling/bench/shadow/drive-rs/Cargo.lock', 'tooling/bench/shadow/drive-rs/Cargo.toml', 'tooling/bench/shadow/drive-rs/src/main.rs') }}
       - name: Build main's bench and the pull request's svc-dex
         if: steps.reach.outputs.reach == 'true'
         run: |
           set -euo pipefail
           if [ ! -f tooling/ci/rust-p99.mjs ]; then echo "main has no tooling/ci/rust-p99.mjs yet: the pull request's own bench judges"; git checkout -q "$MERGE_SHA"; fi
-          pnpm install --frozen-lockfile
-          pnpm exec turbo run build --filter=@intafaced/svc-indexer...
-          rustup toolchain install
-          cargo build --release --manifest-path tooling/bench/shadow/drive-rs/Cargo.toml
-          (cd "$RUNNER_TEMP/pr" && rustup toolchain install && cargo build --release --locked -p svc-dex)
+          if ! cmp -s rust-toolchain.toml "$RUNNER_TEMP/pr/rust-toolchain.toml"; then rustup toolchain install; fi
+          (
+            pnpm install --frozen-lockfile
+            . tooling/ci/test-env.sh
+            pnpm exec turbo run build --filter=@intafaced/svc-indexer...
+          ) &
+          ts_pid=$!
+          (
+            if [ ! -x tooling/bench/shadow/drive-rs/target/release/shadow-drive ]; then
+              CARGO_INCREMENTAL=0 cargo build --release --manifest-path tooling/bench/shadow/drive-rs/Cargo.toml
+            fi
+            cd "$RUNNER_TEMP/pr"
+            CARGO_TARGET_DIR="$RUNNER_TEMP/stack-state/cargo-target" CARGO_INCREMENTAL=0 cargo build --release --locked -p svc-dex
+          ) &
+          rs_pid=$!
+          rc=0
+          wait "$ts_pid" || rc=$?
+          wait "$rs_pid" || rc=$?
+          exit "$rc"
       - name: Rust p99 ceiling (rules from main)
         if: steps.reach.outputs.reach == 'true'
         run: |
           guard=tooling/ci/rust-p99.mjs
           . tooling/bench/shadow/dex-env.sh
-          node "$guard" --dex "$RUNNER_TEMP/pr/target/release/svc-dex" \
+          node "$guard" --dex "$RUNNER_TEMP/stack-state/cargo-target/release/svc-dex" \
             --drive tooling/bench/shadow/drive-rs/target/release/shadow-drive --ceilings tooling/ci/ceilings.json
 
   # F2 survivors (tooling/ci/f2-survivors.mjs, project-state#4696): a pull request that changes the test of a step F2
