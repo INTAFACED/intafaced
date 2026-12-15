@@ -11,7 +11,6 @@ import {
   PageHead,
   Panel,
   PFoot,
-  Row,
   Rows,
   Secret,
   TextAreaField,
@@ -199,14 +198,14 @@ export function ApiKeyCreate() {
 
   if (resource.status === 'loading')
     return frame(
-      <Panel title={t('formTitle')}>
+      <Panel label={t('formTitle')}>
         <Loading label={t('scopesLoading')} />
       </Panel>,
       safety,
     );
   if (resource.status === 'failed')
     return frame(
-      <Panel title={t('formTitle')}>
+      <Panel label={t('formTitle')}>
         <Failure result={resource.failure} retry={reload} />
       </Panel>,
       safety,
@@ -267,7 +266,7 @@ export function ApiKeyCreate() {
 
   const summary = PRESET_SUMMARY[preset];
   return frame(
-    <Panel title={t('formTitle')} testId="security__card">
+    <Panel label={t('formTitle')} testId="security__card">
       <form
         noValidate
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
@@ -350,8 +349,8 @@ export function ApiKeyCreate() {
                 <h3 className="app-subhead">{t('blockedTitle')}</h3>
                 <Rows>
                   {blocked.map((entry) => (
-                    <li key={entry.scope}>
-                      <Row size="one" name={scopeWords(t, entry.scope)} sub={t(`blocked_${entry.blockedBy ?? 'interactive_only'}`)} />
+                    <li key={entry.scope} className="app-pline">
+                      {scopeWords(t, entry.scope)} — {t(`blocked_${entry.blockedBy ?? 'interactive_only'}`)}
                     </li>
                   ))}
                 </Rows>

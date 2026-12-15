@@ -83,7 +83,15 @@ const accountApi = {
       case 'developerKeys.list':
         return { ok: true, data: { keys: [], cap: { live: 0, limit: 10 } } };
       case 'developerKeys.scopes':
-        return { ok: true, data: { scopes: [{ scope: 'trade:read', access: 'read', onKey: true, blockedBy: null }] } };
+        return {
+          ok: true,
+          data: {
+            scopes: [
+              { scope: 'trade:read', access: 'read', onKey: true, blockedBy: null },
+              { scope: 'trade:withdraw', access: 'write', onKey: false, blockedBy: 'interactive_only' },
+            ],
+          },
+        };
       default:
         return { ok: false, reason: 'unreachable', message: 'stub' };
     }
@@ -178,6 +186,13 @@ describe('V2 Archetype 5 Account, Security, Verification & API keys (project-sta
     await act(async () => undefined);
     expect(host.querySelector('[data-system="app"]')).not.toBeNull();
     expect(host.querySelector('.lt-stack, .lt-toolbar')).toBeNull();
+    const named = [...host.querySelectorAll('h1, h2')].filter(
+      (heading) => heading.textContent === 'Create an API key' && !heading.closest('.app-only-p'),
+    );
+    expect(named).toHaveLength(1);
+    expect(host.querySelector('[data-testid="api-keys__blocked"]')?.textContent).toContain(
+      'Trading: withdraw — Only while you are signed in on a device, never by a key.',
+    );
   });
 
   // Catches: the shown-once key's testid moving onto the <code> itself, where the journeys' getByTestId('api-keys__key').locator('code') finds nothing.
