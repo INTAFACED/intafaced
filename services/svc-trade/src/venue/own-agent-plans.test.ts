@@ -2,7 +2,7 @@ import http from 'node:http';
 import { partial } from '@intafaced/service-kit/testing';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -99,16 +99,18 @@ describe('what a trading agent does by itself (TEST venue)', () => {
   }
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2040-01-01T00:00:00.000Z'));
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
     await seedTestVenue(sim);
   });
-  afterAll(
-    async () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections();
-        server.close(() => resolve());
-      }),
-  );
+  afterAll(async () => {
+    vi.useRealTimers();
+    await new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    });
+  });
 
   beforeEach(async () => {
     runs += 1;
@@ -116,7 +118,8 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     paused = () => false;
     stops = [];
     stopRefusal = null;
-    clock = new Date();
+    clock = new Date('2040-01-01T00:00:00.000Z');
+    vi.setSystemTime(clock);
     await moveTestLadder(sim, 'BTC-USDC', a('60000'));
     sim.deposit(main(), 'USDC', a('1000'), `deposit:test:plans:${runs}`);
     subA = {
@@ -157,7 +160,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       slippageCapBps: null,
       closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-      now: () => new Date(),
+      now: () => clock,
     });
     venue = () => door.venue();
     store = new InMemoryPlanStore();
@@ -172,7 +175,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       events: store,
       values: VALUES,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => clock,
     });
     let v = await trading.grant(person, AGENT, {
       allowanceId: uuid('a11'),
@@ -188,7 +191,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       store,
       events: store,
       trading,
-      rebalance: new OwnAgentRebalance({ trading, store: new InMemoryRebalanceStore(), now: () => new Date() }),
+      rebalance: new OwnAgentRebalance({ trading, store: new InMemoryRebalanceStore(), now: () => clock }),
       protections: partial<VenueProtections>({
         agent: async () => ({
           agentAddress: owner,
@@ -223,7 +226,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
   const fills = async () => (await sim.fills(subA, new Date(0))).value;
   const btc = async () => (await sim.balances(subA)).value.find((b) => b.asset === 'BTC')?.total ?? ZERO;
   const results = async () =>
-    (await ownAgentResults({ venue, allowances, plans: store, events: store, now: () => new Date() }, person, [AGENT])).agents[0]!;
+    (await ownAgentResults({ venue, allowances, plans: store, events: store, now: () => clock }, person, [AGENT])).agents[0]!;
 
   const GRID: OwnAgentRules = { kind: 'grid', base: 'BTC', lower: '58000', upper: '62000', grids: 2, perGrid: '20' };
   const DCA: OwnAgentRules = { kind: 'dca', base: 'BTC', amount: '20', every: 'daily' };
@@ -239,6 +242,8 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     const [bought, ...more] = await fills();
     expect(more).toEqual([]);
     expect(bought).toMatchObject({ side: 'buy', amount: a('0.0003') });
+    clock = new Date(clock.getTime() + 1_000);
+    vi.setSystemTime(clock);
     await moveTestLadder(sim, 'BTC-USDC', a('62100'));
     await plans.tick();
     await plans.tick();
@@ -396,7 +401,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       venueFee: ZERO,
       builderFee: ZERO,
       feeAsset: 'USDC',
-      filledAt: new Date(),
+      filledAt: new Date('2040-01-01T00:00:00.000Z'),
     });
     expect(fillResults([sale], 'USDC')[0]!.made).toBeNull();
   });

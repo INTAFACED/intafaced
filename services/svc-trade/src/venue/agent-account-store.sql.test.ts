@@ -48,7 +48,7 @@ const move = (moveId: string, amount: string, direction: AgentMoveRecord['direct
   direction,
   amount: a(amount),
   state: 'pending',
-  createdAt: new Date(),
+  createdAt: new Date('2026-06-01T00:00:00.000Z'),
 });
 
 describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, trade.user_venue_agent_moves)', () => {
@@ -67,7 +67,11 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
     const again = await store.insertOnce({ ...account, cap: a('300') }, move(ACCOUNT, '300'));
     expect(again.cap).toBe(a('200'));
     expect((await store.moves(USER, ACCOUNT)).map((m) => m.amount)).toEqual([a('150')]);
-    const opened = await store.update(USER, ACCOUNT, { subAccount: '0xsub', status: 'open', openedAt: new Date() });
+    const opened = await store.update(USER, ACCOUNT, {
+      subAccount: '0xsub',
+      status: 'open',
+      openedAt: new Date('2026-06-01T00:00:00.000Z'),
+    });
     expect((await store.find(USER, ACCOUNT))?.status).toBe(opened.status);
   });
 

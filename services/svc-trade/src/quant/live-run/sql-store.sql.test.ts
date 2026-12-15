@@ -48,9 +48,9 @@ const run = (): LiveRunRecord => ({
   restarts: 0,
   nextSeq: 1,
   strategyState: { ticks: 0 },
-  heartbeatAt: new Date(),
-  createdAt: new Date(),
-  startedAt: new Date(),
+  heartbeatAt: new Date('2026-06-01T00:00:00.000Z'),
+  createdAt: new Date('2026-06-01T00:00:00.000Z'),
+  startedAt: new Date('2026-06-01T00:00:00.000Z'),
   stoppedAt: null,
   stopSeq: null,
 });
@@ -78,7 +78,11 @@ describe('the live run store on Postgres', () => {
       const refused = all.filter((x) => x.status === 'rejected').map((x) => String((x as PromiseRejectedResult).reason));
       expect(refused).toEqual([]);
       for (const x of all) expect((x as PromiseFulfilledResult<LiveRunRecord>).value).toMatchObject({ runId: r.runId });
-      await store.move(USER, r.runId, ['running'], { state: 'stopped', endReason: 'user_stop', stoppedAt: new Date() });
+      await store.move(USER, r.runId, ['running'], {
+        state: 'stopped',
+        endReason: 'user_stop',
+        stoppedAt: new Date('2026-06-01T00:00:00.000Z'),
+      });
     }
     const other = { ...run(), runId: 'a7000000-0000-4000-8000-0000000000ff', agentAddress: `0x${'1'.padStart(40, '0')}` };
     await expect(store.insertOnce(other)).rejects.toThrow(/was not stored/);
