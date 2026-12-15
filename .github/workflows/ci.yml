@@ -671,7 +671,6 @@ jobs:
           fi
           art_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSED/artifacts?name=look-dist-after&per_page=5" --jq '.artifacts[] | select(.expired == false) | .id' | head -n 1)
           [ -n "$art_id" ] || exit 0
-          while [ ! -f "$RUNNER_TEMP/changes-tree/exit" ]; do sleep 0.2; done
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$art_id/zip" > "$RUNNER_TEMP/look-dist-after.zip"
           rm -rf apps/customer/dist && mkdir -p apps/customer/dist
           unzip -q -o "$RUNNER_TEMP/look-dist-after.zip" -d apps/customer/dist
@@ -2227,9 +2226,8 @@ jobs:
         env:
           BASE: ${{ github.event.repository.default_branch }}
         run: |
-          git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE"
-          mkdir -p "$RUNNER_TEMP/base"
-          git archive FETCH_HEAD tooling/ci tooling/scripts | tar -x -C "$RUNNER_TEMP/base"
+          git fetch --no-tags --depth=1 origin "$BASE"
+          git worktree add --detach "$RUNNER_TEMP/base" FETCH_HEAD
       # The named journey steps and the CI review on a pull request are merge-seal.yml's alone (the default branch's copy,
       # on every pull request into main), so this job's verdict is CI's own jobs and the switch, which change only when CI
       # runs again: a finished journeys run, an edit or a review never re-runs this job, and so never starts a new CI
