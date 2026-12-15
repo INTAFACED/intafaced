@@ -9,6 +9,7 @@ import { TestSessionProvider } from '../features/session';
 import { createApiClient } from '../shared/api';
 import { createPoller, setDefaultPoller } from '../data/poll';
 import { Shell } from './Shell';
+import { CommandSource, useCommandValue } from '../shared/command-values';
 import { TopSearch, useHeldSearch } from './TopSearch';
 
 const FIXED_NOW = 1_797_206_400_000;
@@ -132,6 +133,20 @@ function SearchHarness() {
   return <TopSearch held={useHeldSearch()} helpCap={4} />;
 }
 
+function Reading() {
+  useCommandValue('portfolio', '44041.70');
+  useCommandValue('pnl', '443.42');
+  return null;
+}
+function Screen({ mounted }: { mounted: boolean }) {
+  const held = useHeldSearch();
+  return (
+    <CommandSource.Provider value={held.setValues}>
+      {mounted && <Reading />}
+      <TopSearch held={held} helpCap={4} />
+    </CommandSource.Provider>
+  );
+}
 function liveApi(token?: string) {
   return createApiClient({ token: () => token, canWrite: () => false });
 }
@@ -168,6 +183,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { matches: query === '(min-width: 1024px)' }));
   history.replaceState(null, '', '/home');
   setDefaultPoller(createPoller({ now: () => FIXED_NOW, elapsed: () => 0 }));
+  fetcher.mockClear();
   installVenueWorld();
   host = document.createElement('div');
   document.body.append(host);
@@ -184,7 +200,7 @@ afterEach(async () => {
 
 describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state decision PR #4930, project-state decision PR #4936)', () => {
   // Catches: Finder nesting the dialog inside the sticky top bar or inside a faded scrim, causing page text to bleed through (Audit Finding #2); types, lint and TopSearch tests do not check portal ancestry or sibling scrim isolation.
-  it('portals the ⌘K overlay onto document.body as opaque siblings with V2 solid tokens so page text never bleeds through (project-state decision PR #4930, project-state decision PR #4936)', async () => {
+  it('portals the ⌘K overlay onto document.body as isolated siblings with a solid fallback so page text never bleeds through (project-state decision PR #4930, project-state decision PR #4936)', async () => {
     await act(async () => {
       root.render(
         <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
@@ -257,25 +273,14 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await openViaKey({ key: 'k', metaKey: true });
 
     await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-testid="finder-widget-watchlist"]')?.textContent).toContain('BTC');
-      expect(document.body.querySelector('[data-testid="finder-widget-watchlist"] [aria-label="BTC-PERP"]')).not.toBeNull();
+      const btc = widgets()?.querySelector('a[href="/trade/futures/BTC-PERP"]');
+      expect(btc?.textContent).toContain('BTC-PERP');
+      expect(btc?.textContent).toContain('94,218.50 USDC');
+      expect(btc?.textContent).toContain('4.13%');
+      expect(btc?.querySelector('.app-spark path')).toBeTruthy();
     });
-    expect(widgets()).not.toBeNull();
-
-    const gauges = document.body.querySelector('[data-testid="finder-widget-gauges"]')!;
-    expect(gauges.textContent).toContain('Margin');
-    expect(gauges.textContent).toContain('Equity');
-    expect(gauges.textContent).toContain('—');
-    expect(gauges.textContent).not.toContain('$52');
-    expect(gauges.textContent).not.toContain('14%');
-    expect(gauges.querySelectorAll('svg circle').length).toBeGreaterThanOrEqual(4);
-
-    await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-testid="finder-widget-sparkline"] svg path')).not.toBeNull();
-    });
-    const sparkTile = document.body.querySelector('[data-testid="finder-widget-sparkline"]')!;
-    expect(sparkTile.textContent).toContain('BTC-PERP');
-    expect(sparkTile.textContent).toContain('94,218.50 USDC');
+    expect(widgets()?.querySelector('a[href="/money"]')).toBeNull();
+    expect(widgets()?.textContent).not.toMatch(/Margin|Equity|\$52|14%/);
 
     await typeInFinder('btc');
     expect(widgets()).toBeNull();
@@ -285,8 +290,8 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(widgets()).not.toBeNull();
   });
 
-  // Catches: signed-in radial gauges failing to compute scaled-bigint Margin/Equity from live balances or drawing a fake sparkline when candles are unavailable; types allow stale or fabricated fallback series.
-  it('shows live Margin and Equity values on Dual Radial Gauges when signed in and clean empty sparkline when candles are unavailable (project-state decision PR #4930, project-state decision PR #4936)', async () => {
+  // Catches: presenting order holds as margin or a partial balance as total equity, or fabricating price history.
+  it('opens the canonical Money view without requesting a second balance or inventing a series', async () => {
     installVenueWorld({ withCandles: false, withPortfolio: true });
     await act(async () => {
       root.render(
@@ -297,14 +302,15 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     });
     await openViaKey({ key: 'k', metaKey: true });
 
-    await vi.waitFor(() => {
-      const gauges = document.body.querySelector('[data-testid="finder-widget-gauges"]');
-      expect(gauges?.textContent).toContain('$25,000.00');
-      expect(gauges?.textContent).toContain('16.00%');
-    });
-
-    const sparkTile = document.body.querySelector('[data-testid="finder-widget-sparkline"]')!;
-    expect(sparkTile.querySelector('svg path')).toBeNull();
+    await vi.waitFor(() => expect(widgets()?.textContent).toContain('94,218.50 USDC'));
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('/account/balance'))).toBe(false);
+    expect(widgets()?.textContent).not.toMatch(/Margin|Equity|25,000|16\.00%/);
+    expect(widgets()?.querySelector('.app-spark')).toBeNull();
+    const money = widgets()?.querySelector<HTMLAnchorElement>('a[href="/money"]');
+    expect(money?.textContent).toContain('Open Money');
+    await act(async () => money!.click());
+    expect(window.location.pathname).toBe('/money');
+    expect(dialog()).toBeNull();
   });
 
   // Catches: watchlist pagination breaking on ⋮ button click or ⌘⇧↑↓ shortcuts, leaving pages stuck or skipping markets; types do not verify modular page wrapping or keyboard chord handling.
@@ -324,13 +330,13 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
 
     expect(watchlist().textContent).toContain('ETH');
     expect(watchlist().textContent).toContain('SOL');
-    expect(watchlist().querySelector('[aria-label="BTC-PERP"]')).not.toBeNull();
+    expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('BTC-PERP')) ?? null).not.toBeNull();
     expect(watchlist().textContent).not.toContain('HYPE');
 
     await act(async () => pager().click());
     expect(watchlist().textContent).toContain('HYPE');
     expect(watchlist().textContent).toContain('GOLD');
-    expect(watchlist().querySelector('[aria-label="GOLD-PERP"]')).not.toBeNull();
+    expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('GOLD-PERP')) ?? null).not.toBeNull();
     expect(watchlist().textContent).not.toContain('BTC');
 
     await act(async () => {
@@ -339,7 +345,7 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       );
     });
     expect(watchlist().textContent).toContain('AVAX');
-    expect(watchlist().querySelector('[aria-label="AVAX-USDC"]')).not.toBeNull();
+    expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('AVAX-USDC')) ?? null).not.toBeNull();
     expect(watchlist().textContent).not.toContain('HYPE');
 
     await act(async () => {
@@ -400,6 +406,45 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(document.activeElement).toBe(trigger());
   });
 
+  // Catches: the command bar repeating an old account's figures after its screen has gone away.
+  it('drops the mounted balance and P&L on navigation without a second balance fetch', async () => {
+    const session = { session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') };
+    const draw = async (mounted: boolean) =>
+      act(async () => {
+        root.render(
+          <TestSessionProvider value={session}>
+            <Screen mounted={mounted} />
+          </TestSessionProvider>,
+        );
+      });
+    await draw(true);
+    await openViaKey();
+    await vi.waitFor(() => expect(widgets()?.textContent).toContain('$44,041.70'));
+    expect(widgets()?.textContent).toContain('$443.42');
+    await draw(false);
+    expect(widgets()?.textContent).toContain('Open Money');
+    expect(widgets()?.textContent).not.toMatch(/44,041|443\.42/);
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('/account/balance'))).toBe(false);
+  });
+  // Catches: the opening slash being selected and lost on the next key, and incidental keyword matches outranking a command prefix.
+  it('opens directly in command mode and completes the leading verb with Tab', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: '/' });
+    expect(searchInput().value).toBe('/');
+    expect(searchInput().selectionStart).toBe(1);
+    await typeInFinder('/tr');
+    await act(async () => {
+      searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    });
+    expect(searchInput().value).toBe('/trade');
+  });
+
   // Catches: opening ⌘K on /trade mutating or unmounting underlying desk panes instead of floating cleanly as a Tier 2 portal on document.body; no existing desk test checks DOM invariance across Finder open/close.
   it('overlays /trade as a Tier 2 portal on document.body with zero mutation to underlying /trade desk panes (project-state decision PR #4930, project-state decision PR #4936)', async () => {
     history.replaceState(null, '', '/trade');
@@ -441,8 +486,8 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(desk.outerHTML).toBe(beforeHtml);
   });
 
-  // Catches: watchlist coin icons and tickers crushing to 0px at 1440px or clipping mid-glyph at 390px, sparkline pair title truncating with ellipsis, and desktop footer hints wrapping onto 2 cramped lines (CP2 visual check); unit tests on data alone do not inspect compact ticker layout, flex-shrink guards, or footer single-line CSS.
-  it('renders unclipped compact watchlist tickers, non-truncating sparkline pair header, and single-line desktop footer (project-state decision PR #4930, project-state decision PR #4936)', async () => {
+  // Catches: losing units, links or keyboard access when the market strip changes.
+  it('makes each priced market reachable from search and returns focus on ArrowDown', async () => {
     await act(async () => {
       root.render(
         <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
@@ -453,19 +498,23 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await openViaKey({ key: 'k', metaKey: true });
 
     const watchlist = () => document.body.querySelector<HTMLElement>('[data-testid="finder-widget-watchlist"]')!;
-    await vi.waitFor(() => {
-      expect(watchlist().querySelectorAll('.finder-watch__row').length).toBe(3);
-    });
-
-    const tickers = Array.from(watchlist().querySelectorAll('.finder-watch__ticker')).map((el) => el.textContent);
-    expect(tickers).toEqual(['BTC', 'ETH', 'SOL']);
-    expect(watchlist().querySelectorAll('.finder-watch__coin .app-coin').length).toBe(3);
-    expect(watchlist().querySelector('.finder-watch__head')?.textContent).toContain('USDC');
-    const prices = Array.from(watchlist().querySelectorAll('.finder-watch__price')).map((el) => el.textContent);
-    expect(prices).toEqual(['94,218.50', '3,412.20', '218.42']);
-
-    const sparkTitle = document.body.querySelector<HTMLElement>('[data-testid="finder-widget-sparkline"] .finder-spark__title')!;
-    expect(sparkTitle.textContent).toBe('BTC-PERP');
+    await vi.waitFor(() => expect(watchlist().querySelectorAll('a[href]')).toHaveLength(3));
+    const links = Array.from(watchlist().querySelectorAll('a[href]'));
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['BTC', 'ETH', 'SOL'].map((coin) => '/trade/futures/' + coin + '-PERP'));
+    expect(watchlist().querySelectorAll('.app-coin')).toHaveLength(3);
+    for (const [i, price] of ['94,218.50', '3,412.20', '218.42'].entries()) expect(links[i]?.textContent).toContain(price + ' USDC');
+    const press = async (key: string) =>
+      act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      });
+    await press('ArrowUp');
+    expect(document.activeElement).toBe(links[0]);
+    await press('ArrowRight');
+    expect(document.activeElement).toBe(links[1]);
+    await press('ArrowLeft');
+    expect(document.activeElement).toBe(links[0]);
+    await press('ArrowDown');
+    expect(document.activeElement).toBe(searchInput());
 
     const foot = document.body.querySelector<HTMLElement>('.finder-foot')!;
     expect(foot.textContent).not.toContain('Hidden screens are never results');
@@ -473,15 +522,6 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(foot.textContent).toContain('Actions');
     expect(foot.textContent).toContain('Watchlist');
     expect(foot.textContent).toContain('Close');
-
-    const watchNameBlock = /\.finder-watch__name\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
-    expect(watchNameBlock).toContain('flex-shrink: 0');
-    expect(watchNameBlock).not.toContain('overflow: hidden');
-    expect(watchNameBlock).not.toContain('text-overflow: ellipsis');
-
-    const sparkTitleBlock = /\.finder-spark__title\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
-    expect(sparkTitleBlock).toContain('flex-shrink: 0');
-    expect(sparkTitleBlock).not.toContain('text-overflow: ellipsis');
 
     const footItemBlock = /\.finder-foot__item\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
     expect(footItemBlock).toContain('white-space: nowrap');

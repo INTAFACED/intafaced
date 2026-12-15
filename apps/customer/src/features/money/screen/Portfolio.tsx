@@ -1,15 +1,12 @@
 import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { Eye, EyeOff } from 'lucide-react';
-import { AssetIcon, Button, EmptyState, Fold, RefusalBox, Select } from '@intafaced/ui/lit';
+import { Button, EmptyState, Fold, RefusalBox, Select } from '@intafaced/ui/lit';
 import { AllocationBar } from './allocation-chart';
 import { assetName, moneyCopy } from './copy';
 import {
   dec,
-  decOrNull,
-  fmtAmount,
-  fmtChangeLine,
-  fmtPct,
+  num,
   isHiddenPath,
   primarySymbolFor,
   refusalCopy,
@@ -19,6 +16,7 @@ import {
   useMarkets,
   type Loadable,
   type MarketRow,
+  navigate,
 } from './deps';
 import { balanceEntriesHref } from './balance-entries-model';
 import { allAdd, heldFor, spacesFor, type Held, type Spaces } from './held-breakdown';
@@ -46,7 +44,9 @@ import { fmtCoinPrice } from './price-text';
 import { ValuationNote } from './ValuationNote';
 import { HoldingsChange } from './HoldingsChange';
 import { ChangeLine, HeroTotal, Shown, btcParts, signOf, usdParts } from './money-parts';
-import { MoneyOverview } from './MoneyRoom';
+import { Coin, AppScope, Skel, HeroBalance, ActionBar } from '@intafaced/ui/app';
+import '@intafaced/ui/app/parts-shared.css';
+import '@intafaced/ui/app/parts-money.css';
 import { PartnerAccount } from './WhereItSits';
 import { usePartnerRead } from './standing-data';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
@@ -55,14 +55,7 @@ type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
 function useChangeText(): (usd: string | null, pct: string | null) => string {
   const unit = useContext(UnitContext);
-  return (usd, pct) =>
-    changeText(
-      unit,
-      usd,
-      pct,
-      (u, p) => fmtChangeLine(u, p),
-      (p) => fmtPct(p),
-    );
+  return (usd, pct) => changeText(unit, usd, pct, num.moneyChange, num.percent);
 }
 
 const PILLS = [
@@ -89,15 +82,17 @@ function ActionPills({ mode }: { mode: PillMode }) {
   const { t } = moneyCopy.useCopy();
   const pills = livePills(mode);
   return (
-    <nav data-testid="money-actions" className="lt-actions" aria-label={t('Actions')}>
-      {pills.map((pill, index) => {
-        const variant = index === 0 && mode !== 'empty' ? 'primary' : 'secondary';
-        return (
-          <a key={pill.id} className={`lt-button lt-button-${variant}`} data-variant={variant} href={pill.href}>
-            {t(pill.id)}
-          </a>
-        );
-      })}
+    <nav data-testid="money-actions" aria-label={t('Actions')}>
+      <ActionBar
+        label={t('Actions')}
+        actions={pills.map(({ id, href }) => ({
+          id,
+          href,
+          label: t(id),
+          icon: ({ Buy: 'deposit', Sell: 'withdraw', Convert: 'swap', Send: 'send', Receive: 'money' } as const)[id],
+          onPress: () => navigate(href),
+        }))}
+      />
     </nav>
   );
 }
@@ -223,7 +218,7 @@ function claimsTitle(held: Held, copy: Copy, holds: boolean, hidden: boolean): s
 
 function HeldCells({ held, hidden }: { held: Held; hidden: boolean }) {
   const copy = moneyCopy.useCopy();
-  const show = (value: string | null) => (value === null ? null : fmtAmount(value, { round: 'down' }));
+  const show = (value: string | null) => (value === null ? null : num.exact(value));
   return (
     <>
       <td data-align="end" data-col="available" data-label={copy.t('Available')}>
@@ -260,16 +255,16 @@ function CoinRow({
   const value = useValueText();
   const change = useChangeText();
   const today = row.usdChange24h === null || cash ? null : change(row.usdChange24h, row.changeRatio);
-  const amount = `${fmtAmount(row.amount, { round: 'down' })} ${row.asset}`;
+  const amount = `${num.exact(row.amount)} ${row.asset}`;
   return (
     <tr data-testid="money-row" data-asset={row.asset}>
       <td data-label={copy.t('Coin')}>
         <span className="lt-cell-name">
-          <AssetIcon asset={row.asset} />
+          <Coin asset={row.asset} />
           <span data-testid="money-coin__text">
             <span>
               <span>{row.asset}</span>
-              {row.share !== null ? <span data-col="share">· {fmtPct(row.share, { signed: false, places: 1 })}</span> : null}
+              {row.share !== null ? <span data-col="share">· {num.share(row.share)}</span> : null}
             </span>
             {name ? <span className="lt-hint">{name}</span> : null}
           </span>
@@ -459,13 +454,9 @@ function Accounts({ accounts, hidden, copy }: { accounts: NamedAccount[]; hidden
         {accounts.map((account) => (
           <li key={account.id} data-testid="money-accounts__row">
             <span className="lt-actions">
-              <AssetIcon asset={account.asset} />
+              <Coin asset={account.asset} />
               <span>{account.name}</span>
-              <Shown
-                slot="amount"
-                text={`${fmtAmount(decOrNull(dec(account.balance)), { round: 'down' })} ${account.asset}`}
-                hidden={hidden}
-              />
+              <Shown slot="amount" text={`${num.exact(account.balance)} ${account.asset}`} hidden={hidden} />
             </span>
           </li>
         ))}
@@ -614,7 +605,6 @@ export default function Portfolio() {
   } else {
     body = (
       <>
-        <AllocationBar rows={view.rows} />
         {cashRows.length > 0 ? (
           <HoldingsCard
             id="cash"
@@ -685,24 +675,27 @@ export default function Portfolio() {
   return (
     <UnitContext.Provider value={unit}>
       <div data-testid="if-money" data-source={view?.source ?? undefined} data-unit={unit.code}>
-        <MoneyOverview
-          title={t('Money')}
-          state={loading ? { kind: 'loading' } : { kind: 'ready' }}
-          hero={hero}
-          heroReserve={3}
-          actions={loading ? null : <ActionPills mode={mode} />}
-          sections={
-            loading ? null : (
-              <div className="lt-stack">
+        <AppScope>
+          <h1 className="app-sr">{t('Money')}</h1>
+          {loading ? (
+            <Skel rows={5} label={t('Money')} />
+          ) : (
+            <div className="app-statement">
+              <HeroBalance label={t('Money')} masked={hideBalances}>
+                {hero}
+                <ActionPills mode={mode} />
+              </HeroBalance>
+              <aside className="lt-stack">
                 {scoped || (accounts.status === 'ready' && accounts.data.length > 0) ? (
                   <Select label={t('Accounts shown')} value={scope} onChange={setScope} options={scopeOptions} />
                 ) : null}
-                {body}
-              </div>
-            )
-          }
-          watching={watching}
-        />
+                {view && portfolio.status !== 'empty' && <AllocationBar rows={view.rows} />}
+                {watching}
+              </aside>
+              <div className="lt-stack">{body}</div>
+            </div>
+          )}
+        </AppScope>
       </div>
     </UnitContext.Provider>
   );

@@ -113,7 +113,7 @@ describe("Home's boot frame (intafaced issue 12858)", () => {
       const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
       expect(home).toMatch(scope);
       expect(frame).toMatch(scope);
-      expect(columns(home)).toContain('app-c8 app-stack app-stack--col');
+      expect(columns(home)).toEqual(['app-c12 app-stack', 'app-c7 app-stack app-stack--col', 'app-c5 app-stack app-stack--col']);
       expect(columns(frame)).toEqual(columns(home));
     } finally {
       vi.useRealTimers();

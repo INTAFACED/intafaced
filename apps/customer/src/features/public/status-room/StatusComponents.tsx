@@ -7,10 +7,9 @@ import {
   Key,
   Note,
   Notice,
-  OnlyOn,
   Panel,
   PFoot,
-  QuickActions,
+  ActionBar,
   Row,
   Rows,
   Sheet,
@@ -162,28 +161,15 @@ export function StatusHero({
         )}
       </div>
       <div className="app-feehero__actions">
-        <div className="app-moneyhero__keys app-only-p">
-          <Key variant="lime" href="#subscribe" onPress={() => jump('subscribe')}>
-            <Icon name="mail" small />
-            {copy.t('actEmailsLong')}
-          </Key>
-          <Key variant="grey" href="#notices" onPress={() => jump('notices')}>
-            <Icon name="bell" small />
-            {copy.t('actNotices')}
-          </Key>
-        </div>
-        <OnlyOn on="laptop">
-          <QuickActions
-            bare
-            label={copy.t('actions')}
-            actions={[
-              { id: 'emails', label: copy.t('actEmails'), icon: 'mail', href: '#subscribe', onPress: () => jump('subscribe') },
-              { id: 'notices', label: copy.t('actNotices'), icon: 'bell', href: '#notices', onPress: () => jump('notices') },
-              { id: 'feed', label: copy.t('actFeed'), icon: 'code', href: '/status?at=api', onPress: () => navigate('/status?at=api') },
-              ...(onBadge ? [{ id: 'badge' as const, label: copy.t('actBadge'), icon: 'copy' as const, onPress: onBadge }] : []),
-            ]}
-          />
-        </OnlyOn>
+        <ActionBar
+          label={copy.t('actions')}
+          actions={[
+            { id: 'emails', label: copy.t('actEmails'), icon: 'mail', href: '#subscribe', onPress: () => jump('subscribe') },
+            { id: 'notices', label: copy.t('actNotices'), icon: 'bell', href: '#notices', onPress: () => jump('notices') },
+            { id: 'feed', label: copy.t('actFeed'), icon: 'code', href: '/status?at=api', onPress: () => navigate('/status?at=api') },
+            ...(onBadge ? [{ id: 'badge' as const, label: copy.t('actBadge'), icon: 'copy' as const, onPress: onBadge }] : []),
+          ]}
+        />
       </div>
     </section>
   );
@@ -211,6 +197,7 @@ export function StatusComponents({ load }: { load: Loadable<StatusPage> }) {
   const ready = load.status === 'ready' && load.data.overall !== 'none_defined' ? load.data : null;
   return (
     <Panel
+      surface="ledger"
       title={copy.t('componentsTitle')}
       count={ready ? copy.t('componentsCount', { n: String(ready.components.length) }) : undefined}
       action={ready ? <span className="app-label app-t3 app-only-laptop">{copy.t('componentsWhite')}</span> : undefined}

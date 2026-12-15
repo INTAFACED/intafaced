@@ -426,6 +426,7 @@ export function Account() {
             <Col span={4} stack="col">
               <div id="subaccounts" data-testid="subaccounts__list">
                 <Panel
+                  surface="ledger"
                   label={t('list')}
                   title={<span id="subaccount-list-heading">{t('list')}</span>}
                   action={
@@ -514,7 +515,7 @@ export function Account() {
                 </Panel>
               </div>
               <div data-testid="subaccounts__create">
-                <Panel label={t('createTitle')} title={<span id="subaccount-create-heading">{t('createTitle')}</span>}>
+                <Panel surface="ledger" label={t('createTitle')} title={<span id="subaccount-create-heading">{t('createTitle')}</span>}>
                   <PLine>{t('createBody')}</PLine>
                   <form ref={form} onSubmit={reviewCreate}>
                     <Fields>
@@ -575,7 +576,7 @@ export function Account() {
                       : ''}
               </p>
               {(unknowns.length > 0 || visibleReceipts.length > 0) && (
-                <Panel label={t('originalRequests')} title={t('originalRequests')}>
+                <Panel surface="ledger" label={t('originalRequests')} title={t('originalRequests')}>
                   {unknowns.map((record) => {
                     const intent = intents[record.requestId],
                       ownIntent = intent && sameActor(intent) ? intent : null;

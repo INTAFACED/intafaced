@@ -169,6 +169,8 @@ test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Mo
   await expect(withdrawableTile).not.toContainText('Nothing is free to withdraw');
 
   // Withdraw (partner): same 1,000 USDT withdrawable and live send form.
+  await page.getByRole('button', { name: 'Spending', exact: true }).click();
+  await expect(assetsTotal.getByTestId('standing-worked-out')).toHaveAttribute('open', '');
   await page.getByTestId('source-partner').getByRole('button', { name: 'Withdraw', exact: true }).click();
   await expect(page).toHaveURL(/\/money\?withdraw=partner$/);
   const sheet = page.getByTestId('partner-withdraw-sheet');

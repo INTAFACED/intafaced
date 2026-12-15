@@ -9,7 +9,7 @@ import {
   MetalCard,
   MoveMoney,
   Panel,
-  QuickActions,
+  ActionBar,
   Receipt,
   Row,
   Rows,
@@ -149,8 +149,7 @@ function Home({ onMove }: { onMove: (m: Move) => void }) {
         data={{ kind: 'demo', seed: 41, count: 156, start: DEMO.start, end: DEMO.total, volatility: 0.004, at: at1D }}
         onScrub={setScrub}
       />
-      <QuickActions
-        lime="deposit"
+      <ActionBar
         actions={[
           { id: 'deposit', label: 'Deposit', icon: 'deposit', onPress: () => onMove('deposit') },
           { id: 'withdraw', label: 'Withdraw', icon: 'withdraw', onPress: () => onMove('withdraw') },

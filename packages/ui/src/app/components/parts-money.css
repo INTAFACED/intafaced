@@ -181,7 +181,8 @@
   line-height: var(--app-lh-hero);
 }
 .app-metal .app-hero__cents {
-  font-size: var(--app-cents);
+  font: inherit;
+  letter-spacing: inherit;
 }
 .app-metal__addr {
   display: inline-flex;
@@ -1819,10 +1820,6 @@ dialog.app-sheet::backdrop {
 }
 .app-moneyhero__keys > .app-key {
   flex: 1;
-}
-.app-moneyhero .app-actions {
-  box-shadow: none;
-  background: transparent;
 }
 .app-moneypair {
   display: grid;

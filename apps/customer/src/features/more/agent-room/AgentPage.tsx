@@ -19,7 +19,7 @@ import {
   Panel,
   PanelKeys,
   PanelLink,
-  QuickActions,
+  ActionBar,
   Row,
   Rows,
   StatusWord,
@@ -154,8 +154,10 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
     ? { id: 'pause', label: t('resume'), icon: 'play', onPress: () => void switchTo('resume', t('resumedNote')) }
     : { id: 'pause', label: t('pause'), icon: 'pause', onPress: () => void switchTo('pause', t('pausedNote')) };
   const actions: QuickAction<'pause' | 'run' | 'stop' | 'limits' | 'orders'>[] = [
-    ran || paused ? pauseKey : { id: 'run', label: t('runOnce'), icon: 'play', onPress: () => onPage('Test') },
-    { id: 'stop', label: t('stop'), icon: 'stop', onPress: () => setSheet('stop') },
+    ran || paused
+      ? { ...pauseKey, disabled: busy || off }
+      : { id: 'run', label: t('runOnce'), icon: 'play', onPress: () => onPage('Test') },
+    { id: 'stop', tone: 'danger', label: t('stop'), icon: 'stop', onPress: () => setSheet('stop') },
     { id: 'limits', label: t('changeLimits'), icon: 'sliders', onPress: () => onPage('Limits') },
     { id: 'orders', label: t('itsOrders'), icon: 'desk', href: desk, onPress: () => navigate(desk) },
   ];
@@ -234,34 +236,7 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
               ) : null}
             </div>
             <div className="app-agenthero__keys">
-              <div className="app-moneyhero__keys app-only-p">
-                {ran || paused ? (
-                  <>
-                    <Key variant="grey" onClick={pauseKey.onPress} aria-disabled={busy || off || undefined}>
-                      <Icon name={pauseKey.icon} small />
-                      {pauseKey.label}
-                    </Key>
-                    <Key variant="grey" onClick={() => setSheet('stop')}>
-                      <Icon name="stop" small />
-                      {t('stop')}
-                    </Key>
-                  </>
-                ) : (
-                  <>
-                    <Key variant="lime" onClick={() => onPage('Test')}>
-                      <Icon name="play" small />
-                      {t('runOnce')}
-                    </Key>
-                    <Key variant="grey" onClick={() => onPage('Limits')}>
-                      <Icon name="sliders" small />
-                      {t('changeLimits')}
-                    </Key>
-                  </>
-                )}
-              </div>
-              <OnlyOn on="laptop">
-                <QuickActions bare actions={actions} label={t('actionsLabel')} />
-              </OnlyOn>
+              <ActionBar actions={actions} label={t('actionsLabel')} />
             </div>
           </section>
         </Col>
@@ -289,7 +264,7 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
           </Panel>
         </Col>
         <Col span={4} stack="col">
-          <Panel title={t('limitsTitle')} action={<PanelLink onPress={() => onPage('Limits')}>{t('change')}</PanelLink>}>
+          <Panel surface="ledger" title={t('limitsTitle')} action={<PanelLink onPress={() => onPage('Limits')}>{t('change')}</PanelLink>}>
             <AppRead resource={limits.resource} retry={limits.reload} rows={4}>
               {(view) => {
                 const asset = view.assetId;

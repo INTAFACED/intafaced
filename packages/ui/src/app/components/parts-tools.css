@@ -407,11 +407,20 @@
 .app-feehero .app-key {
   white-space: normal;
 }
-.app-feehero .app-moneyhero__keys {
-  flex-wrap: wrap;
+.app-feehero .app-figs {
+  border-block: var(--app-hairline) solid var(--app-line);
 }
-.app-feehero .app-moneyhero__keys > .app-key {
-  flex: 0 1 auto;
+.app-feehero .app-figs > div {
+  padding-inline: var(--app-sp-2);
+}
+.app-feehero .app-figs > div:first-child {
+  padding-inline-start: 0;
+}
+.app-feehero .app-figs > div:last-child {
+  padding-inline-end: 0;
+}
+.app-feehero .app-figs dd {
+  font-weight: var(--app-w-strong);
 }
 [data-room='fees'] .app-rows .app-row {
   padding-block: var(--app-sp-2);
@@ -771,18 +780,6 @@
 .app-agenthero .app-figs dt,
 .app-agenthero .app-figs dd {
   white-space: normal;
-}
-.app-agenthero__keys .app-moneyhero__keys {
-  flex-wrap: wrap;
-  align-items: center;
-  padding: var(--app-sp-2) 0;
-}
-.app-agenthero__keys .app-moneyhero__keys > .app-key {
-  flex: 1 1 auto;
-  padding: 0 var(--app-sp-3);
-}
-.app-agenthero__keys .app-moneyhero__keys:has(> .app-door) > .app-key {
-  flex: none;
 }
 .app-agenthero__figs {
   display: grid;

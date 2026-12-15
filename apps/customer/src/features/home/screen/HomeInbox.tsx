@@ -8,14 +8,14 @@ import { shownInNeedsYou, type NeedsYouShown } from './work-list';
 const REREAD_MS = 60_000;
 
 export function useLatestNotice(needsYou: NeedsYouShown | null) {
-  const { inbox, state, markets } = useInboxView({ limit: 1 + (needsYou?.noticeKeys.size ?? 0), unreadOnly: true });
+  const { inbox, state, markets } = useInboxView({ limit: 2 + (needsYou?.noticeKeys.size ?? 0), unreadOnly: true });
   useInterval(() => inbox.reload(), REREAD_MS);
   const code = state.status === 'failed' ? state.failure.code : null;
   useWhenSet(code || null, (unread) => console.warn(`home inbox: unread (${unread})`));
   const last = useRef<readonly Notification[]>([]);
   if (state.status === 'ready') last.current = state.items;
   else if (state.status === 'failed') last.current = [];
-  const latest = last.current.find((item) => !shownInNeedsYou(item, needsYou));
+  const latest = last.current.find((item) => item.kind !== 'identity.kyc.approved' && !shownInNeedsYou(item, needsYou));
   const waits = needsYou !== null && !needsYou.settled;
   return {
     reading: waits || (state.status === 'loading' && last.current.length === 0),

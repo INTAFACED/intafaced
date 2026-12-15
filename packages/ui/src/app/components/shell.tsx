@@ -112,6 +112,7 @@ export function Shell({
   sheet,
   search,
   phoneSearch = search,
+  widgets,
   bell,
   phoneBell = bell,
   account,
@@ -136,6 +137,7 @@ export function Shell({
   sheet?: ReactNode;
   search?: ReactNode;
   phoneSearch?: ReactNode;
+  widgets?: () => void;
   bell?: ReactNode;
   phoneBell?: ReactNode;
   account?: ReactNode;
@@ -196,7 +198,8 @@ export function Shell({
   return (
     <div
       data-system="app"
-      className={bare ? 'app-bare' : sheetOpen ? 'app-shell app-shell--sheet-open' : 'app-shell'}
+      className={bare ? 'app-bare' : ['app-shell', sheetOpen && 'app-shell--sheet-open', 'app-canvas'].filter(Boolean).join(' ')}
+      data-palette={bare ? undefined : 'titanium'}
       onKeyDown={onKey}
       tabIndex={-1}
     >
@@ -210,11 +213,16 @@ export function Shell({
           )}
           {!guest && (
             <nav aria-label={labels.nav ?? 'App'}>
-              {TABS.filter((t) => t.id !== 'trade').map((t) => (
+              {TABS.filter((t) => t.id !== (widgets ? 'account' : 'trade')).map((t) => (
                 <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
                   {t.label}
                 </a>
               ))}
+              {widgets && (
+                <button type="button" className="app-widget-key" onClick={widgets} aria-haspopup="dialog">
+                  Widgets
+                </button>
+              )}
             </nav>
           )}
           <span className="app-topbar-l__space" />
@@ -232,10 +240,12 @@ export function Shell({
           ) : (
             <>
               {bellKey}
-              <Key variant="lime" href={links.trade}>
-                <Icon name="trade" small />
-                Trade
-              </Key>
+              {!widgets && (
+                <Key variant="lime" href={links.trade}>
+                  <Icon name="trade" small />
+                  Trade
+                </Key>
+              )}
               {avatar}
             </>
           )}

@@ -10,7 +10,7 @@ import {
   PanelLink,
   PFoot,
   PLine,
-  QuickActions,
+  ActionBar,
   Row,
   Rows,
   StatusWord,
@@ -155,8 +155,7 @@ export function SecurityPanels({
           status={open ? t('secured') : frozenSince ? t('frozen') : t('checked', { time: clockTime(checkedAt, timeZone) })}
           statusTone={open || frozenSince ? 'waiting' : 'done'}
           actions={
-            <QuickActions
-              bare
+            <ActionBar
               label={t('wrong')}
               actions={[
                 {
@@ -227,7 +226,7 @@ export function SecurityPanels({
       )}
       {children}
       <Col span={4} stack>
-        <Panel title={t('wrong')}>
+        <Panel surface="ledger" title={t('wrong')}>
           {compromise.failure && <Failure result={compromise.failure} retry={compromise.reload} />}
           <Rows>
             <li>
@@ -281,7 +280,7 @@ export function SecurityPanels({
       </Col>
       <Col span={4} stack>
         <DevicesPanel {...{ t, devices, at, blocked, onSignOutEverywhere, openSheet, refresh }} />
-        <Panel title={t('recovery')}>
+        <Panel surface="ledger" title={t('recovery')}>
           <Rows>
             <li>
               <Row
@@ -338,7 +337,7 @@ export function SecurityPanels({
           </Rows>
         </Panel>
         <Phishing {...{ t, phishing, log, day, openSheet }} />
-        <Panel title={t('idle')}>
+        <Panel surface="ledger" title={t('idle')}>
           <Body read={idle} rows={1}>
             {({ appliedIdleSeconds, range }) => {
               const limits = { min: range.minSeconds / 60, max: range.maxSeconds / 60 };
@@ -357,7 +356,7 @@ export function SecurityPanels({
           </Body>
         </Panel>
         {trusted.data && trusted.data.devices.length > 0 && (
-          <Panel title={t('trusted')} action={<span className="app-label app-t2">{trusted.data.devices.length}</span>}>
+          <Panel surface="ledger" title={t('trusted')} action={<span className="app-label app-t2">{trusted.data.devices.length}</span>}>
             <Rows>
               {trusted.data.devices.map((device) => (
                 <li key={device.id}>
@@ -421,7 +420,11 @@ function AfterCompromise({
   const done = 1 + open.checklist.filter((entry) => entry.doneAt !== null).length + (reported ? 1 : 0);
   const state = (is: boolean) => (is ? <StatusWord tone="done">{t('done')}</StatusWord> : undefined);
   return (
-    <Panel title={t('after')} action={<span className="app-label app-t2">{t('doneOf', { done, total: open.checklist.length + 2 })}</span>}>
+    <Panel
+      surface="ledger"
+      title={t('after')}
+      action={<span className="app-label app-t2">{t('doneOf', { done, total: open.checklist.length + 2 })}</span>}
+    >
       <Rows>
         <li>
           <Row lead={<Mark done />} name={t('endedAll')} sub={at(open.openedAt)} trailing={state(true)} />
@@ -494,7 +497,11 @@ function Checklist({
   const done = items.filter(([, ok]) => ok).length;
   const next = items.find(([, ok]) => !ok)?.[0];
   return (
-    <Panel title={t('checklist')} action={<span className="app-label app-t2">{t('doneOf', { done, total: items.length })}</span>}>
+    <Panel
+      surface="ledger"
+      title={t('checklist')}
+      action={<span className="app-label app-t2">{t('doneOf', { done, total: items.length })}</span>}
+    >
       <div className="app-safe__meter">
         <div className="app-progress__track" aria-hidden="true">
           <span style={{ inlineSize: `${(done * 100) / items.length}%` }} />
@@ -751,6 +758,7 @@ function DevicesPanel({
   const others = list.some((device) => !device.isCurrent);
   return (
     <Panel
+      surface="ledger"
       title={t('devices')}
       action={
         <>
@@ -825,7 +833,7 @@ function Phishing({
 }) {
   const mail = log.data?.lastMail ?? null;
   return (
-    <Panel title={t('phishing')}>
+    <Panel surface="ledger" title={t('phishing')}>
       <Body read={phishing} rows={1}>
         {({ code, updatedAt }) =>
           code ? (
@@ -882,6 +890,7 @@ function PostQuantum({ t, pq, revision }: { t: T; pq: Read<{ account: { address:
   const usdc = balance.data ? balance.data.value.find((row) => row.asset === 'USDC')?.total : null;
   return (
     <Panel
+      surface="ledger"
       title={t('postQuantum')}
       label={t('postQuantum')}
       action={pq.data ? <StatusWord tone={address ? 'done' : 'plain'}>{address ? t('on') : t('off')}</StatusWord> : undefined}

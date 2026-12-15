@@ -477,7 +477,8 @@ function RecentRow({
         name={titleOf(line, t)}
         sub={
           <>
-            <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
+            <time dateTime={line.at}>{stamp(line.at, zone)}</time> ·{' '}
+            <span title={sourceLabel(line, t)}>{line.sourceName || sourceLabel(line, t)}</span>
           </>
         }
         value={<span className={trend === 'gain' ? 'app-gain' : undefined}>{hidden ? '••••' : amount}</span>}

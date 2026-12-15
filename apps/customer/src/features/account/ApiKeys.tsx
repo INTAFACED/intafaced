@@ -74,7 +74,7 @@ const SAFETY: readonly [ApiKeysPlainKey, IconName][] = [
 function KeySafetyPanel() {
   const { t } = copy.useCopy();
   return (
-    <Panel title={t('safetyTitle')} headingId="api-keys-safety" testId="security__card">
+    <Panel surface="ledger" title={t('safetyTitle')} headingId="api-keys-safety" testId="security__card">
       <Rows>
         {SAFETY.map(([words, icon]) => (
           <li key={words}>
@@ -95,7 +95,7 @@ const CAN_DO: readonly [ApiKeysPlainKey, ApiKeysPlainKey, IconName][] = [
 function CanDoPanel() {
   const { t } = copy.useCopy();
   return (
-    <Panel title={t('canTitle')} headingId="api-keys-can">
+    <Panel surface="ledger" title={t('canTitle')} headingId="api-keys-can">
       <Rows>
         {CAN_DO.map(([name, what, icon]) => (
           <li key={name}>
@@ -127,7 +127,7 @@ function SandboxPanel() {
       t('loading')
     );
   return (
-    <Panel title={t('sandboxTitle')} headingId="api-keys-sandbox">
+    <Panel surface="ledger" title={t('sandboxTitle')} headingId="api-keys-sandbox">
       <Rows>
         <li>
           <Row lead={<Icon name="globe" small />} name={t('sandboxAddress')} sub={address} href="/developers/sandbox" chevron />
@@ -326,6 +326,7 @@ export function ApiKeys() {
 
   const keysPanel = (
     <Panel
+      surface="ledger"
       title={t('capTitle')}
       headingId="api-keys-cap"
       testId="security__card"

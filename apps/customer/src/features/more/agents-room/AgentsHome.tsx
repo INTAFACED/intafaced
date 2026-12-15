@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   Col,
   CanDo,
-  Door,
   Figures,
   Grid,
   Icon,
@@ -14,7 +13,7 @@ import {
   Panel,
   PanelKeys,
   PanelLink,
-  QuickActions,
+  ActionBar,
   Row,
   Rows,
   StatusWord,
@@ -112,7 +111,6 @@ export function AgentsHome({
               </div>
             )}
             <HeroKeys
-              empty={agents !== null && agents.length === 0}
               onNew={() => setSheet({ kind: 'new' })}
               onConnect={() => setSheet({ kind: 'connect' })}
               onCompare={() => setComparing(true)}
@@ -248,14 +246,12 @@ function Hero({ fleet: { agents, refusedCalls } }: { fleet: Fleet }) {
 }
 
 function HeroKeys({
-  empty,
   onNew,
   onConnect,
   onCompare,
   onPause,
   resuming,
 }: {
-  empty: boolean;
   onNew: () => void;
   onConnect: () => void;
   onCompare: () => void;
@@ -271,25 +267,7 @@ function HeroKeys({
   ];
   return (
     <div className="app-agenthero__keys">
-      <div className="app-moneyhero__keys app-only-p">
-        <Key variant="lime" href={NEW_AGENT} onPress={onNew}>
-          <Icon name="plus" small />
-          {t('newAgent')}
-        </Key>
-        {empty ? (
-          <Door href={CONNECT} onPress={onConnect}>
-            {t('connectTitle')}
-          </Door>
-        ) : (
-          <Key variant="grey" href={CONNECT} onPress={onConnect}>
-            <Icon name="spark" small />
-            {t('connectTitle')}
-          </Key>
-        )}
-      </div>
-      <OnlyOn on="laptop">
-        <QuickActions bare actions={actions} label={t('actionsLabel')} />
-      </OnlyOn>
+      <ActionBar actions={actions} label={t('actionsLabel')} />
     </div>
   );
 }
@@ -458,7 +436,7 @@ function YourAssistant({ onConnect }: { onConnect: () => void }) {
   const { account, names, calls } = data;
   const total = venueTotal(account);
   return (
-    <Panel title={t('yourAssistant')} count={account.name} action={<StatusWord tone="live">{t('open')}</StatusWord>}>
+    <Panel surface="ledger" title={t('yourAssistant')} count={account.name} action={<StatusWord tone="live">{t('open')}</StatusWord>}>
       <Figures
         items={[
           { label: t('balance'), value: total === null ? t('notOpened') : hideBalances ? '••••' : num.money(total) },
@@ -525,7 +503,7 @@ function Templates({ onPick }: { onPick: (template: string) => void }) {
   const { t } = agentsHomeCopy.useCopy();
   const read = useResource((signal) => api.call(AGENTS_OWN_CATALOGUE, undefined, { signal }), 'own-catalogue');
   return (
-    <Panel title={t('templates')} action={<span className="app-label app-t2">{t('templatesAside')}</span>}>
+    <Panel surface="ledger" title={t('templates')} action={<span className="app-label app-t2">{t('templatesAside')}</span>}>
       <AppRead resource={read.resource} retry={read.reload}>
         {(data: OwnAgentCatalogue) => (
           <Rows label={t('templates')}>

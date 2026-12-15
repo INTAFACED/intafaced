@@ -76,6 +76,7 @@ export function ApiKeysCallLog({ keys }: { keys: readonly ApiKeyRecord[] }) {
   );
   return (
     <Panel
+      surface="ledger"
       title={t('title')}
       headingId="api-keys-calls"
       testId="api-keys__call-log"

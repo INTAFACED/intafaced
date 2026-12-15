@@ -38,8 +38,7 @@ describe('the APP tokens', () => {
 
 const all = new Map([...roles, ...tokens, ...parts, ...laptop, ...still].map(([n, v]) => [n, v]));
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-const lit = read('../lit/lit.css');
-const darkLit = lit.slice(lit.indexOf(":root:where([data-look='lit']) {"));
+const darkLit = css.split("[data-system='app']:not(.app-bare) {")[1]?.split('}')[0] ?? '';
 const litHex = (role: string): string => {
   const m = new RegExp(`--lit-${role}:\\s*(#[0-9a-f]{6})\\b`, 'i').exec(darkLit);
   if (!m?.[1]) throw new Error(`no dark hex for --lit-${role}`);
@@ -81,10 +80,24 @@ const appReadsDeep = (v: string, seen = new Set<string>()): Set<string> => {
   return seen;
 };
 
+describe('consumer ink', () => {
+  it('reserves chroma for changes in value and safety, with readable text on every solid layer', () => {
+    for (const role of ['key', 'page', 'panel', 'raised', 'text-1', 'text-2', 'text-3', 'line', 'line-2', 'focus']) {
+      const channels = darkRgb(role);
+      expect(Math.max(...channels) - Math.min(...channels), role).toBeLessThanOrEqual(16);
+    }
+    expect(contrast(darkRgb('key'), darkRgb('on-key'))).toBeGreaterThanOrEqual(4.5);
+    for (const role of ['gain', 'down', 'warn', 'text-1', 'text-2', 'text-3']) {
+      for (const surface of ['page', 'panel', 'raised'])
+        expect(contrast(darkRgb(role), darkRgb(surface)), role + ' on ' + surface).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
 describe('the 3:1 control edge (issue 15637)', () => {
   // Catches: the edge token dimmed below 3:1, or made see-through so the field's fill changes it.
-  // Catches: the chosen chip's lime edge dimmed back under 3:1 (28% read 2.3 to 2.4 over its wash).
-  it("--app-chosen-rim's lime edge is 3:1 or more over its wash on the page, a panel and raised", () => {
+  // Catches: the chosen chip's selection edge dimmed back under 3:1 (28% read 2.3 to 2.4 over its wash).
+  it("--app-chosen-rim's selection edge is 3:1 or more over its wash on the page, a panel and raised", () => {
     const pct = Number(/var\(--app-key\) (\d+)%/.exec(all.get('chosen-rim') ?? '')?.[1]);
     const key = darkRgb('key'),
       over = (a: number[], b: number[], t: number) => a.map((v, i) => v * t + (b[i] ?? 0) * (1 - t));
@@ -137,8 +150,8 @@ describe('the 3:1 control edge (issue 15637)', () => {
     expect([...appReadsDeep(shadow)]).toContain('control-edge');
   });
 
-  // Catches: regression of V2 Bioluminescent Solid Geist faces, solid surfaces, solid cents, 0px testbar, 17px hero currency, and emerald e3 specular hairline.
-  it('enforces V2 Bioluminescent Solid type weights, solid cents, 17px hero currency and emerald e3 specular top hairline (project-state decision PR #4930)', () => {
+  // Catches: regression of customer Geist faces, solid surfaces, solid cents, 0px testbar, 17px hero currency, and neutral e3 specular hairline.
+  it('enforces customer type weights, solid cents, 17px hero currency and neutral e3 specular top hairline (project-state decision PR #4930)', () => {
     expect(all.get('font-ui')?.startsWith("'Geist Variable'")).toBe(true);
     expect(all.get('font-mono')?.startsWith("'Geist Mono Variable'")).toBe(true);
     expect(all.get('testbar-h')).toBe('0px');

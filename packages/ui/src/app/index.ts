@@ -21,12 +21,13 @@ export {
   type PaletteItem,
   type GuestLinks,
 } from './components/shell.js';
+export { HeroBalance, Ledger, AccountCard, WidgetCard, CommandBar, Plane, LedgerLine } from './components/collection.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
 export { AreaKey, Key, type KeyProps } from './components/key.js';
 export { Door } from './components/door.js';
 export { ChipGroup } from './components/chip-group.js';
-export { QuickActions, type QuickAction } from './components/quick-actions.js';
+export { ActionBar, type QuickAction } from './components/quick-actions.js';
 export { Figures } from './components/figures.js';
 export { Amount } from './components/figure.js';
 export { BalanceHero, IconKey } from './components/balance-hero.js';

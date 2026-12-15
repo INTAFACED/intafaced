@@ -39,7 +39,8 @@ export function WayInFrame({
       data-room="way-in"
       data-focus-sheet="v2-solid"
       data-testid="way-in"
-      className="app-shell app-sheet app-wi"
+      className="app-shell app-sheet app-wi app-plane--glass"
+      data-palette="titanium"
       aria-labelledby={named === undefined ? titleId : undefined}
       aria-label={named}
       onCancel={(event) => {
