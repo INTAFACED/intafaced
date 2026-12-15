@@ -233,12 +233,12 @@
   overflow-x: auto;
 }
 /* a key this room holds back stays in its place, dimmed, beside the words that say why: the kit hides it elsewhere */
-:is(.app-main, .app-scope) [data-room='api-keys'] .app-key[disabled] {
+:is(.app-main, .app-scope) [data-room='api-keys'] button.app-key[disabled] {
   display: inline-flex;
   color: var(--app-text-3);
   pointer-events: none;
 }
-:is(.app-main, .app-scope) [data-room='api-keys'] .app-key[disabled]:not(.app-key--quiet) {
+:is(.app-main, .app-scope) [data-room='api-keys'] button.app-key[disabled]:not(.app-key--quiet) {
   background: var(--app-e2);
   box-shadow: none;
 }
