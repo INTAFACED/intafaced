@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, type MouseEvent, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useRef, type MouseEvent, type ReactNode } from 'react';
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
@@ -140,6 +140,12 @@ export function App() {
   const voltKit = !room && path === '/kit';
   const hidden = hiddenFeatureFor(path, search);
   const wayIn = useWayIn();
+  const wayInLink = useRef<HTMLAnchorElement | null>(null);
+  useWhenSet(wayIn ? null : true, () => {
+    const link = wayInLink.current;
+    wayInLink.current = null;
+    if (link?.isConnected && document.activeElement === document.body) link.focus({ preventScroll: true });
+  });
   const visits = useWayInVisits();
   const arrival = path === '/' || path === '/register';
   useWhenSet(path === '/register' && !restoring && !session ? search : null, (query) => {
@@ -183,9 +189,13 @@ export function App() {
     const visitor = !session && !restoring;
     if (visitor && (url.pathname === '/register' || (url.pathname === '/login' && !SIGN_IN_PAGES.has(path)))) {
       const { invite, hasReturn, destination } = publicAuthContext(url.pathname, url.search);
+      if (!wayIn) wayInLink.current = anchor;
       return openWayIn({ step: 'start', invite, returnTo: hasReturn ? destination : undefined });
     }
-    if (session && url.pathname === '/verification' && room?.area === 'trade') return openWayIn({ step: 'checks' });
+    if (session && url.pathname === '/verification' && room?.area === 'trade') {
+      if (!wayIn) wayInLink.current = anchor;
+      return openWayIn({ step: 'checks' });
+    }
     if (session && url.pathname === '/verification' && /^\/bank(\/|$)/.test(path)) void askForBank(api);
     navigate(url.pathname + url.search + url.hash);
   }
