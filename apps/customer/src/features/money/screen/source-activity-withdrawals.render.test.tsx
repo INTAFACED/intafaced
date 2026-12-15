@@ -3,14 +3,12 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS } from './activity-filter';
 
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
+
 type VenueRead = (signal: AbortSignal) => Promise<{ ok: boolean; data?: unknown } | null>;
 const state = vi.hoisted(() => ({ venue: null as unknown, load: null as VenueRead | null, api: {} as Record<string, () => unknown> }));
 
-vi.mock('../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: 'TEST-user' }) }));
-vi.mock('./deps', async (original) => {
-  const real = await original<typeof import('./deps')>();
-  return { ...real, useActivity: () => ({ status: 'loading' }) };
-});
 vi.mock('../../protocol', async (original) => {
   const real = await original<typeof import('../../protocol')>();
   return {
@@ -35,9 +33,6 @@ vi.mock('../../trade', async (original) => {
     readAllVenueOrders: async () => ({ ok: true, data: [] }),
   };
 });
-vi.mock('./TaxEffects', () => ({ TaxEffects: () => null }));
-vi.mock('./CopiedFees', () => ({ CopiedFees: () => null }));
-vi.mock('./CsvExport', () => ({ CsvExport: () => null }));
 
 import { SourceActivity } from './SourceActivity';
 
@@ -52,7 +47,11 @@ function render(venue: unknown) {
   Object.defineProperty(globalThis, 'location', { value: win.location, configurable: true });
   try {
     win.document.body.innerHTML = renderToString(
-      <SourceActivity status={STATUS} filters={NO_FILTERS} asset={null} hidden={false} source="venue" includeOrders={false} />,
+      <TestResourceProvider>
+        <TestSessionProvider value={{ api: {}, userId: 'TEST-user' }}>
+          <SourceActivity status={STATUS} filters={NO_FILTERS} asset={null} hidden={false} source="venue" includeOrders={false} />
+        </TestSessionProvider>
+      </TestResourceProvider>,
     );
   } finally {
     Object.defineProperty(globalThis, 'location', { value: prevLocation, configurable: true });

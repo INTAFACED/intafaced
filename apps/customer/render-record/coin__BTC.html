@@ -61,26 +61,26 @@
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
-<div data-testid="if-coin" class="coin-room">
+<div data-testid="if-coin">
 <div data-system="app" class="app-shell app-scope" aria-label="Bitcoin price">
 <div class="app-grid">
-<div class="app-c8">
-<section data-testid="coin-price-card" class="app-panel app-heropanel app-heropanel--open coin-hero" aria-label="Bitcoin price">
+<div class="app-c8 app-stack app-stack--col">
+<section data-testid="coin-price-card" class="app-panel app-heropanel app-heropanel--open" aria-label="Bitcoin price">
 <div class="app-balance" data-testid="coin-price-card__figure">
-<div class="coin-head" data-testid="coin-head">
+<div style="display: flex; align-items: center; gap: var(--app-sp-3);" data-testid="coin-head">
 <span class="app-coin app-coin--l" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
-<div class="coin-head__words">
-<h1 class="coin-said">Bitcoin price</h1>
-<span class="coin-said" data-testid="coin-bar__ticker">BTC</span>
-<span class="coin-head__name" data-testid="coin-name" aria-hidden="true">Bitcoin</span>
-<span class="coin-head__sub">
+<div style="display: grid; min-inline-size: 0;">
+<h1 class="coin-said" data-sr-only="">Bitcoin price</h1>
+<span class="coin-said" data-sr-only="" data-testid="coin-bar__ticker">BTC</span>
+<span class="app-body" style="font-weight: var(--app-w-body);" data-testid="coin-name" aria-hidden="true">Bitcoin</span>
+<span class="app-label app-t2">
 <span data-testid="pair">BTC/USDT, spot</span>
 </span>
 </div>
 </div>
-<span class="coin-said" data-testid="price-label">Last trade price</span>
+<span class="coin-said" data-sr-only="" data-testid="price-label">Last trade price</span>
 <p class="app-hero" data-testid="price">
 <span role="img" aria-label="67,812.40 USDT">
 <span class="app-hero__figure">67,812<span class="app-hero__cents">.40</span>
@@ -90,14 +90,14 @@
 </p>
 <div class="app-balance__change" data-testid="change">
 <span class="app-num app-gain" dir="ltr">
-<svg class="app-ic app-ic--s coin-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-arrow="up">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" fill="currentColor" stroke="none" style="display: inline-block; margin-inline-end: var(--app-sp-1); vertical-align: middle;" aria-hidden="true" focusable="false" data-arrow="up">
 <path d="M12 6.5 18.5 17h-13z">
 </path>
 </svg>1,812.40 (2.75%)</span>
 <span class="app-balance__when">past 24 h</span>
 </div>
 </div>
-<div class="coin-ranges" data-testid="coin-ranges">
+<div style="display: contents;" data-testid="coin-ranges">
 <div class="app-chips" role="group" aria-label="Chart range">
 <button type="button" class="app-chip" aria-pressed="true">1D</button>
 <button type="button" class="app-chip" aria-pressed="false">1W</button>
@@ -118,7 +118,7 @@
 </path>
 </svg>Trade on the desk</a>
 </div>
-<div class="coin-day" data-testid="coin-stats">
+<div style="grid-column: 1 / -1; order: 2; padding-inline: var(--app-pad); margin-block-end: var(--app-sp-2);" data-testid="coin-stats">
 <div class="app-bento app-bento--3" role="group" aria-label="The past 24 hours">
 <div class="app-bento__tile">
 <span class="app-bento__top">
@@ -146,9 +146,9 @@
 </div>
 </div>
 </div>
-<div class="app-chartwrap app-chartwrap--axis app-bleed" data-testid="chart-area">
-<div class="coin-chart coin-chart--axis" data-testid="coin-chart">
-<div class="coin-chart__host" data-testid="coin-chart__host">
+<div class="app-chartwrap app-bleed" data-testid="chart-area">
+<div data-testid="coin-chart">
+<div style="position: relative;" data-testid="coin-chart__host">
 <div class="app-chart app-chart--gain" role="img" aria-label="Price chart of BTC" data-chart="" data-scrubbing="false">
 <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <defs>
@@ -159,6 +159,10 @@
 </stop>
 </linearGradient>
 </defs>
+<line class="app-chart__grid" x1="0" x2="1000" y1="92" y2="92">
+</line>
+<line class="app-chart__grid" x1="0" x2="1000" y1="45.652615316706985" y2="45.652615316706985">
+</line>
 <line class="app-chart__base" x1="0" x2="1000" y1="92" y2="92">
 </line>
 <path fill="url(#_r_2_)" d="M0.0 92.0 L3.5 92.0 L7.0 92.0 L10.5 92.0 L13.9 92.0 L17.4 92.0 L20.9 92.0 L24.4 92.0 L27.9 92.0 L31.4 92.0 L34.8 92.0 L38.3 92.0 L41.8 92.0 L45.3 92.0 L48.8 92.0 L52.3 92.0 L55.7 92.0 L59.2 92.0 L62.7 92.0 L66.2 92.0 L69.7 92.0 L73.2 92.0 L76.7 92.0 L80.1 92.0 L83.6 92.0 L87.1 92.0 L90.6 92.0 L94.1 92.0 L97.6 92.0 L101.0 92.0 L104.5 92.0 L108.0 92.0 L111.5 92.0 L115.0 92.0 L118.5 92.0 L122.0 92.0 L125.4 92.0 L128.9 92.0 L132.4 92.0 L135.9 92.0 L139.4 92.0 L142.9 92.0 L146.3 92.0 L149.8 92.0 L153.3 92.0 L156.8 92.0 L160.3 92.0 L163.8 92.0 L167.2 92.0 L170.7 92.0 L174.2 92.0 L177.7 92.0 L181.2 92.0 L184.7 92.0 L188.2 92.0 L191.6 92.0 L195.1 92.0 L198.6 92.0 L202.1 92.0 L205.6 92.0 L209.1 92.0 L212.5 92.0 L216.0 92.0 L219.5 92.0 L223.0 92.0 L226.5 92.0 L230.0 92.0 L233.4 92.0 L236.9 92.0 L240.4 92.0 L243.9 92.0 L247.4 92.0 L250.9 92.0 L254.4 92.0 L257.8 92.0 L261.3 92.0 L264.8 92.0 L268.3 92.0 L271.8 92.0 L275.3 92.0 L278.7 92.0 L282.2 92.0 L285.7 92.0 L289.2 92.0 L292.7 92.0 L296.2 92.0 L299.7 92.0 L303.1 92.0 L306.6 92.0 L310.1 92.0 L313.6 92.0 L317.1 92.0 L320.6 92.0 L324.0 92.0 L327.5 92.0 L331.0 92.0 L334.5 92.0 L338.0 92.0 L341.5 92.0 L344.9 92.0 L348.4 92.0 L351.9 92.0 L355.4 92.0 L358.9 92.0 L362.4 92.0 L365.9 92.0 L369.3 92.0 L372.8 92.0 L376.3 92.0 L379.8 92.0 L383.3 92.0 L386.8 92.0 L390.2 92.0 L393.7 92.0 L397.2 92.0 L400.7 92.0 L404.2 92.0 L407.7 92.0 L411.1 92.0 L414.6 92.0 L418.1 92.0 L421.6 92.0 L425.1 92.0 L428.6 92.0 L432.1 92.0 L435.5 92.0 L439.0 92.0 L442.5 92.0 L446.0 92.0 L449.5 92.0 L453.0 92.0 L456.4 92.0 L459.9 92.0 L463.4 92.0 L466.9 92.0 L470.4 92.0 L473.9 92.0 L477.4 92.0 L480.8 92.0 L484.3 92.0 L487.8 92.0 L491.3 92.0 L494.8 92.0 L498.3 92.0 L501.7 92.0 L505.2 92.0 L508.7 92.0 L512.2 92.0 L515.7 92.0 L519.2 92.0 L522.6 92.0 L526.1 92.0 L529.6 92.0 L533.1 92.0 L536.6 92.0 L540.1 92.0 L543.6 92.0 L547.0 92.0 L550.5 92.0 L554.0 92.0 L557.5 92.0 L561.0 92.0 L564.5 92.0 L567.9 92.0 L571.4 92.0 L574.9 92.0 L578.4 92.0 L581.9 92.0 L585.4 92.0 L588.9 92.0 L592.3 92.0 L595.8 92.0 L599.3 92.0 L602.8 92.0 L606.3 92.0 L609.8 92.0 L613.2 92.0 L616.7 92.0 L620.2 92.0 L623.7 92.0 L627.2 92.0 L630.7 92.0 L634.1 92.0 L637.6 92.0 L641.1 92.0 L644.6 92.0 L648.1 92.0 L651.6 92.0 L655.1 92.0 L658.5 92.0 L662.0 92.0 L665.5 92.0 L669.0 92.0 L672.5 92.0 L676.0 92.0 L679.4 92.0 L682.9 92.0 L686.4 92.0 L689.9 92.0 L693.4 92.0 L696.9 92.0 L700.3 92.0 L703.8 92.0 L707.3 92.0 L710.8 92.0 L714.3 92.0 L717.8 92.0 L721.3 92.0 L724.7 92.0 L728.2 92.0 L731.7 92.0 L735.2 92.0 L738.7 92.0 L742.2 92.0 L745.6 92.0 L749.1 92.0 L752.6 92.0 L756.1 92.0 L759.6 92.0 L763.1 92.0 L766.6 92.0 L770.0 92.0 L773.5 92.0 L777.0 92.0 L780.5 92.0 L784.0 92.0 L787.5 92.0 L790.9 92.0 L794.4 92.0 L797.9 92.0 L801.4 92.0 L804.9 92.0 L808.4 92.0 L811.8 92.0 L815.3 92.0 L818.8 92.0 L822.3 92.0 L825.8 92.0 L829.3 92.0 L832.8 92.0 L836.2 92.0 L839.7 92.0 L843.2 92.0 L846.7 92.0 L850.2 92.0 L853.7 92.0 L857.1 92.0 L860.6 92.0 L864.1 92.0 L867.6 92.0 L871.1 92.0 L874.6 92.0 L878.0 92.0 L881.5 92.0 L885.0 92.0 L888.5 92.0 L892.0 92.0 L895.5 92.0 L899.0 92.0 L902.4 92.0 L905.9 92.0 L909.4 92.0 L912.9 92.0 L916.4 92.0 L919.9 92.0 L923.3 92.0 L926.8 92.0 L930.3 92.0 L933.8 92.0 L937.3 92.0 L940.8 92.0 L944.3 92.0 L947.7 92.0 L951.2 92.0 L954.7 92.0 L958.2 92.0 L961.7 92.0 L965.2 92.0 L968.6 92.0 L972.1 92.0 L975.6 92.0 L979.1 92.0 L982.6 92.0 L986.1 92.0 L989.5 92.0 L993.0 92.0 L996.5 92.0 L1000.0 8.0 L1000 100 L0 100Z">
@@ -168,14 +172,13 @@
 <path class="app-chart__endpoint" d="M1000 8.0h.01">
 </path>
 </svg>
-</div>
-<div class="coin-axis app-only-l" aria-hidden="true">
-<span>67,812</span>
-<span>66,906</span>
-<span>66,000</span>
+<div class="app-chart__side app-only-l app-num" aria-hidden="true">
+<span style="inset-block-start: 92%;">66,000</span>
+<span style="inset-block-start: 45.652615316706985%;">67,000</span>
 </div>
 </div>
-<div class="coin-xaxis app-only-l" aria-hidden="true">
+</div>
+<div class="app-only-l app-label app-t3" style="display: flex; justify-content: space-between; padding-inline-start: var(--app-pad); padding-inline-end: calc(var(--app-chart-gutter) + var(--app-pad)); padding-block-start: var(--app-sp-2);" aria-hidden="true">
 <span>12:05</span>
 <span>16:50</span>
 <span>21:40</span>
@@ -186,9 +189,40 @@
 </div>
 </div>
 </section>
+<section class="app-panel coin-recent" aria-labelledby="coin-recent-title" data-testid="recent">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-recent-title" data-testid="coin-h2">Your Bitcoin activity</h2>
+<a class="app-link" href="/money/activity?asset=BTC" data-testid="coin-recent__all">
+<span>All</span>
+</a>
+</div>
+<ul class="app-rows" aria-label="Your Bitcoin activity">
+<li data-row="fill" data-fill="test-fill-1">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Bought on BTC-PERP</span>
+<span class="app-row__sub">Today, 07:00<span class="app-only-l">, 0.15 BTC at 45,210.00</span>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span data-slot="money" dir="ltr" data-ltr="">−2.71 USDC</span>
+</span>
+<span class="app-row__note app-num">Fee paid</span>
+</span>
+</div>
+</li>
+</ul>
+</section>
 </div>
 <div class="app-c4 app-stack app-stack--col coin-side">
-<section class="app-panel coin-yours" aria-labelledby="coin-yours-title" data-testid="your-coin">
+<section class="app-panel" aria-labelledby="coin-yours-title" data-testid="your-coin">
 <div class="app-panel__head">
 <h2 class="app-head" id="coin-yours-title" data-testid="coin-h2">Your position<span class="app-panel__count">Long 5×</span>
 </h2>
@@ -224,17 +258,15 @@
 </dl>
 </div>
 </section>
-<section id="coin-about" class="app-panel coin-about" aria-labelledby="coin-about-title" data-testid="about">
+<section id="coin-about" class="app-panel" aria-labelledby="coin-about-title" data-testid="about">
 <div class="app-panel__head">
 <h2 class="app-head" id="coin-about-title" data-testid="coin-h2">
 <button aria-haspopup="dialog" type="button" class="app-key app-key--quiet app-key--head" data-testid="coin-details-open">About Bitcoin</button>
 </h2>
 </div>
-<div class="coin-words">
-<p>Bitcoin is a digital currency that runs on its own network of computers instead of being issued by a bank or a company.</p>
-</div>
+<p class="app-pline">Decentralised digital currency running on its own peer-to-peer network.</p>
 </section>
-<section class="app-panel coin-movers" aria-labelledby="coin-movers-title" data-testid="coin-movers">
+<section class="app-panel" aria-labelledby="coin-movers-title" data-testid="coin-movers">
 <div class="app-panel__head">
 <h2 class="app-head" id="coin-movers-title">Also moving</h2>
 <a class="app-link" href="/trade">
@@ -304,39 +336,6 @@
 <span class="app-row__note app-num app-down">−2.14%</span>
 </span>
 </a>
-</li>
-</ul>
-</section>
-</div>
-<div class="app-c8 coin-activity">
-<section class="app-panel coin-recent" aria-labelledby="coin-recent-title" data-testid="recent">
-<div class="app-panel__head">
-<h2 class="app-head" id="coin-recent-title" data-testid="coin-h2">Your Bitcoin activity</h2>
-<a class="app-link" href="/money/activity?asset=BTC" data-testid="coin-recent__all">
-<span>All</span>
-</a>
-</div>
-<ul class="app-rows" aria-label="Your Bitcoin activity">
-<li data-row="fill" data-fill="test-fill-1">
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Bought on BTC-PERP</span>
-<span class="app-row__sub">Today, 07:00<span class="app-only-l">, 0.15 BTC at 45,210.00</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span data-slot="money" dir="ltr" data-ltr="">−2.71 USDC</span>
-</span>
-<span class="app-row__note app-num">Fee paid</span>
-</span>
-</div>
 </li>
 </ul>
 </section>

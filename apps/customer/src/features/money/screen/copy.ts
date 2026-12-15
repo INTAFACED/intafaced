@@ -145,7 +145,7 @@ const messages = {
 
   'Profit and loss': 'Profit and loss',
   'Pnl indicator label': 'Indicator, not tax advice. It is worked out from your own trades and is not a tax form.',
-  'Pnl page words': 'What your trades made or lost.',
+  'Pnl page words': 'Trade performance.',
   'Pnl indicator tag': 'Indicator, not tax advice',
   'Open on the desk': 'Open on the desk',
   'Pnl method rule':
@@ -156,8 +156,7 @@ const messages = {
   'Method HIFO': 'HIFO: dearest first',
   'Method AVERAGE': 'Average: one cost per coin',
   'Method not offered': 'That matching method isn’t offered',
-  'Method not offered body':
-    'Profit and loss can match sales oldest first (FIFO), newest first (LIFO), dearest first (HIFO) or at one average cost per coin. Pick one of them above. Nothing was worked out.',
+  'Method not offered body': 'Choose FIFO, LIFO, HIFO or Average above.',
   'Average price': 'Average price',
   Lots: 'Lots',
   'Lots for': 'Lots for',
@@ -166,8 +165,7 @@ const messages = {
   'Account for lots': 'Account for lots',
   'Space {name}': 'Space: {name}',
   'Space archived {name}': 'Space: {name} (archived)',
-  'Carried rule':
-    'Moving coins between your main account and your spaces is not a sale. The coins keep the date and cost they had, and their lots move with them.',
+  'Carried rule': 'Moves between main and spaces keep their original date and cost.',
   'Spaces not followed': 'Moves to and from your spaces are not shown here right now.',
   'Venue account {owner}': 'Your venue account {owner}',
   'Venue sub-account {owner} {sub}': 'Your venue sub-account {sub} under {owner}',
@@ -175,11 +173,9 @@ const messages = {
     'Moving coins between your venue account and your own venue sub-account is not a sale. The coins keep the date and cost they had, and their lots move with them.',
   'In your venue account': '(in your venue account)',
   'Venue as of': 'Your venue account’s trades and coins, as the venue reported them at {time}.',
-  'Venue as of TEST':
-    'TEST venue: your venue account’s trades and coins, as the venue reported them at {time}. Every venue figure here is TEST.',
+  'Venue as of TEST': 'Your venue account’s trades and coins, as the venue reported them at {time}.',
   'Venue not read': 'Your venue account could not be read just now, so its trades are not shown and the realised total is not known.',
-  'Lots rule':
-    'Each time coins reached you is a lot: bought on the exchange, deposited, paid as a reward or moved in. A sale uses lots by the method you pick.',
+  'Lots rule': 'Each acquisition is a lot; sales consume lots by your chosen method.',
   Acquired: 'Acquired',
   Source: 'Source',
   Left: 'Left',
@@ -261,8 +257,7 @@ const messages = {
   'Trading fees rule': 'Already inside the results: a buy’s fee is part of its cost, and a sale’s fee comes off what it received.',
   'Trading fees unknown': 'Not known for every trade',
   'Pnl over time': 'Profit and loss over time',
-  'Pnl over time rule':
-    'Each point is what this indicator said at that moment: the result of the sales made by then, plus what the coins you held then were worth at the last closed price, less their cost. Worked out under your saved choices.',
+  'Pnl over time rule': 'Cumulative realised + unrealised P&L at each close using your saved method.',
   'Pnl over time unreadable': 'Couldn’t load your profit and loss over time',
   'Pnl range': 'Range',
   'Pnl custom range': 'Pick your own dates',
@@ -310,14 +305,12 @@ const messages = {
   'Breakdown held': 'Price move on coins still held',
   'Breakdown moved': '{asset} moved out',
   'Breakdown swap': '{asset} traded for another coin',
-  'Breakdown rows incomplete':
-    'At least one row is not known (a price or a cost is missing), so the rows shown do not add up to the change.',
+  'Breakdown rows incomplete': 'Some rows lack price or cost and are excluded from the total.',
   'Breakdown fees': 'Trading fees already inside this change:',
   'Breakdown fees unknown': 'A trading fee in this range is not known.',
   'Breakdown days too many': 'Days are listed for ranges of up to {max} days. Pick a shorter range to see them.',
   'Breakdown empty': 'Nothing changed in this range.',
-  'Breakdown rule':
-    'The rows add up to the change over this range: the sales made in it, plus the change in what the coins held were worth less their cost. The change is not known when any coin’s part is not.',
+  'Breakdown rule': 'Sales plus change in unrealised P&L over this range.',
   'Pnl days in zone': 'Days start at midnight in your time zone ({zone}).',
   'Value over time': 'What your money was worth',
   'Value over time rule':
@@ -382,7 +375,7 @@ const messages = {
   Result: 'Result',
   'Part has no cost': 'Part has no cost',
   'Missing cost': 'Missing cost',
-  'Missing cost lead': 'These coins have no cost, so any result that uses them is not known. You can enter the price you paid.',
+  'Missing cost lead': 'Enter the price paid to compute P&L for these lots.',
   'Missing lot line': '{source} on {time}:',
   'Missing lot left': 'with no cost',
   'Missing cost no lot': 'Part of a sale reached no lot ({qty}), so its cost and that part of the result are not known.',
@@ -687,7 +680,7 @@ const messages = {
   'Tax effect disposal': 'Disposal',
   'Tax effect neutral': 'Neutral',
   'Tax effect not set': 'Not set',
-  'Tax effect test map': 'TEST: made up for this test stack, not a tax treatment anyone decided.',
+  'Tax effect test map': 'Sample grouping for this build, not a tax treatment anyone decided.',
   'Tax year note': 'Only calendar years (UTC) can be chosen. A tax year needs a start date that is not published.',
   'Withdrawal address': 'Withdrawal address',
   'Address hint': 'Part of an address, {min}+ characters',

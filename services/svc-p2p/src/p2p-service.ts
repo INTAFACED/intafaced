@@ -3422,7 +3422,8 @@ export class P2pService {
             if (terms.dealId === input.deal.dealId) return trade;
             throw new P2pError(`This order is already held by deal ${terms.dealId}`, 'p2p.escrow_deal_mismatch');
           }
-          assertTransition(trade.status, 'escrowed');
+          const voidedWhileSellerLocked = trade.status === 'cancelled' && trade.resolution === 'voided';
+          if (!voidedWhileSellerLocked) assertTransition(trade.status, 'escrowed');
           const deal = input.deal;
           const wrong = [
             deal.chainId !== terms.chainId && 'network',
@@ -3454,7 +3455,7 @@ export class P2pService {
                SET contract_deal_id = ${deal.dealId}::numeric, contract_seller_wallet = ${deal.seller}
              WHERE id = ${trade.id} AND contract_deal_id IS NULL
           `;
-          return this.advanceToEscrowed(tx, trade);
+          return voidedWhileSellerLocked ? this.lockTrade(tx, trade.id) : this.advanceToEscrowed(tx, trade);
         },
         { isolation: 'read committed', maxAttempts: 5 },
       ),

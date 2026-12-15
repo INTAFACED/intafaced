@@ -229,7 +229,7 @@
 
 /* API keys (/uc/safe/api-keys): the key table keeps every column the journeys read, so a narrow window scrolls it
    inside its panel rather than pushing the page wide; long words (permissions, addresses, a revoke reason) wrap */
-.app-keys {
+[data-room='api-keys'] .app-keys {
   overflow-x: auto;
 }
 /* the API keys Usage strip: three labels on a phone wrap at large text rather than cut */

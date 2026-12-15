@@ -59,7 +59,7 @@
 <div data-system="app" class="app-shell app-scope">
 <div class="app-pagehead app-tradepage__head" data-testid="buy-hero">
 <h1 class="app-title">Buy crypto in a few steps</h1>
-<p class="app-label app-t2 app-tradepage__words">Buy a coin offered here, paid from your USDT or USDC balance.</p>
+<p class="app-label app-t2 app-tradepage__words">Buy with your USDT or USDC balance.</p>
 <div class="app-label app-tradepage__links">
 <nav data-testid="buy-crumbs" class="app-tradepage__crumbs" aria-label="Buy crypto">
 <a class="app-link" href="/trade">Trade</a>
@@ -70,7 +70,7 @@
 </div>
 </div>
 <div data-testid="buy-desk" class="app-tradepage">
-<section data-testid="buy-card" class="app-sheet app-tradesheet" aria-label="Buy or sell">
+<section data-focus-sheet="v2-solid" data-testid="buy-card" class="app-sheet app-tradesheet" aria-label="Buy or sell">
 <div class="app-sheet__head">
 <h2 class="app-head">Trade</h2>
 </div>
@@ -82,6 +82,7 @@
 </div>
 </div>
 <div class="app-sheet__body">
+<div data-entry-role="entry-hero">
 <div class="app-entry app-tradeentry">
 <div class="app-entry__amount app-num">
 <div class="app-field">
@@ -94,8 +95,14 @@
 <span data-testid="approx">—</span>
 </span>
 </div>
+</div>
 <div class="app-chips app-chips--quick" role="group" aria-label="Amount">
+<button type="button" class="app-chip" aria-pressed="false">100</button>
+<button type="button" class="app-chip" aria-pressed="false">250</button>
+<button type="button" class="app-chip" aria-pressed="false">500</button>
 <button type="button" class="app-chip" aria-pressed="false">Max</button>
+</div>
+<div class="app-chips app-chips--quick" role="group" aria-label="Enter in BTC">
 <button type="button" class="app-chip" aria-pressed="false">Enter in BTC</button>
 </div>
 <div class="app-box">
@@ -173,7 +180,7 @@
 <div class="app-tradepage__side">
 <section class="app-panel" aria-label="Your orders" data-testid="your-orders">
 <div class="app-panel__head">
-<h2 class="app-head">Your orders<span class="app-panel__count">Open orders first, then your latest finished ones.</span>
+<h2 class="app-head">Your orders<span class="app-panel__count">Open and recent.</span>
 </h2>
 <span data-testid="orders-freshness" data-freshness="live">
 <span class="app-state app-state--live">

@@ -19,7 +19,7 @@ export function windowWords(seconds: number): string {
 
 export function maskedEmail(email: string): string {
   const at = email.lastIndexOf('@');
-  return at <= 0 ? '***' : `${email.slice(0, 1)}***@${email.slice(at + 1)}`;
+  return at <= 0 ? '***' : `${email.at(0) ?? ''}***@${email.slice(at + 1)}`;
 }
 
 export type StepState = 'current' | 'upcoming' | 'done';

@@ -685,7 +685,7 @@ test(`${J} #5 board of requests: one quote per provider asked, grouped by status
   for (const g of served.groups) expect(g.count, g.status).toBe(g.requests.length);
 
   // The room shows that board: each group under "<Status> (<count>)" with the desk's count, its requests in the
-  // desk's order, and each request's quotes best first, with only the first marked Best and each TEST quote labelled.
+  // desk's order, and each request's quotes best first, with only the first marked Best.
   await page.reload();
   await expect(board(page)).toBeVisible();
   await expect(async () => {
@@ -697,7 +697,7 @@ test(`${J} #5 board of requests: one quote per provider asked, grouped by status
     );
   }).toPass({ timeout: 20_000 });
   const shownRequest = (await shownBoard(page)).flatMap((g) => g.requests).find((r) => r.rfqId === rfqId);
-  expect(shownRequest.quotes.map((q) => q.badges)).toEqual([['Best', 'TEST'], ['TEST'], ['TEST']]);
+  expect(shownRequest.quotes.map((q) => q.badges)).toEqual([['Best'], [], []]);
   const nameOf = Object.fromEntries(listed.makers.map((m) => [m.id, m.name]));
   expect(shownRequest.quotes.map((q) => q.line.split(': ')[0])).toEqual(request.quotes.map((q) => nameOf[q.makerId]));
   // Each line shows the service's price for that quote, in the request's quote asset.

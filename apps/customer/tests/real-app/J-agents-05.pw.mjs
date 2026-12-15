@@ -522,7 +522,7 @@ test(`${J} #7 turns on the automatic reviewer for no-value tools: "proceed" runs
   await expect(reviewer).toBeVisible(UNBUILT);
   await expect(panel).toContainText('Tools that can move value always ask you.');
   // On the stack the reviewer runs on the TEST engine, and the person turns it on for this agent.
-  await expect(panel.getByRole('note')).toContainText('TEST engine');
+  await expect(panel.getByRole('note')).toContainText('Rule engine');
   await expect(reviewer).toHaveAttribute('aria-checked', 'false');
   await reviewer.click();
   await expect(actionStatus(panel)).toHaveText('Automatic reviewer on.');

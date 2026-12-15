@@ -94,6 +94,18 @@ export function pagePaths(src) {
   return seen;
 }
 
+function venueSwitch(plain) {
+  const m = /\bvenueForThisFile\(\s*test\s*(?:,\s*['"`]([^'"`]+)['"`])?/.exec(plain);
+  return m ? (m[1] ?? 'on') : null;
+}
+
+export function launchVenue(infos, env) {
+  if (env.LOCAL_STACK_USER_VENUE !== undefined) return {};
+  const wanted = infos.map((i) => i.venue).filter(Boolean);
+  if (!wanted.length) return {};
+  return { LOCAL_STACK_USER_VENUE: wanted.includes('two') ? 'two' : 'on', LOCAL_STACK_RESTART_ON_SETTINGS: 'on' };
+}
+
 export function journeyIndex(files, read) {
   const index = new Map();
   const entry = (id) => {
@@ -122,6 +134,7 @@ export function journeyIndex(files, read) {
       paths: pagePaths(src),
       states: namedStates(plain, titles),
       actors: actorsUsed(plain),
+      venue: venueSwitch(plain),
       others: 0,
     };
     for (const t of titles) {
@@ -795,6 +808,16 @@ async function launch(opts, io) {
       return 2;
     }
     files = [...new Set(opts.ids.flatMap((id) => [...index.get(id).files.keys()]))];
+    const venue = launchVenue(
+      opts.ids.flatMap((id) => [...index.get(id).files.values()]),
+      process.env,
+    );
+    if (venue.LOCAL_STACK_USER_VENUE) {
+      io.say(
+        `${PREFIX} launch: these journeys' tests switch the LOCAL TEST venue on, so the stack starts with LOCAL_STACK_USER_VENUE=${venue.LOCAL_STACK_USER_VENUE}`,
+      );
+      Object.assign(process.env, venue);
+    }
   }
   io.say(
     `${PREFIX} launch: ${hadStack ? `this checkout's stack is up on slot ${before.slot}; starting what is not running and rebuilding what changed` : 'starting a stack for this checkout'}`,

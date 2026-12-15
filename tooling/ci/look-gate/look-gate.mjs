@@ -19,7 +19,7 @@ import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
 import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { readFit } from './layout-fit.mjs';
-import { antiSlopFindings, applyCrossRouteDates, drawnFindings, readDrawn } from './drawn-rules.mjs';
+import { antiSlopFindings, applyCrossRouteDates, drawnFindings, readDrawn, readHeadings } from './drawn-rules.mjs';
 import { assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
 export { LOADING };
@@ -680,6 +680,11 @@ export function contrastFindings(texts, blank, offset = { x: 0, y: 0 }) {
   return contrast;
 }
 
+async function settledFit(page, desk = false) {
+  await settle(page);
+  return page.evaluate(readFit, { desk });
+}
+
 async function check(context, origin, target, vpName, opts) {
   const page = await context.newPage();
   const errors = [];
@@ -717,7 +722,7 @@ async function check(context, origin, target, vpName, opts) {
     await page.evaluate(() => document.fonts.ready);
     if (!target.scope && vpName === 'phone') {
       const desk = DESK_PATH.test(target.path) && (await page.locator('.pd-room').count()) > 0;
-      const fit = await page.evaluate(readFit, { desk });
+      const fit = await settledFit(page, desk);
       for (const kind of ['cut', 'overlap']) add(kind, [...new Set(fit[kind])]);
     }
     const viewport = page.viewportSize();
@@ -1233,7 +1238,7 @@ async function main(opts) {
   if (v.mode === 'block') process.exit(1);
 }
 
-async function picture(browser, origin, target, vpName, side = null) {
+async function picture(browser, origin, target, vpName, side = null, { captureHeadings = false } = {}) {
   const context = await browser.newContext({
     viewport: VIEWPORTS[vpName],
     deviceScaleFactor: 1,
@@ -1252,14 +1257,35 @@ async function picture(browser, origin, target, vpName, side = null) {
     if (!(await roomLoaded(page, { findings: {}, notes: [] }))) throw new Error("still behind the room's loader after 8 s");
     await page.evaluate(() => document.fonts.ready);
     await fitToPage(page);
-    return await page.screenshot({ animations: 'disabled', caret: 'hide', timeout: 30_000 });
+    const png = await page.screenshot({ animations: 'disabled', caret: 'hide', timeout: 30_000 });
+    if (!captureHeadings) return png;
+    const headings =
+      target.customer && (await page.locator('[data-system="app"]:not(.app-bare)').count()) ? await page.evaluate(readHeadings, {}) : [];
+    return { png, headings };
   } catch (error) {
-    return `error: ${String(error?.message ?? error)
+    const err = `error: ${String(error?.message ?? error)
       .split('\n')[0]
       .slice(0, 200)}`;
+    return captureHeadings ? { png: err, headings: [] } : err;
   } finally {
     await context.close();
   }
+}
+
+export function neededBeforeChecks(afterRows, reached) {
+  const need = new Set();
+  const crossDateVps = new Set();
+  for (const r of afterRows ?? []) {
+    const findings = r.findings ?? {};
+    if (Object.values(findings).some((items) => Array.isArray(items) && items.length > 0)) {
+      need.add(`${r.target}|${r.viewport}`);
+    }
+    if (findings['dates-cross-route']?.length) crossDateVps.add(r.viewport);
+  }
+  for (const vp of crossDateVps) {
+    for (const t of reached ?? []) need.add(`${t.name}|${vp}`);
+  }
+  return need;
 }
 
 async function pool(items, fn) {
@@ -1378,12 +1404,13 @@ async function prMain(opts) {
       served.server.close();
     }
   };
-  const checkTasks = (sideNames, origin, rooms) => {
+  const checkTasks = (sideNames, origin, rooms, onlyKeys = null) => {
     const tasks = [];
     for (const side of sideNames) {
       const sideOpts = { ...opts, out: join(opts.out, side) };
       for (const t of rooms) {
-        for (const [vpName, viewport] of Object.entries(VIEWPORTS))
+        for (const [vpName, viewport] of Object.entries(VIEWPORTS)) {
+          if (onlyKeys && !onlyKeys.has(`${t.name}|${vpName}`)) continue;
           tasks.push({
             side,
             run: async () => {
@@ -1402,17 +1429,21 @@ async function prMain(opts) {
               }
             },
           });
-        for (const [name, setup] of VARIANT_SETUPS)
+        }
+        for (const [name, setup] of VARIANT_SETUPS) {
+          if (onlyKeys && !onlyKeys.has(`${t.name}|phone ${name}`)) continue;
           tasks.push({ side, run: () => checkVariant(browser, origin, t, name, setup, sideOpts, side) });
+        }
       }
     }
     return tasks;
   };
-  const checkSides = async (sideNames, rooms) => {
+  const checkSides = async (sideNames, rooms, onlyKeys = null) => {
     const out = Object.fromEntries(sideNames.map((s) => [s, []]));
-    if (!rooms.length) return out;
+    if (!rooms.length || (onlyKeys && onlyKeys.size === 0)) return out;
     await withSides(sideNames, async (origin) => {
-      const tasks = checkTasks(sideNames, origin, rooms);
+      const tasks = checkTasks(sideNames, origin, rooms, onlyKeys);
+      if (!tasks.length) return;
       const results = await pool(tasks, (task) => task.run());
       tasks.forEach((task, i) => out[task.side].push(results[i]));
     });
@@ -1420,25 +1451,41 @@ async function prMain(opts) {
   };
 
   let shots, again, pictured;
+  const beforeHeadings = new Map();
   await withSides(['before', 'after'], async (origin) => {
     const ordered = targets.map((t, i) => ({ t, i })).sort((a, b) => Number(Boolean(b.t.venue)) - Number(Boolean(a.t.venue)));
-    const shotTasks = ['before', 'after'].flatMap((side) => ordered.map(({ t, i }) => ({ side, i, t })));
-    const shotOut = await pool(shotTasks, async ({ side, t }) =>
-      Object.fromEntries(await Promise.all(Object.keys(VIEWPORTS).map(async (vp) => [vp, await picture(browser, origin, t, vp, side)]))),
+    const shotTasks = ['before', 'after'].flatMap((side) =>
+      ordered.flatMap(({ t, i }) => Object.keys(VIEWPORTS).map((vp) => ({ side, i, t, vp }))),
     );
-    shots = { before: Array.from({ length: targets.length }), after: Array.from({ length: targets.length }) };
-    shotTasks.forEach((task, idx) => (shots[task.side][task.i] = shotOut[idx]));
+    const shotOut = await pool(shotTasks, ({ side, t, vp }) =>
+      picture(browser, origin, t, vp, side, { captureHeadings: side === 'before' }),
+    );
+    shots = {
+      before: Array.from({ length: targets.length }, () => ({})),
+      after: Array.from({ length: targets.length }, () => ({})),
+    };
+    shotTasks.forEach((task, idx) => {
+      if (task.side === 'before') {
+        shots.before[task.i][task.vp] = shotOut[idx].png;
+        beforeHeadings.set(`${task.t.name}|${task.vp}`, shotOut[idx].headings);
+      } else {
+        shots.after[task.i][task.vp] = shotOut[idx];
+      }
+    });
     const candidates = targets.flatMap((t, i) => {
       const vps = Object.keys(VIEWPORTS).filter((vp) => picturesDiffer(shots.before[i][vp], shots.after[i][vp]).differ);
       return vps.length ? [{ t, i, vps }] : [];
     });
-    again = { before: Array.from({ length: candidates.length }), after: Array.from({ length: candidates.length }) };
+    again = {
+      before: Array.from({ length: candidates.length }, () => ({})),
+      after: Array.from({ length: candidates.length }, () => ({})),
+    };
     if (candidates.length) {
-      const againTasks = ['before', 'after'].flatMap((side) => candidates.map((c, idx) => ({ side, idx, ...c })));
-      const againOut = await pool(againTasks, async ({ side, t, vps }) =>
-        Object.fromEntries(await Promise.all(vps.map(async (vp) => [vp, await picture(browser, origin, t, vp, side)]))),
+      const againTasks = ['before', 'after'].flatMap((side) =>
+        candidates.flatMap((c, idx) => c.vps.map((vp) => ({ side, idx, i: c.i, t: c.t, vp }))),
       );
-      againTasks.forEach((task, kIdx) => (again[task.side][task.idx] = againOut[kIdx]));
+      const againOut = await pool(againTasks, ({ side, t, vp }) => picture(browser, origin, t, vp, side));
+      againTasks.forEach((task, kIdx) => (again[task.side][task.idx][task.vp] = againOut[kIdx]));
     }
     const confirmed = new Set();
     candidates.forEach(({ i, vps }, c) => {
@@ -1484,15 +1531,19 @@ async function prMain(opts) {
     }
   });
 
-  const rows = await checkSides(['before', 'after'], reached);
+  const rows = { before: [], after: (await checkSides(['after'], reached)).after };
+  applyCrossRouteDates(rows.after);
+  const needBefore = neededBeforeChecks(rows.after, reached);
+  if (needBefore.size) {
+    rows.before = (await checkSides(['before'], reached, needBefore)).before;
+    applyCrossRouteDates(rows.before);
+  }
   for (const { route, views } of manifest)
     for (const v of views) {
       const on = (side) => rows[side].find((r) => r.target === route && r.viewport === v.viewport && r.drawn)?.drawn;
-      if (on('after')) v.drawn = { ...on('after'), before: on('before')?.headings ?? [] };
+      if (on('after')) v.drawn = { ...on('after'), before: on('before')?.headings ?? beforeHeadings.get(`${route}|${v.viewport}`) ?? [] };
     }
 
-  applyCrossRouteDates(rows.before);
-  applyCrossRouteDates(rows.after);
   const litTargets = new Set(rows.after.filter((r) => r.lit).map((r) => r.target));
   let fresh = policy.newFindings(rows.before, rows.after);
   let restored = [];
@@ -1635,6 +1686,33 @@ async function selfTestBrowser(eq) {
       "layout fit: a control past its clipping box's edge is cut (#12302)",
     );
     eq(await fitOf(`${key('a')}${key('b', 'margin-top:-12px')}`), ['overlap'], 'layout fit: a control over another overlaps (#14753)');
+    const folded = `<details open><summary>Tools</summary>${key('folded')}</details>${key('logo', 'position:relative;margin-top:-12px')}`;
+    eq(await fitOf(folded), ['overlap'], 'layout fit: a control in open details overlaps the one after it');
+    eq(
+      await page.evaluate(
+        async ([read, edge]) => {
+          const details = document.querySelector('details');
+          details.getBoundingClientRect();
+          details.open = false;
+          document.querySelector('details + button').style.marginTop = edge;
+          const fit = new Function(`return (${read})()`)();
+          return { folded: details.querySelector('button').getBoundingClientRect().height, overlap: fit.overlap };
+        },
+        [readFit.toString(), '6px'],
+      ),
+      { folded: 32, overlap: [] },
+      'layout fit: a control folded away in closed details keeps its box but is not drawn, so it overlaps nothing',
+    );
+    await page.setContent(`<body style="margin:0">${key('a')}</body>`);
+    await page.evaluate(
+      (late) => setTimeout(() => document.body.insertAdjacentHTML('beforeend', late), 100),
+      key('late', 'margin-top:-12px'),
+    );
+    eq(
+      (await settledFit(page)).overlap,
+      ['a and late'],
+      'layout fit: read once the page stops moving, so a late control is judged every run (#15982)',
+    );
     const dock = `${key('row', 'margin-top:360px')}<nav style="position:fixed;left:0;bottom:0;width:400px;height:30px">${key('Home')}</nav><p style="height:600px"></p>`;
     eq(await fitOf(dock), [], 'layout fit: on a page that scrolls, a row under the dock at rest is no finding');
     eq(await fitOf(dock, true), ['overlap'], 'layout fit: on the desk, a row under the dock at rest overlaps it (#14753)');

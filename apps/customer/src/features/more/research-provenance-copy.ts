@@ -9,7 +9,7 @@ const en = {
   environment: 'Environment',
   env_live: 'Live market data',
   env_testnet: 'Test network data, not a live market',
-  env_TEST: 'TEST data from the test stack, not a live market',
+  env_TEST: 'Sandbox data, not a live market',
   assumptions: 'Assumptions',
   noAssumptions: 'None',
   assumption_last_trade_at_observation: 'Each price is the venue’s last trade at its observation time; it may have moved since.',
@@ -32,7 +32,7 @@ const es: Record<keyof typeof en, string> = {
   environment: 'Entorno',
   env_live: 'Datos de mercado en vivo',
   env_testnet: 'Datos de una red de prueba, no de un mercado en vivo',
-  env_TEST: 'Datos TEST del entorno de prueba, no de un mercado en vivo',
+  env_TEST: 'Datos del entorno de pruebas, no de un mercado en vivo',
   assumptions: 'Supuestos',
   noAssumptions: 'Ninguno',
   assumption_last_trade_at_observation:
@@ -55,7 +55,7 @@ const fr: Record<keyof typeof en, string> = {
   environment: 'Environnement',
   env_live: 'Données de marché en direct',
   env_testnet: 'Données d’un réseau de test, pas d’un marché en direct',
-  env_TEST: 'Données TEST de l’environnement de test, pas d’un marché en direct',
+  env_TEST: 'Données du bac à sable, pas d’un marché en direct',
   assumptions: 'Hypothèses',
   noAssumptions: 'Aucune',
   assumption_last_trade_at_observation:

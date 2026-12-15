@@ -296,7 +296,7 @@ test(`${J} #1 opens Journal, Equity: two lines over time, "What I made" and "Kee
   await expect(equity.getByTestId('equity-end-rules')).toHaveText(`Keeping my rules: ${usdc(rules)}`);
   await expect(equity.getByTestId('equity-gap').locator('strong')).toHaveText(`Gap at the end: ${usdc(rules - made)}`);
   await expect(equity.getByTestId('equity-gap')).toContainText(`Keeping my rules less what I made, over the same ${TRADES.length} trades.`);
-  await expect(page.getByTestId('journal-as-of')).toContainText('TEST');
+  await expect(page.getByTestId('journal-as-of').getByTestId('venue-test')).toHaveCount(0);
   await stepPicture();
 });
 
@@ -351,6 +351,9 @@ test(`${J} #3 opens the point of the trade whose widened stop won after its pric
   );
   await expect(figure(point, 'net')).toHaveText(usdc(won.net));
   await expect(figure(point, 'rules')).toHaveText(usdc(won.rules));
+  await point.getByTestId('equity-point-why').scrollIntoViewIfNeeded();
+  await expect(point.getByTestId('equity-point-verdict')).toBeInViewport({ ratio: 0.99 });
+  await expect(point.getByTestId('equity-point-why')).toBeInViewport({ ratio: 0.99 });
   await stepPicture();
 });
 
@@ -442,7 +445,7 @@ async function meter(account) {
   return res.body.result.data;
 }
 
-test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": an answer naming the pattern from their own journal with the trades it read, each linked, suggesting a pause or their own cool-down rule, no buy or sell call, billed through the usual meter (a stub engine bills 0, labelled TEST)`, async ({
+test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": an answer naming the pattern from their own journal with the trades it read, each linked, suggesting a pause or their own cool-down rule, no buy or sell call, billed through the usual meter (a stub engine bills 0 with no visible TEST label)`, async ({
   page,
   stepPicture,
 }) => {
@@ -513,11 +516,17 @@ test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": 
   }
   // It suggests a pause or the person's own cool-down rule, and makes no buy or sell call.
   await expect(answer.getByTestId('coach-suggest')).toContainText('take a pause, or set your own cool-down after a loss');
-  await expect(answer.getByTestId('coach-words')).not.toContainText(/\b(buy|sell|long|short)\b/i);
-  // The stub engine's words are labelled TEST, and its 0 bill too.
-  await expect(answer.getByTestId('coach-words').getByTestId('venue-test')).toHaveText('TEST');
+  await expect(answer.getByTestId('coach-suggest')).toContainText('The Coach makes no buy or sell call.');
+  const answerText = (await answer.innerText()).replace('The Coach makes no buy or sell call.', '');
+  expect(answerText).not.toMatch(/\b(buy|sell|long|short)\b/i);
+  // The stub engine bills 0, and nothing on the answer says TEST in any case: no TEST mark, and the stub's own text
+  // (`mock:<model>:<hash>`, its model named test-engine on the stack) is not shown as the Coach's words.
+  await expect(answer.getByTestId('venue-test')).toHaveCount(0);
+  await expect(answer.getByTestId('coach-words')).toHaveCount(0);
+  await expect(answer).not.toContainText(/\btest\b/i);
+  await expect(answer).not.toContainText('mock:');
   await expect(answer.getByTestId('coach-billed')).toContainText(`Billed for this answer: 0 ${data.assetId}`);
-  await expect(answer.getByTestId('coach-billed')).toContainText('TEST');
+  await expect(answer.getByTestId('coach-billed')).not.toContainText('TEST');
 
   // Billed through the usual meter: exactly one new sealed window, this answer's own session, settled at 0.
   const now = await meter(account);

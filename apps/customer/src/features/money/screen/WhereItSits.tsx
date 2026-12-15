@@ -50,7 +50,7 @@ import { VerifyFirstNote } from '../../../shared/verify-first';
 import { WhereAllocation } from './WhereAllocation';
 import { WhereHoldingsChange } from './WhereHoldingsChange';
 import { isHiddenPath, navigate, refusalCopy } from './deps';
-import { buyHref, deskHref } from './links';
+import { buyHref, venueDeskHref } from './links';
 import { balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
 import { NO_FILTERS } from './activity-filter';
@@ -510,12 +510,11 @@ function TradingCard({
   const data = venue.data;
   const totals = data ? venueTotals(data) : null;
   const free = data ? (data.rows.find((r) => r.asset === totals?.asset) ?? data.rows.find((r) => /USDC/.test(r.asset))) : undefined;
-  const desk = deskHref(null, false);
+  const desk = venueDeskHref();
   return (
     <Panel
       title={t('Place trading')}
       headingRef={headingRef}
-      count={status.test ? 'TEST' : undefined}
       action={desk ? <PanelLink href={desk}>{status.venue.displayName}</PanelLink> : undefined}
     >
       <div className="app-moneyacct">
@@ -1033,13 +1032,7 @@ function VenueSource({
         chip={venueName}
         title={title}
         line={t('Venue line')}
-        mark={
-          status.test ? (
-            <span data-testid="source-venue-test" title={t('TEST note')}>
-              <Tag test>{t('TEST')}</Tag>
-            </span>
-          ) : null
-        }
+        mark={null}
         read={data ? <ReadAgo iso={data.asOf} words="Read venue" t={t} /> : null}
         valueUsd={data ? valued?.valueUsd : null}
         hidden={hidden}

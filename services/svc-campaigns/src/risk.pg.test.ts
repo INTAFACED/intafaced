@@ -54,6 +54,7 @@ const OTHER = '00000000-0000-4000-8000-0000000000a2';
 const FROZEN_ONE = '00000000-0000-4000-8000-0000000000a3';
 const FUNDER = '00000000-0000-4000-8000-0000000000c3';
 const HOUR = 3_600_000;
+const BASE_NOW = new Date('2020-06-01T00:00:00.000Z');
 const CEILING: RewardCeiling = { perCampaign: parseAmount('50'), total: parseAmount('100') };
 const OURS = '0x00000000000000000000000000000000ce510001';
 const WALLET_OF: Record<string, string> = {
@@ -86,8 +87,8 @@ const definition = (holdSeconds = 0): CampaignDefinitionInput => ({
   name: `TEST risk campaign ${(names += 1)}`,
   type: 'task',
   rules: 'TEST rules',
-  startsAt: new Date(Date.now() - HOUR).toISOString(),
-  endsAt: new Date(Date.now() + 30 * 24 * HOUR).toISOString(),
+  startsAt: '2020-01-01T00:00:00.000Z',
+  endsAt: '2099-01-01T00:00:00.000Z',
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDC', limit: '100' },
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
@@ -173,7 +174,7 @@ const makeRisk = (over: { threshold?: number | null; window?: number | null } = 
     participants,
     threshold: over.threshold === undefined ? 2 : over.threshold,
     appealWindowSeconds: over.window === undefined ? WINDOW : over.window,
-    now: () => clock ?? new Date(),
+    now: () => clock ?? BASE_NOW,
   });
 let risk: RiskService;
 
@@ -267,7 +268,7 @@ if (!db) {
       wire = custodyOff(book);
       world = testChain();
       clock = null;
-      campaigns = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants });
+      campaigns = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants, now: () => clock ?? BASE_NOW });
       risk = makeRisk();
       saga = new PayoutSaga({
         sql: db.sql,
@@ -293,7 +294,7 @@ if (!db) {
         rollbackWindowSeconds: 86_400,
         venueDeposits: wallets,
         rewardsPaidTo: rewardsPaidToWallet(db.sql),
-        now: () => clock ?? new Date(),
+        now: () => clock ?? BASE_NOW,
       });
       payer = new RewardPayer({
         sql: db.sql,
@@ -301,7 +302,7 @@ if (!db) {
         chain: world.chain,
         wallet: WALLET,
         postingEnabled: async () => true,
-        now: () => clock ?? new Date(),
+        now: () => clock ?? BASE_NOW,
       });
       await seed('100', '100');
     });
@@ -339,7 +340,7 @@ if (!db) {
       expect(waitRow).toMatchObject({ state: 'pending_retry', reason: THRESHOLD_UNSET });
       expect(postsFor(waiting.rewardKey, waitRow.campaign_id)).toEqual([]);
       expect((await risk.queue()).rows.find((r) => r.accountId === OTHER)?.standing).toBe('unset');
-      await new Promise((r) => setTimeout(r, 1_100));
+      await db.sql`UPDATE campaigns.reward_intents SET updated_at = updated_at - interval '2 seconds'`;
       await saga.reconcile();
       expect((await rowOf(waiting.rewardKey)).state).toBe('pending_retry');
       const lines =
@@ -475,7 +476,7 @@ if (!db) {
     it('overturned before its hold ends, the reward’s hold still runs: paid only after the hold ends with the account active (#5, #9995)', async () => {
       await risk.recordSignal({ kind: 'device', subject: 'device:TEST-9995', accountIds: [ABUSER] }, A);
       await risk.recordSignal({ kind: 'anti_churn', subject: 'churn:TEST-9995', accountIds: [ABUSER] }, A);
-      const start = new Date();
+      const start = BASE_NOW;
       clock = start;
       const held = await earn(ABUSER, { holdSeconds: 3600 });
       expect(held.state).toBe('review');
@@ -527,7 +528,6 @@ if (!db) {
              WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
           `;
           if ((waiting?.n ?? 0) > 0) return;
-          await new Promise((resolve) => setImmediate(resolve));
         }
         throw new Error('concurrent revoke neither posted nor waited on the row lock');
       };
@@ -549,9 +549,9 @@ if (!db) {
         saga,
         attemptLimits: () => ({ perAccount: 100, perAddress: 100, windowSeconds: 3600 }),
         payTo: (accountId, forwarded) => tasks.recordPayTo(accountId, forwarded),
-        now: () => clock ?? new Date(),
+        now: () => clock ?? BASE_NOW,
       });
-      const now = () => clock ?? new Date();
+      const now = () => clock ?? BASE_NOW;
       const voucherCampaign = await campaigns.create({
         definition: {
           name: `TEST risk voucher ${(names += 1)}`,
@@ -622,7 +622,7 @@ if (!db) {
     });
 
     it('a fee-rebate accrual cancelled by a risk revocation still counts against the coupon face value (#12638)', async () => {
-      const now = () => clock ?? new Date();
+      const now = () => clock ?? BASE_NOW;
       const rebateCampaign = await campaigns.create({
         definition: {
           name: `TEST risk fee rebate ${(names += 1)}`,

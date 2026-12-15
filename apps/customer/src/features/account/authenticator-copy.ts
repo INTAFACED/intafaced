@@ -25,6 +25,8 @@ const messages = {
   disabled: 'Authenticator app turned off. Sign-ins no longer ask for its code.',
   spent: 'The recovery code you used is spent.',
   replaceBody: 'Add this key to your new authenticator app, then enter the code it shows.',
+  replaceQr: 'QR code for your new authenticator app',
+  replaceQrFailed: 'The QR code couldn’t be drawn. Add the setup key to your new app by hand.',
   replaceKey: 'Setup key',
   replaceNew: 'Code from the new app',
   replaceSubmit: 'Replace authenticator app',

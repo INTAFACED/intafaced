@@ -56,7 +56,7 @@ async function previewRoom(page, room) {
     await expect(panel).toHaveAttribute('data-blurred', 'true');
     await expect(panel).toHaveAttribute('aria-label', /sample data/);
   }
-  await expect(root).toContainText('TEST');
+  await expect(root).toContainText('DEMO');
   return root;
 }
 
@@ -102,8 +102,8 @@ async function editorRoom(page) {
   await expect(page.getByRole('heading', { name: 'Code editor', level: 1 })).toBeVisible();
   const root = await previewRoom(page, 'editor');
   for (const name of EDITOR_REGIONS) await expect(root.getByRole('region', { name, exact: true }), name).toBeVisible();
-  // The file tree is a tree of files, and the sample rows are marked TEST.
-  await expect(root.getByRole('region', { name: 'Files', exact: true })).toContainText('TEST');
+  // The file tree is a tree of files, and the sample rows are marked DEMO.
+  await expect(root.getByRole('region', { name: 'Files', exact: true })).toContainText('DEMO');
   return root;
 }
 
@@ -207,7 +207,7 @@ test(`${J} #3 presses Compile: a typed Preview refusal in words and no sample bu
   await expect(page.getByTestId('preview-refusal')).toContainText(/^\s*Compile needs the /);
   // No sample build is shown as a real result: the panel's list stays labelled sample TEST rows, and no result appears.
   await expect(compile).toContainText('Sample');
-  await expect(compile).toContainText('TEST');
+  await expect(compile).toContainText('DEMO');
   await expect(page.getByTestId('compile-result')).toHaveCount(0);
   await stepPicture();
   await page.getByRole('link', { name: 'Open the working sandbox' }).click();
@@ -306,7 +306,7 @@ test(`${J} #6 opens the optimiser, filters loss-making passes and clicks a perfo
   await page.goto('/quant/optimise');
   await expect(page.getByRole('heading', { name: 'Optimiser', level: 1 })).toBeVisible();
   await previewRoom(page, 'optimise');
-  await expect(passes(page)).toContainText('TEST');
+  await expect(passes(page)).toContainText('DEMO');
   // The sample table is the person's to read: it sits in no blurred engine panel.
   await expect(passes(page).locator('xpath=ancestor-or-self::*[@data-blurred]')).toHaveCount(0);
   const all = await bodyRows(page).count();

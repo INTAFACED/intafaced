@@ -235,7 +235,7 @@ describe('the review’s lines are the venue’s', () => {
     expect(shown).not.toContain('order:0xowner');
     expect(shown).toContain('Sent once Held under one order id: a retry can’t place it twice');
     expect(shown).toMatch(/As of \d{1,2} [A-Z][a-z]{2}( 2026)?, \d{2}:\d{2}/);
-    expect(shown).toContain('TEST');
+    expect(shown).not.toContain('TEST');
   });
 
   it('asks no builder-fee approval on a known zero, even with the fee published and nothing approved', () => {

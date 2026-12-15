@@ -12,17 +12,18 @@ let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 let helpCap: number | null = null;
 
-const input = () => host.querySelector<HTMLInputElement>('input[name="global-search"]')!;
-const panel = () => host.querySelector('.tb-search-panel');
-const rowNames = () => Array.from(host.querySelectorAll('[role="option"] .app-row__name')).map((name) => name.textContent);
-const rowTexts = () => Array.from(host.querySelectorAll('[role="option"]')).map((row) => row.textContent);
+const dialogRoot = () => document.body.querySelector<HTMLElement>('.finder-portal') ?? host;
+const input = () => document.body.querySelector<HTMLInputElement>('input[name="global-search"]')!;
+const panel = () => document.body.querySelector('.tb-search-panel');
+const rowNames = () => Array.from(document.body.querySelectorAll('[role="option"] .app-row__name')).map((name) => name.textContent);
+const rowTexts = () => Array.from(document.body.querySelectorAll('[role="option"]')).map((row) => row.textContent);
 async function openBox() {
-  if (!host.querySelector('input[name="global-search"]'))
+  if (!document.body.querySelector('input[name="global-search"]'))
     await act(async () => host.querySelector<HTMLButtonElement>('button.tb-search')!.click());
   await vi.waitFor(
     async () => {
       await act(async () => undefined);
-      expect(host.querySelector('input[name="global-search"]')).not.toBeNull();
+      expect(document.body.querySelector('input[name="global-search"]')).not.toBeNull();
     },
     { timeout: 10_000 },
   );
@@ -109,7 +110,7 @@ describe('header search: where a page lives and the Help group', () => {
     await type('zzqx nothing here');
     await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
     expect(rowNames()).toEqual(['Sign-in and account access', 'Open Help']);
-    expect(host.textContent).not.toContain('No results for');
+    expect(dialogRoot().textContent).not.toContain('No results for');
   });
 
   it('counts a submitted search that found nothing once, with no words or session in the call, and Enter opens Help', async () => {
@@ -129,14 +130,14 @@ describe('header search: where a page lives and the Help group', () => {
     );
     await mount();
     await type('zzqx nothing here');
-    expect(host.textContent).toContain('No results for "zzqx nothing here"');
+    expect(dialogRoot().textContent).toContain('No results for "zzqx nothing here"');
     await press('Enter', input());
     expect(window.location.pathname).toBe('/support');
     await openBox();
     await type('zzqx nothing');
     await type('zzqx nothing here');
     expect(panel()).not.toBeNull();
-    expect(host.textContent).toContain('No results for "zzqx nothing here"');
+    expect(dialogRoot().textContent).toContain('No results for "zzqx nothing here"');
     await press('Enter', input());
     const misses = fetcher.mock.calls.filter(([url]) => String(url).includes('navMetrics.searchMiss'));
     expect(misses).toHaveLength(1);
@@ -182,7 +183,7 @@ describe('header search: where a page lives and the Help group', () => {
     );
     await mount();
     await type('ζ');
-    expect(host.textContent).toContain('No results for "ζ"');
+    expect(dialogRoot().textContent).toContain('No results for "ζ"');
     await press('Enter', input());
     expect(fetcher.mock.calls.filter(([url]) => String(url).includes('navMetrics.searchMiss'))).toHaveLength(1);
   });
@@ -197,7 +198,7 @@ describe('header search: where a page lives and the Help group', () => {
     );
     await mount();
     await type('zzqx nothing here');
-    expect(host.textContent).toContain('Help articles did not load.');
+    expect(dialogRoot().textContent).toContain('Help articles did not load.');
     await press('Enter', input());
     expect(fetcher.mock.calls.filter(([url]) => String(url).includes('navMetrics.searchMiss'))).toHaveLength(0);
   });
@@ -227,13 +228,14 @@ describe('header search: the window crosses from the laptop bar to the phone bar
     const laptopBox = input();
     for (const matches of [false, true]) {
       await cross(matches);
-      expect(input().closest('header')?.className).toBe(matches ? 'app-topbar-l' : 'app-topbar-p');
+      expect(host.querySelector('button.tb-search')?.closest('header')?.className).toBe(matches ? 'app-topbar-l' : 'app-topbar-p');
+      expect(input().closest('.finder-portal')?.parentElement).toBe(document.body);
       expect(input().value).toBe('convert');
       expect(document.activeElement).toBe(input());
       expect(rowTexts().some((text) => text?.includes('Trade > Convert'))).toBe(true);
     }
     expect(input(), 'the laptop bar drew a new box').not.toBe(laptopBox);
-    const row = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find((el) =>
+    const row = Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find((el) =>
       el.textContent?.includes('Trade > Convert'),
     )!;
     await act(async () => row.click());
@@ -277,7 +279,7 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     await type('btc');
     await vi.waitFor(() => expect(rowNames()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
     expect(rowNames()).toEqual(['BTC-USDC', 'BTC-PERP', 'Trade BTC-USDC on the desk', 'Bitcoin', 'Open Help']);
-    const perp = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find(
+    const perp = Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(
       (row) => row.querySelector('.app-row__name')?.textContent === 'BTC-PERP',
     )!;
     await act(async () => perp.click());
@@ -341,7 +343,7 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     await mount();
     await type('gold');
     const row = () =>
-      Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find(
+      Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(
         (one) => one.querySelector('.app-row__name')?.textContent === 'GOLD-PERP',
       );
     await vi.waitFor(() => expect(row()?.querySelector('.app-row__note')?.textContent).toBe('▼ 0.84%'));

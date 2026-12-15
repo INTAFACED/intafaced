@@ -12,6 +12,8 @@
   "exclude": [
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
+    "src/tokens/generate.ts",
+    "src/theme/generate.ts",
     "src/lit/generate.ts",
     "src/lit/format.ts",
     "src/app/generate.ts",

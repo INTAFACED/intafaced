@@ -237,7 +237,7 @@ function LeadTerms({ terms, failed, t }: { terms: Eligibility | null; failed: bo
           venue.state === 'read'
             ? {
                 label: t('termsVenue'),
-                value: `${formatMoney({ value: venue.usdc, asset: 'USDC' })}${venue.test ? ' TEST' : ''}`,
+                value: formatMoney({ value: venue.usdc, asset: 'USDC' }),
                 note: t('termsVenueAsOf', { at: stamp(venue.asOf, timeZone) }),
               }
             : {

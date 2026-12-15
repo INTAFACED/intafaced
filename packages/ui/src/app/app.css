@@ -1,5 +1,5 @@
 /**
- * The APP system's tokens (--app-*). GENERATED from src/app/tokens.ts by src/app/generate.ts.
+ * The APP system's tokens (--app-*). GENERATED from src/tokens/ by src/tokens/generate.ts.
  * Do not edit by hand: src/app/app.test.ts fails if the two drift. Load after lit/lit.css and lit/fonts.css.
  */
 
@@ -33,6 +33,7 @@
     var(--app-text-1) 44%,
     var(--app-page)
   ); /* a field's, switch's, tick box's or outline key's resting edge: opaque, 3:1 or more on page, panel and raised (WCAG 1.4.11) */
+  --app-ctl-edge: var(--app-control-edge); /* WCAG 1.4.11 resting control border alias (>= 3.0:1 on #0B0F10 and #111819) */
   --app-veil: color-mix(in srgb, var(--app-page) 60%, transparent); /* under a sheet or the search */
   --app-font-ui:
     'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* text, controls and figures; the faces load from lit/fonts.css */
@@ -134,7 +135,7 @@
   --app-e3-depth:
     inset 0 1px 0 var(--app-rim-e3), 0 0 0 1px var(--app-edge), 0 8px 16px -6px var(--app-shade), 0 28px 56px -12px var(--app-shade-2); /* floating sheets and bars with luminous emerald specular top hairline */
   --app-e-sunk: inset 0 1px 2px var(--app-shade), inset 0 0 0 1px var(--app-edge); /* a pressed thing, a sunk box */
-  --app-e-field: inset 0 0 0 var(--app-hairline) var(--app-control-edge), var(--app-e-sunk); /* a field at rest: sunk, with its 3:1 edge */
+  --app-e-field: inset 0 0 0 var(--app-hairline) var(--app-ctl-edge), var(--app-e-sunk); /* a field at rest: sunk, with its 3:1 edge */
   --app-e-field-hover:
     inset 0 0 0 var(--app-hairline) var(--app-control-rim-on), var(--app-e-sunk); /* a field hovered, or holding a refused value */
   --app-e-field-focus: inset 0 0 0 var(--app-hairline) var(--app-text-1), var(--app-e-sunk); /* a field with focus */
@@ -203,7 +204,7 @@
   --app-hair-inset-2: inset 0 0 0 var(--app-hairline) var(--app-line-2); /* a tag's or quiet key's drawn edge */
   --app-hair-inset-rim: inset 0 0 0 var(--app-hairline) var(--app-rim-hi); /* an avatar's or coin mark's edge */
   --app-hair-inset-control: inset 0 0 0 var(--app-hairline) var(--app-control-rim); /* a line key, hovered */
-  --app-hair-inset-edge: inset 0 0 0 var(--app-hairline) var(--app-control-edge); /* an off switch, a search field or an outline key at rest */
+  --app-hair-inset-edge: inset 0 0 0 var(--app-hairline) var(--app-ctl-edge); /* an off switch, a search field or an outline key at rest */
   --app-hair-ring-warn: 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-warn) 45%, transparent); /* the TEST tag's edge, outside its box */
   --app-chosen-rim: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-key) 50%, transparent); /* the chosen chip's pill edge (3:1+) */
   --app-screen: 100vh; /* the shell fills the screen */
@@ -223,7 +224,7 @@
     var(--app-veil) 55%,
     transparent
   ); /* the way in: the desk reads through it (parts-wayin.css .veil) */
-  --app-ring-tick: inset 0 0 0 1.5px var(--app-control-edge); /* a tick box, unticked, at 3:1 (parts.css .tick) */
+  --app-ring-tick: inset 0 0 0 1.5px var(--app-ctl-edge); /* a tick box, unticked, at 3:1 (parts.css .tick) */
   --app-ring-mark: inset 0 0 0 1.5px var(--app-line-2); /* a checklist or step mark, to do (parts.css .mark) */
   --app-switch-w: 40px; /* a switch (parts.css .switch) */
   --app-switch-h: 24px; /* a switch (parts.css .switch) */

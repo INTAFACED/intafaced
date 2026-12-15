@@ -114,7 +114,7 @@ describe('Trade and OTC customer copy (#6177)', () => {
     banner.id = 'local-test-stack-banner';
     document.body.append(banner);
     render(<AccountBadge paper={false} />);
-    expect(host.textContent).toContain('TEST account: no real money');
+    expect(host.textContent).not.toContain('TEST');
     expect(host.textContent).not.toContain('Live account: real orders');
   });
 

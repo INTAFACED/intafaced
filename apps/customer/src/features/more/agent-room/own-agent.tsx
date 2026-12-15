@@ -6,7 +6,7 @@ import { pageWindow } from '../../../shared/page-window';
 import { useEventListener, useInterval, useMounted } from '../../../shared/outside';
 import type { ApiResult } from '../../../shared/api';
 import { Button, Checkbox, Select, Text } from '@intafaced/ui/lit';
-import { SectionTabs } from '@intafaced/ui/lit/templates';
+import { AgentPageTabs } from './AgentPageTabs';
 import { Dialog, Failure, Field, Panel, Read, TextArea } from './parts';
 import { agentBuilderCopy } from '../agent-builder-copy';
 import {
@@ -521,7 +521,7 @@ export function OwnAgentPage({ id, initial = 'Build' }: { id: string; initial?: 
         const agent = latest?.id === fetched.id ? latest : fetched;
         return (
           <div className="lt-stack">
-            <SectionTabs<Page>
+            <AgentPageTabs<Page>
               items={PAGES.map((item) => ({ value: item, label: t(`page_${item}`) }))}
               value={page}
               onChange={setPage}

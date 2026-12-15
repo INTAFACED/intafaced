@@ -494,7 +494,7 @@ const LIVE_CONTRACT = 'TESTBTC75000C/USDC';
 /** A paper contract the stack lists beside it (`TEST_OPTION_LISTINGS`). */
 const PAPER_CONTRACT = 'TESTBTC65000C/USDC';
 
-test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, every contract labelled TEST; a live contract is disabled with its reason`, async ({
+test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, every illustrative paper contract figure marked DEMO (no visible TEST text); a live contract is disabled with its reason`, async ({
   stepPicture,
 }) => {
   // The stack lists TEST paper contracts and one TEST live one. The owner's settlement values are blank, so svc-trade
@@ -514,18 +514,31 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
   const contracts = chain.getByRole('row').filter({ has: page.getByRole('button', { name: /^Order ticket for / }) });
   const liveRow = contracts.and(page.locator(`[data-symbol="${LIVE_CONTRACT}"]`));
   await expect(liveRow).toBeVisible({ timeout: 30_000 });
-  // Every contract labelled TEST: a paper one on its strike and figures; each one's terms name it TEST and say whether
-  // it is Paper or Live.
+  // Every illustrative paper contract figure marked DEMO: each figure a paper row shows (its strike, its quote figures
+  // and its price key) carries DEMO, and a figure it lacks reads as missing. No TEST label anywhere on the layout; each
+  // contract's terms say whether it is Paper or Live.
   const count = await contracts.count();
   expect(count).toBeGreaterThan(1);
   for (let i = 0; i < count; i += 1) {
     const row = contracts.nth(i);
     const symbol = await row.getAttribute('data-symbol');
     expect(paper.has(symbol), `${symbol} is one of the stack's option contracts`).toBe(true);
-    if (paper.get(symbol)) await expect(row).toContainText('TEST');
+    if (paper.get(symbol)) {
+      // A stale quote's as-of time is a clock, not a figure: read each cell without it.
+      const cells = await row.getByRole('cell').evaluateAll((els) =>
+        els.map((el) => {
+          const c = el.cloneNode(true);
+          c.querySelectorAll('time').forEach((t) => t.remove());
+          return c.textContent ?? '';
+        }),
+      );
+      const figures = cells.map((c) => c.trim()).filter((c) => /\d/.test(c));
+      expect(figures.length, `${symbol} shows figures`).toBeGreaterThan(0);
+      for (const f of figures) expect(f, `${symbol}'s figure is marked DEMO`).toMatch(/\bDEMO\b/);
+    }
     await row.getByRole('button', { name: /^Terms of / }).click();
     const terms = chain.getByRole('row').filter({ hasText: symbol });
-    await expect(terms).toContainText('TEST');
+    await expect(terms).not.toContainText(/\bTEST\b/);
     await expect(terms).toContainText(paper.get(symbol) ? 'Paper' : 'Live');
     await row.getByRole('button', { name: /^Terms of / }).click();
   }
@@ -540,6 +553,9 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     }),
   ).toBeVisible();
   await expect(ticket.getByRole('button', { name: 'Review order', exact: true })).toBeDisabled();
+  // The ticket is read for TEST text while it is open: a press outside it (the chain's view keys below) closes it, so it
+  // is not on the layout at the step's end.
+  await expect(ticket, 'no visible TEST label on the live ticket').not.toContainText(/\bTEST\b/);
   await ticket.getByRole('button', { name: 'Close the option ticket', exact: true }).click();
   // A paper contract picked opens its ticket, on paper and open to an order, and the chain's Simulated returns view draws its payoff.
   await contracts
@@ -548,8 +564,9 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     .click();
   await expect(ticket).toBeVisible();
   await expect(ticket).toContainText('Paper');
-  await expect(ticket).toContainText('TEST');
+  await expect(ticket).toContainText('DEMO');
   await expect(ticket.getByRole('button', { name: 'Review order', exact: true })).toBeEnabled();
+  await expect(ticket, 'no visible TEST label on the paper ticket').not.toContainText(/\bTEST\b/);
   // The payoff is drawn from what the ticket holds: buy 2 contracts at 1,830 TEST each, on a 65,000 strike call of
   // contract size 1 (`TEST_OPTION_LISTINGS`).
   // A ticket opens on Buy: the payoff below is a bought call.
@@ -568,16 +585,16 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
       .locator('[data-slot="key-value-row"]')
       .filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) })
       .locator('dd');
-  await expect(kv('Net price')).toHaveText(/^You pay 3,660(\.0+)? TEST$/);
+  await expect(kv('Net price')).toHaveText(/^You pay 3,660(\.0+)? DEMO$/);
   await expect(kv('Best result')).toHaveText('Unlimited');
-  await expect(kv('Worst result')).toHaveText(/^−3,660(\.0+)? TEST$/);
-  await expect(kv('Break-even')).toHaveText(/^66,830(\.0+)? TEST$/);
-  // Each price at expiry's result is (max(price − strike, 0) − premium) × size × contract size, every figure TEST.
+  await expect(kv('Worst result')).toHaveText(/^−3,660(\.0+)? DEMO$/);
+  await expect(kv('Break-even')).toHaveText(/^66,830(\.0+)? DEMO$/);
+  // Each price at expiry's result is (max(price − strike, 0) − premium) × size × contract size, every figure DEMO.
   const rows = payoff.getByRole('table', { name: 'Result at expiry', exact: true }).locator('tbody tr');
   await expect(rows).toHaveCount(3);
   const figureOf = (text) =>
     text
-      .replace(/TEST|[,+\s]/g, '')
+      .replace(/DEMO|[,+\s]/g, '')
       .replace('−', '-')
       .replace(/(\.\d*?)0+$/, '$1')
       .replace(/\.$/, '');
@@ -590,8 +607,8 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
     const cells = rows.nth(i).getByRole('cell');
     await expect(cells).toHaveCount(3);
     const [spotText, resultText, wordText] = await cells.allInnerTexts();
-    expect(spotText).toContain('TEST');
-    expect(resultText).toContain('TEST');
+    expect(spotText).toContain('DEMO');
+    expect(resultText).toContain('DEMO');
     expect([figureOf(spotText), figureOf(resultText), wordText.trim()], `payoff row ${i + 1}`).toEqual([spot, result, word]);
   }
   // The chart follows the picked contract: the chart panel turns into that contract's own chart, named by its strike and
@@ -599,7 +616,10 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
   const contractChart = page.getByTestId('perps-chart').getByTestId('perps-contract-chart');
   await expect(contractChart).toBeVisible();
   await expect(contractChart.getByRole('heading', { level: 2 })).toHaveText(/^BTC .*\b65,000 Call$/);
-  await expect(contractChart.getByTestId('perps-contract-quote')).toHaveText('Bid 1,830 TEST · Ask 1,890 TEST');
+  await expect(contractChart.getByTestId('perps-contract-quote')).toHaveText('Bid 1,830 DEMO · Ask 1,890 DEMO');
+  // No visible TEST text on the layout's chain, payoff and chart: illustrative figures read DEMO alone. The ticket was
+  // read while open; pressing Simulated returns, outside it, closed it.
+  for (const panel of [chain, page.getByTestId('perps-chart')]) await expect(panel, 'no visible TEST label').not.toContainText(/\bTEST\b/);
   await stepPicture(page);
 });
 

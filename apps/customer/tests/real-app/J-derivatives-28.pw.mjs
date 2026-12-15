@@ -209,7 +209,7 @@ test(`${J} #1 opens the ticket for a market two venues list: each venue with its
   for (const venue of [v.a, v.b]) {
     const r = row(page, venue);
     await expect(r.locator('[data-cell="venue"]')).toContainText(venue.displayName);
-    await expect(r.getByTestId('venue-test')).toHaveText('TEST');
+    await expect(r.getByTestId('venue-test')).toHaveCount(0);
     await expect(r.locator('[data-cell="state"]')).toHaveText('Up');
     const market = (await at(venue.base, '/markets', {})).value.find((m) => m.symbol === SYMBOL);
     const fee = (k) => (market[k].known ? `${market[k].value} bps` : 'not known');

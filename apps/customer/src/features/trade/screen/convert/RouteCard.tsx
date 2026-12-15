@@ -17,7 +17,7 @@ export function RouteCard({ from, to }: { from: string; to: string }) {
   const [amount, setAmount] = useState('');
 
   return (
-    <SheetFrame testId="cvt-card" label={t('Convert')}>
+    <SheetFrame testId="cvt-card" label={t('Convert')} marks={{ 'data-focus-sheet': 'v2-solid' }}>
       <SheetHead testId="cvt-card__head" title={bt('Trade')} />
       <TradeTabs chosen="convert" label={bt('Buy or sell')} words={{ buy: bt('Buy'), sell: bt('Sell'), convert: t('Convert') }} />
       <SheetBody>
@@ -29,15 +29,17 @@ export function RouteCard({ from, to }: { from: string; to: string }) {
               </li>
             </ul>
           </div>
-          <AmountEntry
-            label={t('Amount to convert')}
-            unit={from}
-            value={amount}
-            onChange={(raw) => {
-              const next = typedDecimal(raw, 2);
-              if (next !== null) setAmount(next);
-            }}
-          />
+          <div data-entry-role="entry-hero">
+            <AmountEntry
+              label={t('Amount to convert')}
+              unit={from}
+              value={amount}
+              onChange={(raw) => {
+                const next = typedDecimal(raw, 2);
+                if (next !== null) setAmount(next);
+              }}
+            />
+          </div>
         </div>
         <div className="app-stack" data-testid="to-field">
           <div className="app-box lt-field">

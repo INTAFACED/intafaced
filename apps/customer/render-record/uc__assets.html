@@ -587,8 +587,8 @@
 <tr data-coin="BTC">
 <td>
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/btc.svg">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
 <span>BTC</span>
 </span>
@@ -599,8 +599,8 @@
 <tr data-coin="USDT">
 <td>
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="USDT" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/usdt.svg">
+<span class="app-coin" data-asset="USDT" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
 </span>
 <span>USDT</span>
 </span>
@@ -611,8 +611,8 @@
 <tr data-coin="ETH">
 <td>
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="ETH" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/eth.svg">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
 </span>
 <span>ETH</span>
 </span>
@@ -623,8 +623,8 @@
 <tr data-coin="DOGE">
 <td>
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="DOGE" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/doge.svg">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
 </span>
 <span>DOGE</span>
 </span>
@@ -635,7 +635,7 @@
 <tr data-coin="ZED">
 <td>
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="ZED" data-size="sm" data-fallback="lettered">Z</span>
+<span class="app-coin app-coin--none" data-asset="ZED" data-fallback="lettered" aria-hidden="true">Z</span>
 <span>ZED</span>
 </span>
 </td>
@@ -737,8 +737,8 @@
 <ol class="lt-rows">
 <li data-asset="BTC">
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/btc.svg">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
 <span>BTC</span>
 <span data-slot="change-text">
@@ -752,8 +752,8 @@
 </li>
 <li data-asset="ETH">
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="ETH" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/eth.svg">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
 </span>
 <span>ETH</span>
 <span data-slot="change-text">
@@ -772,8 +772,8 @@
 <ol class="lt-rows">
 <li data-asset="DOGE">
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="DOGE" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/doge.svg">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
 </span>
 <span>DOGE</span>
 <span data-slot="change-text">
@@ -796,6 +796,7 @@
 </div>
 </div>
 <div data-system="app" class="app-shell app-scope">
+<div data-focus-sheet="v2-solid">
 <div class="app-veil" data-layer="sheet" aria-hidden="true">
 </div>
 <section class="app-sheet" role="dialog" aria-modal="true" aria-labelledby="_r_6_" data-test-mode="true">
@@ -821,6 +822,7 @@
 </div>
 </div>
 </section>
+</div>
 </div>
 </div>
 </main>
