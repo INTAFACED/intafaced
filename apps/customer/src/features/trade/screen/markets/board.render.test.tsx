@@ -88,6 +88,7 @@ afterEach(() => {
 
 it('stays on its market when another market’s day line arrives first', () => {
   draw(perp('BTC', '900'), perp('ETH', '500'));
+  expect(host.querySelector('[data-testid="mkt-hero"]')?.textContent).toMatch(/Open interest.*Funding 1h.*Max leverage/);
   expectTrade('BTC');
   reads.days = { status: 'ready', asOf: 1, data: { 'ETH-PERP': { closes: ['1', '2'], high: '2', low: '1' } } };
   draw(perp('BTC', '900'), perp('ETH', '500'));
@@ -137,6 +138,7 @@ it('draws a venue spot market’s day from the venue’s candles, not our own en
   reads.days = { status: 'ready', asOf: 1, data: { 'BTC-USDC': { closes: ['59981.3', '60010'], high: '60010', low: '59981.3' } } };
   draw(venueBtc);
   const hero = host.querySelector('[data-testid="mkt-hero"]')!.textContent ?? '';
+  expect(hero).not.toMatch(/Open interest|Funding 1h|Max leverage/);
   expect(hero).not.toContain('65,186.35');
   expect(hero).not.toContain('64,990');
   const chart = host.querySelector<HTMLElement>('[data-testid="mkt-hero"] [role="slider"]');

@@ -42,7 +42,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
   if (top.length === 0) return null;
 
   return (
-    <div className={movers.length > 1 ? 'app-columns' : undefined} data-testid="mkt-board">
+    <section aria-label={t('Featured')} className={movers.length > 1 ? 'app-columns' : undefined} data-testid="mkt-board">
       {picked ? (
         <FeaturedMarket hero={withDayRange(picked, days)} top={top} lines={lines} mode={mode} signedIn={signedIn} onPick={setShown} />
       ) : (
@@ -76,7 +76,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
           </Ledger>
         </section>
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -107,10 +107,13 @@ function FeaturedMarket({
     [t('24h high'), num.marketPrice(market, ticker?.high24h)],
     [t('24h low'), num.marketPrice(market, ticker?.low24h)],
     [t('Volume'), volumeText(market, ticker)],
-    [t('Open interest'), interestText(market, perp)],
-    [t('Funding 1h'), fundingText(perp)],
-    [t('Max leverage'), leverageText(perp) ?? '—'],
   ];
+  if (isPerp(hero))
+    stats.push(
+      [t('Open interest'), interestText(market, perp)],
+      [t('Funding 1h'), fundingText(perp)],
+      [t('Max leverage'), leverageText(perp) ?? '—'],
+    );
 
   return (
     <section data-testid="mkt-hero" className="app-marketlead" aria-label={t('{pair} today', { pair })}>
@@ -185,9 +188,9 @@ function pickChips(top: readonly Entry[], shown: Entry): Entry[] {
 export function BoardSkeleton() {
   const { t } = marketsCopy.useCopy();
   return (
-    <div data-testid="mkt-board" className="app-columns">
+    <section aria-label={t('Featured')} data-testid="mkt-board" className="app-columns">
       <Skel rows={5} label={t('Markets')} />
       <Skel rows={6} label={t('What’s moving')} />
-    </div>
+    </section>
   );
 }
