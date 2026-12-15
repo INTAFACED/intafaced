@@ -1612,23 +1612,84 @@ async function sourcesAsText(diff, pull, repo) {
   }
 }
 
+export function prepareReviewDiff(diff, { readBlob = null, readFile } = {}) {
+  return summarizeDeleted(foldRepeatedRecordings(summarizeGenerated(diff, { readBlob })), readFile);
+}
+
+export async function readCompareDiff({
+  repo,
+  pull,
+  ws = process.env.GITHUB_WORKSPACE ?? '.',
+  get = getText,
+  git = (args) =>
+    execFileSync('git', ['-C', ws, ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 256 * 1024 * 1024,
+    }),
+  log = console.log,
+}) {
+  const r = await get(`/repos/${repo}/compare/${pull.base}...${pull.head}`, 'application/vnd.github.v3.diff');
+  if (r.status === 200) return { text: r.text, source: 'compare-api', mergeBase: null };
+  if (r.status !== 406 && r.status !== 422)
+    throw new Error(`could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status}`);
+  log(`compare API returned HTTP ${r.status} for ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}; reading diff with local git`);
+  let mergeBase = '';
+  try {
+    const c = await get(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
+    if (c.status === 200) mergeBase = String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '');
+  } catch (e) {
+    if (/GitHub (403|429)/.test(String(e?.message ?? ''))) throw e;
+    log(`compare JSON merge-base unavailable (${String(e?.message ?? e).split('\n')[0]}); computing merge-base locally`);
+  }
+  if (SHA40.test(mergeBase)) {
+    git(['fetch', '--no-tags', '--quiet', '--depth=1', 'origin', mergeBase, pull.head]);
+  } else {
+    git(['fetch', '--no-tags', '--quiet', '--depth=1', 'origin', pull.base, pull.head]);
+    const findBase = () => {
+      try {
+        const s = String(git(['merge-base', pull.base, pull.head]) ?? '').trim();
+        return SHA40.test(s) ? s : '';
+      } catch {
+        return '';
+      }
+    };
+    mergeBase = findBase();
+    for (const deepen of ['--deepen=200', '--deepen=1000', '--unshallow']) {
+      if (mergeBase) break;
+      try {
+        git(['fetch', '--no-tags', '--quiet', deepen, 'origin', pull.base, pull.head]);
+      } catch {
+        continue;
+      }
+      mergeBase = findBase();
+    }
+    if (!SHA40.test(mergeBase))
+      throw new Error(
+        `could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status} and local merge-base failed`,
+      );
+  }
+  const text = git(['diff', '--no-color', '--no-ext-diff', mergeBase, pull.head]);
+  return { text, source: 'git-diff', mergeBase };
+}
+
 async function cmdDiff(dir) {
   const { GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH: path } = process.env;
   const pull = await reviewPull(JSON.parse(readFileSync(path, 'utf8')), repo);
   if (!pull) throw new Error('not a pull_request_target event with a base and head sha');
   console.log(`base: ${pull.baseRef} at ${pull.base}${pull.base === pull.eventBase ? '' : ` (the event recorded ${pull.eventBase})`}`);
   if (!pull.inRepo) throw new Error('a pull request from a fork gets no CI review (the job never spends the review key on one)');
-  const r = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}`, 'application/vnd.github.v3.diff');
-  if (r.status !== 200) throw new Error(`could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status}`);
-  console.log(diffReadLine(r.text));
-  readableDiff(r.text, pull);
-  const diff = await sourcesAsText(r.text, pull, repo);
+  const ws = process.env.GITHUB_WORKSPACE ?? '.';
+  const fetched = await readCompareDiff({ repo, pull, ws });
+  console.log(diffReadLine(fetched.text));
+  readableDiff(fetched.text, pull);
+  const diff = await sourcesAsText(fetched.text, pull, repo);
   const { carried, narrowed, tests } = await readCarry({ repo, pull, diff }).catch((e) => {
     console.log(`carry: none (${String(e.message).split('\n')[0]})`);
     return { carried: null, narrowed: null, tests: null };
   });
   if (carried) return console.log(writeCarried(dir, { head: pull.head, carried }));
-  let comparison = null;
+  let comparison = fetched.mergeBase ? { status: 200, text: JSON.stringify({ merge_base_commit: { sha: fetched.mergeBase } }) } : null;
   const compare = async () => {
     if (comparison) return comparison;
     const c = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
@@ -1637,7 +1698,6 @@ async function cmdDiff(dir) {
   };
   let readBlob = null;
   if (exportBlobsNeeded(diff)) {
-    const ws = process.env.GITHUB_WORKSPACE ?? '.';
     try {
       const c = await compare();
       const mergeBase = c.status === 200 ? String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '') : '';
@@ -1656,8 +1716,12 @@ async function cmdDiff(dir) {
       );
     return t;
   };
+  const reviewDiff = prepareReviewDiff(narrowed?.diff ?? diff, {
+    readBlob,
+    readFile: (p) => readFileSync(join(ws, p), 'utf8'),
+  });
   let images = [];
-  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) {
+  if (Buffer.byteLength(reviewDiff) <= MAX_DIFF_BYTES) {
     const dir2 = join(process.env.RUNNER_TEMP ?? dir, 'look-pictures');
     const look = reachesLook(diffPaths(diff))
       ? await waitForLook({
@@ -1682,9 +1746,7 @@ async function cmdDiff(dir) {
   const loadWords = async () => readWordsApi(psToken('the step words'));
   console.log(
     await writeReviewInputs(dir, {
-      diff: summarizeDeleted(foldRepeatedRecordings(summarizeGenerated(narrowed?.diff ?? diff, { readBlob })), (p) =>
-        readFileSync(join(process.env.GITHUB_WORKSPACE ?? '.', p), 'utf8'),
-      ),
+      diff: reviewDiff,
       fullDiff: diff,
       base: pull.base,
       head: pull.head,

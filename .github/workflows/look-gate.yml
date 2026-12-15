@@ -10,19 +10,16 @@
 # judged by (the pull request's own copy runs only while main has none).
 name: Look gate
 
-# It runs once a day on main and by hand on any branch (workflow_dispatch), not on pull requests (project-state row d62,
-# 14 Nov) and no longer after each merge (project-state #2589, 15 Nov): nothing that decides a merge reads it (the merge
-# seal's inputs are CI, the CI review and the journeys a change needs), and on main it diffs against itself, so it can
-# only report (policy.mjs: "no blocking path changed"); after each merge it held 3 runners for about 13 minutes, 82 times
-# in 24 hours. It stays as the one run of Home's boot-frame test (boot-frame.pw.mjs) and of the founder console's
-# checks, which no pull request's run draws; its report and shots are a run's artifact (kept 7 days). Raw values on a
-# changed room stay refused on every pull request by look-drift.mjs.
+# It runs by hand on any branch (workflow_dispatch), not on pull requests (project-state row d62,
+# 14 Nov), no longer after each merge (project-state #2589, 15 Nov), and no longer on a nightly cron (15 Dec reset:
+# nothing that decides a merge reads it; the merge seal's inputs are CI, the CI review and the journeys a change needs,
+# and on main it diffs against itself so it can only report). It stays as a manual run of Home's boot-frame test
+# (boot-frame.pw.mjs) and of the founder console's checks; its report and shots are a run's artifact (kept 7 days).
+# Raw values on a changed room stay refused on every pull request by look-drift.mjs.
 # A pull request that changes a Customer room or the kit gets its own run, on the rooms it reaches, before and after:
 # look-pr.yml (#9325), which CI calls.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 19 * * *' # 03:17 Bali
 
 permissions:
   contents: read

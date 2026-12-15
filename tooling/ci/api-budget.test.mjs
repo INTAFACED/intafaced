@@ -247,7 +247,7 @@ test('#4332: the seal-now step waits for a reset on a push or an open alone, ins
       .exec(yml)[1]
       .split(',')
       .map((t) => t.trim()),
-    ['opened', 'synchronize', 'reopened', 'edited', 'auto_merge_enabled'],
+    ['opened', 'synchronize', 'reopened', 'ready_for_review', 'edited', 'auto_merge_enabled'],
   );
   assert.ok(limitOf(now) >= 61 + 5, 'one wait and the decision');
   const { resetWait } = await import('./api-budget.mjs');

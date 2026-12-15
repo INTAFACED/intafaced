@@ -206,7 +206,7 @@ export function lookImages(dir, { head, base, maxImages, maxBytes }) {
   }
   const note = [
     `LOOK PICTURES. CI's look gate shot every Customer room at the base and at the head of this pull request, dark, at phone 390 and computer 1440 px; ${rooms.length} room(s) differ: ${rooms.join(', ')}.`,
-    `Each view shown below is one screen-high band of the before and the after picture, the same rows of each, cut where they first differ; the views are shown most changed first, by how many rows of the page differ. Judge them under item 6 of the brief, against the kit (apps/customer/src/app/kit/, the /kit page) and the before picture.`,
+    `Each view shown below is one screen-high band of the before and the after picture, the same rows of each, cut where they first differ; the views are shown most changed first, by how many rows of the page differ. Judge them under item 6 of the brief, against the kit (@intafaced/ui/app, packages/ui/src/app/, the /kit page) and the before picture.`,
     shown.length ? `Shown: ${shown.join('; ')}.` : 'None of them could be shown.',
     notShown.length ? `Not shown: ${notShown.join('; ')}.` : '',
   ]

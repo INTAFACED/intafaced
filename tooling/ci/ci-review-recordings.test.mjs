@@ -9,6 +9,8 @@ import {
   gitBlobs,
   MAX_DIFF_BYTES,
   MAX_PARTS,
+  prepareReviewDiff,
+  readCompareDiff,
   splitDiff,
   summarizeGenerated,
   writeReviewInputs,
@@ -317,4 +319,62 @@ test('#15134: a change repeated in many screen recordings is shown whole once, a
   assert.ok(out.includes('-<b>Withdraw</b>\n'));
   assert.equal(out.match(/^diff --git /gm).length, 122);
   assert.equal(foldRepeatedRecordings(screen(1)), screen(1), 'a diff one call reads stays as it is');
+});
+
+// Catches: large Titanium PRs (>300 files or >20k diff lines) failing CI review on GitHub Compare API HTTP 406/422 or skipping look pictures on raw pre-fold diff size; types/lint cannot check runtime API fallback or pre-fold sizing.
+test('readCompareDiff falls back to local git diff on HTTP 406/422 and prepareReviewDiff shrinks deleted/folded recordings below MAX_DIFF_BYTES', async () => {
+  const rec = `<div>${'titanium-recording-row '.repeat(200)}</div>\n`;
+  const before = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`apps/customer/render-record/r${i}.html`, rec]));
+  const after = {
+    ...Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`apps/customer/render-record/r${i}.html`, null])),
+    'apps/customer/src/app/Home.tsx': 'export const Home = () => null;\n',
+  };
+  const r = repo(before, after);
+  const clone = mkdtempSync(join(tmpdir(), 'ci-review-compare-fallback-'));
+  try {
+    execFileSync('git', ['clone', '-q', '--no-checkout', r.root, clone]);
+    const pull = { base: r.base, head: r.head };
+    for (const status of [406, 422]) {
+      const got = await readCompareDiff({
+        repo: 'INTAFACED/intafaced',
+        pull,
+        ws: clone,
+        log: () => {},
+        get: async (path, accept) =>
+          accept === 'application/vnd.github.v3.diff'
+            ? { status, text: 'diff too large' }
+            : { status: 200, text: JSON.stringify({ merge_base_commit: { sha: r.base } }) },
+      });
+      assert.equal(got.source, 'git-diff', `HTTP ${status} uses local git diff`);
+      assert.equal(got.mergeBase, r.base);
+      assert.ok(got.text.includes('apps/customer/src/app/Home.tsx'));
+    }
+    const localBase = await readCompareDiff({
+      repo: 'INTAFACED/intafaced',
+      pull,
+      ws: clone,
+      log: () => {},
+      get: async () => ({ status: 422, text: 'too large' }),
+    });
+    assert.equal(localBase.source, 'git-diff');
+    assert.equal(localBase.mergeBase, r.base);
+    await assert.rejects(
+      readCompareDiff({
+        repo: 'INTAFACED/intafaced',
+        pull,
+        ws: clone,
+        log: () => {},
+        get: async () => ({ status: 500, text: 'boom' }),
+      }),
+      /HTTP 500/,
+    );
+    assert.ok(Buffer.byteLength(localBase.text) > MAX_DIFF_BYTES, 'raw diff with 120 deleted recordings exceeds MAX_DIFF_BYTES');
+    const prepared = prepareReviewDiff(localBase.text, {
+      readFile: (p) => before[p] ?? null,
+    });
+    assert.ok(Buffer.byteLength(prepared) <= MAX_DIFF_BYTES, 'prepared diff shrinks below MAX_DIFF_BYTES so look pictures attach');
+  } finally {
+    rmSync(clone, { recursive: true, force: true });
+    r.done();
+  }
 });
