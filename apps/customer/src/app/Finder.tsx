@@ -417,7 +417,7 @@ function SearchPanel({
   setKind,
   watchPage,
   setWatchPage,
-  setQuery,
+  setQuery: _setQuery,
   inputRef,
   keysRef,
   close,
@@ -708,7 +708,7 @@ function SearchPanel({
   }
   useTimeout(countMiss, missed ? MISS_SETTLE_MS : null, missKey);
 
-  const [recent, setRecent] = useState(readRecent);
+  const [recent] = useState(readRecent);
   function openPath(href: string) {
     close();
     inputRef.current?.blur();

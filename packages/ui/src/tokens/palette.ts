@@ -37,7 +37,7 @@ export const surfaceRoles = {
     cents: { size: '1em', shift: '0', tone: 'currentColor' },
     specularRim: 'color-mix(in srgb, var(--app-key) 22%, transparent)',
     actionRadius: '6px',
-    ctlEdge: 'color-mix(in srgb, var(--app-text-1) 44%, var(--app-page))',
+    ctlEdge: 'color-mix(in srgb, var(--app-text-1) 48%, var(--app-page))',
   },
   desk: {
     fontUi: "'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",

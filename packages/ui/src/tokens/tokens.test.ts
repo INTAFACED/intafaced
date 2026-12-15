@@ -127,8 +127,9 @@ describe('canonical 4->1 token compiler and design-system audit invariants (proj
   });
 
   // Catches: duplicate laptop emerald-key grey-out rules across parts.css and parts-shared.css.
-  it('enforces the laptop emerald-key grey-out rule in one global place in parts.css (project-state decision PR #4936)', () => {
-    expect(partsCss).toContain(':is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime)');
+  // Catches: topbar-CTA laptop grey-out reappearing after Trade moved into the pill nav (project-state decision PR #4961).
+  it('keeps page emerald keys active on laptop once Trade sits in the topbar pill nav (project-state decision PR #4961)', () => {
+    expect(partsCss).not.toContain(':is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime)');
     expect(partsSharedCss).not.toContain('.app-scope .app-key--lime:not(.app-sheet .app-key--lime)');
   });
 

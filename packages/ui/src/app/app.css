@@ -30,7 +30,7 @@
   --app-control-rim: color-mix(in srgb, var(--app-text-1) 42%, transparent); /* a line key's edge, hovered */
   --app-control-edge: color-mix(
     in srgb,
-    var(--app-text-1) 44%,
+    var(--app-text-1) 48%,
     var(--app-page)
   ); /* a field's, switch's, tick box's or outline key's resting edge: opaque, 3:1 or more on page, panel and raised (WCAG 1.4.11) */
   --app-ctl-edge: var(--app-control-edge); /* WCAG 1.4.11 resting control border alias (>= 3.0:1 on #0B0F10 and #111819) */
@@ -46,6 +46,32 @@
 
   --app-glow: color-mix(in srgb, var(--app-key) 14%, var(--app-page)); /* the page's one obsidian-emerald wash from above */
   --app-glow-reach: 320px; /* how far down the top wash fades */
+  --app-top-atmo: radial-gradient(
+    85% 48% at 50% 0%,
+    color-mix(in srgb, var(--app-key) 13%, transparent),
+    transparent 74%
+  ); /* Plane 0 subtle bioluminescent top atmosphere (project-state decision PR #4961) */
+  --app-glass-bg: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-raised) 78%, transparent),
+    color-mix(in srgb, var(--app-page) 86%, transparent)
+  ); /* Plane 1 Liquid Glass backdrop for floating widgets, tabbar, and command bar */
+  --app-glass-tile-bg: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-raised) 76%, transparent),
+    color-mix(in srgb, var(--app-panel) 84%, transparent)
+  ); /* Plane 1 Liquid Glass glance widget tile fill */
+  --app-glass-blur: blur(30px) saturate(175%); /* Plane 1 Liquid Glass optical blur */
+  --app-glass-rim-top: color-mix(in srgb, var(--app-key) 28%, transparent); /* Plane 1 Liquid Glass specular emerald top rim */
+  --app-glass-depth:
+    inset 0 1px 0 var(--app-glass-rim-top), 0 0 0 1px var(--app-edge), 0 8px 16px -6px var(--app-shade),
+    0 28px 56px -12px var(--app-shade-2); /* Plane 1 Liquid Glass elevated depth */
+  --app-glass-tile-depth: inset 0 1px 0 var(--app-glass-rim-top), var(--app-bento-depth); /* Plane 1 Liquid Glass tile depth */
+  --app-hair-inset-edge: inset 0 0 0 var(--app-hairline) var(--app-ctl-edge); /* WCAG 1.4.11 3:1 inset edge */
+  --app-metal-ctl-depth: var(--app-hair-inset-edge), var(--app-metal-depth); /* metal card with 3:1 resting edge */
+  --app-ghost-h-sm: 10px; /* ghost placeholder primary bar height */
+  --app-ghost-h: 12px; /* ghost placeholder trailing bar height */
+  --app-finder-phone-max: 220px; /* phone compact command bar widget strip max height */
   --app-t-hero: 40px; /* the one monumental hero figure on phone, cents included */
   --app-lh-hero: 44px; /*  */
   --app-w-hero: 400; /* Geist 400 monumental balance hierarchy */

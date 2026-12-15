@@ -11,14 +11,6 @@
   --lit-font-mono: var(--app-font-mono);
   --if-font-ui: var(--app-font-ui);
   --if-font-mono: var(--app-font-mono);
-  --top-atmo: radial-gradient(85% 48% at 50% 0%, rgba(60, 224, 160, 0.13), transparent 74%);
-  --glass-bg: linear-gradient(180deg, rgba(16, 24, 23, 0.78), rgba(9, 14, 14, 0.86));
-  --glass-tile-bg: linear-gradient(180deg, rgba(16, 26, 24, 0.76), rgba(10, 16, 15, 0.84));
-  --glass-blur: blur(30px) saturate(175%);
-  --glass-rim-top: rgba(60, 224, 160, 0.28);
-  --app-control-edge: #6d857b;
-  --app-ctl-edge: #6d857b;
-  --app-hair-inset-edge: inset 0 0 0 1px #6d857b;
   --lit-glass-bg: var(--app-panel);
   --lit-glass-blur: none;
   --lit-cents-size: 1em;
@@ -29,7 +21,7 @@
 .app-shell {
   min-block-size: var(--app-screen);
   background: var(--app-e0);
-  background-image: var(--top-atmo, radial-gradient(85% 48% at 50% 0%, rgba(60, 224, 160, 0.13), transparent 74%));
+  background-image: var(--app-top-atmo);
   background-repeat: no-repeat;
 }
 /* The app's frame holds rooms of two kinds in .app-main--host. A room drawn by another system keeps the type and the
@@ -293,13 +285,11 @@ button.app-avatar {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--app-sp-1);
-  background: var(--glass-bg, var(--app-dock-bg));
-  backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
-  -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
+  background: var(--app-glass-bg);
+  backdrop-filter: var(--app-glass-blur);
+  -webkit-backdrop-filter: var(--app-glass-blur);
   border-radius: var(--app-r-round);
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim-top, rgba(60, 224, 160, 0.28)),
-    var(--app-e3-depth);
+  box-shadow: var(--app-glass-depth);
 }
 .app-tabbar a {
   display: grid;
@@ -1748,13 +1738,11 @@ html[data-app-sheet='open'] {
   gap: var(--app-sp-1);
   padding: var(--app-sp-3) var(--app-sp-4);
   border-radius: var(--app-r-bento);
-  background: var(--glass-tile-bg, linear-gradient(180deg, rgba(16, 26, 24, 0.76), rgba(10, 16, 15, 0.84)));
-  backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
-  -webkit-backdrop-filter: var(--glass-blur, blur(30px) saturate(175%));
-  border: 1px solid var(--app-line-2);
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim-top, rgba(60, 224, 160, 0.28)),
-    var(--app-bento-depth);
+  background: var(--app-glass-tile-bg);
+  backdrop-filter: var(--app-glass-blur);
+  -webkit-backdrop-filter: var(--app-glass-blur);
+  border: var(--app-hairline) solid var(--app-line-2);
+  box-shadow: var(--app-glass-tile-depth);
 }
 .app-widget__label {
   font-size: var(--app-t-label);
@@ -1803,27 +1791,25 @@ html[data-app-sheet='open'] {
   gap: var(--app-sp-2);
 }
 .app-ghost__bar {
-  block-size: 10px;
+  block-size: var(--app-ghost-h-sm);
   inline-size: 42%;
   border-radius: var(--app-r-chip);
   background: var(--app-e2);
 }
 .app-ghost__end {
   inline-size: 56px;
-  block-size: 12px;
+  block-size: var(--app-ghost-h);
   border-radius: var(--app-r-chip);
   background: var(--app-e2);
 }
 /* Ensure WCAG 1.4.11 >= 3:1 control edge on interactive metal card, fields, keys, and legacy controls */
 .app-metal,
 .app-metal--press {
-  box-shadow: var(--app-hair-inset-edge), var(--app-metal-depth);
+  box-shadow: var(--app-metal-ctl-depth);
 }
 [data-system='app'] :is(button, input, select, textarea, [role='button']).app-field__in,
 [data-system='app'] .app-field__in:has(input, select, textarea) {
-  box-shadow:
-    inset 0 0 0 1px var(--app-ctl-edge),
-    var(--app-e-sunk);
+  box-shadow: var(--app-e-field);
 }
 [data-system='app'] :is(.app-key:not(.app-key--lime), .lit-button, input, select, textarea) {
   border-color: var(--app-ctl-edge);
