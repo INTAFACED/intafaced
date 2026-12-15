@@ -4,7 +4,12 @@ import { connectDemoWallet, prepareDemoPage, startDemoNode } from '../../tests/d
 const REFUSAL = { code: 'one_figure.unanswered', message: 'The demo world has no answer for this call.' };
 const NUMBER = /[-+−]?\$?\d[\d,]*(?:\.\d+)?/;
 
-const venueRow = (cells, column) => ({ within: '[data-testid="source-venue"]', row: cells, column });
+const venueRow = (cells, column) => ({
+  press: '[data-testid="standing-worked-out"] > summary',
+  within: '[data-testid="source-venue"]',
+  row: cells,
+  column,
+});
 const deskPosition = (market, column) => ({ within: '[data-testid="venue-positions"]', row: [market], column });
 const allPositions = (market, column) => ({ within: '[data-testid="positions-all"]', row: [market], column });
 const homePosition = (market, column) => ({ within: '[data-testid="home-open"]', row: [market], column });

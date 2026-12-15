@@ -6,6 +6,7 @@ import { useValueText } from './display-unit';
 import { VALUE_REFUSAL } from './pnl/ValueOverTime';
 import { Shown } from './money-parts';
 import { CHANGE_RANGES, useHoldingsChange, type BankHoldingsChange, type ChangeRangeKey } from './holdings-change-source';
+import type { VenueHoldingsChange } from './where-holdings-change';
 import { stamp } from '../../../shared/time';
 import { usePreferences } from '../../../shared/preferences';
 
@@ -18,7 +19,7 @@ function signedAmount(change: string, asset: string): string {
 export function HoldingsChange({ hidden }: { hidden: boolean }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
-  const { timeZone } = usePreferences();
+  const value = useValueText();
   const [key, setKey] = useState<ChangeRangeKey>('7d');
   const result = useHoldingsChange(CHANGE_RANGES.find((range) => range.key === key)!.hours);
 
@@ -51,7 +52,7 @@ export function HoldingsChange({ hidden }: { hidden: boolean }) {
         {t('Change nothing held')}
       </p>
     );
-  else body = <ChangeTable data={result.data} hidden={hidden} copy={copy} timeZone={timeZone} />;
+  else body = <ChangeTable data={result.data} hidden={hidden} copy={copy} value={value} />;
 
   return (
     <div data-testid="money-card">
@@ -67,7 +68,7 @@ export function HoldingsChange({ hidden }: { hidden: boolean }) {
           />
         }
       >
-        {body}
+        <div className="app-sourcetab">{body}</div>
         <p data-testid="money-note" className="app-pline">
           {t('Holdings change rule')}
         </p>
@@ -76,19 +77,19 @@ export function HoldingsChange({ hidden }: { hidden: boolean }) {
   );
 }
 
-function ChangeTable({
+export function ChangeTable({
   data,
   hidden,
   copy,
-  timeZone,
+  value,
 }: {
-  data: BankHoldingsChange;
+  data: BankHoldingsChange | VenueHoldingsChange;
   hidden: boolean;
   copy: Copy;
-  timeZone: Parameters<typeof stamp>[1];
+  value: (usd: string) => string | null;
 }) {
   const { t } = copy;
-  const value = useValueText();
+  const { timeZone } = usePreferences();
   return (
     <table
       data-testid="money-table"

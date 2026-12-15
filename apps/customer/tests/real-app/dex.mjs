@@ -117,7 +117,7 @@ export async function openMoneyBreakdown(page) {
   await connectWhenAsked(page, total);
   const fold = total.getByTestId('standing-worked-out');
   await expect(fold).toBeVisible({ timeout: 30_000 });
-  if ((await fold.getAttribute('open')) === null) await fold.locator('summary').click();
+  if ((await fold.getAttribute('open')) === null) await fold.locator(':scope > summary').click();
   await expect(fold).toHaveAttribute('open', '');
 }
 

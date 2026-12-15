@@ -50,10 +50,13 @@ dialog.app-plane--glass,
   color: var(--app-text-1);
 }
 /* A modal owns the foreground. Don't composite a third lens behind it. */
-body:has(.finder-portal, dialog[open], [aria-modal='true']) .app-canvas > .app-tabbar {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: var(--app-raised);
+@media (max-width: 1023.98px) {
+  body:has(> .finder-portal, > dialog[open], > [aria-modal='true']) .app-canvas > .app-tabbar,
+  .app-canvas:has(dialog[open], [aria-modal='true']) > .app-tabbar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--app-raised);
+  }
 }
 .app-actionbar {
   display: grid;
