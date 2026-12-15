@@ -986,8 +986,8 @@ export const appTokens: readonly AppToken[] = [
   ['glow-reach', '320px', 'how far down the top wash fades'],
   [
     'top-atmo',
-    `radial-gradient(85% 48% at 50% 0%, ${mix(appRef('key'), 13, 'transparent')}, transparent 74%)`,
-    'Plane 0 subtle bioluminescent top atmosphere (project-state decision PR #4961)',
+    `radial-gradient(85% 48% at 50% 0%, ${mix(appRef('raised'), 45, 'transparent')}, transparent 74%)`,
+    'Plane 0 subtle obsidian-emerald top atmosphere',
   ],
   [
     'glass-bg',
@@ -1000,7 +1000,7 @@ export const appTokens: readonly AppToken[] = [
     'Plane 1 Liquid Glass glance widget tile fill',
   ],
   ['glass-blur', 'blur(30px) saturate(175%)', 'Plane 1 Liquid Glass optical blur'],
-  ['glass-rim-top', mix(appRef('key'), 28, 'transparent'), 'Plane 1 Liquid Glass specular emerald top rim'],
+  ['glass-rim-top', mix(appRef('text-1'), 16, 'transparent'), 'Plane 1 Liquid Glass specular top rim'],
   [
     'glass-depth',
     `inset 0 1px 0 ${appRef('glass-rim-top')}, 0 0 0 1px ${appRef('edge')}, 0 8px 16px -6px ${appRef('shade')}, 0 28px 56px -12px ${appRef('shade-2')}`,

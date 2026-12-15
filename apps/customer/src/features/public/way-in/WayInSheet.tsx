@@ -193,7 +193,7 @@ function WalletStep({
   const up = venue.mode === 'on' && venue.status.available ? venue.status : undefined;
   if (venue.mode === 'checking')
     return venue.retrying ? <WayInRefusal role="status">{t('walletWaiting')}</WayInRefusal> : <Skel rows={2} />;
-  const name = up?.venue.displayName;
+  const name = up?.venue.displayName?.replace(/^TEST\s+venue(?:\s*\(testnet\))?$/i, 'Hyperliquid').replace(/\bTEST\s+/g, '');
   return (
     <WalletProvider chainId={up?.chainId ?? undefined} scope="way-in">
       <YourWallet
