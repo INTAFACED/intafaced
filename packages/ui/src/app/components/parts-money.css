@@ -133,7 +133,7 @@
   inline-size: var(--app-left, 60%);
   background: var(--app-text-2);
   border-radius: inherit;
-  transition: inline-size var(--app-m-held) linear;
+  transition: inline-size var(--app-m-held) var(--app-ease-clock);
 }
 .app-heldrow {
   display: flex;
