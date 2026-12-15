@@ -78,7 +78,7 @@ function identity() {
         requesterId: row.userId,
         approverId: row.userId,
         policyVersion: 'v1',
-        createdAt: new Date().toISOString(),
+        createdAt: '2026-06-01T00:00:00.000Z',
         expiresAt: '2099-01-01T00:00:00.000Z',
         status: 'CONSUMED',
         operationId: input.approvalId,

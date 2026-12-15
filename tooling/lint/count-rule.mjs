@@ -56,8 +56,48 @@ const trackedFiles = (paths) =>
     .stdout.split('\0')
     .filter((f) => LINTABLE.test(f));
 
+const OFF_CATEGORIES = {
+  correctness: 'off',
+  suspicious: 'off',
+  pedantic: 'off',
+  perf: 'off',
+  style: 'off',
+  restriction: 'off',
+  nursery: 'off',
+};
+
+export function slimRuleConfig(cfg, rule, root = ROOT) {
+  const hasRoot = Object.hasOwn(cfg.rules ?? {}, rule);
+  const overrides = (cfg.overrides ?? [])
+    .filter((o) => Object.hasOwn(o.rules ?? {}, rule))
+    .map((o) => ({ ...o, rules: { [rule]: o.rules[rule] } }));
+  if (!hasRoot && overrides.length === 0) return null;
+  return {
+    ...cfg,
+    jsPlugins: (cfg.jsPlugins ?? []).map((p) => join(root, p)),
+    categories: OFF_CATEGORIES,
+    rules: hasRoot ? { [rule]: cfg.rules[rule] } : {},
+    overrides,
+  };
+}
+
 export function countRule(rule, paths, { strict = false } = {}) {
-  const counted = countOf(diagnosticsOf(paths, ROOT, CONFIG, strict), rule);
+  const cfg = JSON.parse(readFileSync(join(ROOT, CONFIG), 'utf8'));
+  const slim = slimRuleConfig(cfg, rule, ROOT);
+  let diags;
+  if (slim) {
+    const dir = mkdtempSync(join(tmpdir(), 'count-rule-cfg-'));
+    const cfgPath = join(dir, CONFIG);
+    try {
+      writeFileSync(cfgPath, JSON.stringify(slim));
+      diags = diagnosticsOf(paths, ROOT, cfgPath, strict);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } else {
+    diags = diagnosticsOf(paths, ROOT, CONFIG, strict);
+  }
+  const counted = countOf(diags, rule);
   if (!strict) return counted;
   return withSuppressions(
     counted,

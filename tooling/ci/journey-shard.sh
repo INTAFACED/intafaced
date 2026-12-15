@@ -44,8 +44,17 @@ case "${1:-}" in
 
   start)
     df -h /
-    if [ "${F2_REPLAY:-}" = true ] && [ -n "${JOURNEYS_TARGET:-}" ] && [ -f tooling/scripts/journey-local.mjs ] &&
-      ! node -e 'import("./tooling/scripts/journey-local.mjs").then((m) => process.exit(m.consoleNeeded(process.env.JOURNEYS_TARGET.trim().split(/\s+/)) ? 0 : 1))'; then
+    no_admin=""
+    if [ "${F2_REPLAY:-}" = true ]; then
+      f2_admin=$(git log -1 --format=%B 2>/dev/null | sed -n 's/^F2-Step-Admin: //p' | head -n1 || true)
+      if [ "$f2_admin" = no ]; then
+        no_admin=1
+      elif [ -z "$f2_admin" ] && [ -n "${JOURNEYS_TARGET:-}" ] && [ -f tooling/scripts/journey-local.mjs ] &&
+        ! node -e 'import("./tooling/scripts/journey-local.mjs").then((m) => process.exit(m.consoleNeeded(process.env.JOURNEYS_TARGET.trim().split(/\s+/)) ? 0 : 1))'; then
+        no_admin=1
+      fi
+    fi
+    if [ -n "$no_admin" ]; then
       node tooling/scripts/local-test-stack.mjs start --no-admin
     else
       node tooling/scripts/local-test-stack.mjs start

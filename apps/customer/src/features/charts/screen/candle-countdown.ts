@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useCallback, useRef, useSyncExternalStore } from 'react';
 
 const DAY_S = 86_400;
 
@@ -14,6 +14,24 @@ export function countdownText(seconds: number): string {
   const minutes = two(Math.floor((seconds % 3600) / 60));
   if (seconds >= DAY_S) return `${Math.floor(seconds / DAY_S)}d ${two(hours)}:${minutes}`;
   return hours > 0 ? `${hours}:${minutes}:${two(seconds % 60)}` : `${minutes}:${two(seconds % 60)}`;
+}
+
+function onEachSecond(offsetMs: number, run: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout>;
+  const arm = () => {
+    const into = (((Date.now() + offsetMs) % 1000) + 1000) % 1000;
+    timer = setTimeout(() => {
+      run();
+      arm();
+    }, 1000 - into);
+  };
+  arm();
+  return () => clearTimeout(timer);
+}
+
+export function useClockSecond(offsetMs: number): number {
+  const subscribe = useCallback((run: () => void) => onEachSecond(offsetMs, run), [offsetMs]);
+  return useSyncExternalStore(subscribe, () => Math.floor((Date.now() + offsetMs) / 1000)) * 1000;
 }
 
 export function useReadClock(asOf: string | null): number {

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { reportBudget, runGh } from './api-budget.mjs';
 import { NUMBERS } from './ceilings.mjs';
+import { consoleNeeded } from '../scripts/journey-local.mjs';
 
 const NAME = 'F2 survivors';
 const DIR = 'apps/customer/tests/real-app/';
@@ -38,6 +39,33 @@ export function changedSteps(before, after, plants) {
     for (const [s, t] of Object.entries(sa)) if (plants[s] && s in sb && sb[s] !== t) out.set(s, plants[s]);
   }
   return out;
+}
+
+export const isSerialSpec = (src) => /mode:\s*['"]serial['"]|test\.describe\.serial\b/.test(src ?? '');
+
+const STEP_ADMIN_RE = /\b(?:admin|assertAdminUp|team-tls|scoped-session|JOURNEY_ADMIN_URL)\b|\.console\(/i;
+const LOCAL_DEP_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\/[A-Za-z0-9_.-]+\.mjs)['"]/g;
+
+export function stepUsesAdmin(src, step, file) {
+  if (!src) return true;
+  const bodies = steps(src, file);
+  const body = bodies[step];
+  if (!body) return true;
+  const lines = src.split('\n');
+  const firstTest = lines.findIndex((l) => /^test(?:\.\w+)*\(\s*[`'"]/.test(l));
+  const preamble = lines
+    .slice(0, firstTest === -1 ? lines.length : firstTest)
+    .filter((l) => !/^\s*import\b/.test(l))
+    .join('\n');
+  if (STEP_ADMIN_RE.test(preamble) || STEP_ADMIN_RE.test(body)) return true;
+  const deps = [...src.matchAll(LOCAL_DEP_RE)]
+    .map((m) => m[1].slice(2))
+    .filter((d) => d !== 'admin.mjs' && d !== 'stack.mjs' && d !== 'journey.mjs');
+  return deps.length > 0 && consoleNeeded(deps);
+}
+
+export function replayTrailers({ step, serial, admin }) {
+  return `\n\nF2-Step: ${step}\nF2-Step-Serial: ${serial ? 'yes' : 'no'}\nF2-Step-Admin: ${admin ? 'yes' : 'no'}`;
 }
 
 export function verdict(step, report) {
@@ -78,16 +106,17 @@ const auth = () => [
 const prefix = (pr, head) => `f2/judge-${pr}-${head ? `${head.slice(0, 8)}-` : ''}`;
 const branch = (pr, head, step, at) => `${prefix(pr, head)}${step.replace('#', '-')}-${at}`;
 
-function plantOn(ref, sha) {
+function plantOn(ref, sha, meta = null) {
   try {
     const tree = git('merge-tree', '--write-tree', `--merge-base=${sha}^`, ref, sha).split('\n')[0].trim();
+    const trailers = meta ? replayTrailers(meta) : '';
     return git(
       'commit-tree',
       tree,
       '-p',
       ref,
       '-m',
-      `F2 survivors replay of plant ${sha.slice(0, 10)} (project-state#4696): never a pull request`,
+      `F2 survivors replay of plant ${sha.slice(0, 10)} (project-state#4696): never a pull request${trailers}`,
     ).trim();
   } catch {
     return null;
@@ -185,9 +214,15 @@ async function main(argv) {
   clean(pr, head, 'leftover replay');
   const replays = [];
   const headQueue = [];
+  const replayMeta = (ref, step, where) => {
+    const srcs = where.map((f) => [f, show(ref, DIR + f) ?? '']);
+    const serial = srcs.some(([, s]) => isSerialSpec(s));
+    const admin = serial || srcs.some(([f, s]) => stepUsesAdmin(s, step, f));
+    return { step, serial, admin };
+  };
   for (const [step, sha] of changed) {
-    const on = plantOn(head, sha);
     const where = journeyFiles(head, step);
+    const on = where.length ? plantOn(head, sha, replayMeta(head, step, where)) : null;
     if (!on || !where.length)
       console.log(
         `${step}: not replayed (${on ? 'no journey file holds its test' : `plant ${sha.slice(0, 10)} does not apply on this head`})`,
@@ -210,8 +245,8 @@ async function main(argv) {
   const suspects = replays.filter((r) => r.state === 'survived');
   const baseQueue = [];
   for (const r of suspects) {
-    const on = plantOn(base, r.sha);
     const where = journeyFiles(base, r.step);
+    const on = where.length ? plantOn(base, r.sha, replayMeta(base, r.step, where)) : null;
     if (on && where.length) baseQueue.push({ entry: r, name: branch(pr, head, r.step, 'base'), sha: on, files: where });
   }
   const baseRuns = dispatchAll(repo, baseQueue);

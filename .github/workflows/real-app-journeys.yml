@@ -223,9 +223,15 @@ jobs:
             fi
             # Every file of each journey it names (journey-touch.mjs dispatchTarget), as a pull request's run takes them, so
             # a step in a sibling file never reads as missing. Main's copy first; the branch's only until main has
-            # --dispatch; the input as given if neither can say.
-            target=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --dispatch 2>/dev/null) ||
-              target=$(node tooling/ci/journey-touch.mjs --dispatch 2>/dev/null) || target="$JOURNEYS_TARGET"
+            # --dispatch; the input as given if neither can say. An F2 replay branch (`refs/heads/f2/judge-*`) already
+            # names only the exact file(s) holding its planted step (f2-survivors.mjs journeyFiles), so never drag in
+            # unrelated sibling files (e.g. J-home-ia-11-compose.pw.mjs, 580 s, project-state#4566).
+            if [[ "$GITHUB_REF" == refs/heads/f2/judge-* ]]; then
+              target="$JOURNEYS_TARGET"
+            else
+              target=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --dispatch 2>/dev/null) ||
+                target=$(node tooling/ci/journey-touch.mjs --dispatch 2>/dev/null) || target="$JOURNEYS_TARGET"
+            fi
             [[ "$target" =~ ^[A-Za-z0-9._,\ -]*$ ]] || target="$JOURNEYS_TARGET"
             [ "$target" != "$JOURNEYS_TARGET" ] && echo "every file of each journey named runs: $target"
             { echo "mode=run"; echo "target=$target"; } >> "$GITHUB_OUTPUT"
@@ -1179,7 +1185,17 @@ jobs:
             echo "leaves out $(grep -c . "$RUNNER_TEMP/leave-out.txt") unbuilt tests (tooling/scripts/journey-leave-out.mjs)"
           fi
           f2_stop=()
-          if [ "$F2_REPLAY" = true ]; then f2_stop=(--max-failures=1); fi
+          if [ "$F2_REPLAY" = true ]; then
+            f2_stop=(--max-failures=1)
+            f2_msg=$(git log -1 --format=%B 2>/dev/null || true)
+            f2_step=$(sed -n 's/^F2-Step: //p' <<<"$f2_msg" | head -n1)
+            f2_serial=$(sed -n 's/^F2-Step-Serial: //p' <<<"$f2_msg" | head -n1)
+            if [ "$f2_serial" = no ] && [[ "$f2_step" =~ ^J-[A-Za-z0-9-]+#[0-9]+$ ]]; then
+              f2_grep="${f2_step/\#/ #}(\\.[a-z])?(?![A-Za-z0-9_])"
+              echo "F2 replay step filter (non-serial spec): --grep $f2_grep"
+              f2_stop+=(--grep "$f2_grep")
+            fi
+          fi
           code=0
           bash tooling/ci/journey-shard.sh journeys "${split[@]}" "${leave[@]}" "${f2_stop[@]}" || code=$?
           # Playwright's own limit ended the journeys: name it the way Main trust's post-merge job finds a time limit, so

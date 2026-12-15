@@ -392,7 +392,7 @@ export const VENUE_RECORDING = /^packages\/venue-hyperliquid\/recordings\/[A-Za-
 
 export const RECORDING_ANSWER_SHOWN = 1_000;
 
-const CALL_KEYS = 'answer,path,request,source,status';
+const CALL_KEYS = new Set(['answer,path,request,source,status', 'answer,journey,path,request,source,status']);
 
 const recordingForm = (text) => {
   let j;
@@ -405,7 +405,8 @@ const recordingForm = (text) => {
   if (j.label !== 'TEST' || typeof j.note !== 'string' || !Array.isArray(j.calls)) return undefined;
   const call = (c) =>
     isMap(c) &&
-    Object.keys(c).sort().join(',') === CALL_KEYS &&
+    CALL_KEYS.has(Object.keys(c).sort().join(',')) &&
+    (!('journey' in c) || c.journey === true) &&
     (c.path === '/info' || c.path === '/exchange') &&
     Number.isInteger(c.status) &&
     (c.source === 'testnet' || c.source === 'documented-shape');
@@ -431,7 +432,7 @@ const callLine = (c) => {
     c.path === '/exchange' || bytes <= RECORDING_ANSWER_SHOWN
       ? a
       : `<${bytes} bytes of JSON, sha256 ${createHash('sha256').update(a).digest('hex').slice(0, 16)}, ${shapeOf(c.answer)}>`;
-  return `${c.path} ${c.status} ${c.source} ${show(c.request)} -> ${answer}`;
+  return `${c.path} ${c.status} ${c.source}${c.journey ? ' journey' : ''} ${show(c.request)} -> ${answer}`;
 };
 
 const SECRET_KEY = /(^|_)(sig|signature|private_?key|privkey|secret|mnemonic|seed|password|api_?key|key)$/i;
@@ -536,7 +537,7 @@ export function summarizeRecordings(diff, readBlob = null) {
     const text = [
       `diff --git a/${sides.oldPath} b/${sides.newPath}`,
       ...sides.head,
-      `[Hyperliquid venue recording (TEST answers; packages/venue-hyperliquid/src/recorded.ts), ${Buffer.byteLength(s)} bytes of diff; summarised by the CI review job from its whole old and new text, each the blob its index line names (the whitespace between JSON tokens is not compared): ${was ? was.calls.length : 0} calls before and ${now ? now.calls.length : 0} after; its label, note and trader changes (~ + -); # lines are facts and ! lines what a recording should never hold, read from the new side's whole text, every answer included; then each call as one line "<path> <status> <source> <request> -> <answer>", an /exchange answer and an /info answer of at most ${RECORDING_ANSWER_SHOWN} bytes whole and a larger one by its size, sha256 and shape, the two sides' calls compared in order (= calls the same on both, - old only, + new only); ${lines.length} lines, under ${runs.count} @@ line(s)]`,
+      `[Hyperliquid venue recording (TEST answers; packages/venue-hyperliquid/src/recorded.ts), ${Buffer.byteLength(s)} bytes of diff; summarised by the CI review job from its whole old and new text, each the blob its index line names (the whitespace between JSON tokens is not compared): ${was ? was.calls.length : 0} calls before and ${now ? now.calls.length : 0} after; its label, note and trader changes (~ + -); # lines are facts and ! lines what a recording should never hold, read from the new side's whole text, every answer included; then each call as one line "<path> <status> <source> <request> -> <answer>", "journey" after the source when the journey itself asked (venue.mjs JOURNEY_READS), an /exchange answer and an /info answer of at most ${RECORDING_ANSWER_SHOWN} bytes whole and a larger one by its size, sha256 and shape, the two sides' calls compared in order (= calls the same on both, - old only, + new only); ${lines.length} lines, under ${runs.count} @@ line(s)]`,
       ...runs.lines,
       '',
     ].join('\n');

@@ -70,7 +70,7 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
     const first = await s.claim(NOTIFICATION, 'email', 3);
     expect(first.claimed).toBe(true);
 
-    await new Promise((r) => setTimeout(r, 1_200));
+    await sql!`UPDATE notify.deliveries SET lease_until = now() - interval '2 seconds' WHERE notification_id = ${NOTIFICATION}`;
 
     const second = await s.claim(NOTIFICATION, 'email', 3);
     expect(second.claimed).toBe(true);
@@ -167,7 +167,7 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
       const s = new PostgresDeliveryStore(sql!, { leaseMs: 1_000 });
       for (let i = 0; i < 2; i += 1) {
         expect((await s.claim(NOTIFICATION, 'email', 2)).claimed).toBe(true);
-        await new Promise((r) => setTimeout(r, 1_200));
+        await sql!`UPDATE notify.deliveries SET lease_until = now() - interval '2 seconds' WHERE notification_id = ${NOTIFICATION}`;
       }
 
       const [before] = await s.listForNotification(NOTIFICATION);
@@ -193,7 +193,7 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
     it('leaves a row that still has an attempt left', async () => {
       const s = new PostgresDeliveryStore(sql!, { leaseMs: 1_000 });
       expect((await s.claim(NOTIFICATION, 'sms', 3)).claimed).toBe(true);
-      await new Promise((r) => setTimeout(r, 1_200));
+      await sql!`UPDATE notify.deliveries SET lease_until = now() - interval '2 seconds' WHERE notification_id = ${NOTIFICATION}`;
 
       await s.reapExhausted(3);
       expect((await s.listForNotification(NOTIFICATION))[0]?.status).toBe('pending');
@@ -302,7 +302,7 @@ describe.skipIf(!available)('PostgresDeliveryStore — the claim guard, executed
     it('arm 2 on Postgres names delivery_stuck when attempts are still below max', async () => {
       const s = new PostgresDeliveryStore(sql!, { leaseMs: 1_000 });
       expect((await s.claim(NOTIFICATION, 'email', 3)).claimed).toBe(true);
-      await new Promise((r) => setTimeout(r, 2_500));
+      await sql!`UPDATE notify.deliveries SET lease_until = now() - interval '3 seconds', updated_at = now() - interval '3 seconds' WHERE notification_id = ${NOTIFICATION}`;
 
       const [before] = await s.listForNotification(NOTIFICATION);
       expect(before).toMatchObject({ status: 'pending', attempts: 1 });
@@ -378,7 +378,7 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
       address: '+447700900000',
       locale: 'en',
       verifyTokenHash: 'y'.repeat(64),
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date('2099-01-01T00:00:00.000Z'),
     });
 
     expect(await s.verified(USER)).toEqual([]);
@@ -393,9 +393,9 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
       address: 'someone@example.com',
       locale: 'en',
       verifyTokenHash: 'z'.repeat(64),
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date('2099-01-01T00:00:00.000Z'),
     });
-    expect(await s.markVerified(USER, 'email', 'z'.repeat(64), new Date())).toBe(true);
+    expect(await s.markVerified(USER, 'email', 'z'.repeat(64), new Date('2026-06-01T00:00:00.000Z'))).toBe(true);
 
     expect((await s.verified(USER)).map((t) => t.channel)).toEqual(['email']);
     expect(await s.unverifiedChannels(USER)).toEqual([]);

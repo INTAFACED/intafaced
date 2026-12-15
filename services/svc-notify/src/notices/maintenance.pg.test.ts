@@ -77,9 +77,9 @@ if (!available) {
   });
 } else
   describe('maintenance lifecycle on Postgres', () => {
-    const run = Date.now().toString(36);
+    const run = crypto.randomUUID().replaceAll('-', '').slice(0, 10);
     let n = 0;
-    const T0 = Date.now();
+    const T0 = Date.parse('2026-06-01T00:00:00.000Z');
     const clock = { at: T0 };
     const now = () => new Date(clock.at);
     const store = () => new SqlMaintenanceStore(client!);
@@ -163,15 +163,16 @@ if (!available) {
         /notice_published_immutable/,
       );
       const s = store();
+      let moveSeq = 0;
       const move = (state: 'verifying' | 'completed') => ({
         noticeId: window.id,
         state,
         movedBy: AUTHOR,
         reason: 'TEST',
-        movedAt: new Date(),
+        movedAt: new Date(T0 + ++moveSeq * 1_000),
       });
       const rule = (state: 'verifying' | 'completed') => (moves: readonly { state: string }[]) =>
-        moveVerdict(maintenanceState({ startsAt: new Date(T0 - 300_000) }, moves as never, new Date()), state);
+        moveVerdict(maintenanceState({ startsAt: new Date(T0 - 300_000) }, moves as never, new Date('2026-06-01T00:00:00.000Z')), state);
       expect(await s.applyMove(move('completed'), rule('completed'))).toBe('status.maintenance_illegal_move');
       expect((await s.applyMove(move('verifying'), rule('verifying'))) as unknown[]).toHaveLength(1);
       expect((await s.applyMove(move('completed'), rule('completed'))) as unknown[]).toHaveLength(2);

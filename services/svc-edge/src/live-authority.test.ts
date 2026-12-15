@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { type CurrentAuthorityInput } from '@intafaced/contracts';
 import { readEdgeAuthority as readAuthority, resetEdgeAuthorityState } from './live-authority.js';
@@ -18,7 +18,7 @@ const base = {
 };
 const subject: CurrentAuthorityInput = { userId, credential: { kind: 'session', sessionId } };
 const eligible = (input = subject) => {
-  const checkedAt = new Date();
+  const checkedAt = new Date('2026-06-01T00:00:00.000Z');
   return {
     status: 'eligible',
     subject: input,
@@ -44,6 +44,10 @@ async function bearer(apiKeyId?: string) {
   );
   return { token: issued.token, principal: await verifyAccessToken(issued.token, tokens) };
 }
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-06-01T00:00:00.000Z'));
+});
 afterEach(() => {
   vi.useRealTimers();
   resetEdgeAuthorityState();
@@ -72,7 +76,7 @@ describe('HTTP perimeter current identity authority', () => {
   it('rejects revoked, stale, wrapped, foreign-subject or malformed proofs without positive caching', async () => {
     const { principal } = await bearer();
     for (const proof of [
-      { status: 'denied', subject, checkedAt: new Date().toISOString(), code: 'auth.credential_revoked' },
+      { status: 'denied', subject, checkedAt: new Date('2026-06-01T00:00:00.000Z').toISOString(), code: 'auth.credential_revoked' },
       { ...eligible(), checkedAt: '2020-01-01T00:00:00.000Z', leaseExpiresAt: '2020-01-01T00:00:05.000Z' },
       eligible({ userId: keyId, credential: { kind: 'session', sessionId } }),
     ])
@@ -87,7 +91,9 @@ describe('HTTP perimeter current identity authority', () => {
     const fetcher: typeof fetch = async () =>
       Response.json({
         result: {
-          data: active ? eligible() : { status: 'denied', subject, checkedAt: new Date().toISOString(), code: 'auth.account_frozen' },
+          data: active
+            ? eligible()
+            : { status: 'denied', subject, checkedAt: new Date('2026-06-01T00:00:00.000Z').toISOString(), code: 'auth.account_frozen' },
         },
       });
     expect(await readEdgeAuthority(principal, { ...base, fetch: fetcher })).toMatchObject({ status: 'eligible' });
