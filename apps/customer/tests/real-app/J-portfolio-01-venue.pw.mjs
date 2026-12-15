@@ -456,7 +456,7 @@ test(`${J} #1 opens /money: every holding in the wallet, the venue account and t
   // Quick actions beside the total (intafaced#15061, the app system's Money): Deposit and Withdraw each open Move money at
   // their own tab, and the trading account's panel goes to the desk; the full activity is the Activity section's own link.
   const actions = page.getByTestId('assets-actions');
-  await expect(page.getByRole('link', { name: /^Open the desk/ })).toHaveAttribute('href', /^\/trade\/spot\//);
+  await expect(page.getByRole('link', { name: /^Open the desk/ })).toHaveAttribute('href', /^\/trade\/spot$/);
   await expect(page.getByTestId('assets-recent').getByRole('link', { name: 'All activity', exact: true })).toHaveAttribute(
     'href',
     /^\/money\/activity$/,
@@ -525,7 +525,12 @@ test(`${J} #2 reads the valuation note: the price source and refresh rate, stabl
 
 /** Places #3's TEST limit sell of BTC on the desk, signed in the wallet; returns the venue's order. */
 async function sellOnDesk(page, owner) {
-  await page.goto(DESK);
+  await page.goto('/money');
+  await page
+    .getByRole('link', { name: /^Open the desk/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(new RegExp(`${DESK}$`), { timeout: 30_000 });
   await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address').filter({ hasText: new RegExp(owner, 'i') }));
   await page
