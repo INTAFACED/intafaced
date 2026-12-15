@@ -85,8 +85,41 @@ describe('fillParts', () => {
   it('J-portfolio-03 #3: a perp order locks margin only the venue knows, so its parts name no hold or release (#15333)', () => {
     const lines = venueLines([{ ...fill('f1', 'sell', '0.001'), symbol: 'BTC-PERP' }], [], 'TEST venue');
     expect(parts(lines, order({ symbol: 'BTC-PERP', side: 'sell', status: 'canceled', locked: '0', lockedAsset: 'USDC' }))).toEqual([
-      ['sold', false, '0.001', 'BTC', 'f1'],
-      ['got', true, '60', 'USDC', 'f1'],
+      ['perp-sell', false, '0.001', 'BTC-PERP', 'f1'],
+    ]);
+  });
+
+  it('J-portfolio-03 #1: a perp opening fill is no spot buy: it pays its fee, buys no coin and spends no notional (#15941)', () => {
+    const lines = venueLines(
+      [{ ...fill('sim-fill-2', 'buy', '1', '0.05'), venueClientOrderId: null, symbol: 'XJRN-PERP', price: '100', positionBefore: '0' }],
+      [],
+      'TEST venue',
+    );
+    expect(parts(lines, null)).toEqual([
+      ['perp-buy', true, '1', 'XJRN-PERP', 'sim-fill-2'],
+      ['fee', false, '0.05', 'USDC', 'sim-fill-2'],
+    ]);
+  });
+
+  // Catches: a closing perp fill drawn as coin sold and notional got; only this pure read of the parts checks a contract sale moves no coin.
+  it('a perp closing fill sells a contract: no coin leaves and no notional comes in (#15941)', () => {
+    const lines = venueLines(
+      [
+        {
+          ...fill('c1', 'sell', '1', '0.05'),
+          venueClientOrderId: null,
+          symbol: 'XJRN-PERP',
+          price: '104',
+          positionBefore: '1',
+          realisedPnl: '4',
+        },
+      ],
+      [],
+      'TEST venue',
+    );
+    expect(parts(lines, null)).toEqual([
+      ['perp-sell', false, '1', 'XJRN-PERP', 'c1'],
+      ['fee', false, '0.05', 'USDC', 'c1'],
     ]);
   });
 });
