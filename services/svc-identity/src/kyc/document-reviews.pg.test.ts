@@ -116,10 +116,10 @@ if (!databaseUrl) {
       const user = await register();
       const scan = await doc(user);
       await settled(user, scan.id, 'rejected', null);
-      const newer = await settled(user, scan.id, 'approved', new Date(Date.now() - 60_000));
+      const newer = await settled(user, scan.id, 'approved', new Date('2020-01-01T00:00:00.000Z'));
       expect((await documentReviews(db.sql, user, [scan.id])).get(scan.id)).toEqual({ recordId: newer, tier: 'basic', status: 'expired' });
 
-      const live = await settled(user, scan.id, 'approved', new Date(Date.now() + 86_400_000));
+      const live = await settled(user, scan.id, 'approved', new Date('2099-01-01T00:00:00.000Z'));
       expect((await documentReviews(db.sql, user, [scan.id])).get(scan.id)?.status).toBe('approved');
       expect((await documentReviews(db.sql, user, [scan.id])).get(scan.id)?.recordId).toBe(live);
     });

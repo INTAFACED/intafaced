@@ -1398,20 +1398,56 @@ jobs:
             crates/*/dist
           key: ${{ steps.bins-key.outputs.key }}
           restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      - name: The Customer build's key
+        id: customer-key
+        run: |
+          inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
+          echo "key=phone-cold-dist-$RUNNER_OS-$inputs" >> "$GITHUB_OUTPUT"
+      - name: Restore the cached Customer build
+        id: customer-dist
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.customer-key.outputs.key }}
+      # Overlap building/starting the stack with Install the browser (~11 s off the critical path, project-state#4859).
+      - name: Start the pull request's stack (TEST funds only)
+        env:
+          CUSTOMER_DIST_HIT: ${{ steps.customer-dist.outputs.cache-hit }}
+        run: |
+          d="$RUNNER_TEMP/phone-stack" && mkdir -p "$d"
+          (
+            set +e
+            (
+              set -euo pipefail
+              if [ "$CUSTOMER_DIST_HIT" = true ] && [ -f apps/customer/dist/index.html ]; then
+                (
+                  while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+                  pnpm turbo run build --filter=@intafaced/svc-edge... --filter=@intafaced/svc-identity... --filter=@intafaced/svc-trade... --filter=@intafaced/svc-ws...
+                )
+              else
+                (
+                  while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+                  pnpm turbo run build --filter=@intafaced/customer^... --filter=@intafaced/svc-edge... --filter=@intafaced/svc-identity... --filter=@intafaced/svc-trade... --filter=@intafaced/svc-ws...
+                )
+                VITE_TEAM_URL="https://127.0.0.1:3101" pnpm --filter @intafaced/customer exec vite build
+              fi
+              rm -rf "$RUNNER_TEMP/customer-dist"
+              cp -a apps/customer/dist "$RUNNER_TEMP/customer-dist"
+              LOCAL_STACK_CUSTOMER_DIST="$RUNNER_TEMP/customer-dist" LOCAL_STACK_BACKEND_PREBUILT=1 node tooling/scripts/local-test-stack.mjs start --no-admin
+            ) > "$d/log" 2>&1
+            echo $? > "$d/exit.tmp"
+            mv "$d/exit.tmp" "$d/exit"
+          ) < /dev/null > /dev/null 2>&1 &
+          echo $! > "$d/pid"
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
-      - name: Start the pull request's stack (TEST funds only)
+      - name: The pull request's stack is ready
         run: |
-          set -euo pipefail
-          (
-            while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
-            pnpm turbo run build --filter=@intafaced/customer^... --filter=@intafaced/svc-edge... --filter=@intafaced/svc-identity... --filter=@intafaced/svc-trade... --filter=@intafaced/svc-ws...
-          )
-          VITE_TEAM_URL="https://127.0.0.1:3101" pnpm --filter @intafaced/customer exec vite build
-          rm -rf "$RUNNER_TEMP/customer-dist"
-          mv apps/customer/dist "$RUNNER_TEMP/customer-dist"
-          LOCAL_STACK_CUSTOMER_DIST="$RUNNER_TEMP/customer-dist" LOCAL_STACK_BACKEND_PREBUILT=1 node tooling/scripts/local-test-stack.mjs start --no-admin
+          d="$RUNNER_TEMP/phone-stack"
+          while [ ! -f "$d/exit" ]; do sleep 0.2; done
+          cat "$d/log"
+          exit "$(cat "$d/exit")"
       - name: Phone desk cold ceiling (rules from main)
         run: |
           guard=tooling/ci/phone-cold.mjs
@@ -1421,9 +1457,20 @@ jobs:
             echo "main has no $guard yet: the pull request's own bench judges"
             node "$GITHUB_WORKSPACE/$guard" --app "$GITHUB_WORKSPACE" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
           fi
+      - name: Save the cached Customer build
+        if: success() && steps.customer-dist.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.customer-key.outputs.key }}
       - name: Stop the stack
         if: always()
-        run: node tooling/scripts/local-test-stack.mjs stop || true
+        run: |
+          if [ -f "$RUNNER_TEMP/phone-stack/pid" ] && [ ! -f "$RUNNER_TEMP/phone-stack/exit" ]; then
+            kill "$(cat "$RUNNER_TEMP/phone-stack/pid")" 2>/dev/null || true
+          fi
+          node tooling/scripts/local-test-stack.mjs stop || true
 
   build:
     name: Typecheck & build
@@ -1502,10 +1549,22 @@ jobs:
             if [ "${build_filters[*]}" = "${tc_filters[*]}" ]; then
               pnpm turbo run build typecheck "${tc_filters[@]}"
             else
+              changed_dirs=""
+              if [ -n "$MAIN_BASE" ]; then
+                changed_dirs=$'\n'$(git diff --name-only "$MAIN_BASE" HEAD 2>/dev/null | awk -F/ 'NF>=2 {print $1"/"$2}' | sort -u)$'\n'
+              fi
               extra=()
               for bf in "${build_filters[@]}"; do
+                case "$bf" in
+                  --filter=./apps/*) continue ;;
+                esac
                 seen=false
                 for tf in "${tc_filters[@]}"; do [ "$bf" = "$tf" ] && seen=true && break; done
+                if [ "$seen" = false ] && [ -n "$changed_dirs" ]; then
+                  case "$changed_dirs" in
+                    *$'\n'"${bf#--filter=./}"$'\n'*) seen=true ;;
+                  esac
+                fi
                 [ "$seen" = false ] && extra+=("$bf")
               done
               [ ${#extra[@]} -gt 0 ] && pnpm turbo run build "${extra[@]}"

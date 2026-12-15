@@ -1451,7 +1451,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         kind: 'options',
         optionType: 'call',
         optionStrike: amt('100'),
-        optionExpiryAt: new Date(Date.now() + 30 * 86_400_000),
+        optionExpiryAt: new Date('2099-01-01T00:00:00.000Z'),
         paper: true,
       });
       await sql`UPDATE trade.markets SET contract_size = 1 WHERE id = ${listed.id}`;

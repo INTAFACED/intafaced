@@ -184,7 +184,7 @@ if (!available) {
       );
       const late = await startWalletChallenge(
         db.sql,
-        { origins: [ORIGIN], now: () => new Date(Date.now() - WALLET_CHALLENGE_TTL_MS - 1_000) },
+        { origins: [ORIGIN], now: () => new Date(Date.parse('2026-06-01T00:00:00.000Z') - WALLET_CHALLENGE_TTL_MS - 1_000) },
         { purpose: 'link', address: wallet.address, chainId: 1, userId: who.userId },
       );
       const lateAnswer = { flowId: late.flowId, message: late.message, signature: await wallet.signMessage({ message: late.message }) };
@@ -237,7 +237,7 @@ if (!available) {
       const PHONE = '+447700900123';
       beforeEach(() => {
         texts.length = 0;
-        clock = new Date();
+        clock = new Date('2040-01-01T00:00:00.000Z');
       });
 
       it('texts a code, links the number only after the code and the step-up, and signs in with it and the password', async () => {

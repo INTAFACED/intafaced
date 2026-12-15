@@ -1,6 +1,7 @@
 // World: book
 import { test, expect } from './journey.mjs';
 import { api, bestPrices, fromUnits, fund, journeyState, toUnits } from './stack.mjs';
+import { moverPercent } from './mover-percent.mjs';
 import { awayBid, confirm, deskPath, fundedTrader, held, openOrders, reviewLimit, signIn } from './desk.mjs';
 
 // J-portfolio-01's custodial branch (Later: the custodial layer, kept and switched off at launch:
@@ -48,15 +49,11 @@ function usd(decimal) {
   return cents === 0n && abs !== 0n ? `${sign}<$0.01` : `${sign}$${whole}.${frac}`;
 }
 
-/** A ratio in 18-place units as the screen's percent (fmtPct): half-up to `places`, signed unless asked not to. */
-function pct(ratio, places, signed = true) {
-  const negative = ratio < 0n;
-  const abs = negative ? -ratio : ratio;
-  const step = 10n ** BigInt(18 - places - 2);
-  const rounded = (abs + step / 2n) / step;
-  const scale = 10n ** BigInt(places);
-  const text = `${rounded / scale}.${(rounded % scale).toString().padStart(places, '0')}%`;
-  return `${rounded === 0n ? '' : negative ? '−' : signed ? '+' : ''}${text}`;
+/** A coin's share of the total, a ratio in 18-place units, as the screen's percent (fmtPct): half-up to 1 place. */
+function sharePct(ratio) {
+  const step = 10n ** 15n;
+  const tenths = (ratio + step / 2n) / step;
+  return `${tenths / 10n}.${tenths % 10n}%`;
 }
 
 const ratio = (a, b) => (a * ONE) / b;
@@ -167,7 +164,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
       rows[row.asset] = {
         price: usd(row.priceUsd),
         value: usd(row.valueUsd),
-        share: `· ${pct(ratio(toUnits(row.valueUsd), counted), 1, false)}`,
+        share: `· ${sharePct(ratio(toUnits(row.valueUsd), counted))}`,
       };
     // A coin no market prices shows a dash for its price and value, and no share: never a zero.
     for (const row of summary.unpriced) rows[row.asset] = { price: '—', value: '—', share: null };
@@ -485,7 +482,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
       ranked.sort((a, b) => (a.move === b.move ? 0 : a.move > b.move ? -1 : 1));
       // The direction is said by a drawn arrow and a word for a screen reader ("up" or "down"), never by colour alone; the arrow is the sign, so the figures carry none.
       const text = (r) =>
-        `${r.asset} ${r.move > 0n ? '[drawn up]' : '[drawn down]'} ${r.asset} ${r.move > 0n ? 'up' : 'down'} ${usdSize(r.change)} (${pct(r.move < 0n ? -r.move : r.move, 2, false)})`;
+        `${r.asset} ${r.move > 0n ? '[drawn up]' : '[drawn down]'} ${r.asset} ${r.move > 0n ? 'up' : 'down'} ${usdSize(r.change)} (${moverPercent(r.move)})`;
       return {
         best: ranked
           .filter((r) => r.move > 0n)
