@@ -31,7 +31,7 @@ import { networkLabel } from '../../protocol';
 import { APP_CHAIN_ID } from '../../protocol';
 import { WalletProvider } from '../../protocol';
 import { shortAddress } from '../../protocol';
-import { WalletBar, useAsOfText, useTradingAddress } from '../../trade';
+import { WalletBar, useAsOfText, useTradingWallet } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { shortOrderId, type WalletRead } from './where-it-sits';
@@ -101,7 +101,7 @@ function Sources({
   at?: MoneyPart;
 }) {
   const { t } = whereCopy.useCopy();
-  const owner = useTradingAddress();
+  const { address: owner, source } = useTradingWallet();
   const [withdrawOpen, setWithdrawOpen] = useState(() => new URLSearchParams(location.search).get('withdraw') === 'partner');
   const [moving, setMoving] = useState<MoveStart | null>(onLeaveMove ? 'deposit' : null);
   const closeMove = () => {
@@ -119,7 +119,16 @@ function Sources({
   return (
     <div data-testid="assets-by-source" className="money-where">
       {owner ? (
-        <Read owner={owner} status={status} chainId={chainId} t={t} onWithdraw={openWithdraw} onMove={setMoving} at={at} />
+        <Read
+          owner={owner}
+          connected={source === 'connected'}
+          status={status}
+          chainId={chainId}
+          t={t}
+          onWithdraw={openWithdraw}
+          onMove={setMoving}
+          at={at}
+        />
       ) : (
         <BeforeWallet t={t} onWithdraw={openWithdraw} onMove={setMoving} />
       )}
@@ -269,6 +278,7 @@ function BeforeWallet({ t, onWithdraw, onMove }: { t: T; onWithdraw: () => void;
 
 function Read({
   owner,
+  connected,
   status,
   chainId,
   t,
@@ -277,6 +287,7 @@ function Read({
   at,
 }: {
   owner: string;
+  connected: boolean;
   status: VenueUp;
   chainId: number;
   t: T;
@@ -354,6 +365,7 @@ function Read({
                 </div>
                 <MoveKeys t={t} onMove={onMove} pay={partner.state !== 'none'} />
               </HeroBalance>
+              {!connected && <WalletBar />}
               {pricesFailed && <PricesRefused />}
               <Ledger
                 id="account-heading"
@@ -503,7 +515,7 @@ function Read({
                 </div>
               )}
 
-              <WhereSide owner={owner} deposits={deposits} withdrawals={withdrawals} t={t} />
+              <WhereSide showWallet={connected} owner={owner} deposits={deposits} withdrawals={withdrawals} t={t} />
               {valuation && standing.prices ? (
                 <ValuationNote
                   view={valuation}

@@ -3,7 +3,7 @@
  * Do not edit by hand: src/app/app.test.ts fails if the two drift. Load after lit/lit.css and lit/fonts.css.
  */
 
-[data-system='app']:not(.app-bare) {
+[data-system='app']:not(.app-bare, .app-workspace) {
   --lit-page: #07080a;
   --lit-page-2: #0a0b0d;
   --lit-solid-bg: #101114;

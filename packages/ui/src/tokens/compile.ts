@@ -1267,7 +1267,7 @@ export function renderAppCss(): string {
     ' * Do not edit by hand: src/app/app.test.ts fails if the two drift. Load after lit/lit.css and lit/fonts.css.',
     ' */',
     '',
-    `${APP_SCOPE}:not(.app-bare) {`,
+    `${APP_SCOPE}:not(.app-bare, .app-workspace) {`,
     decl(roleVars(TITANIUM satisfies Partial<RoleMap>)),
     '}',
     '',

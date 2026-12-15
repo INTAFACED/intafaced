@@ -1,6 +1,7 @@
 import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { AllocationBar } from './allocation-chart';
+import { t as copyText } from '../copy';
 import { assetName, moneyCopy } from './copy';
 import {
   dec,
@@ -691,7 +692,7 @@ export default function Portfolio() {
             <Skel rows={5} label={t('Money')} />
           ) : (
             <div className="app-statement">
-              <HeroBalance label={t('Money')} masked={hideBalances}>
+              <HeroBalance label={copyText('rooms.balance')} masked={hideBalances}>
                 {hero}
                 <ActionPills mode={mode} />
               </HeroBalance>

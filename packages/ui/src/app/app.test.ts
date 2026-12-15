@@ -38,7 +38,7 @@ describe('the APP tokens', () => {
 
 const all = new Map([...roles, ...tokens, ...parts, ...laptop, ...still].map(([n, v]) => [n, v]));
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-const darkLit = css.split("[data-system='app']:not(.app-bare) {")[1]?.split('}')[0] ?? '';
+const darkLit = css.split("[data-system='app']:not(.app-bare, .app-workspace) {")[1]?.split('}')[0] ?? '';
 const litHex = (role: string): string => {
   const m = new RegExp(`--lit-${role}:\\s*(#[0-9a-f]{6})\\b`, 'i').exec(darkLit);
   if (!m?.[1]) throw new Error(`no dark hex for --lit-${role}`);

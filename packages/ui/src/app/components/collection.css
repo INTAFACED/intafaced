@@ -6,8 +6,13 @@
   background-repeat: no-repeat;
   color: var(--app-text-1);
 }
-.app-canvas > .app-main {
+.app-workspace > .app-main {
+  max-inline-size: none;
+}
+.app-canvas:not(.app-workspace) > .app-main {
   max-inline-size: var(--app-canvas-width);
+}
+.app-canvas > .app-main {
   margin-inline: auto;
   inline-size: 100%;
   box-sizing: border-box;

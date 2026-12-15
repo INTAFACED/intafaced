@@ -283,6 +283,8 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   await expect(move.getByRole('tab', { name: 'Withdraw', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(move.getByText('Trading account', { exact: true })).toBeVisible({ timeout: 30_000 });
   await move.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Trading', exact: true }).click();
+  await expect(assetsTotal.getByTestId('standing-worked-out')).toHaveAttribute('open', '');
   await page.getByRole('link', { name: 'Deposits and withdrawals on the venue', exact: true }).click();
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   const connectBrowser = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true });

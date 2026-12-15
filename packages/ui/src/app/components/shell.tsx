@@ -121,6 +121,7 @@ export function Shell({
   labels = {},
   testBar = true,
   bare = false,
+  workspace = false,
   host = false,
   children,
 }: {
@@ -146,6 +147,7 @@ export function Shell({
   labels?: { nav?: string; tabs?: string; signIn?: string; signUp?: string; desk?: string };
   testBar?: boolean;
   bare?: boolean;
+  workspace?: boolean;
   host?: boolean;
   children: ReactNode;
 }) {
@@ -198,14 +200,18 @@ export function Shell({
   return (
     <div
       data-system="app"
-      className={bare ? 'app-bare' : ['app-shell', sheetOpen && 'app-shell--sheet-open', 'app-canvas'].filter(Boolean).join(' ')}
-      data-palette={bare ? undefined : 'titanium'}
+      className={
+        bare
+          ? 'app-bare'
+          : ['app-shell', sheetOpen && 'app-shell--sheet-open', 'app-canvas', workspace && 'app-workspace'].filter(Boolean).join(' ')
+      }
+      data-palette={bare || workspace ? undefined : 'titanium'}
       onKeyDown={onKey}
       tabIndex={-1}
     >
       {!bare && testBar && <TestBar />}
       {!bare && (
-        <header className="app-topbar-l" data-obscures="top">
+        <header data-system={workspace ? 'app' : undefined} className="app-topbar-l" data-obscures="top">
           {brand ?? (
             <a className="app-topbar-l__brand" href={guest ? guest.desk : links.home} aria-label={guest ? 'INTAFACED' : 'INTAFACED, Home'}>
               INTAFACED
@@ -213,7 +219,7 @@ export function Shell({
           )}
           {!guest && (
             <nav aria-label={labels.nav ?? 'App'}>
-              {TABS.filter((t) => t.id !== (widgets ? 'account' : 'trade')).map((t) => (
+              {TABS.filter((t) => widgets || t.id !== 'trade').map((t) => (
                 <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
                   {t.label}
                 </a>
@@ -252,7 +258,7 @@ export function Shell({
         </header>
       )}
       {!bare && (
-        <header className="app-topbar-p" data-obscures="top">
+        <header data-system={workspace ? 'app' : undefined} className="app-topbar-p" data-obscures="top">
           {guest ? (
             (brand ?? (
               <a className="app-topbar-l__brand" href={guest.desk} aria-label="INTAFACED">

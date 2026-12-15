@@ -136,6 +136,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
                     : undefined
                 }
                 bare={Boolean(slots)}
+                workspace={findRoom(path.split(/[?#]/)[0] ?? path)?.screen === 'charts'}
                 host
                 testBar={false}
                 search={wide ? <TopSearch held={held} words={t('Search markets and screens')} /> : null}

@@ -350,9 +350,7 @@ function Cost({ fees, account, product, t }: { fees: VenuePublicFees; account: A
             key: 'venue',
             name: t('venueFee'),
             sub: yours
-              ? tier
-                ? t('venueFeeTier', { tier })
-                : t('venueFeeYours')
+              ? tier || t('venueFeeYours')
               : tier
                 ? t('venueFeeFirst', { tier })
                 : t('venueFeeMarket', { symbol: marketName(market.symbol) }),

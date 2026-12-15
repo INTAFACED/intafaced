@@ -17,6 +17,7 @@
 <a href="/home">Home</a>
 <a href="/trade/futures">Trade</a>
 <a href="/money" aria-current="page">Money</a>
+<a href="/uc/account">Account</a>
 <button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
@@ -106,6 +107,13 @@
 </button>
 </div>
 </div>
+</section>
+<section class="lt-stack" aria-label="Your wallet" data-testid="venue-wallet">
+<h2>Your wallet</h2>
+<p class="lt-hint">
+<span class="app-label">No wallet found in this browser. Open a wallet that supports browser connections, then reload.</span>
+</p>
+<a class="lt-link" href="/wallet/embedded" data-testid="venue-wallet-make">Make your INTAFACED wallet: a passkey on this device, no seed phrase.</a>
 </section>
 <div data-testid="assets-prices-refused" data-code="bank.prices_unavailable">
 <div class="app-fail" role="alert">
@@ -540,13 +548,6 @@
 </div>
 <p class="app-pline">Default venue withdrawal wallet. Editable per withdrawal.</p>
 </section>
-</section>
-<section class="lt-stack" aria-label="Your wallet" data-testid="venue-wallet">
-<h2>Your wallet</h2>
-<p class="lt-hint">
-<span class="app-label">No wallet found in this browser. Open a wallet that supports browser connections, then reload.</span>
-</p>
-<a class="lt-link" href="/wallet/embedded" data-testid="venue-wallet-make">Make your INTAFACED wallet: a passkey on this device, no seed phrase.</a>
 </section>
 <section aria-labelledby="where-emergency-title" data-testid="assets-emergency">
 <section class="app-panel">

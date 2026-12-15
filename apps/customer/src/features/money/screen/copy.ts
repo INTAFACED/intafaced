@@ -150,7 +150,7 @@ const messages = {
   'Open on the desk': 'Open on the desk',
   'Pnl method rule': 'Each sale is matched against the lots you bought, one lot at a time, using the method you pick.',
   'Pnl basis details': 'Fees and missing costs',
-  'Pnl buy fees': 'Buy fees reduce the coins you receive, so your average cost includes the fee.',
+  'Pnl buy fees': 'The fee on a buy is inside the cost. You receive fewer coins for the same price.',
   'Pnl missing result': 'Deposits and transfers have no recorded cost. Their sales show no profit or loss figure.',
   'Matching method': 'Matching method',
   'Method FIFO': 'FIFO: oldest first',
