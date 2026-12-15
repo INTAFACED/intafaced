@@ -216,9 +216,11 @@ function CoachAnswer({
           <Copy k="answerReplayed" />
         </p>
       )}
-      <p lang="und" data-coach-answer="">
-        {result.answer}
-      </p>
+      {result.engine !== 'sandbox' && (
+        <p lang="und" data-coach-answer="">
+          {result.answer}
+        </p>
+      )}
       <h5>
         <Copy k="citationsTitle" />
       </h5>
