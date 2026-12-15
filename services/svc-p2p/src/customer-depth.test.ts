@@ -234,14 +234,16 @@ describe('svc-p2p customer depth', () => {
 
   it('quotes fee, net and reservation expiry without writing a trade', async () => {
     const offer = await sell();
-    const before = new Date();
+    const [beforeRow] = await sql<Array<{ now: Date }>>`SELECT now() AS now`;
+    const before = beforeRow!.now;
     const quoted = await p2p.quoteTake({ offerId: offer.id, takerId: TAKER, amount: parseAmount('100'), method: 'sepa' });
+    const [afterRow] = await sql<Array<{ now: Date }>>`SELECT now() AS now`;
     expect(formatAmount(quoted.fee)).toBe('1');
     expect(formatAmount(quoted.netAmount)).toBe('99');
     expect(formatAmount(quoted.fiatAmount)).toBe('100');
     expect(quoted.feeBps).toBe(100);
     expect(quoted.reservationExpiresAt.getTime()).toBeGreaterThanOrEqual(before.getTime() + 120_000 - 2_000);
-    expect(quoted.reservationExpiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 120_000 + 2_000);
+    expect(quoted.reservationExpiresAt.getTime()).toBeLessThanOrEqual(afterRow!.now.getTime() + 120_000 + 2_000);
     const rows = await sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM p2p.p2p_trades`;
     expect(rows[0]?.n).toBe(0);
   });

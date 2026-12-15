@@ -32,6 +32,10 @@ interface CandleOptions {
 const CANDLES = { kind: 'candles' };
 const anything: unknown = new Proxy(() => anything, { get: (_t, key) => (key === 'then' ? undefined : anything), apply: () => anything });
 const candleOptions: CandleOptions[] = [];
+interface ChartColours {
+  grid: { vertLines: { color: string }; horzLines: { color: string } };
+}
+let chartOptions: ChartColours | null = null;
 let volumeColours: string[] = [];
 const VOLUME = { kind: 'volume' };
 const volumeSeries = {
@@ -75,7 +79,10 @@ beforeEach(() => {
   candleOptions.length = 0;
   document.documentElement.setAttribute('data-look', 'lit');
   win.LightweightCharts = {
-    createChart: () => chartApi,
+    createChart: (_host: HTMLElement, options: ChartColours) => {
+      chartOptions = options;
+      return chartApi;
+    },
     CandlestickSeries: CANDLES,
     LineSeries: {},
     HistogramSeries: VOLUME,
@@ -156,5 +163,18 @@ describe('the trade chart draws the colours of the box it is in (intafaced issue
     expect(volumeColours[0]).toContain('#3ce0a0');
     expect(volumeColours[1]!.toLowerCase()).toContain(violet);
     expect(volumeColours).not.toEqual(before);
+  });
+
+  // Catches: gridlines so close to the chart's ground that turning Gridlines off changes nothing a person sees; a palette swap passes types and lint
+  it('draws gridlines a person can tell from the chart behind them', async () => {
+    await drawnCandles('lime-a');
+    const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.trim().slice(at, at + 2), 16));
+    const { vertLines, horzLines } = chartOptions!.grid;
+    const panel = getComputedStyle(mountPoint).getPropertyValue('--lit-solid-bg');
+    const ground = channels(panel);
+    for (const { color } of [vertLines, horzLines]) {
+      const apart = channels(color).reduce((sum, channel, i) => sum + Math.abs(channel - ground[i]!), 0);
+      expect(apart, `${color} on ${panel}`).toBeGreaterThan(48);
+    }
   });
 });
