@@ -71,10 +71,11 @@ export function WhereTiles({
     });
   }, [standing, venue.data, wallet.data, walletUnknown, partner, deposits, outgoing]);
 
+  const readingPrices = standing.reading && !standing.prices;
   const reading = {
-    withdrawable: (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
-    locked: !venue.data && !venue.failure,
-    moving: deposits.status === 'loading' && outgoing.length === 0,
+    withdrawable: readingPrices || (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
+    locked: readingPrices || (!venue.data && !venue.failure),
+    moving: readingPrices || (deposits.status === 'loading' && outgoing.length === 0),
   };
   const free = [
     ...new Set([

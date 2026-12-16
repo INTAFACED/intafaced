@@ -107,8 +107,9 @@ export default function PayYourself({
       : id === 'venue'
         ? t('partVenue', { name: status.venue.displayName })
         : t('partWallet');
-  const venueRows = venue.data && !venue.failure ? venue.data.rows : [];
-  const parts = spendableFrom({ partner, venue, wallet: walletRead });
+  const venueSnapshot = venue.data && !venue.failure ? venue.data : null;
+  const venueRows = venueSnapshot?.rows ?? [];
+  const parts = spendableFrom({ partner, venue: { data: venueSnapshot, failure: venue.failure }, wallet: walletRead });
   const someRead = parts.parts.some((part) => part.state === 'read');
   const s = summary.data;
   const realised = s && !('unread' in s.realised) ? s.realised : null;
@@ -288,11 +289,11 @@ export default function PayYourself({
 
       <section aria-label={t('lockedTitle')} data-testid="locked-in-trades">
         <h3>{t('lockedTitle')}</h3>
-        {venue.data ? (
+        {venueSnapshot ? (
           <p>
             <strong data-locked-amount>{num.asSent(lockedInTrades(venueRows))} USD</strong>{' '}
             <span className="lt-hint">
-              {t('sourceLocked')}, {t('asOf')} <At iso={venue.data.asOf} />
+              {t('sourceLocked')}, {t('asOf')} <At iso={venueSnapshot.asOf} />
             </span>
           </p>
         ) : (

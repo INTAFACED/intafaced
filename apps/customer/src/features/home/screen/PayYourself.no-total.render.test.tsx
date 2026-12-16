@@ -4,8 +4,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
+import { createPoller, setDefaultPoller } from '../../../data/poll';
+import { MarketSpark } from '../../../shared/MarketSpark';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import type { VenueUp } from '../../trade';
+import { HomeMarkets } from './HomeMarkets';
 import { StandingFigure, StandingScope, StandingSpendable, useHomeSpendable, useHomeValuationUnavailable } from './HomeStanding';
 import PayYourself from './PayYourself';
 
@@ -90,6 +93,31 @@ describe('Spendable now with a source that could not be read', () => {
     expect(empty!.querySelector('[data-part="title"]')?.textContent).toBe('No total');
     expect(empty!.textContent).toContain('No source below could be read, so there is nothing to add up.');
   });
+
+  it('uses one validated venue snapshot for locked-in-trades across zero, live, failed-with-retained-data, and recovered refreshes', async () => {
+    const p = { state: 'read', label: 'TEST partner', asOf: SUMMARY.realised.asOf, rows: [{ asset: 'USDC', amount: '100' }] };
+    const lk = () => host.querySelector('[data-testid="locked-in-trades"]')!;
+    const sp = () => host.querySelector('[data-testid="spendable-total"]')?.textContent;
+    const t1 = '2026-12-04T00:00:00.000Z',
+      t2 = '2026-12-04T00:05:00.000Z';
+    const row = (w: string, l: string) => ({ asset: 'USDC', free: w, withdrawable: w, locked: l, total: String(+w + +l) });
+    const at = () => [
+      lk().querySelector('[data-locked-amount]')?.textContent ?? null,
+      lk().querySelector('time')?.getAttribute('datetime') ?? null,
+      sp(),
+    ];
+    await render(p, { data: { asOf: t1, rows: [row('50', '0')] }, failure: null });
+    expect(at()).toEqual(['0 USD', t1, '150 USD']);
+    const live = { asOf: t1, rows: [row('50', '250')] };
+    await render(p, { data: live, failure: null });
+    expect(at()).toEqual(['250 USD', t1, '150 USD']);
+    await render(p, { data: live, failure: { ok: false, reason: 'unavailable', message: '503' } });
+    expect(at()).toEqual([null, null, '100 USD']);
+    expect(lk().textContent).toContain('Couldn’t be read right now.');
+    expect(lk().textContent).not.toContain('0 USD');
+    await render(p, { data: { asOf: t2, rows: [row('80', '125')] }, failure: null });
+    expect(at()).toEqual(['125 USD', t2, '180 USD']);
+  });
 });
 
 const PUB: ValuationPrices = {
@@ -131,37 +159,36 @@ describe('Valuation price outages on standing and spendable', () => {
     vi.setSystemTime(Date.parse(SUMMARY.realised.asOf));
   });
   afterEach(() => vi.useRealTimers());
+  const tid = (id: string) => host.querySelector(`[data-testid="${id}"]`);
   const ok = (data: unknown) => ({ data: data as never, failure: null, reload: () => {} });
   const q = (p: string) => host.querySelector(`[data-p="${p}"]`);
+  const polled =
+    (data: ValuationPrices | null, failure: unknown = null, venueFail: unknown = null) =>
+    (_l: unknown, k: string) => {
+      if (k === 'standing:prices') return { data: data as never, failure: failure as never, reload: () => {} };
+      if (k.startsWith('assets:venue:'))
+        return {
+          data: {
+            asOf: SUMMARY.realised.asOf,
+            rows: [{ asset: 'USDC', total: '4210', withdrawable: '4210', locked: '0' }],
+            vaults: { read: false, detail: '' },
+            staking: { read: false, detail: '' },
+          } as never,
+          failure: venueFail as never,
+          reload: () => {},
+        };
+      if (k.startsWith('assets:withdrawals:')) return ok({ asOf: SUMMARY.realised.asOf, value: [] });
+      if (k.startsWith('standing:partner:')) return ok([]);
+      if (k.startsWith(`${OWNER}:`))
+        return ok({ ok: true, asOf: SUMMARY.realised.asOf, rows: [{ symbol: 'USDC', amount: '100' }], unread: [] });
+      return ok(SUMMARY);
+    };
   const draw = (data: ValuationPrices | null, failure: unknown = null, hidden = false, venueFail: unknown = null) =>
     act(async () => {
       root.render(
         <TestSessionProvider value={{ api: { rest, call }, userId: 'u1' }}>
           <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: 421614 }}>
-            <TestPolledProvider
-              value={(_l, k) =>
-                k === 'standing:prices'
-                  ? { data: data as never, failure: failure as never, reload: () => {} }
-                  : k.startsWith('assets:venue:')
-                    ? {
-                        data: {
-                          asOf: SUMMARY.realised.asOf,
-                          rows: [{ asset: 'USDC', total: '4210', withdrawable: '4210', locked: '0' }],
-                          vaults: { read: false, detail: '' },
-                          staking: { read: false, detail: '' },
-                        } as never,
-                        failure: venueFail as never,
-                        reload: () => {},
-                      }
-                    : k.startsWith('assets:withdrawals:')
-                      ? ok({ asOf: SUMMARY.realised.asOf, value: [] })
-                      : k.startsWith('standing:partner:')
-                        ? ok([])
-                        : k.startsWith(`${OWNER}:`)
-                          ? ok({ ok: true, asOf: SUMMARY.realised.asOf, rows: [{ symbol: 'USDC', amount: '100' }], unread: [] })
-                          : ok(SUMMARY)
-              }
-            >
+            <TestPolledProvider value={polled(data, failure, venueFail)}>
               <StandingScope status={V_UP}>
                 <Probe hidden={hidden} />
               </StandingScope>
@@ -175,30 +202,83 @@ describe('Valuation price outages on standing and spendable', () => {
 
   it('clears hero totals on outage/unpublished while keeping PayYourself source cash openable, drops stale source amounts on failure, and masks cleanly', async () => {
     await draw(null);
-    expect([q('wait')?.textContent, q('sp')?.textContent]).toEqual(['w', 'none']);
+    expect([
+      q('wait')?.textContent,
+      q('sp')?.textContent,
+      tid('standing-no-total'),
+      tid('standing-prices')?.getAttribute('data-state'),
+    ]).toEqual(['w', 'none', null, 'reading']);
+    expect(host.textContent).not.toContain('No price is published');
     await draw(PUB);
-    expect([q('tot')?.textContent, q('sp')?.textContent, host.querySelector('[data-testid="spendable-valuation-note"]')]).toEqual([
-      '$4310.00',
-      '4310',
-      null,
-    ]);
+    expect([q('tot')?.textContent, q('sp')?.textContent, tid('spendable-valuation-note')]).toEqual(['$4310.00', '4310', null]);
     await draw(PUB, { ok: false, reason: 'unavailable', message: '503' });
-    expect([q('tot'), q('sp')?.textContent]).toEqual([null, 'view-sources']);
-    expect(host.querySelector('[data-testid="spendable-valuation-note"]')?.textContent).toContain('1:1 par');
-    expect(host.querySelector('[data-testid="spendable-total"]')?.textContent).toBe('4,310 USD');
+    expect([q('tot'), q('sp')?.textContent, tid('spendable-total')?.textContent]).toEqual([null, 'view-sources', '4,310 USD']);
+    expect(tid('spendable-valuation-note')?.textContent).toContain('1:1 par');
     await draw(PUB, null, false, { ok: false, reason: 'unavailable', message: '503' });
-    expect(host.querySelector('[data-testid="spendable-total"]')?.textContent).toBe('100 USD');
-    await draw(PUB);
-    expect([q('tot')?.textContent, q('sp')?.textContent, host.querySelector('[data-testid="spendable-valuation-note"]')]).toEqual([
-      '$4310.00',
-      '4310',
+    expect([tid('spendable-total')?.textContent, tid('locked-in-trades')?.querySelector('[data-locked-amount], time')]).toEqual([
+      '100 USD',
       null,
     ]);
+    await draw(PUB);
+    expect([q('tot')?.textContent, q('sp')?.textContent, tid('spendable-valuation-note')]).toEqual(['$4310.00', '4310', null]);
     await draw(UNPUB);
     expect([q('tot'), q('sp')?.textContent]).toEqual([null, 'view-sources']);
-    expect(host.querySelector('[data-testid="spendable-valuation-note"]')?.textContent).toContain('independent of portfolio prices');
+    expect(tid('spendable-valuation-note')?.textContent).toContain('independent of portfolio prices');
     await draw(UNPUB, null, true);
     expect(q('dr')?.textContent).toBe('');
     expect(host.innerHTML).not.toMatch(/4,?310|4,?210|data-(total|value)-usd/);
+  });
+
+  it('keeps HomeMarkets and MarketSpark neutral on unknown/zero 24h change and padded gaps without turning gaps into zero', async () => {
+    const t0 = Date.UTC(2026, 11, 11, 0),
+      hr = (h: number) => new Date(t0 + h * 3_600_000).toISOString();
+    setDefaultPoller(createPoller());
+    const candleRest = async (_p: string, _s: unknown, o?: { query?: { symbol?: string } }) => ({
+      ok: true,
+      data: {
+        asOf: hr(23),
+        value:
+          o?.query?.symbol === 'ETH-PERP'
+            ? [
+                { openAt: hr(0), closePrice: '100' },
+                { openAt: hr(1), closePrice: '120' },
+              ]
+            : [
+                { openAt: hr(0), closePrice: '10' },
+                { openAt: hr(23), closePrice: '20' },
+              ],
+      },
+    });
+    const rows = ['BTC', 'ETH'].map((b) => ({ symbol: `${b}-PERP`, base: b, quote: 'USDC', perp: true }) as never);
+    const tk = (symbol: string, changePct24h: string | null) => ({ symbol, last: '10', changePct24h }) as never;
+    const show = (a: string | null, b: string | null) =>
+      act(async () => {
+        root.render(
+          <TestSessionProvider value={{ api: { rest: candleRest, call }, userId: 'u1' }}>
+            <HomeMarkets
+              source="venue"
+              moving={{ gainers: [], losers: [], volume: rows }}
+              tall={false}
+              tickers={{ status: 'ready', asOf: 1, data: { 'BTC-PERP': tk('BTC-PERP', a), 'ETH-PERP': tk('ETH-PERP', b) } }}
+              loading={false}
+              broken={false}
+            />
+            <MarketSpark points={[null, '100', '120', null]} times={[t0, t0 + 3_600_000, t0 + 7_200_000, t0 + 82_800_000]} trend="gain" />
+          </TestSessionProvider>,
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    try {
+      await show(null, '0');
+      expect([
+        host.querySelectorAll('.app-spark--gain, .app-spark--loss').length,
+        host.querySelectorAll('.app-spark--flat').length,
+      ]).toEqual([0, 3]);
+      await show('0.10', '0.10');
+      expect(host.querySelectorAll('.app-spark--gain')).toHaveLength(1);
+    } finally {
+      setDefaultPoller(null);
+    }
   });
 });

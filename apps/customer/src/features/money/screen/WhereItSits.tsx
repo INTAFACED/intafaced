@@ -711,15 +711,16 @@ function ValueCells({
   t: T;
 }) {
   const row = valued?.rows.find((r) => r.asset === asset && r.key === rowKey);
+  const pending = valued?.state === 'reading';
   return (
     <td data-label={t('Value')}>
       <span className="app-row__end">
         <span data-cell="value" className="app-row__value app-num">
-          {row?.valueUsd ? num.money(row.valueUsd) : t('No price published')}
+          {row?.valueUsd ? num.money(row.valueUsd) : pending ? t('Reading') : t('No price published')}
         </span>
         <span className="app-row__note">
           <span data-cell="price" title={t('Price')}>
-            {row?.priceUsd ? num.priceUsd(row.priceUsd) : t('No price published')}
+            {row?.priceUsd ? num.priceUsd(row.priceUsd) : pending ? t('Reading') : t('No price published')}
           </span>
           {' · '}
           <span data-cell="share" title={t('Share')}>

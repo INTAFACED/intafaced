@@ -1,4 +1,4 @@
-import { MarketSpark } from '../../../../shared/MarketSpark';
+import { MarketSpark, marketDirection } from '../../../../shared/MarketSpark';
 import { useMemo, useState } from 'react';
 import { HistoryChart } from '../../../../shared/HistoryChart';
 import { ChipGroup, Coin, Figures, Key, Ledger, Row, Skel, Tag } from '@intafaced/ui/app';
@@ -188,14 +188,11 @@ function FeaturedMarket({
             points={points}
             kind="market"
             baseline={
-              ticker?.changePct24h == null ||
-              (points[0]?.time !== undefined &&
-                points.at(-1)?.time !== undefined &&
-                (points.at(-1)!.time! - points[0]!.time! < 20 * 3_600_000 ||
-                  points[0]!.open === undefined ||
-                  direction(ticker.changePct24h) === 'flat'))
-                ? null
-                : 'auto'
+              marketDirection(
+                points,
+                direction(ticker?.changePct24h) === 'up' ? 'gain' : direction(ticker?.changePct24h) === 'down' ? 'loss' : 'flat',
+                { requireTimed: true, requireOpen: true },
+              ).baseline
             }
             asset={market.base}
             quote={market.quote}
