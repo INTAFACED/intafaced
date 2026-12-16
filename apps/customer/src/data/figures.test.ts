@@ -21,6 +21,19 @@ describe('one number part', () => {
     ]);
   });
 
+  // Catches: the Money table rounding a balance up or displaying a tiny nonzero balance as zero.
+  it('shows eight places at most for holdings unless that would erase the holding', () => {
+    expect(['836.965650565', '58.72', '13.095918', '0.000000000000000001', '0', null].map(num.holdingAmount)).toEqual([
+      '836.96565056',
+      '58.72',
+      '13.095918',
+      '0.000000000000000001',
+      '0',
+      '—',
+    ]);
+    expect(num.exact('836.965650565')).toBe('836.965650565');
+  });
+
   // Catches: a cheap coin priced in cents, so $0.00001234 reads $0.00 and its price looks like nothing, or a day's traded value
   // written as a 13-digit figure, with its size word lost (2.84 bn reading 2.84) or without its unit (284.50 m, issue 15595);
   // every result is a string, so types pass it.

@@ -81,6 +81,11 @@ export const pricePlaces = (value: Maybe): number => {
   return parsed === null ? PRICE_PLACES : placesOfPrice(parsed);
 };
 export const num = {
+  holdingAmount: (value: Maybe) =>
+    read(value, (v) => {
+      const cut = roundScaled(abs(v), 8, 'down');
+      return `${sign(v, false)}${digits(cut === 0n ? abs(v) : cut, 0, ALL)}`;
+    }),
   holdingUsd: (value: Maybe) => read(value, (v) => dollars(v, false, abs(v) < SCALE ? 4 : 2)),
   money: (value: Maybe) => read(value, (v) => dollars(v, false)),
   cents: (value: Maybe) =>

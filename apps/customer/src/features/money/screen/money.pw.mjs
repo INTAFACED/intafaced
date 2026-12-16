@@ -630,6 +630,45 @@ test('portfolio responsive: no horizontal page scroll at 1280, 1180, 768 and 390
   }
 });
 
+// Catches: collateral with a ninth decimal in the remaining balance exposing excess precision in the Money table.
+test('Money keeps the available amount separate from order holds and collateral at portfolio precision', async ({ page }) => {
+  const available = '836.965650565';
+  const total = '908.781568565';
+  const summary = cashOnlySummary();
+  await mock(page, {
+    bank: {
+      'portfolio.summary': () => ({
+        ...summary,
+        totalUsd: '908.78',
+        cashUsd: '908.78',
+        priced: summary.priced.map((row) => ({ ...row, amount: total, valueUsd: total })),
+      }),
+      'spaces.list': [],
+      'portfolio.balanceBreakdown': () => ({
+        assets: [
+          {
+            assetId: 'USDT',
+            total,
+            available,
+            locked: [
+              { kind: 'hold', amount: '58.72', claims: [{ purpose: 'order:o-1', amount: '58.72' }] },
+              { kind: 'collateral', amount: '13.095918', claims: [{ purpose: 'position:p-1', amount: '13.095918' }] },
+            ],
+          },
+        ],
+      }),
+    },
+    rest: { balance: () => balances({ USDT: { free: available, used: '71.815918', total } }) },
+  });
+  await open(page);
+  await expect(page.getByTestId('if-money')).toHaveAttribute('data-source', 'server');
+  const row = page.locator('#cash tr[data-asset="USDT"]');
+  await expect(row.locator('[data-col="available"]')).toHaveText('836.96565056');
+  await expect(row.locator('[data-col="in-orders"]')).toHaveText('58.72');
+  await expect(row.locator('[data-col="locked"]')).toHaveText('13.095918');
+  await expect(row.locator('[data-col="in-spaces"]')).toHaveText('0');
+});
+
 test('Money: stake and collateral are in Locked, not in In orders, when the bank splits the locks', async ({ page }) => {
   const api = await mock(page, {
     bank: {

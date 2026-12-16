@@ -1966,6 +1966,10 @@ dialog.app-sheet::backdrop {
   white-space: nowrap;
 }
 
+.app-scope #valuation td[data-col='price'] {
+  white-space: nowrap;
+}
+
 .app-moneyfold > summary {
   min-block-size: var(--app-row-1);
   display: flex;

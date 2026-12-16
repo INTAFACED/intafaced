@@ -218,7 +218,7 @@ function claimsTitle(held: Held, copy: Copy, holds: boolean, hidden: boolean): s
 
 function HeldCells({ held, hidden }: { held: Held; hidden: boolean }) {
   const copy = moneyCopy.useCopy();
-  const show = (value: string | null) => (value === null ? null : num.exact(value));
+  const show = (value: string | null) => (value === null ? null : num.holdingAmount(value));
   return (
     <>
       <td data-align="end" data-col="available" data-label={copy.t('Available')}>
@@ -255,7 +255,7 @@ function CoinRow({
   const value = useValueText();
   const change = useChangeText();
   const today = row.usdChange24h === null || cash ? null : change(row.usdChange24h, row.changeRatio);
-  const amount = `${num.exact(row.amount)} ${row.asset}`;
+  const amount = `${num.holdingAmount(row.amount)} ${row.asset}`;
   return (
     <tr data-testid="money-row" data-asset={row.asset}>
       <td data-label={copy.t('Coin')}>
@@ -454,7 +454,7 @@ function Accounts({ accounts, hidden, copy }: { accounts: NamedAccount[]; hidden
             <span className="lt-actions">
               <Coin asset={account.asset} />
               <span>{account.name}</span>
-              <Shown slot="amount" text={`${num.exact(account.balance)} ${account.asset}`} hidden={hidden} />
+              <Shown slot="amount" text={`${num.holdingAmount(account.balance)} ${account.asset}`} hidden={hidden} />
             </span>
           </li>
         ))}

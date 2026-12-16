@@ -10,6 +10,15 @@ html:has(.finder-portal) {
   color: var(--app-text-1);
 }
 
+.finder-portal *,
+.finder-portal *::before,
+.finder-portal *::after {
+  box-sizing: border-box;
+}
+.finder-portal a {
+  text-decoration: none;
+}
+
 .finder-scrim {
   position: fixed;
   inset: 0;
