@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setDefaultPoller, type Poller } from '../../../data/poll';
+import { savePreferences } from '../../../shared/preferences';
 import { TestSessionProvider } from '../../session';
 import { TestVenueProvider } from '../venue/venue.testkit';
 import { TradeRoutes } from '../TradeRoutes';
@@ -24,7 +25,7 @@ const testPoller: Poller = {
 const venueStatus = { enabled: true, available: false, refusal: { code: 'venue_down', detail: 'TEST venue is down' } };
 const api = {
   call: vi.fn(),
-  rest: async (path: string) =>
+  rest: async (path: string): Promise<unknown> =>
     path === '/venue/status' ? { ok: true, data: venueStatus } : { ok: false, reason: 'not_mounted', message: 'unexpected' },
 };
 
@@ -68,3 +69,72 @@ describe('Trade > Orders', () => {
     }
   });
 });
+
+it('protects every signed-in order route, including the venue sheet and its underlying desk', async () => {
+  savePreferences({ hideBalances: true });
+  try {
+    for (const path of [
+      '/trade/orders',
+      '/trade/orders?product=venue&view=open',
+      '/trade/orders?product=spot',
+      '/trade/orders?product=futures',
+      '/trade/orders/0x' + 'ab'.repeat(16),
+      '/trade/orders/o1',
+      '/trade/orders/o1?product=futures',
+    ]) {
+      const html = await renderPath(path, 'u-1');
+      expect(html, path).toContain('Show balances');
+      expect(html, path).not.toMatch(/data-ghost="chart"|perps-frame|orders-list|venue-orders-panel/);
+    }
+  } finally {
+    savePreferences({ hideBalances: false });
+  }
+});
+
+it.each([
+  ['0.00', '0.01', false, 'Nothing has filled.'],
+  ['0.01', '0', false, 'Fill details are unavailable.'],
+  ['0.004', '0.006', false, 'Fill details are unavailable.'],
+  ['0.01', '0', true, 'The fills couldn’t be read.'],
+] as const)(
+  'distinguishes recorded quantity %s with %s remaining from execution refusal %s',
+  async (filled, remaining, refused, expected) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-15T00:00:00Z'));
+    const original = api.rest;
+    api.rest = async (path) => {
+      if (path === '/orders/o1')
+        return {
+          ok: true,
+          data: {
+            id: 'o1',
+            datetime: '2026-11-14T00:00:00Z',
+            timestamp: 1794614400000,
+            symbol: 'BTC/USDC',
+            side: 'buy',
+            price: '42100',
+            type: 'limit',
+            amount: '0.01',
+            filled,
+            remaining,
+            status: remaining === '0' ? 'closed' : 'open',
+            cost: filled === '0.00' ? '0' : filled === '0.004' ? '168.4' : '421',
+            average: null,
+            trades: [],
+          },
+        };
+      if (path === '/orders/o1/trades' && !refused) return { ok: true, data: [] };
+      return original(path);
+    };
+    try {
+      const html = await renderPath('/trade/orders/o1', 'u-1');
+      expect(html).toContain(expected);
+      if (filled !== '0.00') expect(html).not.toContain('Nothing has filled.');
+      if (remaining !== '0') expect(html).toContain('Cancel');
+      if (refused) expect(html).toContain('role="alert"');
+    } finally {
+      api.rest = original;
+      vi.useRealTimers();
+    }
+  },
+);

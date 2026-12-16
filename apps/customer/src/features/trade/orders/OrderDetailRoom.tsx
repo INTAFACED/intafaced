@@ -6,7 +6,7 @@ import { fmtAmount, fmtPct, fmtPrice } from '../../../data/format';
 import { useDataEnv } from '../../../data/hooks';
 import { refusalCopy } from '../../../data/refusals';
 import type { ApiResult } from '../../../shared/api';
-import { savePreferences, usePreferences } from '../../../shared/preferences';
+import { usePreferences } from '../../../shared/preferences';
 import { FailureNote } from '../../../shared/failure-note';
 import { held, useResource } from '../../../shared/resource';
 import { deskCopy } from '../screen/desk/copy';
@@ -21,7 +21,7 @@ import { createTradeApi, isTerminalOrder, ORDER_TRADES_LIMIT, type Order, type O
 import { orderReason } from './order-reason';
 import { fillsAverage, orderTrigger, type Slippage } from './order-trigger';
 import { ordersCopy, type OrdersT } from './orders-copy';
-import { OrderPageFrame, SignedOut, WaitingRows } from './orders-parts';
+import { EmptyFills, OrderPageFrame, SignedOut, WaitingRows } from './orders-parts';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Read<T> = { status: 'loading' } | { status: 'failed'; failure: Refusal } | { status: 'ready'; data: T };
@@ -198,7 +198,7 @@ function Changes({ read, tick, t }: { read: Read<OrderChange[]>; tick: string | 
 export function OrderDetailRoom({ orderId }: { orderId: string }) {
   const { t } = ordersCopy.useCopy();
   const desk = deskCopy.useCopy();
-  const { timeZone, hideBalances } = usePreferences();
+  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const tradeApi = useMemo(() => createTradeApi(api), [api]);
   const env = useDataEnv();
@@ -232,12 +232,6 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
     return (
       <OrderPageFrame title={t('detailTitle')}>
         <SignedOut title={t('signedOutTitle')} body={t('signedOutBody')} signIn={t('signIn')} back={`/trade/orders/${orderId}`} />
-      </OrderPageFrame>
-    );
-  if (hideBalances)
-    return (
-      <OrderPageFrame title={t('detailTitle')}>
-        <Button onClick={() => savePreferences({ hideBalances: false })}>{t('showBalances')}</Button>
       </OrderPageFrame>
     );
   if (order.status === 'loading')
@@ -382,7 +376,7 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
           {fills.status === 'failed' ? <p role="alert">{t('fillsFailed')}</p> : null}
           {fills.status === 'ready' ? (
             fills.data.length === 0 ? (
-              <p>{t('fillsNone')}</p>
+              <EmptyFills filled={o.filled} />
             ) : (
               <>
                 <ul className="lt-disclosure">
