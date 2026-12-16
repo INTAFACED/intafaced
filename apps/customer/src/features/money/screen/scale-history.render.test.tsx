@@ -1,0 +1,158 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it } from 'vitest';
+import { asAssetId } from '@intafaced/contracts/asset-id';
+import { HistoryChart } from '../../../shared/HistoryChart';
+import { ChangeInValueCard, ValueOverTimeCard, type ValueTime } from './pnl/ValueOverTime';
+import { valueLine, type BankValueBridge } from './value-time-model';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const bridge: BankValueBridge = {
+  openingUsd: '0',
+  depositsUsd: '1000',
+  withdrawalsUsd: '100',
+  feesUsd: '3',
+  otherFlowsUsd: '0',
+  marketMoveUsd: '-97',
+  closingUsd: '800',
+  missing: [],
+};
+function draw(values: (string | null)[], summary: BankValueBridge, hidden = false) {
+  const at = (i: number) => new Date(Date.UTC(2026, 9, 12 + i)).toISOString();
+  const points = values.map((valueUsd, i) => ({
+    at: at(i),
+    valueUsd,
+    missing: valueUsd === null ? [{ assetId: asAssetId('BTC'), reason: 'no_price' as const }] : [],
+  }));
+  const value: ValueTime = {
+    read: { status: 'ready', data: { from: at(0), to: at(points.length - 1), interval: '1d', points, bridge: summary } },
+    offset: 0,
+    points: valueLine(points),
+  };
+  const host = document.createElement('div');
+  host.innerHTML = renderToStaticMarkup(
+    <>
+      <ValueOverTimeCard value={value} search="" picker={false} hidden={hidden} />
+      <ChangeInValueCard value={value} hidden={hidden} />
+    </>,
+  );
+  return host;
+}
+// Catches: treating deposits as gains or dismissing a real market gain when a withdrawal leaves the balance unchanged.
+it('keeps the actual balance neutral and displays the verified cash and market legs for the selected range', () => {
+  const full = draw(['0', '0', '1000', '800', '800'], bridge);
+  const vertices = full.querySelector('svg[data-chart="value-over-time"] polyline[data-run]')?.getAttribute('points')?.split(' ');
+  expect(vertices?.map((pair) => Number(pair.split(',')[0]))).toEqual([0, 250, 500, 750, 1000]);
+  expect(full.querySelector('.app-scale :is(.app-gain, [stroke="var(--app-gain)"])')).toBeNull();
+  expect([...full.querySelectorAll('[data-leg]')].map((el) => el.getAttribute('data-usd'))).toEqual([
+    '0',
+    '1000',
+    '100',
+    '3',
+    '0',
+    '-97',
+    '800',
+  ]);
+  const last = draw(['800', '800'], { ...bridge, openingUsd: '800', depositsUsd: '0', feesUsd: '0', marketMoveUsd: '100' });
+  expect(last.querySelector('.app-chart--flat')).not.toBeNull();
+  expect(last.querySelector('[data-leg="withdrawals"] td')?.textContent).toContain('−$100.00');
+  expect(last.querySelector('[data-leg="marketMove"] td')?.textContent).toContain('+$100.00');
+});
+// Catches: interpolating a missing BTC valuation or leaking private chart samples through accessible tables.
+it('keeps missing observations separate from zero and removes chart data and bridge attributes in privacy mode', () => {
+  const view = draw(['0', '1000', null, '800'], {
+    ...bridge,
+    marketMoveUsd: null,
+    missing: [{ assetId: asAssetId('BTC'), reason: 'no_price' }],
+  });
+  expect(view.querySelectorAll('svg[data-chart="value-over-time"] [data-run]')).toHaveLength(2);
+  expect(view.querySelector('[data-line]')?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
+  expect(view.querySelector('[data-usd="missing"]')).not.toBeNull();
+  expect(view.querySelector('[data-leg="marketMove"]')?.getAttribute('data-usd')).toBe('unknown');
+  const hidden = draw(['0', '1000', '800'], bridge, true);
+  expect(hidden.querySelector('.app-scale, [data-usd], [data-value-point], [role="slider"]')).toBeNull();
+  expect(hidden.textContent).not.toMatch(/1,?000|800/);
+});
+
+// Catches: flat loss painted green, reverse caliper inverting sign, or stale cursor/anchor substituting newest on arrival rolloff.
+it('renders flat signed P&L without false wash, orders reverse caliper chronologically, and drops expired cursor on rolloff', () => {
+  const flatLoss = document.createElement('div');
+  flatLoss.innerHTML = renderToStaticMarkup(
+    <HistoryChart
+      kind="pnl"
+      label="Flat loss"
+      points={[
+        { time: 1_700_000_000_000, at: 'T0', value: '-500' },
+        { time: 1_700_003_600_000, at: 'T1', value: '-500' },
+      ]}
+    />,
+  );
+  expect(flatLoss.querySelector('.app-scale__wedge.app-down')).not.toBeNull();
+  expect(flatLoss.querySelector('[stroke-dasharray="3 4"]')).toBeNull();
+  expect(flatLoss.querySelector('use[clip-path]')).toBeNull();
+
+  const flatGain = document.createElement('div');
+  flatGain.innerHTML = renderToStaticMarkup(
+    <HistoryChart
+      kind="pnl"
+      label="Flat gain"
+      points={[
+        { time: 1_700_000_000_000, at: 'T0', value: '500.25' },
+        { time: 1_700_003_600_000, at: 'T1', value: '500.25' },
+      ]}
+    />,
+  );
+  expect(flatGain.querySelector('.app-scale__wedge.app-gain')).not.toBeNull();
+  expect(flatGain.querySelector('.app-scale__values span')?.textContent).toBe('+$500.25');
+
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const pts = [
+    { time: 1_700_000_000_000, at: 'T0', value: '100' },
+    { time: 1_700_003_600_000, at: 'T1', value: '200' },
+    { time: 1_700_007_200_000, at: 'T2', value: '350' },
+  ];
+  try {
+    act(() => root.render(<HistoryChart kind="pnl" label="P&L" points={pts} />));
+    const slider = host.querySelector<HTMLElement>('[role="slider"]')!;
+    act(() => {
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    });
+    act(() => {
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    act(() => {
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    });
+    const readout = host.querySelector('.app-scale__readout')!;
+    expect(readout.textContent).toContain('Start · +$100.00 T0');
+    expect(readout.textContent).toContain('End · +$350.00 T2');
+    expect(readout.textContent).toContain('+$250.00');
+    expect(readout.getAttribute('data-at')).toBe(new Date(1_700_000_000_000).toISOString());
+
+    act(() => root.render(<HistoryChart kind="pnl" label="P&L" points={[...pts, { time: 1_700_010_800_000, at: 'T3', value: '400' }]} />));
+    expect(host.querySelector('.app-scale__readout')?.getAttribute('data-at')).toBe(new Date(1_700_000_000_000).toISOString());
+
+    act(() =>
+      root.render(
+        <HistoryChart
+          kind="pnl"
+          label="P&L"
+          points={[
+            { time: 1_700_003_600_000, at: 'T1', value: '200' },
+            { time: 1_700_007_200_000, at: 'T2', value: '350' },
+            { time: 1_700_010_800_000, at: 'T3', value: '400' },
+          ]}
+        />,
+      ),
+    );
+    expect(host.querySelector('.app-scale__readout')).toBeNull();
+    expect(host.querySelector('.app-scale__caliper')).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});

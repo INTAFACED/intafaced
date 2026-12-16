@@ -189,9 +189,9 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     expect(numericHtml).toMatch(/<p[^>]*data-testid="money-total"[^>]*class="app-hero app-num"[^>]*data-figure="view"/);
   });
 
-  // Catches: masked /money/pnl leaking direction via .app-gain/.app-down/.app-pnlchart--gain classes,
-  // leaking SVG chart series or data-usd/data-realized/data-unrealized attributes, or leaking unmasked
-  // quantities/shares while hideBalances is on — for both positive and negative P&L.
+  // Catches: masked /money/pnl leaking direction via .app-gain/.app-down classes, leaking .app-scale charts,
+  // private SVGs/sliders/tables, data-usd/data-realized/data-unrealized attributes, or unmasked quantities/shares
+  // while hideBalances is on — for both positive and negative P&L — or failing to restore both charts and signs on unmask.
   it('discloses neither values nor direction while hideBalances is on for both positive and negative P&L, and restores both after unmask', () => {
     const mixedBook: LotBook = {
       ...BOOK,
@@ -347,10 +347,17 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     savePreferences({ hideBalances: true });
     const maskedGainHtml = page();
 
+    expect(maskedGainHtml).toMatch(/<figure[^>]*class="app-pnl-plot"[^>]*data-hidden="true"/);
     expect(maskedGainHtml).not.toContain('app-gain');
     expect(maskedGainHtml).not.toContain('app-down');
-    expect(maskedGainHtml).not.toContain('app-pnlchart--gain');
+    expect(maskedGainHtml).not.toContain('app-scale');
+    expect(maskedGainHtml).not.toContain('role="slider"');
+    expect(maskedGainHtml).not.toContain('data-chart="pnl-cumulative"');
+    expect(maskedGainHtml).not.toContain('data-chart="value-over-time"');
     expect(maskedGainHtml).not.toContain('<polyline');
+    expect(maskedGainHtml).not.toContain('data-point=');
+    expect(maskedGainHtml).not.toContain('data-value-point=');
+    expect(maskedGainHtml).not.toContain('app-pnl-points');
     expect(maskedGainHtml).not.toContain('data-usd=');
     expect(maskedGainHtml).not.toContain('data-realized=');
     expect(maskedGainHtml).not.toContain('data-unrealized=');
@@ -361,6 +368,7 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     expect(maskedGainHtml).not.toContain('3.79%');
     expect(maskedGainHtml).not.toContain('8.01%');
     expect(maskedGainHtml).not.toContain('34,567.89');
+    expect(maskedGainHtml).not.toContain('1,776.60');
     expect(maskedGainHtml).not.toContain('0.03 BTC');
     expect(maskedGainHtml).not.toContain('0.1 BTC');
     expect(maskedGainHtml).not.toContain('0.75 ·');
@@ -370,10 +378,17 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     reads.pnlTime = { status: 'ready', data: makePnlTime('-232.65') };
     const maskedLossHtml = page();
 
+    expect(maskedLossHtml).toMatch(/<figure[^>]*class="app-pnl-plot"[^>]*data-hidden="true"/);
     expect(maskedLossHtml).not.toContain('app-gain');
     expect(maskedLossHtml).not.toContain('app-down');
-    expect(maskedLossHtml).not.toContain('app-pnlchart--gain');
+    expect(maskedLossHtml).not.toContain('app-scale');
+    expect(maskedLossHtml).not.toContain('role="slider"');
+    expect(maskedLossHtml).not.toContain('data-chart="pnl-cumulative"');
+    expect(maskedLossHtml).not.toContain('data-chart="value-over-time"');
     expect(maskedLossHtml).not.toContain('<polyline');
+    expect(maskedLossHtml).not.toContain('data-point=');
+    expect(maskedLossHtml).not.toContain('data-value-point=');
+    expect(maskedLossHtml).not.toContain('app-pnl-points');
     expect(maskedLossHtml).not.toContain('data-usd=');
     expect(maskedLossHtml).not.toContain('data-realized=');
     expect(maskedLossHtml).not.toContain('data-unrealized=');
@@ -385,16 +400,40 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     reads.book = { status: 'ready', data: mixedBook };
     reads.perps = gainPerps;
     reads.pnlTime = { status: 'ready', data: makePnlTime('1776.6') };
-    const unmaskedHtml = page();
+    const unmaskedGainHtml = page();
 
-    expect(unmaskedHtml).toContain('app-gain');
-    expect(unmaskedHtml).toContain('app-down');
-    expect(unmaskedHtml).toContain('app-pnlchart--gain');
-    expect(unmaskedHtml).toContain('data-usd="1776.6"');
-    expect(unmaskedHtml).toContain('data-realized="1776.6"');
-    expect(unmaskedHtml).toContain('data-unrealized="1776.6"');
-    expect(unmaskedHtml).toContain('data-usd="34567.89"');
-    expect(unmaskedHtml).toContain('+$256.95');
-    expect(unmaskedHtml).toMatch(/[-−]\$144\.25/);
+    expect(unmaskedGainHtml).toContain('class="app-scale" data-kind="pnl"');
+    expect(unmaskedGainHtml).toContain('class="app-scale" data-kind="balance"');
+    expect(unmaskedGainHtml).toContain('data-chart="pnl-cumulative"');
+    expect(unmaskedGainHtml).toContain('data-chart="value-over-time"');
+    expect(unmaskedGainHtml).toContain('role="slider"');
+    expect(unmaskedGainHtml).toContain('app-scale__tables');
+    expect(unmaskedGainHtml).toContain('class="app-scale__wedge app-gain"');
+    expect(unmaskedGainHtml).toContain('class="app-gain"');
+    expect(unmaskedGainHtml).toContain('app-down');
+    expect(unmaskedGainHtml).toContain('+$1,776.60');
+    expect(unmaskedGainHtml).toContain('$34,567.89');
+    expect(unmaskedGainHtml).toContain('data-usd="1776.6"');
+    expect(unmaskedGainHtml).toContain('data-realized="1776.6"');
+    expect(unmaskedGainHtml).toContain('data-unrealized="1776.6"');
+    expect(unmaskedGainHtml).toContain('data-usd="34567.89"');
+    expect(unmaskedGainHtml).toContain('+$256.95');
+    expect(unmaskedGainHtml).toMatch(/[-−]\$144\.25/);
+
+    reads.book = { status: 'empty' };
+    reads.perps = lossPerps;
+    reads.pnlTime = { status: 'ready', data: makePnlTime('-232.65') };
+    const unmaskedLossHtml = page();
+
+    expect(unmaskedLossHtml).toContain('class="app-scale" data-kind="pnl"');
+    expect(unmaskedLossHtml).toContain('data-chart="pnl-cumulative"');
+    expect(unmaskedLossHtml).toContain('data-chart="value-over-time"');
+    expect(unmaskedLossHtml).toContain('class="app-scale__wedge app-down"');
+    expect(unmaskedLossHtml).not.toContain('class="app-scale__wedge app-gain"');
+    expect(unmaskedLossHtml).toMatch(/[-−]\$232\.65/);
+    expect(unmaskedLossHtml).toContain('data-usd="-232.65"');
+    expect(unmaskedLossHtml).toContain('data-realized="-232.65"');
+    expect(unmaskedLossHtml).toContain('data-unrealized="-232.65"');
+    expect(unmaskedLossHtml).toContain('data-usd="34567.89"');
   });
 });

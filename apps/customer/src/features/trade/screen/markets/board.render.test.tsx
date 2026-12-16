@@ -159,3 +159,32 @@ it('draws a venue spot market’s day from the venue’s candles, not our own en
   expect(hero).toContain('24h low59,981.3 USDC');
   expect(hero).toContain('24h high60,010.0 USDC');
 });
+
+// Catches: pricing an hourly close at the wrong horizontal position when an interval is missing.
+it('uses the venue time for the trace, cursor and table, with no invented candles', () => {
+  reads.days = {
+    status: 'ready',
+    asOf: 1,
+    data: {
+      'BTC-PERP': {
+        opensAt: ['2026-12-14T00:00:00Z', '2026-12-14T01:00:00Z', '2026-12-14T04:00:00Z'],
+        closes: ['100', '101', '102'],
+        high: '103',
+        low: '99',
+      },
+    },
+  };
+  draw(perp('BTC', '100'));
+  const chart = host.querySelector<HTMLElement>('[data-testid="mkt-hero"] [role="slider"]');
+  if (!chart) throw new Error('Missing price history');
+  expect(chart.querySelector('[data-line]')?.getAttribute('d')).toBe('M0 92 L250 50M981.481 8H1000');
+  act(() => {
+    chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+  });
+  expect(chart.querySelector('.app-scale__reticle')?.getAttribute('style')).toContain('25%');
+  const rows = host.querySelectorAll('[data-testid="mkt-hero"] tbody th');
+  expect(rows.length).toBe(3);
+  expect(rows[1]?.textContent).toMatch(/\d\d:\d\d/);
+  expect(chart.getAttribute('aria-valuetext')).toContain(rows[1]?.textContent);
+  expect(Array.from(host.querySelectorAll('.app-scale__values span'), (s) => s.textContent)).toEqual(['102.0', '101.0', '100.0']);
+});

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { HistoryChart, historySteps } from '../../../shared/HistoryChart';
 import { Chart, ChipGroup, Fail, Note } from '@intafaced/ui/app';
 import { classifyRefusal } from '../../../data/refusal-codes';
 import { useValueOverTime } from '../../money';
@@ -8,13 +9,7 @@ import { commandCopy } from './command-copy';
 import { axisTime, dayTime } from './clock';
 import { dec, num } from './deps';
 import { Shown } from './app-parts';
-import { useHomeOwner } from './HomeStanding';
-
-const TIMES = 6;
-const spaced = <T,>(points: readonly T[]): T[] =>
-  points.length <= TIMES
-    ? [...points]
-    : Array.from({ length: TIMES }, (_, i) => points[Math.round((i * (points.length - 1)) / (TIMES - 1))] as T);
+import { useHomeOwner, useHomeStanding } from './HomeStanding';
 
 const RANGES = [
   { key: '1D', hours: 24 },
@@ -27,18 +22,18 @@ type RangeKey = (typeof RANGES)[number]['key'];
 
 const ACCOUNT_RANGE: Record<RangeKey, AccountRange> = { '1D': '1D', '1W': '1W', '1M': '1M', '3M': '3M', All: 'ALL' };
 
-type Point = { at: string; value: string };
+type Point = { at: string; value: string | null };
 type AccountHistorySeries = { known: true; value: readonly Point[] } | { known: false } | undefined;
 export type HomeValue = {
   state: 'reading' | 'down' | 'connect' | 'empty' | 'drawn';
   own: boolean;
+  interval?: number;
   threeMonths: boolean;
   points: readonly Point[];
 };
 
-function fromFirstMoney(points: readonly Point[]): readonly Point[] {
-  const start = points.findIndex((p) => (dec(p.value) ?? 0n) !== 0n);
-  return start < 0 ? [] : points.slice(start);
+function funded(points: readonly Point[]): readonly Point[] {
+  return points.some((p) => p.value === null || (dec(p.value) ?? 0n) !== 0n) ? points : [];
 }
 
 const fromOf = (hours: number) => new Date(Math.floor((Date.now() - hours * 3_600_000) / 60_000) * 60_000).toISOString();
@@ -47,7 +42,7 @@ export function homeValueOf(input: {
   range: RangeKey;
   bank:
     | { status: 'loading' }
-    | { status: 'ready'; data: { points: readonly { at: string; valueUsd: string | null }[] } }
+    | { status: 'ready'; data: { interval?: keyof typeof historySteps; points: readonly { at: string; valueUsd: string | null }[] } }
     | { status: 'error' }
     | { status: 'refused'; code?: string | null }
     | { status: 'empty' };
@@ -57,12 +52,16 @@ export function homeValueOf(input: {
   now: Date;
 }): HomeValue {
   const { range, bank, owner, history, whole, now } = input;
-  const banked =
-    bank.status === 'ready'
-      ? fromFirstMoney(bank.data.points.flatMap((p) => (p.valueUsd === null ? [] : [{ at: p.at, value: p.valueUsd }])))
-      : [];
+  const banked = bank.status === 'ready' ? funded(bank.data.points.map((p) => ({ at: p.at, value: p.valueUsd }))) : [];
   const fromBank = bank.status === 'loading' || banked.length > 0;
-  if (fromBank) return { state: bank.status === 'loading' ? 'reading' : 'drawn', own: false, threeMonths: true, points: banked };
+  if (fromBank)
+    return {
+      state: bank.status === 'loading' ? 'reading' : 'drawn',
+      own: false,
+      threeMonths: true,
+      points: banked,
+      interval: bank.status === 'ready' && bank.data.interval ? historySteps[bank.data.interval] : undefined,
+    };
   if (owner === null) {
     const down = bank.status === 'error' || bank.status === 'refused';
     const verify = bank.status === 'refused' && classifyRefusal(bank.code) === 'verify';
@@ -72,7 +71,7 @@ export function homeValueOf(input: {
   const read = history.data?.value.accountValue;
   if (!read) return { state: history.failure ? 'down' : 'reading', own: true, threeMonths, points: [] };
   if (!read.known) return { state: 'down', own: true, threeMonths, points: [] };
-  const points = fromFirstMoney(cutRange(read.value, ACCOUNT_RANGE[range], now) ?? []);
+  const points = funded(cutRange(read.value, ACCOUNT_RANGE[range], now) ?? []);
   return { state: points.length > 0 ? 'drawn' : 'empty', own: true, threeMonths, points };
 }
 
@@ -80,10 +79,7 @@ function useHomeValue(range: RangeKey): HomeValue {
   const hours = RANGES.find((r) => r.key === range)!.hours;
   const from = useMemo(() => fromOf(hours), [hours]);
   const bank = useValueOverTime({ from });
-  const banked =
-    bank.status === 'ready'
-      ? fromFirstMoney(bank.data.points.flatMap((p) => (p.valueUsd === null ? [] : [{ at: p.at, value: p.valueUsd }])))
-      : [];
+  const banked = bank.status === 'ready' ? funded(bank.data.points.map((p) => ({ at: p.at, value: p.valueUsd }))) : [];
   const fromBank = bank.status === 'loading' || banked.length > 0;
   const owner = useHomeOwner();
   const account = fromBank ? null : owner;
@@ -116,13 +112,19 @@ export function ValueChartView({ range, hidden, value }: { range: RangeKey; hidd
   const { timeZone } = usePreferences();
   const { state, own, points } = value;
   const label = t(own ? 'Trading account over time, {range}' : 'Your value over time, {range}', { range: t(range) });
+  if (hidden)
+    return (
+      <div className="app-first-reading">
+        <Shown value={null} hidden />
+      </div>
+    );
   if (state === 'reading')
     return (
       <div aria-busy="true" data-testid="home-value-loading">
         <Chart data={{ kind: 'series', points: [] }} label={label} />
       </div>
     );
-  if (state === 'down')
+  if (state === 'down' || (state === 'drawn' && !points.some((p) => p.value !== null)))
     return (
       <div data-testid="home-value-down">
         <Fail name={t('Value chart down')} />
@@ -134,12 +136,6 @@ export function ValueChartView({ range, hidden, value }: { range: RangeKey; hidd
         <Note name={t(state === 'connect' ? 'Value chart connect' : 'Value chart empty')} />
       </div>
     );
-  if (hidden)
-    return (
-      <div className="app-first-reading">
-        <Shown value={null} hidden />
-      </div>
-    );
   const only = points.length === 1 ? points[0] : undefined;
   return (
     <div data-testid="home-value-chart" data-of={own ? 'trading-account' : 'total'}>
@@ -149,28 +145,37 @@ export function ValueChartView({ range, hidden, value }: { range: RangeKey; hidd
           <span className="app-label app-t2">
             {t('First reading')} · {dayTime(only.at, timeZone)}
           </span>
-          <strong className="app-num">{num.money(only.value)}</strong>
+          <strong className="app-num">{num.moneyExact(only.value)}</strong>
         </div>
       ) : (
-        <>
-          <Chart
-            data={{ kind: 'series', points: points.map((p) => ({ value: p.value, at: dayTime(p.at, timeZone) ?? '' })) }}
-            key={range}
-            inspect={(value) => num.money(value)}
-            label={label}
-            side={(value) => <Shown value={num.tickUsd(value)} hidden={hidden} />}
-          />
-          <div className="hm-times app-only-l app-num" aria-hidden="true">
-            {spaced(points).map((p) => (
-              <span key={p.at}>{axisTime(p.at, timeZone, range === '1D')}</span>
-            ))}
-          </div>
-        </>
+        <HistoryChart
+          kind="balance"
+          interval={value.interval}
+          points={points.map((p) => ({
+            value: p.value,
+            at: dayTime(p.at, timeZone) ?? '',
+            time: Date.parse(p.at),
+            tick: axisTime(p.at, timeZone, range === '1D'),
+          }))}
+          key={range}
+          inspect={num.moneyExact}
+          label={label}
+        />
       )}
     </div>
   );
 }
 
 export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean }) {
-  return <ValueChartView range={range} hidden={hidden} value={useHomeValue(range)} />;
+  const standing = useHomeStanding();
+  const value = useHomeValue(range);
+  const { t } = commandCopy.useCopy();
+  return (
+    <>
+      {!hidden && value.state === 'drawn' && !value.own && standing?.totalUsd == null && (
+        <p className="app-label app-t2">{t(standing ? 'Balance history only' : 'Recorded balances')}</p>
+      )}
+      <ValueChartView range={range} hidden={hidden} value={value} />
+    </>
+  );
 }

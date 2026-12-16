@@ -1,6 +1,7 @@
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-tools.css';
 import './finder.css';
+import { MarketSpark } from '../shared/MarketSpark';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useApi, useSession } from '../features/session/session';
@@ -17,7 +18,6 @@ import {
   Key,
   Lines,
   PanelLink,
-  Sparkline,
   type IconName,
 } from '@intafaced/ui/app';
 import { useActivity, type ActivityItem } from '../data/activity';
@@ -834,6 +834,8 @@ function SearchPanel({
   }, [visible, words.length, pageMarkets]);
   const sparks = useSparklines(fromVenue ? [] : sparkSymbols);
   const days = useVenueDays(fromVenue ? sparkSymbols : []);
+  const times = (symbol: string) =>
+    fromVenue && days.status === 'ready' ? days.data[symbol]?.opensAt?.map((v) => Date.parse(v)) : undefined;
   const points = (symbol: string) =>
     fromVenue
       ? days.status === 'ready'
@@ -879,7 +881,7 @@ function SearchPanel({
                     onClick={() => choose(row)}
                   >
                     {row.market ? (
-                      <MarketLine market={row.market} points={points(row.market.symbol)} />
+                      <MarketLine times={times(row.market.symbol)} market={row.market} points={points(row.market.symbol)} />
                     ) : (
                       <>
                         <span className="app-row__lead">
@@ -1029,7 +1031,7 @@ function SearchPanel({
                   <small className={trend === 'gain' ? 'app-gain' : trend === 'loss' ? 'app-down' : undefined}>
                     {changeText(market.change)}
                     {history && history.length > 1 && history.every((p) => p.trim() && Number.isFinite(Number(p))) && (
-                      <Sparkline points={history} trend={trend} />
+                      <MarketSpark times={times(market.symbol)} points={history} trend={trend} />
                     )}
                   </small>
                 </WidgetCard>
@@ -1204,7 +1206,7 @@ function trendOf(change: Decimal | null): 'gain' | 'loss' | 'flat' {
 }
 const changeText = (change: Decimal | null) => (change === null ? UNKNOWN : num.move(change));
 
-function MarketLine({ market, points }: { market: MarketView; points: readonly Decimal[] | undefined }) {
+function MarketLine({ market, points, times }: { times?: readonly number[]; market: MarketView; points: readonly Decimal[] | undefined }) {
   const trend = trendOf(market.change);
   return (
     <>
@@ -1215,7 +1217,7 @@ function MarketLine({ market, points }: { market: MarketView; points: readonly D
         <span className="app-row__name">{market.name}</span>
         <span className="app-row__sub">{market.perp ? market.coinName : `${market.coinName}, spot`}</span>
       </span>
-      {points && points.length > 1 ? <Sparkline points={points} trend={trend} /> : null}
+      {points && points.length > 1 ? <MarketSpark times={times} points={points} trend={trend} /> : null}
       <span className="app-row__end finder-end">
         <span className="app-row__value app-num" data-money>
           {market.last ? num.priceIn(market.last, market.quote) : UNKNOWN}

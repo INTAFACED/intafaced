@@ -107,6 +107,8 @@ function ChangeLine({
 
 function StandingChange({ hidden }: { hidden: boolean }) {
   const { t } = commandCopy.useCopy();
+  const home = homeCopy.useCopy();
+  const { timeZone } = usePreferences();
   const standing = useHomeStanding();
   const valuation = standing?.valuation ?? null;
   if (!standing || standing.totalUsd === null) return null;
@@ -116,7 +118,17 @@ function StandingChange({ hidden }: { hidden: boolean }) {
         <span className="app-balance__when">{t('Change not known')}</span>
       </p>
     );
-  return <ChangeLine testId="home-change" usd={valuation.change24hUsd} pct={valuation.change24hPct} when={t('today')} hidden={hidden} />;
+  return (
+    <ChangeLine
+      testId="home-change"
+      usd={valuation.change24hUsd}
+      pct={valuation.change24hPct}
+      when={
+        valuation.windowStart == null ? t('Price moves 24h') : home.t('Since {time}', { time: clockTime(valuation.windowStart, timeZone) })
+      }
+      hidden={hidden}
+    />
+  );
 }
 
 function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfolio>; hidden: boolean; drawn: DrawnFace }) {
@@ -176,7 +188,7 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
           testId="home-change"
           usd={data.change24hUsd}
           pct={data.change24hPct}
-          when={since !== null ? t('Since {time}', { time: clockTime(since, timeZone) }) : command.t('today')}
+          when={since !== null ? t('Since {time}', { time: clockTime(since, timeZone) }) : command.t('Price moves 24h')}
           hidden={hidden}
         />
       ) : null}

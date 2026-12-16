@@ -192,7 +192,11 @@ function Home({ onMove }: { onMove: (m: Move) => void }) {
                     name={m.market}
                     sub={m.name}
                     trailing={
-                      <Sparkline points={walk({ count: 40, start: 100, end: 100 * end, volatility: 0.012, seed: m.seed })} trend={trend} />
+                      <Sparkline
+                        chartValue={Number}
+                        points={walk({ count: 40, start: 100, end: 100 * end, volatility: 0.012, seed: m.seed })}
+                        trend={trend}
+                      />
                     }
                     value={amountText(m.price, m.decimals)}
                     note={`${trend === 'gain' ? '▲' : '▼'} ${m.change.replace('-', '')}%`}

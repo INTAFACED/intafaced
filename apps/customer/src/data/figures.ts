@@ -92,9 +92,9 @@ function displayTick(tickSize: Maybe, value: Maybe): Maybe {
 }
 
 export const num = {
-  marketPrice: (market: { tickSize?: Maybe; quote: string }, value: Maybe): string => {
+  marketPrice: (market: { tickSize?: Maybe; quote?: string }, value: Maybe): string => {
     const price = fmtPrice(value, displayTick(market.tickSize, value));
-    if (price === UNKNOWN) return price;
+    if (price === UNKNOWN || !market.quote) return price;
     return market.quote === 'USD' ? `$${price}` : `${price} ${market.quote}`;
   },
   holdingAmount: (value: Maybe) =>

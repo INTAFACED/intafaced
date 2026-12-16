@@ -52,6 +52,7 @@ function PnlLine({ data, hidden, copy }: { data: PnlOverTime; hidden: boolean; c
   const points = useMemo(() => pnlLinePoints(data.points), [data.points]);
   return (
     <TimeLine
+      interval={data.interval}
       points={points}
       from={data.from}
       to={data.to}
@@ -288,12 +289,12 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
     const data = result.data;
     body = (
       <>
-        <PnlLine data={data} hidden={hidden} copy={copy} />
+        <PnlLine key={search} data={data} hidden={hidden} copy={copy} />
         <MissingNote data={data} copy={copy} />
         <p data-testid="money-note" className="app-pline" data-interval={data.interval}>
           {t(INTERVAL_COPY[data.interval])}
         </p>
-        <PointRows data={data} hidden={hidden} copy={copy} />
+        {!hidden && <PointRows data={data} hidden={hidden} copy={copy} />}
       </>
     );
   }

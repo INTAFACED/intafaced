@@ -44,9 +44,9 @@ export function useVenueTickers(): Loadable<VenueTickersRead> {
 const DAY_LINE = { interval: '1h', limit: 25 } as const;
 const DAY_LINE_MS = 300_000;
 
-function venueSparklinesSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, Decimal[]>> {
+function venueSparklinesSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, { closes: Decimal[]; times: number[] }>> {
   const wanted = [...new Set(symbols)];
-  if (wanted.length === 0) return constantSource<Record<string, Decimal[]>>({ status: 'empty' });
+  if (wanted.length === 0) return constantSource<Record<string, { closes: Decimal[]; times: number[] }>>({ status: 'empty' });
   const reads = wanted.map((symbol) =>
     env.poller.source(
       `venue-day-line:${symbol}`,
@@ -54,16 +54,23 @@ function venueSparklinesSource(env: DataEnv, symbols: readonly string[]): Source
       { intervalMs: DAY_LINE_MS },
     ),
   );
-  return combine(reads, (snaps): Loadable<Record<string, Decimal[]>> => {
-    const lines = snaps.flatMap((snap, i): [string, Decimal[]][] =>
-      snap.status === 'ready' && snap.data.value.length > 1 ? [[wanted[i]!, snap.data.value.map((candle) => candle.closePrice)]] : [],
+  return combine(reads, (snaps): Loadable<Record<string, { closes: Decimal[]; times: number[] }>> => {
+    const lines = snaps.flatMap((snap, i): [string, { closes: Decimal[]; times: number[] }][] =>
+      snap.status === 'ready' && snap.data.value.length > 1
+        ? [
+            [
+              wanted[i]!,
+              { closes: snap.data.value.map((candle) => candle.closePrice), times: snap.data.value.map((c) => Date.parse(c.openAt)) },
+            ],
+          ]
+        : [],
     );
     if (lines.length === 0 && snaps.some((snap) => snap.status === 'loading')) return { status: 'loading' };
     return { status: 'ready', data: Object.fromEntries(lines), asOf: newestAsOf(snaps) };
   });
 }
 
-export function useVenueSparklines(symbols: readonly string[]): Loadable<Record<string, Decimal[]>> {
+export function useVenueSparklines(symbols: readonly string[]): Loadable<Record<string, { closes: Decimal[]; times: number[] }>> {
   const env = useDataEnv();
   const key = [...new Set(symbols)].join(',');
   return useSource(useMemo(() => venueSparklinesSource(env, key ? key.split(',') : []), [env, key]));

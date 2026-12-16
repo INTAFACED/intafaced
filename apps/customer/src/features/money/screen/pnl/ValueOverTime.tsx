@@ -192,6 +192,8 @@ export function ValueOverTimeCard({
       {read.status === 'ready' ? (
         <>
           <TimeLine
+            key={search}
+            interval={read.data.interval}
             points={points}
             from={read.data.from}
             to={read.data.to}
@@ -205,7 +207,7 @@ export function ValueOverTimeCard({
           <p data-testid="money-note" className="app-pline" data-value-interval={read.data.interval}>
             {t(INTERVAL_COPY[read.data.interval])}
           </p>
-          <ValueRows data={read.data} hidden={hidden} copy={copy} />
+          {!hidden && <ValueRows data={read.data} hidden={hidden} copy={copy} />}
         </>
       ) : (
         read.note

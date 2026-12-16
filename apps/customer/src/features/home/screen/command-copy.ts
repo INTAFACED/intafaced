@@ -1,6 +1,8 @@
 import { defineCopy } from '../../../shared/i18n';
 
 const messages = {
+  'Recorded balances': 'Recorded balances · USD',
+  'Balance history only': 'Past balances · current total unavailable',
   'Value range': 'Range',
   '1D': '1D',
   '1W': '1W',
@@ -52,7 +54,7 @@ const messages = {
   All: 'All',
   'Net worth': 'Net worth',
   'How this is worked out': 'How this is worked out',
-  today: 'today',
+  'Price moves 24h': 'Price moves · 24 h',
   'Change not known': 'Change unavailable.',
   'Your next step': 'Your next step',
   Later: 'Later',
@@ -111,4 +113,15 @@ const messages = {
   'Venue unread': 'Venue not read',
 } as const;
 
-export const commandCopy = defineCopy('customer.home.command', messages);
+export const commandCopy = defineCopy('customer.home.command', messages, {
+  es: {
+    'Price moves 24h': 'Variación de precios · 24 h',
+    'Recorded balances': 'Saldos registrados · USD',
+    'Balance history only': 'Historial de saldo · total actual no disponible',
+  },
+  fr: {
+    'Price moves 24h': 'Variation des prix · 24 h',
+    'Recorded balances': 'Soldes enregistrés · USD',
+    'Balance history only': 'Historique du solde · total actuel indisponible',
+  },
+});

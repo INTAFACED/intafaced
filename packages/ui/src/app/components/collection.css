@@ -1,3 +1,4 @@
+@import './scale.css';
 /* The canvas stays matte. Only floating controls and the command window refract it. */
 .app-shell.app-canvas {
   color-scheme: dark;
