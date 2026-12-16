@@ -194,13 +194,13 @@ function byMoneyRowValue(a: MoneyRow, b: MoneyRow): number {
 
 export function standing(
   parts: PartInput[],
-  prices: ValuationPrices | null,
+  prices: ValuationPrices | 'reading' | null,
   unit: 'USD' | 'BTC',
   venueQuotes: VenueMarketQuotes | 'reading' | null = null,
 ): Standing {
-  const published = prices?.published ? prices : null;
+  const published = prices && prices !== 'reading' && prices.published ? prices : null;
   const priceOf = new Map((published?.prices ?? []).map((row) => [row.asset.toUpperCase(), parseAmount(row.usd)]));
-  const awaitingQuotes = venueQuotes === 'reading';
+  const awaitingQuotes = prices === 'reading' || venueQuotes === 'reading';
   const activeQuotes = published && !awaitingQuotes ? venueQuotes : null;
   const unpriced: string[] = [];
   const priced: Amount[] = [];

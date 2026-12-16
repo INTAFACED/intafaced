@@ -42,13 +42,13 @@ export interface ScaleProps {
   observeResize: (element: Element, read: () => void) => () => void;
 }
 const percent = (x: number) => x / 10 + '%';
-const n3 = (n: number) => Math.round(n * 1000) / 1000;
-const Foil = memo(function Foil({ model, chart }: { model: Model; chart?: string }) {
+const n1 = (n: number) => Math.round(n * 10) / 10;
+const Foil = memo(function Foil({ model, chart, hasOpen }: { model: Model; chart?: string; hasOpen: boolean }) {
   const id = useId().replace(/[^a-z0-9_-]/gi, '');
   const paint = (name: string) => 'url(#' + id + name + ')';
   const { paths, signal, activity } = model;
-  const seam = activity.map((p) => 'M' + n3(p.x) + ' ' + n3(p.top) + 'V' + n3(p.bottom)).join('');
-  const cuts = activity.map((p) => 'M' + n3(p.x) + ' ' + n3(p.open) + 'h0.1').join('');
+  const seam = activity.map((p) => (n1(p.top) === n1(p.bottom) ? '' : 'M' + n1(p.x) + ' ' + n1(p.top) + 'V' + n1(p.bottom))).join('');
+  const cuts = hasOpen ? activity.map((p) => (n1(p.top) === n1(p.bottom) ? '' : 'M' + n1(p.x) + ' ' + n1(p.open) + 'h.1')).join('') : '';
   const face = paths.map((p) => p.area).join('');
   const line = paths.map((p) => p.crest).join('');
   const gainLine = model.allAbove
@@ -103,7 +103,7 @@ const Foil = memo(function Foil({ model, chart }: { model: Model; chart?: string
       />
       {showRef && (
         <path
-          d={'M0 ' + n3(signal) + 'h1000'}
+          d={'M0 ' + n1(signal) + 'h1000'}
           stroke="var(--app-text-3)"
           opacity=".5"
           strokeDasharray="3 4"
@@ -114,8 +114,8 @@ const Foil = memo(function Foil({ model, chart }: { model: Model; chart?: string
       {face && showWash && <use href={'#' + id + 'face'} fill={paint('wash')} clipPath={paint('above')} />}
       {face && <use href={'#' + id + 'face'} fill={paint('ribs')} />}
       <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-        <path d={seam} opacity=".52" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        <path d={cuts} strokeWidth="1.5" opacity=".8" vectorEffect="non-scaling-stroke" />
+        {seam && <path d={seam} opacity=".52" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
+        {cuts && <path d={cuts} strokeWidth="1.5" opacity=".8" vectorEffect="non-scaling-stroke" />}
         {line &&
           (reuseLine ? (
             <use href={'#' + id + 'line'} strokeWidth="1.65" />
@@ -412,7 +412,7 @@ export function ScaleChart({
   const broken = Boolean(a && (startPt?.value == null || endPt?.value == null || model.runFor[startIdx] !== model.runFor[endIdx]));
   const left = percent(x(i));
   const side = top === null || signal === null || top === signal ? '' : top < signal ? 'app-gain' : 'app-down';
-  const activityPath = model.activity.map((r) => (r.amount === null ? '' : 'M' + n3(r.x) + ' 22v-' + n3(r.height))).join('');
+  const activityPath = model.activity.map((r) => (r.amount === null ? '' : 'M' + n1(r.x) + ' 22v-' + n1(r.height))).join('');
   const bar = activityPath.length > 0;
   const marks = model.flat ? [high] : [high, low];
   const railCh =
@@ -490,17 +490,17 @@ export function ScaleChart({
         }}
         onPointerCancel={clear}
       >
-        <Foil model={model} chart={chart} />
+        <Foil model={model} chart={chart} hasOpen={points.some((p) => p.open !== undefined)} />
         {selection && <div className="app-scale__caliper" style={selection} />}
         {active && <span className="app-scale__reticle" style={{ left }} />}
         {top !== null && (
           <>
-            <span className="app-scale__level" style={{ left, top: top + '%' }} />
+            <span className="app-scale__level" style={{ left, top: n1(top) + '%' }} />
             <span
               key={arrival.pulse}
               data-arrival={arrival.pulse > 0 || undefined}
-              className={'app-scale__wedge ' + side}
-              style={{ top: top + '%' }}
+              className={side ? 'app-scale__wedge ' + side : 'app-scale__wedge'}
+              style={{ top: n1(top) + '%' }}
             />
           </>
         )}
@@ -519,7 +519,7 @@ export function ScaleChart({
         )
           .sort((u, v) => y(u) - y(v))
           .map((v) => (
-            <span key={v} className={v === current.value ? side : ''} style={{ top: y(v) + '%' }}>
+            <span key={v} className={v === current.value && side ? side : undefined} style={{ top: n1(y(v)) + '%' }}>
               {format(v)}
             </span>
           ))}

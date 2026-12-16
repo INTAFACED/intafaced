@@ -17,6 +17,7 @@ export const difference = (a: string, b: string) => fromScaled(fixed(b) - fixed(
 const min = (a: bigint, b: bigint) => (a < b ? a : b);
 const max = (a: bigint, b: bigint) => (a > b ? a : b);
 const coord = (x: number, y: number) => x + ' ' + y;
+const n1 = (n: number) => Math.round(n * 10) / 10;
 const n3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export function scaleModel(
@@ -164,7 +165,14 @@ export function scaleModel(
       mark,
       crest: mark ? 'M' + mark.x1 + ' ' + mark.y + 'H' + mark.x2 : crest,
       gain,
-      area: single ? '' : crest + ' L' + n3(x(b)) + ' 100 L' + n3(x(a)) + ' 100Z',
+      area: single
+        ? ''
+        : vertices.map((point, j) => (j ? 'L' : 'M') + coord(n1(point.x), point.y)).join('') +
+          'L' +
+          n1(x(b)) +
+          ' 100L' +
+          n1(x(a)) +
+          ' 100Z',
     };
   });
   const peak = ribs.reduce((v, r) => max(v, r.size ?? 0n), 0n);

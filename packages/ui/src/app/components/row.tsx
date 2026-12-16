@@ -114,6 +114,7 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
   );
 }
 
+const n1 = (n: number) => Math.round(n * 10) / 10;
 export function Sparkline({
   points,
   trend,
@@ -134,9 +135,14 @@ export function Sparkline({
   );
   if (!model) return null;
   const tone = model.flat ? 'flat' : trend;
+  const d = model.paths
+    .map((r) =>
+      r.mark ? `M${n1(r.mark.x1)} ${r.mark.y}H${n1(r.mark.x2)}` : r.vertices.map((p, j) => `${j ? 'L' : 'M'}${n1(p.x)} ${p.y}`).join(''),
+    )
+    .join('');
   return (
     <svg className={`app-spark app-spark--${tone}`} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-      <path strokeLinecap="round" d={model.paths.map((r) => r.crest).join(' ')} />
+      <path strokeLinecap="round" d={d} />
     </svg>
   );
 }

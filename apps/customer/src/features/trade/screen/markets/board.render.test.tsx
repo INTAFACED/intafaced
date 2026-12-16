@@ -188,3 +188,51 @@ it('uses the venue time for the trace, cursor and table, with no invented candle
   expect(chart.getAttribute('aria-valuetext')).toContain(rows[1]?.textContent);
   expect(Array.from(host.querySelectorAll('.app-scale__values span'), (s) => s.textContent)).toEqual(['102.0', '101.0', '100.0']);
 });
+
+// Catches: FeaturedMarket painting directional color on null/zero 24h change or synthetic null gap padding.
+it('paints FeaturedMarket directionally only for real 24h timed endpoints, never on null/zero 24h change or padded/trailing gaps', () => {
+  const hr = (h: number) => new Date(Date.UTC(2026, 11, 14, h)).toISOString();
+  const bar = (h: number, o: string, c: string) => ({
+    openAt: hr(h),
+    openPrice: o,
+    highPrice: c,
+    lowPrice: o,
+    closePrice: c,
+    baseVolume: '10',
+  });
+  const day = (opensAt: string[], closes: (string | null)[], candles: unknown[]) => ({
+    status: 'ready',
+    asOf: 1,
+    data: { 'BTC-PERP': { opensAt, closes, candles, high: '105', low: '100' } },
+  });
+  const show = (changePct24h: string | null) => {
+    const e = perp('BTC', '900');
+    draw({ ...e, ticker: { ...e.ticker!, changePct24h } });
+  };
+  const paint = () => host.querySelectorAll('[data-testid="mkt-hero"] .app-scale :is(.app-gain, .app-down)').length;
+  const day24 = day([hr(0), hr(10), hr(23)], ['101', '103', '105'], [bar(0, '100', '101'), bar(10, '101', '103'), bar(23, '103', '105')]);
+
+  reads.days = day24;
+  show(null);
+  expect(paint()).toBe(0);
+  show('0');
+  expect(paint()).toBe(0);
+  reads.days = day(
+    [hr(0), hr(1), hr(2), hr(23)],
+    [null, '101', '105', null],
+    [undefined, bar(1, '100', '101'), bar(2, '101', '105'), undefined],
+  );
+  show('0.05');
+  expect(paint()).toBe(0);
+  expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__tools')?.textContent).toContain('Gaps in history');
+  expect(host.querySelector('[data-testid="mkt-hero"] [role="slider"]')?.getAttribute('aria-valuetext')).toContain('105.0 USDC');
+  reads.days = day([hr(0), hr(1), hr(23)], ['101', '105', null], [bar(0, '100', '101'), bar(1, '101', '105'), undefined]);
+  show('0.05');
+  expect(paint()).toBe(0);
+  reads.days = day24;
+  show('0.05');
+  expect(paint()).toBeGreaterThan(0);
+  expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__wedge.app-gain')).not.toBeNull();
+  expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__tools')?.textContent).toContain('Gaps in history');
+  expect(host.querySelector('[data-testid="mkt-hero"] [role="slider"]')?.getAttribute('aria-valuetext')).toContain('105.0 USDC');
+});

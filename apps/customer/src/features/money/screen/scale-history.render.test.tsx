@@ -4,9 +4,14 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
+import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import { HistoryChart } from '../../../shared/HistoryChart';
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestPolledProvider, TestWalletProvider } from '../../protocol';
+import { TestSessionProvider } from '../../session';
 import { ChangeInValueCard, ValueOverTimeCard, type ValueTime } from './pnl/ValueOverTime';
 import { valueLine, type BankValueBridge } from './value-time-model';
+import { WhereItSits } from './WhereItSits';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -151,6 +156,79 @@ it('renders flat signed P&L without false wash, orders reverse caliper chronolog
     );
     expect(host.querySelector('.app-scale__readout')).toBeNull();
     expect(host.querySelector('.app-scale__caliper')).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+
+// Catches: Money showing premature No total or No price published while valuation.prices is still loading.
+it('suppresses premature No total and no-price refusals on Money while valuation.prices is cold-loading', async () => {
+  const own = '0x1111111111111111111111111111111111111111',
+    asOf = '2026-12-04T00:00:00.000Z';
+  const ok = (data: unknown) => ({ data: data as never, failure: null, reload: () => {} });
+  const fail = async () => ({ ok: false, reason: 'unavailable', message: 'TEST' });
+  const v = {
+    asOf,
+    rows: [{ asset: 'USDC', total: '4210', free: '4210', withdrawable: '4210', locked: '0', split: null, orders: [] }],
+    vaults: { read: false, detail: '' },
+    staking: { read: false, detail: '' },
+  };
+  const w = { ok: true, asOf, block: '1', chainId: 421614, rows: [{ symbol: 'USDC', amount: '100', token: null }], unread: [] };
+  const st = { available: true, test: true, chainId: 421614, venue: { id: 'hl', displayName: 'TEST' }, deposit: null } as never;
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    tid = (id: string) => host.querySelector(`[data-testid="${id}"]`);
+  const res = (_l: unknown, k: string) => ({
+    resource: k.startsWith('where-moving:') ? { status: 'ready' as const, data: { value: [] } as never } : { status: 'loading' as const },
+    reload: () => {},
+  });
+  const show = (prices: ValuationPrices | null) =>
+    act(async () => {
+      root.render(
+        <TestResourceProvider value={res}>
+          <TestSessionProvider value={{ api: { rest: fail, call: fail }, userId: 'u1' }}>
+            <TestWalletProvider value={{ status: 'connected', address: own, chainId: 421614 }}>
+              <TestPolledProvider
+                value={(_l, k) =>
+                  k === 'standing:prices'
+                    ? ok(prices)
+                    : k.startsWith('assets:venue:')
+                      ? ok(v)
+                      : k.startsWith('assets:withdrawals:')
+                        ? ok({ asOf, value: [] })
+                        : k.startsWith('standing:partner:')
+                          ? ok([])
+                          : k.startsWith(`${own}:`)
+                            ? ok(w)
+                            : ok(null)
+                }
+              >
+                <WhereItSits status={st} />
+              </TestPolledProvider>
+            </TestWalletProvider>
+          </TestSessionProvider>
+        </TestResourceProvider>,
+      );
+      await Promise.resolve();
+    });
+  try {
+    await show(null);
+    expect([
+      tid('standing-no-total'),
+      tid('assets-no-price-note'),
+      tid('assets-prices-refused'),
+      tid('standing-prices')?.getAttribute('data-state'),
+    ]).toEqual([null, null, null, 'reading']);
+    expect(host.textContent).not.toMatch(/No price (is )?published/);
+    await show({ published: true, test: true, source: 'TEST', asOf, prices: [{ asset: 'USDC', usd: '1' }] });
+    expect(tid('standing-figure')?.getAttribute('data-total-usd')).toBe('4310.00');
+    await show({ published: false, code: 'valuation.prices_unset' });
+    expect([
+      tid('standing-no-total')?.textContent,
+      tid('standing-prices')?.getAttribute('data-state'),
+      Boolean(tid('assets-no-price-note')),
+    ]).toEqual(['No total', 'unpublished', true]);
   } finally {
     act(() => root.unmount());
     host.remove();
