@@ -148,19 +148,22 @@ export function App() {
   });
   const visits = useWayInVisits();
   const arrival = path === '/' || path === '/register';
-  useWhenSet(path === '/register' && !restoring && !session ? search : null, (query) => {
+  const sessionKnown = !restoring && !restoreFailed;
+  useWhenSet(path === '/register' && sessionKnown && !session ? search : null, (query) => {
     const { invite, hasReturn, destination } = publicAuthContext(path, query);
     const email = new URLSearchParams(query).get('email')?.slice(0, 320);
     openWayIn({ step: 'start', email, invite, returnTo: hasReturn ? destination : undefined });
   });
   const openingHome = path === '/' && Boolean(session);
   const frameKey = web3Frame ? 'web3' : path === '/' ? '/home' : path;
-  const notOffered = room?.alias || (arrival && !restoring) ? undefined : betaAddressRedirect(path);
-  const redirectTo = room?.alias ? resolveAlias(room, path, search) : arrival && !restoring ? (session ? '/home' : DESK_PATH) : notOffered;
+  const notOffered = room?.alias || arrival ? undefined : betaAddressRedirect(path);
+  const signedInArrival = path === '/register' ? publicAuthContext(path, search).destination : '/home';
+  const destination = session ? signedInArrival : DESK_PATH;
+  const redirectTo = room?.alias ? resolveAlias(room, path, search) : arrival && sessionKnown ? destination : notOffered;
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
   const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;
   useWhenSet(redirectTo ?? null, (to) => {
-    navigate(to + location.hash, true);
+    navigate(to.includes('#') ? to : to + location.hash, true);
     if (to === notOffered) noteNotOffered(path, to);
   });
   useWhenSet(room && !redirectTo && !['public', 'team'].includes(room.area) ? path : null, rememberShellRoute);
@@ -279,6 +282,10 @@ export function App() {
     framedFallback
   ) : redirectTo ? null : restoring ? (
     framedFallback
+  ) : arrival && restoreFailed ? (
+    <Shell door={room?.door} path={path}>
+      <SessionRetryPanel retry={retryRestore} />
+    </Shell>
   ) : room?.area === 'public' && !room.publicFrame && !guestRequest ? (
     <Shell door={undefined} path={path}>
       {ribbon}

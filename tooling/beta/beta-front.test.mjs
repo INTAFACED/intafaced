@@ -413,13 +413,20 @@ test("the front names when the viewer's account changed, and an open tab reloads
     front.close();
   }
 
-  const run = (answers) => {
+  const run = (answers, edits = []) => {
     let reloads = 0;
     let tick = null;
     let i = 0;
     const sandbox = {
+      document: { querySelectorAll: () => edits },
+      addEventListener: (type, fn) => {
+        if (type === 'input') for (const target of edits) fn({ target });
+      },
       fetch: async () => ({ json: async () => answers[Math.min(i++, answers.length - 1)] }),
-      setInterval: (fn) => ((tick = fn), 1),
+      setInterval: (fn, ms) => {
+        if (ms === 15000) tick = fn;
+        return ms;
+      },
       clearInterval: () => (tick = null),
       location: { reload: () => reloads++ },
     };
@@ -445,6 +452,30 @@ test("the front names when the viewer's account changed, and an open tab reloads
   await approved.tick();
   await approved.settle();
   assert.equal(approved.reloads(), 1, 'and only one');
+  const fields = [{ value: 'unsaved note' }];
+  const editing = run(
+    [
+      { hold: null, changed: null },
+      { hold: null, changed: 'funded' },
+    ],
+    fields,
+  );
+  await editing.settle();
+  await editing.tick();
+  assert.equal(editing.reloads(), 0, 'a routine funding update must not destroy a draft');
+  fields.length = 0;
+  await editing.tick();
+  assert.equal(editing.reloads(), 1, 'leaving the editor lets the pending update through');
+  const held = run(
+    [
+      { hold: null, changed: null },
+      { hold: 'updating', changed: null },
+    ],
+    [{ value: 'draft' }],
+  );
+  await held.settle();
+  await held.tick();
+  assert.equal(held.reloads(), 1, 'a mandatory hold takes precedence over edits');
   const loadedAfter = run([{ hold: null, changed: '2026-11-28T01:00:00.000Z' }]);
   await loadedAfter.settle();
   await loadedAfter.tick();

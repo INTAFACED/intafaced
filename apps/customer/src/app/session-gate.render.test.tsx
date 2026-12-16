@@ -133,3 +133,20 @@ describe('no room renders while the stored session is still restoring (#8658)', 
     expect(document.body.querySelector('.tb-search-panel')?.textContent).toContain('Pay > Pay');
   });
 });
+
+// Catches: an outage mistaken for a signed-out visitor loses the requested arrival before the session can recover.
+it.each(['/', '/register?redirect=%2Fmoney'])(
+  'keeps %s retryable during an outage, then opens the requested room for the restored session',
+  async (path) => {
+    state.restoring = false;
+    state.restoreFailed = true;
+    await open(path);
+    expect(location.pathname + location.search).toBe(path);
+    expect(host.textContent).toContain('We could not check your sign-in');
+    expect(document.querySelector('[data-testid="way-in"]')).toBeNull();
+    state.restoreFailed = false;
+    state.signedIn = true;
+    await act(async () => root.render(appElement()));
+    expect(location.pathname).toBe(path === '/' ? '/home' : '/money');
+  },
+);
