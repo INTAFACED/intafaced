@@ -109,9 +109,9 @@ function PointRows({ data, hidden, copy }: { data: PnlOverTime; hidden: boolean;
               <tr
                 key={point.at}
                 data-point={point.at}
-                data-usd={point.totalUsd ?? 'missing'}
-                data-realized={point.realizedUsd ?? 'unknown'}
-                data-unrealized={point.unrealizedUsd ?? 'unknown'}
+                data-usd={hidden ? undefined : (point.totalUsd ?? 'missing')}
+                data-realized={hidden ? undefined : (point.realizedUsd ?? 'unknown')}
+                data-unrealized={hidden ? undefined : (point.unrealizedUsd ?? 'unknown')}
               >
                 <th scope="row">{stamp(point.at, timeZone)}</th>
                 <td data-label={t('Realised')} data-align="end">
@@ -168,7 +168,12 @@ function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; sear
         <div data-testid="money-label" className="app-label app-t2">
           <span>{t('Breakdown period')}</span>
         </div>
-        <p data-testid="money-total" className="app-head app-num" data-figure="period" data-usd={data.periodUsd ?? 'unknown'}>
+        <p
+          data-testid="money-total"
+          className="app-head app-num"
+          data-figure="period"
+          data-usd={hidden ? undefined : (data.periodUsd ?? 'unknown')}
+        >
           <Amount value={usdText(data.periodUsd, copy)} hidden={hidden} />
         </p>
       </div>
@@ -193,7 +198,7 @@ function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; sear
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.key} data-key={row.key} data-usd={row.usd ?? 'unknown'}>
+                <tr key={row.key} data-key={row.key} data-usd={hidden ? undefined : (row.usd ?? 'unknown')}>
                   <th scope="row">{rowLabel(by, row.key, copy)}</th>
                   <td data-label={t('Pnl point total')} data-align="end">
                     <Amount value={usdText(row.usd, copy)} hidden={hidden} />

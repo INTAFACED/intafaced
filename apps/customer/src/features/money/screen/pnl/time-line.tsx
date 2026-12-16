@@ -234,6 +234,14 @@ export function TimeLine({
   const ends = useMemo(() => lineChart(points, LINE_W, LINE_H), [points]);
   const line = useMemo<TimePoint[]>(() => points.map((point) => ({ at: point.at, value: point.usd })), [points]);
   const usd = (value: string) => (signed ? num.moneyChange(value) : num.money(value));
+  if (hidden)
+    return (
+      <figure className="app-pnl-plot" aria-label={label} data-hidden="true">
+        <p className="app-pline">
+          <Amount value="" hidden />
+        </p>
+      </figure>
+    );
   return (
     <AppTimeLine
       label={label}
