@@ -6,11 +6,7 @@ import type { CoinAccount } from './coin-account';
 import { YourPosition } from './YourCoin';
 import type { Holding } from './deps';
 
-vi.mock('./deps', async (load) => ({
-  ...(await load<typeof import('./deps')>()),
-  useFills: () => ({ status: 'empty' }),
-  useLotBook: () => ({ status: 'empty' }),
-}));
+import { TestSessionProvider } from '../../session';
 
 const position: CoinAccount['positions'][number] = {
   symbol: 'BTC-PERP',
@@ -54,10 +50,10 @@ const spot: Holding = {
 function panels(positions: CoinAccount['positions'], fills: CoinAccount['fills'], holding: Holding | null) {
   const account = { status: 'ready' as const, data: { wallets: 1, positions, fills, held: null } };
   return renderToStaticMarkup(
-    <>
+    <TestSessionProvider value={{ userId: 'coin-user', api: {} }}>
       <YourPosition asset="BTC" account={account} holding={holding} />
       <CoinActivity name="Bitcoin" asset="BTC" account={account} own={false} />
-    </>,
+    </TestSessionProvider>,
   );
 }
 
