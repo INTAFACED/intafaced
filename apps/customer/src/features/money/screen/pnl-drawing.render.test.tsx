@@ -341,7 +341,6 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     };
     reads.value = { status: 'ready', data: valueTime };
 
-    // Positive net totals + mixed positive & negative rows while hidden
     reads.book = { status: 'ready', data: mixedBook };
     reads.perps = gainPerps;
     reads.pnlTime = { status: 'ready', data: makePnlTime('1776.6') };
@@ -366,7 +365,6 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     expect(maskedGainHtml).not.toContain('0.1 BTC');
     expect(maskedGainHtml).not.toContain('0.75 ·');
 
-    // Negative net totals (loss-only) while hidden
     reads.book = { status: 'empty' };
     reads.perps = lossPerps;
     reads.pnlTime = { status: 'ready', data: makePnlTime('-232.65') };
@@ -383,7 +381,6 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     expect(maskedLossHtml).not.toContain('88.4');
     expect(maskedLossHtml).not.toContain('232.65');
 
-    // Unmasked: both positive and negative signs, trend classes, charts, and data-* attributes restore cleanly
     savePreferences({ hideBalances: false });
     reads.book = { status: 'ready', data: mixedBook };
     reads.perps = gainPerps;
