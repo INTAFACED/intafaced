@@ -52,7 +52,7 @@ export function WhereTiles({
 }) {
   const walletMissing = wallet.data?.ok ? wallet.data.unread : [];
   const walletUnknown = wallet.data?.ok && wallet.data.rows.length === 0 && walletMissing.length > 0;
-  const outgoing = useMemo(() => pendingWithdrawals(withdrawals.data), [withdrawals.data]);
+  const outgoing = useMemo(() => pendingWithdrawals(withdrawals), [withdrawals]);
   const tiles = useMemo(() => {
     const out = outgoing.map((w) => ({ asset: w.asset, amount: w.amount }));
     const prices = new Map<string, string>();
@@ -61,20 +61,22 @@ export function WhereTiles({
       venue: venue.data?.rows ?? null,
       wallet: wallet.data?.ok && !walletUnknown ? wallet.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) : null,
       partner: partner.state === 'none' ? 'none' : partner.state === 'read' ? partner.rows : null,
-      moving:
-        deposits.status === 'ready'
+      moving: withdrawals.failure
+        ? null
+        : deposits.status === 'ready'
           ? [...deposits.data.value.filter((d) => d.status === 'confirming').map((d) => ({ asset: d.asset, amount: d.amount })), ...out]
           : out.length > 0
             ? out
             : null,
       priceOf: (asset) => prices.get(asset) ?? null,
     });
-  }, [standing, venue.data, wallet.data, walletUnknown, partner, deposits, outgoing]);
+  }, [standing, venue.data, wallet.data, walletUnknown, partner, deposits, outgoing, withdrawals.failure]);
 
+  const readingPrices = standing.reading && !standing.prices;
   const reading = {
-    withdrawable: (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
-    locked: !venue.data && !venue.failure,
-    moving: deposits.status === 'loading' && outgoing.length === 0,
+    withdrawable: readingPrices || (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
+    locked: readingPrices || (!venue.data && !venue.failure),
+    moving: readingPrices || (!withdrawals.data && !withdrawals.failure) || (deposits.status === 'loading' && outgoing.length === 0),
   };
   const free = [
     ...new Set([
@@ -171,7 +173,7 @@ function TileFace({
   t: T;
 }) {
   const hasFigure = !reading && tile.known && tile.any && tile.valueUsd !== null;
-  const value = hasFigure ? <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} /> : null;
+  const value = hidden || hasFigure ? <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} /> : null;
   const meta =
     reading || !tile.known
       ? reading
@@ -187,7 +189,7 @@ function TileFace({
       data-value-usd={hidden ? undefined : (tile.valueUsd ?? '')}
       label={t(TILE_TITLE[id])}
       value={value}
-      note={meta}
+      note={hidden ? undefined : meta}
     />
   );
 }

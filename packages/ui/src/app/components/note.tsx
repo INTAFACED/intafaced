@@ -46,9 +46,13 @@ export function Fail({ name, sub, action, icon = 'alert' }: { name: ReactNode; s
   );
 }
 
-export function Skel({ rows = 3, label = 'Loading' }: { rows?: number; label?: string }) {
+export function Skel({ rows = 3, label = 'Loading', still = false }: { rows?: number; label?: string; still?: boolean }) {
   return (
-    <ul className="app-skel" aria-busy="true" aria-label={label}>
+    <ul
+      className={still ? 'app-skel app-skel--still' : 'app-skel'}
+      aria-busy={still ? undefined : 'true'}
+      aria-label={still ? undefined : label}
+    >
       {Array.from({ length: rows }, (_, i) => (
         <li key={i} aria-hidden="true">
           <span className="app-skel__lead" />

@@ -31,10 +31,12 @@ const PRICE = /^\d+(\.\d+)?$/;
 
 function BasisForm({
   lot,
+  hidden,
   onSave,
   copy,
 }: {
   lot: LotBookLot;
+  hidden: boolean;
   onSave: (input: { pricePerUnit: string; date: string; sourceNote: string }) => Promise<BasisOutcome>;
   copy: Copy;
 }) {
@@ -70,7 +72,9 @@ function BasisForm({
     >
       <p className="app-pline">{t('Basis our record')}</p>
       {lot.valuedAt !== null ? (
-        <p className="app-pline">{t('Basis arrival hint', { value: `${lot.valuedAt.usd}`, market: lot.valuedAt.market })}</p>
+        <p className="app-pline">
+          {t('Basis arrival hint', { value: hidden ? '••••' : `${lot.valuedAt.usd}`, market: lot.valuedAt.market })}
+        </p>
       ) : null}
       <div className="app-pnl-row">
         <Fields>
@@ -171,7 +175,7 @@ export function MissingCost({
               ))}
               {lot ? (
                 open === lot.id ? (
-                  <BasisForm lot={lot} copy={copy} onSave={(input) => onSave({ lotId: lot.id, ...input })} />
+                  <BasisForm lot={lot} hidden={hidden} copy={copy} onSave={(input) => onSave({ lotId: lot.id, ...input })} />
                 ) : (
                   <div className="app-pnl-row">
                     <Key variant="line" onClick={() => setOpen(lot.id)}>

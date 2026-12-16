@@ -1,9 +1,10 @@
+import { venueSpark, MarketSpark } from '../../../../shared/MarketSpark';
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
-import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, Sparkline, type SortState } from '@intafaced/ui/app';
+import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, type SortState } from '@intafaced/ui/app';
 import { num } from '../../../../data/figures';
 import { assetName, marketsCopy } from './copy';
 import { direction, isHiddenPath, navigate, type Decimal, type MarketData } from './deps';
-import { useDayLines, withDayRange } from './day-lines';
+import { useDayLines, withDayRange, type DayLines } from './day-lines';
 import { Pct } from './parts';
 import {
   displayName,
@@ -51,7 +52,7 @@ function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteCo
 }
 
 const EMPTY: Record<string, Decimal[]> = {};
-const SparkContext = createContext<Record<string, Decimal[]>>(EMPTY);
+const SparkContext = createContext<Pick<DayLines, 'lines' | 'days'>>({ lines: EMPTY, days: {} });
 
 type Tone = 'up' | 'down' | 'neutral';
 
@@ -119,11 +120,12 @@ function ListingState({ market }: { market: MarketData }) {
 
 function SparkCell({ symbol, label, trend }: { symbol: string; label: string; trend: ReturnType<typeof direction> }) {
   const { t } = marketsCopy.useCopy();
-  const values = useContext(SparkContext)[symbol] ?? [];
+  const { lines, days } = useContext(SparkContext);
+  const values = lines[symbol] ?? [];
   if (values.length < 2) return <span className="app-sr">{t('No price history')}</span>;
   return (
     <span role="img" aria-label={label}>
-      <Sparkline points={values} trend={trend === 'up' ? 'gain' : trend === 'down' ? 'loss' : 'flat'} />
+      <MarketSpark {...venueSpark(days[symbol])} points={values} trend={trend === 'up' ? 'gain' : trend === 'down' ? 'loss' : 'flat'} />
     </span>
   );
 }
@@ -478,7 +480,7 @@ export function MarketsList({
   const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market) && entry.market.listing !== 'delisted');
 
   return (
-    <SparkContext.Provider value={lines}>
+    <SparkContext.Provider value={{ lines, days }}>
       <GridTable
         caption={label}
         columns={columns}

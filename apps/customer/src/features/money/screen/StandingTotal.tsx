@@ -130,7 +130,11 @@ export function StandingTotal({
   const lines = (
     <>
       {totalUsd === null ? null : <TotalAsOf standing={standing} t={t} asOfText={asOfText} />}
-      <p data-testid="standing-prices" className="lt-hint" data-state={pricesFailed ? 'failed' : prices ? 'published' : 'unpublished'}>
+      <p
+        data-testid="standing-prices"
+        className="lt-hint"
+        data-state={standing.reading ? 'reading' : pricesFailed ? 'failed' : prices ? 'published' : 'unpublished'}
+      >
         {standing.reading ? (
           t('Part reading')
         ) : pricesFailed ? (

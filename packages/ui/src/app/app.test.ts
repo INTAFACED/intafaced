@@ -181,4 +181,34 @@ describe('the 3:1 control edge (issue 15637)', () => {
     );
     expect(centsRule).toContain('color: var(--app-cents-tone);');
   });
+
+  // Catches: sheet entrance fading from opacity: 0 (revealing sharp background text), solid focus sheets losing opaque backing,
+  // dialog[open] leaving background primary keys bright, APP new-wallet link dropping below 44px, or hero scroll-chips clipping pseudo hits.
+  it('holds sheet entrance opacity, solid focus-sheet backing, dialog[open] primary quietening, 44px APP wallet link, and unclipped hero scroll chips', () => {
+    const rawParts = read('./components/parts.css');
+    const rawCollection = read('./components/collection.css');
+    const rawShared = read('./components/parts-shared.css');
+
+    const rise = rawParts.slice(
+      rawParts.indexOf('@keyframes app-rise {'),
+      rawParts.indexOf('}\n}', rawParts.indexOf('@keyframes app-rise {')) + 3,
+    );
+    const riseCentre = rawParts.slice(
+      rawParts.indexOf('@keyframes app-rise-centre {'),
+      rawParts.indexOf('}\n  }', rawParts.indexOf('@keyframes app-rise-centre {')) + 4,
+    );
+    expect(rise).toContain('translateY(8px)');
+    expect(rise).not.toContain('opacity');
+    expect(riseCentre).toContain('translate(-50%, calc(-50% + 8px))');
+    expect(riseCentre).not.toContain('opacity');
+
+    expect(rawCollection).toContain(".app-canvas [data-focus-sheet='v2-solid'] .app-sheet[role='dialog']");
+    expect(rawCollection).toContain('background: var(--app-glass-film), var(--app-e3);');
+    expect(rawCollection).toContain('backdrop-filter: var(--app-frost);');
+
+    expect(rawParts).toContain(':root:has(dialog[open]) .app-key--lime:not(dialog[open] .app-key--lime)');
+    expect(rawShared).toContain("[data-system='app']:not(.app-bare) a[data-testid='venue-wallet-make']");
+    expect(rawShared).toContain('.app-heropanel .app-chips.app-chips--scroll');
+    expect(rawShared).toContain('.app-skel--still :is(.app-skel__lead, .app-skel__bar, .app-skel__end)');
+  });
 });

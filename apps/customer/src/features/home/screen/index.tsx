@@ -35,6 +35,7 @@ import {
   StandingScope,
   StandingSpendable,
   useHomeSpendable,
+  useHomeValuationUnavailable,
   useHomeStanding,
   useHomeStart,
   useLaunchVenue,
@@ -107,6 +108,8 @@ function ChangeLine({
 
 function StandingChange({ hidden }: { hidden: boolean }) {
   const { t } = commandCopy.useCopy();
+  const home = homeCopy.useCopy();
+  const { timeZone } = usePreferences();
   const standing = useHomeStanding();
   const valuation = standing?.valuation ?? null;
   if (!standing || standing.totalUsd === null) return null;
@@ -116,7 +119,19 @@ function StandingChange({ hidden }: { hidden: boolean }) {
         <span className="app-balance__when">{t('Change not known')}</span>
       </p>
     );
-  return <ChangeLine testId="home-change" usd={valuation.change24hUsd} pct={valuation.change24hPct} when={t('today')} hidden={hidden} />;
+  return (
+    <ChangeLine
+      testId="home-change"
+      usd={valuation.change24hUsd}
+      pct={valuation.change24hPct}
+      when={
+        valuation.windowStart == null
+          ? home.t('Price moves 24h')
+          : home.t('Since {time}', { time: clockTime(valuation.windowStart, timeZone) })
+      }
+      hidden={hidden}
+    />
+  );
 }
 
 function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfolio>; hidden: boolean; drawn: DrawnFace }) {
@@ -176,7 +191,7 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
           testId="home-change"
           usd={data.change24hUsd}
           pct={data.change24hPct}
-          when={since !== null ? t('Since {time}', { time: clockTime(since, timeZone) }) : command.t('today')}
+          when={since !== null ? t('Since {time}', { time: clockTime(since, timeZone) }) : t('Price moves 24h')}
           hidden={hidden}
         />
       ) : null}
@@ -202,6 +217,8 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
   const { t } = commandCopy.useCopy();
   const standing = useHomeStanding();
   const spendable = useHomeSpendable();
+  const valuationUnavailable = useHomeValuationUnavailable();
+  const home = homeCopy.useCopy();
   if (!standing) return null;
   const items = (['wallet', 'venue'] as const).flatMap((id) => {
     const part = standing.parts.find((p) => p.id === id);
@@ -236,8 +253,18 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
         figure
       ) : (
         <AreaKey testId="home-spendable" onPress={onSpendable}>
-          <span data-sr-only="">{t('Spendable now')} </span>
           {figure}
+        </AreaKey>
+      ),
+    });
+  } else if (valuationUnavailable) {
+    items.push({
+      label: t('Spendable now'),
+      value: hidden ? (
+        <span className="app-t2">••••</span>
+      ) : (
+        <AreaKey testId="home-spendable" onPress={onSpendable}>
+          <span className="app-t2">{home.t('View sources')}</span>
         </AreaKey>
       ),
     });

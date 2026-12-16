@@ -84,6 +84,31 @@ describe('Home ValueChart 1-point funded baseline', () => {
     const masked = renderToString(<ValueChartView range="1D" hidden value={value} />);
     expect(masked).not.toMatch(/aria-valuetext|33\.12|25\.00|data-line=/);
   });
+  // Catches: irregular readings drawn at equal distances and a sub-cent gain disappearing into two identical rounded labels.
+  it('positions readings by time and preserves sub-cent differences on the scale', () => {
+    const value = homeValueOf({
+      range: '1D',
+      bank: {
+        status: 'ready',
+        data: {
+          points: [
+            { at: AT, valueUsd: '25.001' },
+            { at: '2026-12-14T11:15:00.000Z', valueUsd: '25.002' },
+            { at: NOW.toISOString(), valueUsd: '25.003' },
+          ],
+        },
+      },
+      owner: null,
+      history: {},
+      whole: undefined,
+      now: NOW,
+    });
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(<ValueChartView range="1D" hidden={false} value={value} />);
+    expect(host.querySelector('[data-line]')?.getAttribute('d')).toBe('M0 92L250 50L1000 8');
+    expect(Array.from(host.querySelectorAll('.app-scale__values span'), (s) => s.textContent)).toEqual(['$25.003', '$25.001']);
+    expect(host.querySelector('[role="slider"]')?.getAttribute('aria-valuetext')).toContain('$25.003');
+  });
   it('shows a level close without a gain or loss signal', () => {
     const value = homeValueOf({
       range: '1D',
@@ -119,5 +144,58 @@ describe('Home ValueChart 1-point funded baseline', () => {
     const html = renderToString(<ValueChartView range="1D" hidden={false} value={value} />);
     expect(html).toContain('data-testid="home-value-empty"');
     expect(html).not.toContain('data-testid="home-value-chart"');
+  });
+
+  // Catches: painting a deposit as earned profit, ignoring fees, or assuming a missing price or unproven opening is zero.
+  it('uses the selected range opening only when the bank reconciles performance net of fees with no transfers', () => {
+    const bridge = {
+      openingUsd: '100',
+      closingUsd: '109',
+      depositsUsd: '0',
+      withdrawalsUsd: '0',
+      otherFlowsUsd: '0',
+      marketMoveUsd: '10',
+      feesUsd: '1',
+      missing: [],
+    };
+    const draw = (changes: Partial<typeof bridge>, end = '109', middle: string | null = '100') => {
+      const value = homeValueOf({
+        range: '1D',
+        bank: {
+          status: 'ready',
+          data: {
+            points: [
+              { at: AT, valueUsd: '100' },
+              { at: '2026-12-14T11:30:00.000Z', valueUsd: middle },
+              { at: NOW.toISOString(), valueUsd: end },
+            ],
+            bridge: { ...bridge, ...changes },
+          },
+        },
+        owner: null,
+        history: {},
+        whole: undefined,
+        now: NOW,
+      });
+      return renderToString(<ValueChartView value={value} range="1D" hidden={false} />);
+    };
+    const gain = draw({});
+    expect(gain).toContain('app-scale__wedge app-gain');
+    expect(gain).toContain('app-scale__close app-gain');
+    expect(gain).toContain('Balance change +$9.00');
+    const spike = draw({}, '109', '5000');
+    expect(spike).toContain('app-scale__close app-gain');
+    expect(spike.match(/<svg[^>]*>.*?<\/svg>/g)?.join('')).not.toMatch(/class="app-gain"|stroke="var\(--app-gain\)"/);
+    expect(draw({ closingUsd: '99', marketMoveUsd: '0' }, '99')).toContain('app-scale__wedge app-down');
+    for (const html of [
+      draw({ depositsUsd: '9', marketMoveUsd: '1' }),
+      draw({ depositsUsd: '100', withdrawalsUsd: '100' }),
+      draw({ otherFlowsUsd: '9', marketMoveUsd: '1' }),
+      draw({ feesUsd: '0' }),
+      draw({ openingUsd: '101', marketMoveUsd: '9' }),
+      draw({}, '109', null),
+      draw({ closingUsd: '100', marketMoveUsd: '1' }, '100'),
+    ])
+      expect(html).not.toMatch(/app-gain|app-down/);
   });
 });

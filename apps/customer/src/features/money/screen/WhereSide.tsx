@@ -53,7 +53,7 @@ function stagesOf(labels: readonly [string, string, string], current: number): r
 
 export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead; withdrawals: OutRead; t: T }) {
   const moving = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status === 'confirming') : [];
-  const outgoing = pendingWithdrawals(withdrawals.data);
+  const outgoing = pendingWithdrawals(withdrawals);
   const outSteps = [t('Moving out signed'), t('Moving out paying'), t('Moving out arrived')] as const;
   const recent = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status !== 'confirming').slice(0, 2) : [];
   const steps = [t('Moving signed'), t('Moving on chain'), t('Moving credited')] as const;
@@ -65,8 +65,8 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
       >
         {deposits.status === 'loading' ? <p className="app-pline">{t('Moving reading')}</p> : null}
         {deposits.status === 'failed' ? <Fail name={t('Moving unread')} /> : null}
-        {withdrawals.data === null && withdrawals.failure && deposits.status !== 'failed' ? <Fail name={t('Moving out unread')} /> : null}
-        {deposits.status === 'ready' && moving.length === 0 && outgoing.length === 0 ? (
+        {withdrawals.failure && deposits.status !== 'failed' ? <Fail name={t('Moving out unread')} /> : null}
+        {deposits.status === 'ready' && withdrawals.data && !withdrawals.failure && moving.length === 0 && outgoing.length === 0 ? (
           <p className="app-pline">{t('Moving none')}</p>
         ) : null}
         {recent.length > 0 ? (

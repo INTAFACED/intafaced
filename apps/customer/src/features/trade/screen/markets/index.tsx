@@ -192,7 +192,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
             name={refused.title}
             sub={
               <>
-                {refused.body} <code>{markets.code}</code>
+                {refused.body} {refused.reference && <code>{refused.reference}</code>}
               </>
             }
             action={
@@ -245,6 +245,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   })();
 
   const featured = marketsLoading ? <BoardSkeleton /> : <Board entries={boardEntries} mode="simple" />;
+  const tickersRefused = tickers.status === 'refused' ? refusalCopy(tickers.code) : null;
 
   return (
     <Frame
@@ -321,13 +322,13 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
               }
             />
           </div>
-        ) : tickers.status === 'refused' ? (
+        ) : tickersRefused ? (
           <div data-testid="mkt-notice">
             <Fail
               name={t('Couldn’t load prices')}
               sub={
                 <>
-                  {refusalCopy(tickers.code).title}. {refusalCopy(tickers.code).body} <code>{tickers.code}</code>
+                  {tickersRefused.title}. {tickersRefused.body} {tickersRefused.reference && <code>{tickersRefused.reference}</code>}
                 </>
               }
             />
@@ -364,14 +365,16 @@ function NotOffered() {
       <h2 id="mkt-not-offered" className="app-head app-sr">
         {t('Not offered here')}
       </h2>
-      <ul className="app-label app-t2">
-        <li data-testid="mkt-not-offered-equity">
-          <strong>{t('Tokenized equities')}</strong> {t('Not available: licence not named')}
-        </li>
-        <li data-testid="mkt-not-offered-rpi">
-          <strong>{t('Retail price improvement')}</strong> {t('Not available: priority class not specified')}
-        </li>
-      </ul>
+      <dl className="app-lines">
+        <div data-testid="mkt-not-offered-equity">
+          <dt>{t('Tokenized equities')}</dt>
+          <dd>{t('Not available: licence not named')}</dd>
+        </div>
+        <div data-testid="mkt-not-offered-rpi">
+          <dt>{t('Retail price improvement')}</dt>
+          <dd>{t('Not available: priority class not specified')}</dd>
+        </div>
+      </dl>
     </section>
   );
 }

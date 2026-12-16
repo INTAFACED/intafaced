@@ -54,7 +54,7 @@ export function spendableFrom(reads: {
     sourceFigure('partner', partner),
     sourceFigure(
       'venue',
-      venue.data
+      venue.data && !venue.failure
         ? { state: 'read', asOf: venue.data.asOf, rows: venue.data.rows.map((r) => ({ asset: r.asset, amount: r.withdrawable })) }
         : { state: venue.failure ? 'unread' : 'reading' },
     ),

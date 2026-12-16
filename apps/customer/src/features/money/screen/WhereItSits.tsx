@@ -466,7 +466,7 @@ function Read({
                   valued={part('venue')}
                   hidden={hideBalances}
                   t={t}
-                  change={<WhereHoldingsChange owner={owner} prices={prices} hidden={hideBalances} t={t} />}
+                  change={!hideBalances && venue.data ? <WhereHoldingsChange owner={owner} prices={prices} t={t} /> : null}
                 />
                 <Rows>
                   {venueDeskHref() && (
@@ -595,7 +595,7 @@ function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
 }
 
 function MovingLine({ deposits, standing, hidden, t }: { deposits: DepositsRead; standing: Standing; hidden: boolean; t: T }) {
-  if (deposits.status !== 'ready') return null;
+  if (hidden || deposits.status !== 'ready') return null;
   const moving = deposits.data.value.filter((d) => d.status === 'confirming');
   if (moving.length === 0) return null;
   const price = (asset: string) => {
@@ -711,15 +711,16 @@ function ValueCells({
   t: T;
 }) {
   const row = valued?.rows.find((r) => r.asset === asset && r.key === rowKey);
+  const pending = valued?.state === 'reading';
   return (
     <td data-label={t('Value')}>
       <span className="app-row__end">
         <span data-cell="value" className="app-row__value app-num">
-          {row?.valueUsd ? num.money(row.valueUsd) : t('No price published')}
+          {row?.valueUsd ? num.money(row.valueUsd) : pending ? t('Reading') : t('No price published')}
         </span>
         <span className="app-row__note">
           <span data-cell="price" title={t('Price')}>
-            {row?.priceUsd ? num.priceUsd(row.priceUsd) : t('No price published')}
+            {row?.priceUsd ? num.priceUsd(row.priceUsd) : pending ? t('Reading') : t('No price published')}
           </span>
           {' · '}
           <span data-cell="share" title={t('Share')}>

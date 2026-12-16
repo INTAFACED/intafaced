@@ -52,7 +52,6 @@ const messages = {
   All: 'All',
   'Net worth': 'Net worth',
   'How this is worked out': 'How this is worked out',
-  today: 'today',
   'Change not known': 'Change unavailable.',
   'Your next step': 'Your next step',
   Later: 'Later',

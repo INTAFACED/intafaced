@@ -510,18 +510,47 @@
   margin-block-start: var(--app-sp-1);
 }
 .app-pnl-scroll {
+  background:
+    linear-gradient(to right, var(--app-e1) 50%, transparent) left center / var(--app-sp-6) 100% local,
+    linear-gradient(to left, var(--app-e1) 50%, transparent) right center / var(--app-sp-6) 100% local,
+    linear-gradient(to right, var(--app-line-2), transparent) left center / var(--app-sp-3) 100% scroll,
+    linear-gradient(to left, var(--app-line-2), transparent) right center / var(--app-sp-3) 100% scroll;
+  background-repeat: no-repeat;
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
   padding-block-end: var(--app-sp-2);
+}
+.app-pnl-scroll:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: calc(-1 * var(--app-focus-gap));
 }
 .app-pnl-scroll .app-table tbody tr {
   cursor: default;
+}
+.app-pnl-scroll .app-table thead th {
+  white-space: normal;
+  padding-block: var(--app-sp-2);
 }
 .app-pnl-scroll .app-table th[scope='row'] {
   text-align: start;
   font-size: var(--app-t-body);
   color: var(--app-text-1);
+  padding-block: var(--app-sp-2);
   padding-inline-start: var(--app-pad);
   border-block-start: var(--app-hairline) solid var(--app-line);
+  white-space: normal;
+}
+.app-pnl-scroll .app-table th[scope='row'] .app-t2 {
+  display: block;
+}
+.app-pnl-scroll .app-table td {
+  padding-block: var(--app-sp-2);
+}
+.app-pnl-scroll .app-table td[data-col='account'],
+.app-pnl-scroll .app-table td[data-col='arrival'],
+.app-pnl-scroll .app-table td[data-col='method'] {
+  white-space: normal;
 }
 .app-pnl-scroll .app-table .app-t2 {
   font-size: var(--app-t-label);
@@ -539,6 +568,15 @@
 .app-pnlhero .app-balance .app-hero {
   margin: 0;
 }
+.app-pnlhero__reason {
+  margin: 0;
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-head);
+  color: var(--app-text-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .app-pnlhero__notes {
   grid-column: 1 / -1;
   display: grid;
@@ -548,14 +586,13 @@
   align-items: center;
   gap: var(--app-sp-1);
 }
-.app-pnlhero .app-figs dt .app-key {
-  min-block-size: 0;
-  block-size: auto;
-  padding: 0;
-  color: var(--app-text-3);
+.app-pnlhero .app-figs dt .app-key--info {
+  flex: none;
+  z-index: 1;
 }
 /* a chart drawn inside a panel: the line inside its padding, its ends and range under it */
 .app-pnl-plot {
+  min-inline-size: 0;
   padding: var(--app-sp-4) var(--app-pad) var(--app-sp-2);
   margin: 0;
 }
@@ -573,6 +610,7 @@
   display: none;
 }
 .app-pnl-plot figcaption {
+  overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -581,6 +619,15 @@
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
   color: var(--app-text-3);
+}
+.app-pnl-bounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-1) var(--app-sp-3);
+  min-inline-size: 0;
+}
+.app-pnl-bounds .app-num {
+  white-space: normal;
 }
 .app-pnl-plot > .app-pline {
   padding: var(--app-sp-3) 0;
