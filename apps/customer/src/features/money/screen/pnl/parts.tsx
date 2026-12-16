@@ -78,7 +78,7 @@ export function Card({
 
 export function TableBox({ label, children }: { label?: string; children: ReactNode }) {
   return (
-    <div className="app-pnl-scroll" role={label ? 'region' : undefined} aria-label={label} tabIndex={0}>
+    <div className="app-pnl-scroll" role={label ? 'group' : undefined} aria-label={label} tabIndex={0}>
       {children}
     </div>
   );

@@ -12,6 +12,12 @@ import type { PnlOverTime } from './pnl-time-model';
 import type { BankValueOverTime } from './value-time-model';
 import Pnl from './pnl/Pnl';
 
+function expectTableGroup(html: string, label: string) {
+  expect(html.split(`<section data-testid="money-card" class="app-panel" aria-label="${label}"`)).toHaveLength(2);
+  expect(html).not.toContain(`role="region" aria-label="${label}"`);
+  expect(html).toContain(`class="app-pnl-scroll" role="group" aria-label="${label}" tabindex="0"`);
+}
+
 const OWNER = '0x1111111111111111111111111111111111111111';
 const LOADING = { status: 'loading' as const };
 const reads: { book: unknown; pnlTime: unknown; value: unknown; tickers: unknown; perps: PerpRead } = {
@@ -163,8 +169,8 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
   });
 
   // Catches: nonnumeric ResultHero clipping inside giant app-hero nowrap text, TipKey shrinking below 44px as quiet key,
-  // or P&L scroll tables missing keyboard focus/region semantics; types allow all of these class names.
-  it('uses wrapping reason type for nonnumeric ResultHero, info variant for TipKey, and keyboard-focusable table regions', () => {
+  // or a duplicate region inside a P&L panel making its controls ambiguous to keyboard and screen-reader users.
+  it('uses wrapping reason type for nonnumeric ResultHero, info variant for TipKey, and one region per panel with a focusable table group', () => {
     reads.perps = { status: 'none' };
     reads.book = {
       status: 'ready',
@@ -180,8 +186,8 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     expect(unknownHtml).not.toMatch(/class="app-hero app-num"[^>]*data-figure="view"/);
     const tips = unknownHtml.match(/class="app-key app-key--quiet app-key--info"[^>]*data-testid="if-tip"/g) ?? [];
     expect(tips).toHaveLength(2);
-    expect(unknownHtml).toContain('class="app-pnl-scroll" role="region" aria-label="Open positions" tabindex="0"');
-    expect(unknownHtml).toContain('class="app-pnl-scroll" role="region" aria-label="Lots" tabindex="0"');
+    expectTableGroup(unknownHtml, 'Open positions');
+    expectTableGroup(unknownHtml, 'Lots');
 
     reads.book = { status: 'empty' };
     reads.perps = TRADING;
@@ -346,6 +352,7 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     reads.pnlTime = { status: 'ready', data: makePnlTime('1776.6') };
     savePreferences({ hideBalances: true });
     const maskedGainHtml = page();
+    expectTableGroup(maskedGainHtml, 'Sales');
 
     expect(maskedGainHtml).toMatch(/<figure[^>]*class="app-pnl-plot"[^>]*data-hidden="true"/);
     expect(maskedGainHtml).not.toContain('app-gain');
