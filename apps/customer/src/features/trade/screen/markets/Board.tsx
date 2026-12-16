@@ -1,4 +1,4 @@
-import { MarketSpark, marketDirection } from '../../../../shared/MarketSpark';
+import { venueSpark, MarketSpark, marketDirection } from '../../../../shared/MarketSpark';
 import { useMemo, useState } from 'react';
 import { HistoryChart } from '../../../../shared/HistoryChart';
 import { ChipGroup, Coin, Figures, Key, Ledger, Row, Skel, Tag } from '@intafaced/ui/app';
@@ -78,7 +78,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
                     series.length > 1 ? (
                       <span role="img" aria-label={t('{pair}, last 24 hours', { pair: displayName(entry) })}>
                         <MarketSpark
-                          times={days[entry.market.symbol]?.opensAt?.map((v) => Date.parse(v))}
+                          {...venueSpark(days[entry.market.symbol])}
                           points={series}
                           trend={dir === 'up' ? 'gain' : dir === 'down' ? 'loss' : 'flat'}
                         />

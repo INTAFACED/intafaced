@@ -466,7 +466,7 @@ function Read({
                   valued={part('venue')}
                   hidden={hideBalances}
                   t={t}
-                  change={<WhereHoldingsChange owner={owner} prices={prices} hidden={hideBalances} t={t} />}
+                  change={!hideBalances && venue.data ? <WhereHoldingsChange owner={owner} prices={prices} t={t} /> : null}
                 />
                 <Rows>
                   {venueDeskHref() && (
@@ -595,7 +595,7 @@ function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
 }
 
 function MovingLine({ deposits, standing, hidden, t }: { deposits: DepositsRead; standing: Standing; hidden: boolean; t: T }) {
-  if (deposits.status !== 'ready') return null;
+  if (hidden || deposits.status !== 'ready') return null;
   const moving = deposits.data.value.filter((d) => d.status === 'confirming');
   if (moving.length === 0) return null;
   const price = (asset: string) => {

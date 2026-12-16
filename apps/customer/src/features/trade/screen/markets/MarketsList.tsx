@@ -1,4 +1,4 @@
-import { MarketSpark } from '../../../../shared/MarketSpark';
+import { venueSpark, MarketSpark } from '../../../../shared/MarketSpark';
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, type SortState } from '@intafaced/ui/app';
 import { num } from '../../../../data/figures';
@@ -125,11 +125,7 @@ function SparkCell({ symbol, label, trend }: { symbol: string; label: string; tr
   if (values.length < 2) return <span className="app-sr">{t('No price history')}</span>;
   return (
     <span role="img" aria-label={label}>
-      <MarketSpark
-        times={days[symbol]?.opensAt?.map((v) => Date.parse(v))}
-        points={values}
-        trend={trend === 'up' ? 'gain' : trend === 'down' ? 'loss' : 'flat'}
-      />
+      <MarketSpark {...venueSpark(days[symbol])} points={values} trend={trend === 'up' ? 'gain' : trend === 'down' ? 'loss' : 'flat'} />
     </span>
   );
 }

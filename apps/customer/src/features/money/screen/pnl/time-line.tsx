@@ -108,7 +108,7 @@ export function TimeLine({
   const usd = (value: string) => (signed ? num.moneyChange(value) : num.money(value));
   if (hidden)
     return (
-      <figure className="app-pnl-plot" aria-label={label}>
+      <figure className="app-pnl-plot" aria-label={label} data-hidden="true">
         <Amount value="" hidden />
       </figure>
     );
@@ -120,14 +120,20 @@ export function TimeLine({
         </p>
       </figure>
     );
+  const sameLabel = ends.low !== ends.high && usd(ends.low) === usd(ends.high);
+  const bound = (v: string) => (sameLabel ? num.historyMoney(v, signed) : usd(v));
   return (
     <figure className="app-pnl-plot">
       <HistoryChart interval={historySteps[interval]} points={line} kind={signed ? 'pnl' : 'balance'} chart={id} label={label} />
       <figcaption>
         <span>{stamp(from, timeZone)}</span>
-        <span className="app-num">
-          {t('Pnl chart low')} <Amount value={usd(ends.low)} hidden={hidden} /> · {t('Pnl chart high')}{' '}
-          <Amount value={usd(ends.high)} hidden={hidden} />
+        <span className="app-pnl-bounds">
+          <span className="app-num">
+            {t('Pnl chart low')} <Amount value={bound(ends.low)} hidden={hidden} />
+          </span>
+          <span className="app-num">
+            {t('Pnl chart high')} <Amount value={bound(ends.high)} hidden={hidden} />
+          </span>
         </span>
         <span>{stamp(to, timeZone)}</span>
       </figcaption>

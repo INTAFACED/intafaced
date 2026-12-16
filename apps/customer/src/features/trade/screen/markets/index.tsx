@@ -192,7 +192,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
             name={refused.title}
             sub={
               <>
-                {refused.body} <code>{markets.code}</code>
+                {refused.body} {refused.reference && <code>{refused.reference}</code>}
               </>
             }
             action={
@@ -245,6 +245,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   })();
 
   const featured = marketsLoading ? <BoardSkeleton /> : <Board entries={boardEntries} mode="simple" />;
+  const tickersRefused = tickers.status === 'refused' ? refusalCopy(tickers.code) : null;
 
   return (
     <Frame
@@ -321,13 +322,13 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
               }
             />
           </div>
-        ) : tickers.status === 'refused' ? (
+        ) : tickersRefused ? (
           <div data-testid="mkt-notice">
             <Fail
               name={t('Couldn’t load prices')}
               sub={
                 <>
-                  {refusalCopy(tickers.code).title}. {refusalCopy(tickers.code).body} <code>{tickers.code}</code>
+                  {tickersRefused.title}. {tickersRefused.body} {tickersRefused.reference && <code>{tickersRefused.reference}</code>}
                 </>
               }
             />

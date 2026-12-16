@@ -23,6 +23,7 @@ export function HoldingsChange({ hidden }: { hidden: boolean }) {
   const [key, setKey] = useState<ChangeRangeKey>('7d');
   const result = useHoldingsChange(CHANGE_RANGES.find((range) => range.key === key)!.hours);
 
+  if (hidden) return null;
   let body;
   if (result.status === 'loading') body = <Skel rows={2} />;
   else if (result.status === 'error')

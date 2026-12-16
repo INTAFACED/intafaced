@@ -190,7 +190,7 @@ export function PositionsPreview() {
   const { t } = commandCopy.useCopy();
   return (
     <HomePanel id="home-open-title" testId="home-open" title={t('Positions')}>
-      <EmptyPreview preview={<Skel rows={3} label={t('Positions')} />} words={t('Positions preview')} />
+      <EmptyPreview preview={<Skel rows={3} still />} words={t('Positions preview')} />
     </HomePanel>
   );
 }

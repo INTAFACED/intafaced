@@ -1,3 +1,4 @@
+import type { BankValueBridge } from '@intafaced/contracts/bank-value-history';
 import { useMemo, useState } from 'react';
 import { HistoryChart, historySteps } from '../../../shared/HistoryChart';
 import { Chart, ChipGroup, Fail, Note } from '@intafaced/ui/app';
@@ -8,7 +9,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import { axisTime, dayTime } from './clock';
-import { dec, num } from './deps';
+import { dec, num, str } from './deps';
 import { Shown } from './app-parts';
 import { useHomeOwner, useHomeStanding } from './HomeStanding';
 
@@ -29,9 +30,23 @@ export type HomeValue = {
   state: 'reading' | 'down' | 'connect' | 'empty' | 'drawn';
   own: boolean;
   interval?: number;
+  rangeChange?: string;
   threeMonths: boolean;
   points: readonly Point[];
 };
+
+function rangeChange(points: readonly Point[], bridge?: BankValueBridge) {
+  if (!bridge || bridge.missing.length || points.length < 2 || points.some((p) => p.value === null)) return undefined;
+  if ([bridge.depositsUsd, bridge.withdrawalsUsd, bridge.otherFlowsUsd].some((amount) => dec(amount) !== 0n)) return undefined;
+  const opening = dec(bridge.openingUsd);
+  const closing = dec(bridge.closingUsd);
+  const move = dec(bridge.marketMoveUsd);
+  const fees = dec(bridge.feesUsd);
+  if (opening === null || closing === null || move === null || fees === null || fees < 0n) return undefined;
+  if (opening !== dec(points[0]?.value) || closing !== dec(points.at(-1)?.value)) return undefined;
+  if (closing - opening !== move - fees || closing === opening) return undefined;
+  return str(closing - opening);
+}
 
 function funded(points: readonly Point[]): readonly Point[] {
   return points.some((p) => p.value === null || (dec(p.value) ?? 0n) !== 0n) ? points : [];
@@ -43,7 +58,14 @@ export function homeValueOf(input: {
   range: RangeKey;
   bank:
     | { status: 'loading' }
-    | { status: 'ready'; data: { interval?: keyof typeof historySteps; points: readonly { at: string; valueUsd: string | null }[] } }
+    | {
+        status: 'ready';
+        data: {
+          bridge?: BankValueBridge;
+          interval?: keyof typeof historySteps;
+          points: readonly { at: string; valueUsd: string | null }[];
+        };
+      }
     | { status: 'error' }
     | { status: 'refused'; code?: string | null }
     | { status: 'empty' };
@@ -61,6 +83,7 @@ export function homeValueOf(input: {
       own: false,
       threeMonths: true,
       points: banked,
+      rangeChange: bank.status === 'ready' ? rangeChange(banked, bank.data.bridge) : undefined,
       interval: bank.status === 'ready' && bank.data.interval ? historySteps[bank.data.interval] : undefined,
     };
   if (owner === null) {
@@ -151,6 +174,7 @@ export function ValueChartView({ range, hidden, value }: { range: RangeKey; hidd
       ) : (
         <HistoryChart
           kind="balance"
+          rangeChange={value.rangeChange}
           interval={value.interval}
           points={points.map((p) => ({
             value: p.value,
@@ -173,7 +197,7 @@ export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean
   const { t } = homeCopy.useCopy();
   return (
     <>
-      {!hidden && value.state === 'drawn' && !value.own && standing?.totalUsd == null && (
+      {!hidden && value.state === 'drawn' && !value.own && !standing?.reading && standing?.totalUsd == null && (
         <p className="app-label app-t2">{t(standing ? 'Balance history only' : 'Recorded balances')}</p>
       )}
       <ValueChartView range={range} hidden={hidden} value={value} />

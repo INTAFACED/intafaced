@@ -111,7 +111,7 @@ export default function PayYourself({
   const venueRows = venueSnapshot?.rows ?? [];
   const parts = spendableFrom({ partner, venue: { data: venueSnapshot, failure: venue.failure }, wallet: walletRead });
   const someRead = parts.parts.some((part) => part.state === 'read');
-  const s = summary.data;
+  const s = summary.failure ? null : summary.data;
   const realised = s && !('unread' in s.realised) ? s.realised : null;
   const shownAmount = amount ?? (realised && /[1-9]/.test(realised.amount) && !realised.amount.startsWith('-') ? realised.amount : '');
 

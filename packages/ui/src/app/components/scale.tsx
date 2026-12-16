@@ -34,6 +34,7 @@ export interface ScaleProps {
   exact: (value: string) => string;
   interval?: number;
   baseline?: string | null | 'auto';
+  rangeChange?: string;
   volume?: (value: string) => string;
   onScrub?: (point: ScalePoint | null) => void;
   words: Words;
@@ -249,6 +250,7 @@ export function ScaleChart({
   words,
   interval,
   baseline,
+  rangeChange,
   volume,
   onScrub,
   chart,
@@ -345,21 +347,12 @@ export function ScaleChart({
     setPinned(true);
     show(j);
   };
-  const stepTo = (j: number) => {
-    const idx = Math.max(0, Math.min(end, j));
-    const p = points[idx];
-    if (armed && p && p.value !== null) {
-      setAnchor(key(p));
-      arm(false);
-    }
-    pin(idx);
-  };
   const finish = () => {
     clear();
     plot.current?.focus({ preventScroll: true });
   };
   const measure = () => {
-    if (a || armed) {
+    if (a || (armed && !active)) {
       finish();
       return;
     }
@@ -367,6 +360,7 @@ export function ScaleChart({
       arm(true);
       plot.current?.focus({ preventScroll: true });
     } else if (current.value !== null) {
+      arm(false);
       pin(i);
       setAnchor(key(current));
     }
@@ -411,10 +405,20 @@ export function ScaleChart({
   const delta = startPt?.value != null && endPt?.value != null ? difference(startPt.value, endPt.value) : null;
   const broken = Boolean(a && (startPt?.value == null || endPt?.value == null || model.runFor[startIdx] !== model.runFor[endIdx]));
   const left = percent(x(i));
-  const side = top === null || signal === null || top === signal ? '' : top < signal ? 'app-gain' : 'app-down';
+  const closing = kind === 'balance' && !active && i === end && top !== null ? rangeChange : undefined;
+  const side = closing
+    ? closing.startsWith('-')
+      ? 'app-down'
+      : 'app-gain'
+    : top === null || signal === null || top === signal
+      ? ''
+      : top < signal
+        ? 'app-gain'
+        : 'app-down';
   const activityPath = model.activity.map((r) => (r.amount === null ? '' : 'M' + n1(r.x) + ' 22v-' + n1(r.height))).join('');
   const bar = activityPath.length > 0;
   const marks = model.flat ? [high] : [high, low];
+  const tight = !model.flat && format(high) === format(low);
   const railCh =
     Math.max(
       9,
@@ -448,7 +452,7 @@ export function ScaleChart({
         aria-valuemin={0}
         aria-valuemax={end}
         aria-valuenow={i}
-        aria-valuetext={value}
+        aria-valuetext={closing ? value + ' · ' + words.change + ' ' + (closing.startsWith('-') ? '' : '+') + exact(closing) : value}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
@@ -470,7 +474,7 @@ export function ScaleChart({
           const j = targets[e.key];
           if (typeof j === 'number') {
             e.preventDefault();
-            stepTo(j);
+            pin(j);
           }
         }}
         onPointerDown={start}
@@ -495,7 +499,10 @@ export function ScaleChart({
         {active && <span className="app-scale__reticle" style={{ left }} />}
         {top !== null && (
           <>
-            <span className="app-scale__level" style={{ left, top: n1(top) + '%' }} />
+            <span
+              className={closing ? 'app-scale__close ' + side : 'app-scale__level'}
+              style={{ left: closing ? undefined : left, top: n1(top) + '%' }}
+            />
             <span
               key={arrival.pulse}
               data-arrival={arrival.pulse > 0 || undefined}
@@ -515,12 +522,17 @@ export function ScaleChart({
       </div>
       <div className="app-scale__values app-chart__side app-num" aria-hidden="true">
         {Array.from(
-          new Set([...marks.filter((v) => top === null || Math.abs(y(v) - top) >= 16), ...(current.value === null ? [] : [current.value])]),
+          tight
+            ? marks
+            : new Set([
+                ...marks.filter((v) => top === null || Math.abs(y(v) - top) >= 16),
+                ...(current.value === null ? [] : [current.value]),
+              ]),
         )
           .sort((u, v) => y(u) - y(v))
           .map((v) => (
             <span key={v} className={v === current.value && side ? side : undefined} style={{ top: n1(y(v)) + '%' }}>
-              {format(v)}
+              {tight ? (v === high ? words.high : words.low) : format(v)}
             </span>
           ))}
       </div>
@@ -539,6 +551,16 @@ export function ScaleChart({
           </span>
         ))}
       </div>
+      {tight && (kind === 'market' || !chart) && (
+        <div className="app-scale__bounds app-num">
+          <span>
+            {words.high} {exact(high)}
+          </span>
+          <span>
+            {words.low} {exact(low)}
+          </span>
+        </div>
+      )}
       <div className="app-scale__tools">
         <div id={id}>
           {!model.timed
@@ -546,16 +568,16 @@ export function ScaleChart({
             : [bar ? words.description : words.reading, model.hasGap ? words.gap : null].filter(Boolean).join(' · ')}
         </div>
         {active && (
-          <Key variant="quiet" aria-label={words.previous} disabled={!i} onPress={() => stepTo(i - 1)}>
+          <Key variant="quiet" aria-label={words.previous} disabled={!i} onPress={() => pin(i - 1)}>
             −
           </Key>
         )}
-        <Key variant="quiet" aria-pressed={!!a || armed} disabled={!a && !armed && index >= 0 && current.value === null} onPress={measure}>
+        <Key variant="quiet" aria-pressed={!!a || armed} disabled={!a && active && current.value === null} onPress={measure}>
           {armed ? words.choose : a ? words.reset : words.measure}
         </Key>
         {active && (
           <>
-            <Key variant="quiet" aria-label={words.next} disabled={i === end} onPress={() => stepTo(i + 1)}>
+            <Key variant="quiet" aria-label={words.next} disabled={i === end} onPress={() => pin(i + 1)}>
               +
             </Key>
             <Key variant="quiet" onPress={finish}>

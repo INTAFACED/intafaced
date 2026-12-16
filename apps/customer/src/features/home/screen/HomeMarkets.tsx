@@ -104,7 +104,7 @@ export function HomeMarkets({
                   trailing={
                     line && line.length > 1 ? (
                       <span role="img" aria-label={t('{asset}, last day', { asset: marketName(item.base) })}>
-                        <MarketSpark times={venueRow?.times} points={line} trend={trend} />
+                        <MarketSpark opening={venueRow?.opening} times={venueRow?.times} points={line} trend={trend} />
                       </span>
                     ) : undefined
                   }

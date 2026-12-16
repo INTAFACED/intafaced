@@ -210,6 +210,10 @@ it('paints FeaturedMarket directionally only for real 24h timed endpoints, never
     draw({ ...e, ticker: { ...e.ticker!, changePct24h } });
   };
   const paint = () => host.querySelectorAll('[data-testid="mkt-hero"] .app-scale :is(.app-gain, .app-down)').length;
+  reads.days = day([hr(0), hr(10), hr(23)], ['99', '106', '100'], [bar(0, '100', '99'), bar(10, '99', '106'), bar(23, '106', '100')]);
+  draw(perp('BTC', '900'), perp('ETH', '500'));
+  expect(paint()).toBe(0);
+  expect(host.querySelector('[data-testid="mkt-mover"] .app-spark--flat')).not.toBeNull();
   const day24 = day([hr(0), hr(10), hr(23)], ['101', '103', '105'], [bar(0, '100', '101'), bar(10, '101', '103'), bar(23, '103', '105')]);
 
   reads.days = day24;

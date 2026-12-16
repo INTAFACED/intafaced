@@ -71,6 +71,12 @@
   background: linear-gradient(105deg, var(--app-glass-edge), var(--app-veil) 27%, transparent 72%, var(--app-glass-edge));
   border-bottom: var(--app-hairline) solid;
 }
+.app-scale__close {
+  position: absolute;
+  inset-inline: 0;
+  height: var(--app-hairline);
+  background: linear-gradient(to right, transparent, currentColor 92%, var(--app-text-1));
+}
 .app-scale__level {
   right: 0;
   border-top: var(--app-hairline) dashed var(--app-text-3);
@@ -124,6 +130,7 @@
   top: var(--app-sp-2);
   white-space: nowrap;
 }
+.app-scale__bounds,
 .app-scale__tools,
 .app-scale__readout,
 .app-scale__zoom {
@@ -132,6 +139,10 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--app-sp-1);
+}
+.app-scale__bounds {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
 }
 .app-scale__tools {
   font-family: var(--app-font-ui);

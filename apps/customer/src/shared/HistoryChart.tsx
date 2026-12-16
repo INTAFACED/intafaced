@@ -93,10 +93,6 @@ const copy = defineCopy(
     },
   },
 );
-const signedMoneyExact = (v: string) => {
-  const s = num.moneyExact(v);
-  return !v.trim().startsWith('-') && /[1-9]/.test(v) && s.startsWith('$') ? '+' + s : s;
-};
 
 export function HistoryChart({
   asset,
@@ -114,15 +110,12 @@ export function HistoryChart({
   inspect?: (value: string) => string;
 }) {
   const { t } = copy.useCopy();
-  const moneyExact = kind === 'pnl' ? signedMoneyExact : num.moneyExact;
-  const format = kind === 'market' ? (tickSize ? (v: string) => num.marketPrice({ tickSize }, v) : num.exact) : moneyExact;
-  const marketExact = (v: string) => {
-    const raw = num.exact(v);
-    const ticked = tickSize ? num.marketPrice({ tickSize }, v) : raw;
-    const shown = (raw.split('.')[1]?.length ?? 0) > (ticked.split('.')[1]?.length ?? 0) ? raw : ticked;
-    return quote === 'USD' ? `$${shown}` : quote ? `${shown} ${quote}` : shown;
+  const format = (v: string) => {
+    if (kind !== 'market') return num.historyMoney(v, kind === 'pnl', true);
+    const price = num.historyAxisPrice(v, tickSize);
+    return price.length > 14 ? num.marketPrice({ tickSize }, v) : price;
   };
-  const exact = kind === 'market' ? marketExact : moneyExact;
+  const exact = (v: string) => (kind === 'market' ? num.historyPrice(v, tickSize, quote) : num.historyMoney(v, kind === 'pnl'));
   const reading = kind === 'balance' ? t('balance') : kind === 'pnl' ? t('pnl') : period ? t('interval', { interval: period }) : t('close');
   const activity = kind === 'balance' ? 'USD' : asset ? t('shortVolume', { base: asset }) : '';
   return (
