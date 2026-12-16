@@ -90,7 +90,7 @@ it('places flat signed reference outside the domain and sizes discrete marks wit
   )!;
   expect(mixedPeak.hasAbove).toBe(true);
   expect(mixedPeak.allAbove).toBe(false);
-  expect(mixedPeak.paths[0]?.gain).toBe('M666.667 92 L1000 8');
+  expect(mixedPeak.paths[0]?.gain).toBe('M666.7 92 L1000 8');
   expect(scaleModel(points(['10', '20']), 'market', { width: 400, chartValue: Number, baseline: null })?.signal).toBeNull();
 
   const untimed = Array.from({ length: 24 }, (_, i) => ({ at: String(i + 1), value: String(100 + i) }));

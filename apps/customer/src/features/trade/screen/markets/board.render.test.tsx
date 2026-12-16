@@ -177,7 +177,7 @@ it('uses the venue time for the trace, cursor and table, with no invented candle
   draw(perp('BTC', '100'));
   const chart = host.querySelector<HTMLElement>('[data-testid="mkt-hero"] [role="slider"]');
   if (!chart) throw new Error('Missing price history');
-  expect(chart.querySelector('[data-line]')?.getAttribute('d')).toBe('M0 92 L250 50M981.481 8H1000');
+  expect(chart.querySelector('[data-line]')?.getAttribute('d')).toBe('M0 92L250 50M981.481 8H1000');
   act(() => {
     chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
   });

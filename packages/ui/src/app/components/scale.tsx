@@ -188,7 +188,7 @@ const Table = memo(function Table({
             )}
           </tr>
         </thead>
-        <tbody>
+        <tbody className="app-num">
           {points.map((p, i) => {
             const emptyCandle =
               candles && p.value === null && p.open === undefined && p.high === undefined && p.low === undefined && p.volume === undefined;
@@ -218,7 +218,7 @@ const Table = memo(function Table({
       {!candles && model.activity.some((p) => p.amount !== null) && (
         <table>
           <caption>{words.activityCaption ?? words.description}</caption>
-          <tbody>
+          <tbody className="app-num">
             {model.activity.map((p) =>
               p.amount === null ? null : (
                 <tr key={p.to}>

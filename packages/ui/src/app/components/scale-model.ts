@@ -95,9 +95,9 @@ export function scaleModel(
   const paths = runs.map((run) => {
     const vertices = run.map((i) => {
       const v = points[i]?.value;
-      return { x: Math.round(x(i) * 1000) / 1000, y: v == null ? 0 : Math.round(y(v) * 10) / 10 };
+      return { x: n1(x(i)), y: v == null ? 0 : n1(y(v)) };
     });
-    const crest = vertices.map((point, j) => (j ? 'L' : 'M') + coord(point.x, point.y)).join(' ');
+    const crest = vertices.map((point, j) => (j ? 'L' : 'M') + coord(point.x, point.y)).join('');
     const a = run[0] ?? 0,
       b = run.at(-1) ?? a;
     const single = a === b;
@@ -165,14 +165,7 @@ export function scaleModel(
       mark,
       crest: mark ? 'M' + mark.x1 + ' ' + mark.y + 'H' + mark.x2 : crest,
       gain,
-      area: single
-        ? ''
-        : vertices.map((point, j) => (j ? 'L' : 'M') + coord(n1(point.x), point.y)).join('') +
-          'L' +
-          n1(x(b)) +
-          ' 100L' +
-          n1(x(a)) +
-          ' 100Z',
+      area: single ? '' : crest + 'L' + n1(x(b)) + ' 100L' + n1(x(a)) + ' 100Z',
     };
   });
   const peak = ribs.reduce((v, r) => max(v, r.size ?? 0n), 0n);
