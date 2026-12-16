@@ -286,7 +286,7 @@ function movedMost({ gainers, losers }: Moving, tickers: Record<string, TickerRo
 }
 
 function useHomeReads() {
-  const { displayCurrency } = usePreferences();
+  const { displayCurrency, hideBalances } = usePreferences();
   const portfolio = useHomePortfolio(moneyUnitOf(displayCurrency));
   const catalogue = useMarketCatalogue();
   const { markets, perpetuals, tickers } = catalogue;
@@ -307,8 +307,7 @@ function useHomeReads() {
 
   const home = useHomeLayout();
   const shows = (id: HomeTileId) => !isHidden(home.layout, id);
-  const started = useStartedTile(shows('started'));
-  const startedOpen = shows('started') && started.show;
+  const started = useStartedTile(!hideBalances && shows('started'));
   const [needsYou, setNeedsYou] = useNeedsYou(shows('work'));
   const work = useWorkList();
   const backup = useBackupReminder();
@@ -328,7 +327,6 @@ function useHomeReads() {
     home,
     shows,
     started,
-    startedOpen,
     setNeedsYou,
     work,
     backup,
@@ -372,7 +370,6 @@ function HomeFace({
   home,
   shows,
   started,
-  startedOpen,
   setNeedsYou,
   work,
   backup,
@@ -399,7 +396,7 @@ function HomeFace({
     hidden: hideBalances,
     backup,
     notice,
-    steps: startedOpen ? started.steps : [],
+    steps: started.show ? started.steps : [],
     onAll: () => setWhere(true),
     connect: start.connect ? <ConnectCard /> : null,
   };
@@ -432,7 +429,7 @@ function HomeFace({
             )}
           </section>
           {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
-          {startedOpen ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
+          {started.show ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
           <CustomiseHome home={home} />
         </div>
       );

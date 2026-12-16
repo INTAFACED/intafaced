@@ -353,6 +353,8 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
     expect(await amounts.count()).toBeGreaterThan(2);
     for (const amount of await amounts.all()) await expect(amount).toHaveAttribute('data-hidden', 'true');
     await expect(standing.getByTestId('standing-part-value').first()).toHaveText(/^•+$/);
+    await expect(page.getByTestId('home-started')).toHaveCount(0);
+    await expect(page.getByTestId('home-step')).toHaveCount(0);
     // Prices are not amounts: the price source line and Home's market prices still show, none of them masked.
     await expect(standing.getByTestId('standing-prices')).toContainText('Price source · Simulation prices.');
     const markets = page.locator('section[aria-labelledby="home-markets-title"], [data-testid="hp-markets"]').first();
@@ -372,6 +374,8 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
       const there = await openHome(second);
       await expect(there.locator('[data-slot="hero-number"]')).toHaveAttribute('data-hidden', 'true');
       await expect(there.getByTestId('standing-part-value').first()).toHaveText(/^•+$/);
+      await expect(second.getByTestId('home-started')).toHaveCount(0);
+      await expect(second.getByTestId('home-step')).toHaveCount(0);
       await expect(second.getByRole('button', { name: 'Show balances' }).first()).toBeVisible();
     } finally {
       await other.close();
