@@ -286,6 +286,16 @@ it('suppresses premature No total and no-price refusals on Money while valuation
       expect(spendingCard()).not.toContain('$0.00');
       expect(partner()?.textContent).not.toMatch(/Holds nothing|Withdraw/);
       expect(tid('standing-worked-out')?.textContent).not.toMatch(/holds nothing/i);
+      const checkMaskedVault = () => {
+        expect(host.textContent).toContain('Some balances are unavailable and excluded.');
+        expect(tid('standing-unread')).toBeNull();
+        expect(host.querySelector('[data-testid="standing-part"][data-part="venue"]')?.outerHTML).not.toMatch(
+          /data-state=|data-held=|<time/,
+        );
+      };
+      checkMaskedVault();
+      await show(published, false, false, '0', w, { ...v, rows: [] });
+      checkMaskedVault();
       await show(published, false, false, '0', { ...w, rows: [{ symbol: 'DUST', amount: '100', token: null }] });
       expect(host.innerHTML).not.toMatch(/DUST|not valued|excluded from total|holds nothing/i);
     } finally {
@@ -317,9 +327,11 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     );
     expect(card('trade')).toContain('$0.00');
     expect(total()).toBe('0.00');
+    expect(tid('assets-allocation-fold')).toBeNull();
     expect(tid('standing-no-total')).toBeNull();
     expect(tid('standing-prices')?.textContent).not.toContain('None of what you hold');
     await show(published, false, false, '0');
+    expect(tid('assets-allocation-fold')?.querySelector('[data-group-row="USDC"]')).toBeTruthy();
     const now = () => host.querySelector('[data-venue-holdings-change] [data-change-asset="USDC"]')?.getAttribute('data-end');
     expect(now()).toBe('4210');
     await show(published, false, true);

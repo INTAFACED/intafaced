@@ -168,7 +168,7 @@ export function StandingTotal({
           <Part key={part.id} part={part} hidden={hidden} t={t} asOfText={asOfText} />
         ))}
       </ul>
-      {standing.unread.length > 0 ? (
+      {!hidden && standing.unread.length > 0 ? (
         <p data-testid="standing-unread" role="status" data-parts={standing.unread.join(',')}>
           {t('Unread note', {
             parts: standing.parts
@@ -376,8 +376,8 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
     <li
       data-testid="standing-part"
       data-part={part.id}
-      data-state={part.state}
-      data-held={held ?? undefined}
+      data-state={hidden ? undefined : part.state}
+      data-held={hidden ? undefined : (held ?? undefined)}
       data-value-usd={hidden ? undefined : (part.valueUsd ?? '')}
     >
       <span>
@@ -391,7 +391,7 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
             <span data-testid="standing-part-adapter">{t('Source TEST adapter', { name: part.label })}</span>
           </>
         ) : null}
-        {held !== null && held !== 'unknown' && part.asOf ? (
+        {!hidden && held !== null && held !== 'unknown' && part.asOf ? (
           <>
             {' · '}
             <Held state={held} asOf={part.asOf} asOfText={asOfText(part.asOf)} t={t} timeTestId="standing-part-as-of" />

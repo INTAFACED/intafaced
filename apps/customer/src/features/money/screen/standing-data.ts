@@ -174,9 +174,13 @@ function useVenueMarketQuotes(
   return read.failure ? null : (read.data ?? 'reading');
 }
 
+export function vaultsUnavailable(data: VenueRead | null) {
+  return data !== null && !data.vaults.read && !data.vaults.notOffered;
+}
+
 function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead {
   if (!read.data) return read.failure ? { state: 'unread' } : { state: 'reading' };
-  if (!read.data.vaults.read && !read.data.vaults.notOffered && !read.data.rows.some((row) => /[1-9]/.test(row.total))) {
+  if (vaultsUnavailable(read.data) && !read.data.rows.some((row) => /[1-9]/.test(row.total))) {
     return { state: 'unread' };
   }
   const vaults = read.data.vaults.read ? read.data.vaults.holdings.positions : [];

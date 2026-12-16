@@ -113,7 +113,7 @@ function StandingChange({ hidden }: { hidden: boolean }) {
   const standing = useHomeStanding();
   const valuation = standing?.valuation ?? null;
   if (hidden) return <ChangeLine testId="home-change" usd={null} pct={null} when={null} hidden />;
-  if (!standing || standing.totalUsd === null || valuation?.rows.length === 0) return null;
+  if (!standing || standing.totalUsd === null || (valuation && (dec(valuation.cryptoUsd) ?? 0n) <= 0n)) return null;
   if (!valuation || valuation.change24hUsd === null)
     return (
       <p data-testid="home-change" className="app-balance__change">

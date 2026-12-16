@@ -37,7 +37,15 @@ import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { shortOrderId, type WalletRead } from './where-it-sits';
 import { whereCopy } from './where-it-sits-copy';
 import { assetName, moneyCopy } from './copy';
-import { VALUATION_REFRESH_MS, usePartnerStanding, useStanding, venueTotals, type PartnerRead, type VenueRead } from './standing-data';
+import {
+  VALUATION_REFRESH_MS,
+  usePartnerStanding,
+  useStanding,
+  vaultsUnavailable,
+  venueTotals,
+  type PartnerRead,
+  type VenueRead,
+} from './standing-data';
 import { collateralPar, type Standing, type ValuedPart } from './standing';
 import type { MoneyView } from './portfolio-source';
 import { standingCopy } from './standing-copy';
@@ -358,7 +366,7 @@ function Read({
                   {!hideBalances && standing.unpriced.length > 0 && (
                     <p className="app-label app-t2">{t('Excluded assets', { assets: standing.unpriced.join(', ') })}</p>
                   )}
-                  {(standing.unread.length > 0 || standing.parts.some((p) => p.missing.length > 0)) && (
+                  {(vaultsUnavailable(venue.data) || standing.unread.length > 0 || standing.parts.some((p) => p.missing.length > 0)) && (
                     <p role="status" className="app-label app-t2">
                       {t('Incomplete')}
                     </p>
@@ -457,9 +465,13 @@ function Read({
             <>
               <TotalSplit standing={standing} hidden={hideBalances} t={t} />
               {!hideBalances && standing.totalUsd !== null ? (
-                <Fold title={t('Allocation fold')} testId="assets-allocation-fold" panel>
-                  <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []} />
-                </Fold>
+                <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []}>
+                  {(allocation) => (
+                    <Fold title={t('Allocation fold')} testId="assets-allocation-fold" panel>
+                      {allocation}
+                    </Fold>
+                  )}
+                </WhereAllocation>
               ) : null}
               <div
                 tabIndex={-1}
