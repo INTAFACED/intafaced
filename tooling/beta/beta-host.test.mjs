@@ -451,6 +451,7 @@ test('reserved names never reach a service, so they pass; a real host that only 
   assert.deepEqual(found, []);
 });
 
+// Catches: publishing local-only sample policies, channels and loopback addresses on the hosted customer app.
 test('beta declines local host receipts and sample Help and developer policies even with local overrides', () => {
   const keys = [
     'LOCAL_STACK_HOSTS',
