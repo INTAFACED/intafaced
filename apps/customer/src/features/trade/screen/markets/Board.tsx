@@ -1,5 +1,9 @@
+import { MarketSpark, marketDirection } from '../../../../shared/MarketSpark';
 import { useMemo, useState } from 'react';
-import { Chart, ChipGroup, Coin, Figures, Key, Ledger, Row, Skel, Sparkline, Tag } from '@intafaced/ui/app';
+import { HistoryChart } from '../../../../shared/HistoryChart';
+import { ChipGroup, Coin, Figures, Key, Ledger, Row, Skel, Tag } from '@intafaced/ui/app';
+import { usePreferences } from '../../../../shared/preferences';
+import { dates } from '../../../../data/dates';
 import { num } from '../../../../data/figures';
 import { useSession } from '../../../session';
 import { assetName, marketsCopy } from './copy';
@@ -44,7 +48,15 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
   return (
     <section aria-label={t('Featured')} className={movers.length > 1 ? 'app-columns' : undefined} data-testid="mkt-board">
       {picked ? (
-        <FeaturedMarket hero={withDayRange(picked, days)} top={top} lines={lines} mode={mode} signedIn={signedIn} onPick={setShown} />
+        <FeaturedMarket
+          hero={withDayRange(picked, days)}
+          top={top}
+          lines={lines}
+          day={days[picked.market.symbol]}
+          mode={mode}
+          signedIn={signedIn}
+          onPick={setShown}
+        />
       ) : (
         <Skel rows={5} label={t('Markets')} />
       )}
@@ -65,7 +77,11 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
                   note={
                     series.length > 1 ? (
                       <span role="img" aria-label={t('{pair}, last 24 hours', { pair: displayName(entry) })}>
-                        <Sparkline points={series} trend={dir === 'up' ? 'gain' : dir === 'down' ? 'loss' : 'flat'} />
+                        <MarketSpark
+                          times={days[entry.market.symbol]?.opensAt?.map((v) => Date.parse(v))}
+                          points={series}
+                          trend={dir === 'up' ? 'gain' : dir === 'down' ? 'loss' : 'flat'}
+                        />
                       </span>
                     ) : undefined
                   }
@@ -84,6 +100,7 @@ function FeaturedMarket({
   hero,
   top,
   lines,
+  day,
   mode,
   signedIn,
   onPick,
@@ -91,6 +108,7 @@ function FeaturedMarket({
   hero: Entry;
   top: readonly Entry[];
   lines: DayLines['lines'];
+  day: DayLines['days'][string] | undefined;
   mode: Mode;
   signedIn: boolean;
   onPick: (symbol: string) => void;
@@ -101,7 +119,23 @@ function FeaturedMarket({
   const pair = displayName(hero);
   const target = entryTarget(hero, mode, isHiddenPath, signedIn);
   const samples = lines[market.symbol] ?? [];
-  const points = samples.map((value, index) => ({ at: `${index + 1} / ${samples.length}`, value }));
+  const { timeZone } = usePreferences();
+  const points = samples.map((value, index) => {
+    const row = day?.candles?.[index];
+    const start = row?.openAt ?? day?.opensAt?.[index];
+    return start
+      ? {
+          value,
+          open: row?.openPrice,
+          high: row?.highPrice,
+          low: row?.lowPrice,
+          volume: row?.baseVolume,
+          at: dates.stamp(start, timeZone),
+          time: Date.parse(start),
+          tick: dates.clock(start, timeZone, { bare: true }),
+        }
+      : { value, tick: '#' + (index + 1), at: `${index + 1} / ${samples.length}` };
+  });
   const chartLabel = t('{pair}, last 24 hours', { pair });
   const stats: Array<[string, string]> = [
     [t('24h high'), num.marketPrice(market, ticker?.high24h)],
@@ -147,30 +181,27 @@ function FeaturedMarket({
       <div>
         <Pct value={ticker?.changePct24h} /> <span className="app-label app-t2">{t('in 24h')}</span>
       </div>
-      {points.length > 1 ? (
-        <>
-          <Chart
+      {points.length > 0 ? (
+        <div className="app-history">
+          <HistoryChart
             key={market.symbol}
-            data={{ kind: 'series', points }}
-            inspect={(value) => num.marketPrice(market, value)}
+            points={points}
+            kind="market"
+            baseline={
+              marketDirection(
+                points,
+                direction(ticker?.changePct24h) === 'up' ? 'gain' : direction(ticker?.changePct24h) === 'down' ? 'loss' : 'flat',
+                { requireTimed: true, requireOpen: true },
+              ).baseline
+            }
+            asset={market.base}
+            quote={market.quote}
+            tickSize={market.tickSize}
+            period={day?.candles ? '1h' : undefined}
+            interval={3600000}
             label={chartLabel}
           />
-          <div className="app-sr">
-            <table>
-              <caption>{chartLabel}</caption>
-              <tbody>
-                {points.map(({ at, value }) => (
-                  <tr key={at}>
-                    <th scope="row">{at}</th>
-                    <td>
-                      {num.exact(value)} {market.quote}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+        </div>
       ) : (
         <p className="app-t2">{t('No price history for {pair} here.', { pair })}</p>
       )}

@@ -122,7 +122,7 @@ export function usePartnerRead(): PartnerRead {
 function useValuationPrices(): { prices: ValuationPrices | null; failed: boolean } {
   const { api } = useSession();
   const read = usePolled((signal) => api.call(OPS_VALUATION_PRICES, undefined, { signal }), 'standing:prices', VALUATION_REFRESH_MS);
-  return { prices: read.data, failed: !read.data && Boolean(read.failure) };
+  return { prices: read.failure ? null : read.data, failed: Boolean(read.failure) };
 }
 
 function useVenueMarketQuotes(
@@ -215,7 +215,7 @@ export function usePartnerStanding(unit: 'USD' | 'BTC') {
             read: partner.state === 'read' ? { state: 'read' as const, asOf: partner.asOf, rows: partner.rows } : partner,
           },
         ],
-    failed ? null : prices,
+    failed ? null : (prices ?? 'reading'),
     unit,
   );
   return { partner, standing: result, pricesFailed: failed, valued: result.parts.find((part) => part.id === 'partner') };
@@ -270,9 +270,9 @@ export function useStanding(
           ]),
       ...(movingRead ? [{ id: 'moving' as const, label: names.venue, read: movingRead, test: names.venueTest }] : []),
     ],
-    failed ? null : prices,
+    failed ? null : (prices ?? 'reading'),
     unit,
     venueQuotes,
   );
-  return { wallet, venue, partner, withdrawals, standing: result, pricesFailed: failed, prices: failed ? null : prices };
+  return { wallet, venue, partner, withdrawals, standing: result, pricesFailed: failed, prices };
 }

@@ -79,3 +79,5 @@ export {
   type ContentsGroup,
   type CostLine,
 } from './components/tools.js';
+export { ScaleChart, type ScaleProps } from './components/scale.js';
+export type { ScaleKind, ScalePoint } from './components/scale-model.js';

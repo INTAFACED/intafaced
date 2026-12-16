@@ -364,14 +364,16 @@ function NotOffered() {
       <h2 id="mkt-not-offered" className="app-head app-sr">
         {t('Not offered here')}
       </h2>
-      <ul className="app-label app-t2">
-        <li data-testid="mkt-not-offered-equity">
-          <strong>{t('Tokenized equities')}</strong> {t('Not available: licence not named')}
-        </li>
-        <li data-testid="mkt-not-offered-rpi">
-          <strong>{t('Retail price improvement')}</strong> {t('Not available: priority class not specified')}
-        </li>
-      </ul>
+      <dl className="app-lines">
+        <div data-testid="mkt-not-offered-equity">
+          <dt>{t('Tokenized equities')}</dt>
+          <dd>{t('Not available: licence not named')}</dd>
+        </div>
+        <div data-testid="mkt-not-offered-rpi">
+          <dt>{t('Retail price improvement')}</dt>
+          <dd>{t('Not available: priority class not specified')}</dd>
+        </div>
+      </dl>
     </section>
   );
 }

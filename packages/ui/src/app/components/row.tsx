@@ -1,3 +1,4 @@
+import { scaleModel } from './scale-model.js';
 import { useId, type ReactNode } from 'react';
 import { Icon } from './icon.js';
 
@@ -113,22 +114,35 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
   );
 }
 
-export function Sparkline({ points: drawn, trend }: { points: readonly (number | string)[]; trend: Trend }) {
-  const points = drawn.map(Number);
-  const lo = Math.min(...points);
-  const hi = Math.max(...points);
-  const at = (n: number) => String(Math.round(n * 10) / 10);
-  const d = points
-    .map((v, i) => `${i ? 'L' : 'M'}${at((i * 64) / Math.max(1, points.length - 1))} ${at(22 - ((v - lo) / (hi - lo || 1)) * 20)}`)
-    .join(' ');
+const n1 = (n: number) => Math.round(n * 10) / 10;
+export function Sparkline({
+  points,
+  trend,
+  times,
+  interval,
+  chartValue,
+}: {
+  points: readonly (number | string | null)[];
+  trend: Trend;
+  times?: readonly number[];
+  interval?: number;
+  chartValue: (coordinate: string) => number;
+}) {
+  const model = scaleModel(
+    points.map((v, i) => ({ value: v === null ? null : String(v), time: times?.[i], at: '' })),
+    'market',
+    { width: 64, interval, chartValue },
+  );
+  if (!model) return null;
+  const tone = model.flat ? 'flat' : trend;
+  const d = model.paths
+    .map((r) =>
+      r.mark ? `M${n1(r.mark.x1)} ${r.mark.y}H${n1(r.mark.x2)}` : r.vertices.map((p, j) => `${j ? 'L' : 'M'}${n1(p.x)} ${p.y}`).join(''),
+    )
+    .join('');
   return (
-    <svg
-      className={`app-spark${trend === 'gain' ? ' app-spark--gain' : trend === 'flat' ? ' app-spark--flat' : ''}`}
-      viewBox="0 0 64 24"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <path d={d} />
+    <svg className={`app-spark app-spark--${tone}`} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+      <path strokeLinecap="round" d={d} />
     </svg>
   );
 }

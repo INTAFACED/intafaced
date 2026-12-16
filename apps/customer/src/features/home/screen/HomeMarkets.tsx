@@ -1,15 +1,14 @@
+import { MarketSpark } from '../../../shared/MarketSpark';
 import { useState } from 'react';
-import { ChipGroup, Coin, Note, Row, Rows, Skel, Sparkline } from '@intafaced/ui/app';
+import { ChipGroup, Coin, Note, Row, Rows, Skel } from '@intafaced/ui/app';
 import { assetName, homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import {
   coinHref,
-  dec,
   isHiddenPath,
   marketName,
   num,
   sharedNames,
-  str,
   useSparklines,
   useVenueSparklines,
   venueNote,
@@ -55,8 +54,7 @@ export function HomeMarkets({
   const symbols = rows.map((item) => item.symbol);
   const own = useSparklines(source === 'own' ? symbols : NONE);
   const venue = useVenueSparklines(source === 'venue' ? symbols : NONE);
-  const lines = source === 'venue' ? venue : own;
-  const points = lines.status === 'ready' ? lines.data : {};
+  const points = own.status === 'ready' ? own.data : {};
   return (
     <HomePanel
       id="home-markets-title"
@@ -94,8 +92,8 @@ export function HomeMarkets({
           {rows.map((item, index) => {
             const ticker = tickers.status === 'ready' ? tickers.data[item.symbol] : undefined;
             const trend = trendOf(ticker?.changePct24h);
-            const line = points[item.symbol];
-            const went = line && line.length > 1 ? trendOf(str((dec(line[line.length - 1]) ?? 0n) - (dec(line[0]) ?? 0n))) : 'flat';
+            const venueRow = venue.status === 'ready' ? venue.data[item.symbol] : undefined;
+            const line = source === 'venue' ? venueRow?.closes : points[item.symbol];
             return (
               <li key={item.symbol} className={index < ROWS ? undefined : 'app-only-l'} data-market={item.symbol}>
                 <Row
@@ -106,7 +104,7 @@ export function HomeMarkets({
                   trailing={
                     line && line.length > 1 ? (
                       <span role="img" aria-label={t('{asset}, last day', { asset: marketName(item.base) })}>
-                        <Sparkline points={line} trend={trend === 'flat' ? went : trend} />
+                        <MarketSpark times={venueRow?.times} points={line} trend={trend} />
                       </span>
                     ) : undefined
                   }

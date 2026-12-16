@@ -84,6 +84,31 @@ describe('Home ValueChart 1-point funded baseline', () => {
     const masked = renderToString(<ValueChartView range="1D" hidden value={value} />);
     expect(masked).not.toMatch(/aria-valuetext|33\.12|25\.00|data-line=/);
   });
+  // Catches: irregular readings drawn at equal distances and a sub-cent gain disappearing into two identical rounded labels.
+  it('positions readings by time and preserves sub-cent differences on the scale', () => {
+    const value = homeValueOf({
+      range: '1D',
+      bank: {
+        status: 'ready',
+        data: {
+          points: [
+            { at: AT, valueUsd: '25.001' },
+            { at: '2026-12-14T11:15:00.000Z', valueUsd: '25.002' },
+            { at: NOW.toISOString(), valueUsd: '25.003' },
+          ],
+        },
+      },
+      owner: null,
+      history: {},
+      whole: undefined,
+      now: NOW,
+    });
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(<ValueChartView range="1D" hidden={false} value={value} />);
+    expect(host.querySelector('[data-line]')?.getAttribute('d')).toBe('M0 92L250 50L1000 8');
+    expect(Array.from(host.querySelectorAll('.app-scale__values span'), (s) => s.textContent)).toEqual(['$25.003', '$25.001']);
+    expect(host.querySelector('[role="slider"]')?.getAttribute('aria-valuetext')).toContain('$25.003');
+  });
   it('shows a level close without a gain or loss signal', () => {
     const value = homeValueOf({
       range: '1D',

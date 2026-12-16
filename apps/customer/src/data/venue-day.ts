@@ -9,6 +9,8 @@ import type { Decimal, Loadable } from './types';
 
 export interface VenueDay {
   closes: Decimal[];
+  opensAt: string[];
+  candles: readonly VenueCandle[];
   high: Decimal | null;
   low: Decimal | null;
 }
@@ -25,7 +27,7 @@ function dayOf(read: VenueChartCandlesRead): VenueDay | null {
     if (high === null || compareDecimal(row.highPrice, high) === 1) high = row.highPrice;
     if (low === null || compareDecimal(row.lowPrice, low) === -1) low = row.lowPrice;
   }
-  return { closes: rows.map((row) => row.closePrice), high, low };
+  return { candles: rows, closes: rows.map((row) => row.closePrice), opensAt: rows.map((row) => row.openAt), high, low };
 }
 
 export function venueDaysSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, VenueDay>> {
