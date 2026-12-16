@@ -94,6 +94,7 @@ describe('Spendable now with a source that could not be read', () => {
     expect(empty!.textContent).toContain('No source below could be read, so there is nothing to add up.');
   });
 
+  // Catches: retained venue.data on venue.failure rendering 0 USD + stale timestamp in locked-in-trades.
   it('uses one validated venue snapshot for locked-in-trades across zero, live, failed-with-retained-data, and recovered refreshes', async () => {
     const p = { state: 'read', label: 'TEST partner', asOf: SUMMARY.realised.asOf, rows: [{ asset: 'USDC', amount: '100' }] };
     const lk = () => host.querySelector('[data-testid="locked-in-trades"]')!;
@@ -200,6 +201,7 @@ describe('Valuation price outages on standing and spendable', () => {
       await Promise.resolve();
     });
 
+  // Catches: premature No total/no-price on cold load or unreachable PayYourself/stale totals on outage.
   it('clears hero totals on outage/unpublished while keeping PayYourself source cash openable, drops stale source amounts on failure, and masks cleanly', async () => {
     await draw(null);
     expect([
@@ -229,6 +231,7 @@ describe('Valuation price outages on standing and spendable', () => {
     expect(host.innerHTML).not.toMatch(/4,?310|4,?210|data-(total|value)-usd/);
   });
 
+  // Catches: HomeMarkets inventing directional trend or treating null gaps as zero on unknown/zero 24h change.
   it('keeps HomeMarkets and MarketSpark neutral on unknown/zero 24h change and padded gaps without turning gaps into zero', async () => {
     const t0 = Date.UTC(2026, 11, 11, 0),
       hr = (h: number) => new Date(t0 + h * 3_600_000).toISOString();

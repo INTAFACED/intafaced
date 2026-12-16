@@ -189,6 +189,7 @@ it('uses the venue time for the trace, cursor and table, with no invented candle
   expect(Array.from(host.querySelectorAll('.app-scale__values span'), (s) => s.textContent)).toEqual(['102.0', '101.0', '100.0']);
 });
 
+// Catches: FeaturedMarket painting directional color on null/zero 24h change or synthetic null gap padding.
 it('paints FeaturedMarket directionally only for real 24h timed endpoints, never on null/zero 24h change or padded/trailing gaps', () => {
   const hr = (h: number) => new Date(Date.UTC(2026, 11, 14, h)).toISOString();
   const bar = (h: number, o: string, c: string) => ({

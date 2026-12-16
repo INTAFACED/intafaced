@@ -162,6 +162,7 @@ it('renders flat signed P&L without false wash, orders reverse caliper chronolog
   }
 });
 
+// Catches: Money showing premature No total or No price published while valuation.prices is still loading.
 it('suppresses premature No total and no-price refusals on Money while valuation.prices is cold-loading', async () => {
   const own = '0x1111111111111111111111111111111111111111',
     asOf = '2026-12-04T00:00:00.000Z';
