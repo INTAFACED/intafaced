@@ -6,7 +6,7 @@ import { fmtAmount, fmtPct, fmtPrice } from '../../../data/format';
 import { useDataEnv } from '../../../data/hooks';
 import { refusalCopy } from '../../../data/refusals';
 import type { ApiResult } from '../../../shared/api';
-import { usePreferences } from '../../../shared/preferences';
+import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { FailureNote } from '../../../shared/failure-note';
 import { held, useResource } from '../../../shared/resource';
 import { deskCopy } from '../screen/desk/copy';
@@ -198,7 +198,7 @@ function Changes({ read, tick, t }: { read: Read<OrderChange[]>; tick: string | 
 export function OrderDetailRoom({ orderId }: { orderId: string }) {
   const { t } = ordersCopy.useCopy();
   const desk = deskCopy.useCopy();
-  const { timeZone } = usePreferences();
+  const { timeZone, hideBalances } = usePreferences();
   const { api, userId } = useSession();
   const tradeApi = useMemo(() => createTradeApi(api), [api]);
   const env = useDataEnv();
@@ -232,6 +232,12 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
     return (
       <OrderPageFrame title={t('detailTitle')}>
         <SignedOut title={t('signedOutTitle')} body={t('signedOutBody')} signIn={t('signIn')} back={`/trade/orders/${orderId}`} />
+      </OrderPageFrame>
+    );
+  if (hideBalances)
+    return (
+      <OrderPageFrame title={t('detailTitle')}>
+        <Button onClick={() => savePreferences({ hideBalances: false })}>{t('showBalances')}</Button>
       </OrderPageFrame>
     );
   if (order.status === 'loading')

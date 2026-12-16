@@ -648,7 +648,7 @@ const messages = {
   'Refund received link': 'Refund @{handle}',
   'Refund unnamed note': 'This payment is complete and can’t be cancelled. A refund is a new payment back.',
   'See {asset} history': 'See {asset} history',
-  'See the order': 'See your orders',
+  'See the order': 'See the order',
   'Parts of this transaction': 'Parts of this transaction',
   'Parts share order': 'Order reference',
   Part: 'Part',
