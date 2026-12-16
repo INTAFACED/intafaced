@@ -191,13 +191,24 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
     const form = section.getByTestId('rc-form-update');
     await setPolicy(form, { tolerance: '' });
     await form.getByLabel(/^Why/).fill(`LOCAL TEST J-ops-console-07 activate ${tag}`);
-    await form.getByRole('button', { name: 'Save changes' }).click();
+    await form.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(form.getByTestId('rc-save-refused')).toContainText('ops.control_policy_unset');
     await section.getByRole('button', { name: 'Refresh' }).click();
     await expect(row(section, state.thresholdId).getByTestId('rc-state')).toHaveText('Draft');
     await expect(form.getByTestId('rc-save-refused')).toContainText('ops.control_policy_unset');
     await stepPicture(a);
   });
+
+  // Selection starts its own authorized read. Finish it for this exact draft before issuing the single activation.
+  async function chooseUnevaluatedDraft(section, id) {
+    await choose(section, id);
+    await expect(row(section, id).getByTestId('rc-state')).toHaveText('Draft');
+    const runs = section.getByTestId('rc-runs');
+    await expect(runs).toHaveAttribute('data-control-id', id);
+    await expect(runs.getByTestId('rc-runs-count').or(runs.getByTestId('rc-runs-refused'))).toBeVisible({ timeout: 30_000 });
+    await expect(runs.getByTestId('rc-runs-refused')).toHaveCount(0);
+    expect(await evaluationsOf(section)).toEqual({ total: 0, ids: [] });
+  }
 
   test('J-ops-console-07 #2 schedule (UTC), severity, tolerance and a dynamic account set: active, and built-ins cannot change', async ({
     browser,
@@ -207,11 +218,11 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
     if (!state.thresholdId || !state.venueControlId || !state.venue1) throw new Error('step #1 left no controls');
     const { a } = await founders(browser);
     const section = await openLedger(a);
-    await choose(section, state.thresholdId);
+    await chooseUnevaluatedDraft(section, state.thresholdId);
     const form = section.getByTestId('rc-form-update');
     await setPolicy(form, { tolerance: '0' });
     await form.getByLabel(/^Why/).fill(`LOCAL TEST J-ops-console-07 activate ${tag}`);
-    await form.getByRole('button', { name: 'Save changes' }).click();
+    await form.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(form.getByTestId('rc-saved')).toContainText('is active', { timeout: 30_000 });
     const active = row(section, state.thresholdId);
     await expect(active.getByTestId('rc-state')).toHaveText('Active');
@@ -221,7 +232,7 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
 
     // Activate the venue-report control from #1 with the same UTC schedule, severity and tolerance, then run it and
     // verify the console's evidence equals the TEST venue's own loopback report.
-    await choose(section, state.venueControlId);
+    await chooseUnevaluatedDraft(section, state.venueControlId);
     const venueForm = section.getByTestId('rc-form-update');
     await setPolicy(venueForm, { tolerance: '0' });
     await venueForm.getByLabel(/^Why/).fill(`LOCAL TEST J-ops-console-07 activate venue ${tag}`);
