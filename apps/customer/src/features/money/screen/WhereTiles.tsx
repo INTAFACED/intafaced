@@ -1,5 +1,6 @@
+import { useCommandValue } from '../../../shared/command-values';
 import { useMemo } from 'react';
-import { BentoGrid, BentoTile, Panel, Split } from '@intafaced/ui/app';
+import { Ledger, LedgerLine, HIDDEN_MASK } from '@intafaced/ui/app';
 import type { PartnerWithdrawable } from '..';
 import { Shown } from './money-parts';
 import { collateralPar, type Standing } from './standing';
@@ -100,7 +101,9 @@ export function WhereTiles({
     locked:
       tiles.lockedParts.length > 0
         ? `${joined(
-            tiles.lockedParts.map((p) => t(LOCKED_WORD[p.kind], { amount: num.coin(p.amount), asset: shownAsset(p.asset) })),
+            tiles.lockedParts.map((p) =>
+              t(LOCKED_WORD[p.kind], { amount: hidden ? HIDDEN_MASK : num.coin(p.amount), asset: shownAsset(p.asset) }),
+            ),
             t,
           )}.`
         : t('Tile locked none'),
@@ -110,7 +113,7 @@ export function WhereTiles({
             ? [
                 t('Tile moving sentence', {
                   amounts: joined(
-                    moving.map((d) => `${num.coin(d.amount)} ${d.asset}`),
+                    moving.map((d) => `${hidden ? HIDDEN_MASK : num.coin(d.amount)} ${d.asset}`),
                     t,
                   ),
                 }),
@@ -120,7 +123,7 @@ export function WhereTiles({
             ? [
                 t('Tile moving out sentence', {
                   amounts: joined(
-                    outgoing.map((w) => `${num.coin(w.amount)} ${shownAsset(w.asset)}`),
+                    outgoing.map((w) => `${hidden ? HIDDEN_MASK : num.coin(w.amount)} ${shownAsset(w.asset)}`),
                     t,
                   ),
                 }),
@@ -129,25 +132,19 @@ export function WhereTiles({
         ].join(' ')
       : t('Tile moving none'),
   };
-  const shares = tiles.shares
-    ? (['withdrawable', 'locked', 'moving'] as const).flatMap((key) => {
-        const share = tiles.shares?.[key] ?? null;
-        return share === null ? [] : [{ id: key, name: t(TILE_TITLE[key]), share: Number(share), shareText: num.share(share) }];
-      })
-    : [];
+  const available = tiles.withdrawable;
+  useCommandValue(
+    'available',
+    !hidden && !reading.withdrawable && available.known && available.any && !available.missing?.length && !available.unpriced.length
+      ? available.valueUsd
+      : null,
+  );
   return (
-    <section aria-label={t('Tiles label')} data-testid="assets-tiles" className="app-grid">
-      <BentoGrid cols={3} label={t('Tiles label')}>
-        {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
-          <TileFace key={key} id={key} tile={tiles[key]} reading={reading[key]} sentence={sentence[key]} hidden={hidden} t={t} />
-        ))}
-      </BentoGrid>
-      {shares.length > 1 ? (
-        <Panel>
-          <Split label={t('Tiles label')} parts={shares} />
-        </Panel>
-      ) : null}
-    </section>
+    <Ledger id="liquidity-title" title={t('Liquidity')} testId="assets-tiles">
+      {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
+        <TileFace key={key} id={key} tile={tiles[key]} reading={reading[key]} sentence={sentence[key]} hidden={hidden} t={t} />
+      ))}
+    </Ledger>
   );
 }
 
@@ -184,13 +181,13 @@ function TileFace({
         ? `${t('Tile no price')} ${sentence}`
         : `${sentence}${tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : ''}`;
   return (
-    <BentoTile
-      testId="assets-tile"
-      marks={{ 'data-tile': id, 'data-value-usd': tile.valueUsd ?? '' }}
+    <LedgerLine
+      data-testid="assets-tile"
+      data-tile={id}
+      data-value-usd={tile.valueUsd ?? ''}
       label={t(TILE_TITLE[id])}
       value={value}
-      meta={meta}
-      masked={hasFigure}
+      note={meta}
     />
   );
 }

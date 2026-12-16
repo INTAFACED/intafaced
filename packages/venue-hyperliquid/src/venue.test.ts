@@ -220,7 +220,8 @@ describe('testnet only', () => {
     }
     const v = new HyperliquidTestnetUserVenue({ appEnv: 'dev' });
     expect(v.venue.proofLevel).toBe('partner-sandbox');
-    expect(v.venue.displayName).toMatch(/^TEST /);
+    expect(v.venue.id).toBe(HL_TESTNET_VENUE_ID);
+    expect(v.venue.displayName).toBe('Hyperliquid testnet');
   });
 });
 

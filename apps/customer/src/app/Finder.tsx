@@ -9,7 +9,9 @@ import {
   Coin,
   DateOrInput,
   Door,
-  HIDDEN_MASK,
+  WidgetCard,
+  CommandBar,
+  Plane,
   Icon,
   IconKey,
   Key,
@@ -18,29 +20,19 @@ import {
   Sparkline,
   type IconName,
 } from '@intafaced/ui/app';
-import { SCALE } from '@intafaced/money-math';
-import {
-  everyMarket,
-  marketCoin,
-  marketName,
-  num,
-  UNKNOWN,
-  useActivity,
-  useFavorites,
-  useMarketCatalogue,
-  usePortfolio,
-  useSparklines,
-  useVenueDays,
-  useVenueMarketStates,
-  type ActivityItem,
-  type Decimal,
-  type Loadable,
-  type MarketRow,
-  type PortfolioSummary,
-  type TickerRow,
-} from '../data';
-import { dec, toFixedString, type Scaled } from '../data/decimal';
-import { detailHref, groupActivity } from '../features/money';
+import { useActivity, type ActivityItem } from '../data/activity';
+import { dec } from '../data/decimal';
+import { useFavorites } from '../data/favorites';
+import { num } from '../data/figures';
+import { UNKNOWN } from '../data/format';
+import { useSparklines } from '../data/hooks';
+import { everyMarket, useMarketCatalogue } from '../data/market-catalogue';
+import { marketCoin, marketName } from '../data/market-name';
+import type { Decimal, Loadable, MarketRow, TickerRow } from '../data/types';
+import { useVenueDays } from '../data/venue-day';
+import { useVenueMarketStates } from '../data/venue-market-states';
+import { detailHref } from '../features/money/screen/activity-detail';
+import { groupActivity } from '../features/money/screen/activity-view';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { dayTime } from '../features/home/screen/clock';
 import { usePreferences } from '../shared/preferences';
@@ -59,13 +51,18 @@ import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-
 import type { Held, Kind } from './TopSearch';
 
 const finderCopy = defineCopy('customer.finder', {
+  Portfolio: 'Portfolio',
+  'P&L': 'Open P&L',
+  Available: 'Withdrawable',
+  'Move money': 'Move money',
+  Commands: 'Commands',
+  Positions: 'Positions',
+  'Find or run': 'Search or type /',
   'Quick actions': 'Quick actions',
   'Next watchlist page': 'Next watchlist page',
   'Loading markets': 'Loading markets',
   'No live markets available': 'No live markets available',
-  Margin: 'Margin',
-  Equity: 'Equity',
-  'No live price series yet': 'No live price series yet',
+  'Market details': 'Market details',
   Watchlist: 'Watchlist',
   Jump: 'Jump',
   Actions: 'Actions',
@@ -95,9 +92,6 @@ const RECENT_KEY = 'intafaced.search.recent.v1';
 const RECENT_MAX = 4;
 const WATCHLIST_PAGE_SIZE = 3;
 const WATCHLIST_MAX_PAGES = 3;
-const GAUGE_RADIUS = 14;
-const GAUGE_CIRC = 88;
-
 interface SlashAction {
   command: string;
   labelKey:
@@ -150,7 +144,6 @@ interface MarketView {
   quote: string;
   perp: boolean;
   last: Decimal | null;
-  price: string | null;
   change: Decimal | null;
   volume: Decimal | null;
   funding: Decimal | null;
@@ -158,6 +151,8 @@ interface MarketView {
   desk: string;
   coinPage: string;
 }
+const EMPTY_MARKETS: readonly MarketView[] = [];
+
 interface Row {
   key: string;
   group: Group;
@@ -211,13 +206,15 @@ export default function Finder({
   closeAndFocus?: () => void;
 }) {
   const { t, requestedLocale } = shellCopy.useCopy();
+  const fc = finderCopy.useCopy();
   const { mode } = useSession();
   const keysRef = useRef<((event: KeyboardEvent) => void) | null>(null);
   const { query, setQuery, active, setActive, kind, setKind, watchPage, setWatchPage, counted } = held;
   const listId = useId();
   useWhenSet(inputRef, (box) => {
     box.current?.focus();
-    box.current?.select();
+    if (box.current?.value === '/') box.current.setSelectionRange(1, 1);
+    else box.current?.select();
   });
   const pages = useMemo(
     () =>
@@ -252,52 +249,59 @@ export default function Finder({
   };
 
   const overlay = (
-    <div className="finder-portal" data-system="app">
+    <div className="finder-portal" data-system="app" data-palette="titanium">
       <div className="finder-scrim" aria-hidden="true" onPointerDown={close} />
-      <div
+      <Plane
+        material={location.pathname.startsWith('/trade/') ? 'solid' : 'glass'}
         ref={boxRef}
         className="finder-dialog"
+        data-idle={!query.trim() || undefined}
+        data-desk={location.pathname.startsWith('/trade/') || undefined}
         role="dialog"
         aria-modal="true"
         aria-label={t('Search')}
         onKeyDown={(event) => {
+          if (event.key === 'Tab' && !event.defaultPrevented) {
+            const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('input,button:not(:disabled),a[href],summary')].filter(
+              (el) => el.getClientRects().length,
+            );
+            const edge = event.shiftKey ? stops[0] : stops.at(-1);
+            if (edge && event.target === edge) {
+              event.preventDefault();
+              (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
+            }
+          }
           if (event.key === 'Escape') {
             event.stopPropagation();
             dismissWithFocus();
           }
         }}
       >
-        <div className="finder-dialog__rim--gain" aria-hidden="true" />
-        <div className="finder-bar">
-          <span className="finder-back">
-            <IconKey icon="back" label={t('Close search')} onPress={dismissWithFocus} />
-          </span>
-          <label className="finder-q">
-            <Icon name="search" small />
-            <DateOrInput
-              ref={inputRef}
-              type="text"
-              name="global-search"
-              role="combobox"
-              aria-expanded="true"
-              aria-controls={listId}
-              aria-autocomplete="list"
-              aria-label={t('Search markets')}
-              aria-activedescendant={`${listId}-${active}`}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={t('Search markets, screens and help')}
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setActive(0);
-              }}
-              onKeyDown={(event) => keysRef.current?.(event)}
-            />
-            <kbd className="finder-kbd finder-esc">Esc</kbd>
-          </label>
-        </div>
+        <CommandBar back={<IconKey icon="back" label={t('Close search')} onPress={dismissWithFocus} />}>
+          <DateOrInput
+            ref={inputRef}
+            type="text"
+            name="global-search"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-label={t('Search markets')}
+            aria-activedescendant={`${listId}-${active}`}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={fc.t('Find or run')}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActive(0);
+            }}
+            onKeyDown={(event) => keysRef.current?.(event)}
+          />
+          <kbd className="finder-kbd finder-esc">Esc</kbd>
+        </CommandBar>
         <SearchData
+          values={held.values}
           id={listId}
           query={query}
           pages={pages}
@@ -314,7 +318,7 @@ export default function Finder({
           close={close}
           counted={counted}
         />
-      </div>
+      </Plane>
     </div>
   );
 
@@ -324,7 +328,7 @@ export default function Finder({
 function SearchData({
   helpCap,
   ...props
-}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'portfolio' | 'source' | 'perps' | 'tickers' | 'facts' | 'fromVenue'> & {
+}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'source' | 'perps' | 'tickers' | 'facts' | 'fromVenue'> & {
   helpCap: number | null | undefined;
 }) {
   const catalogue = useMarketCatalogue();
@@ -361,7 +365,6 @@ function SearchData({
       help={help}
       payment={payment}
       activity={null}
-      portfolio={null}
       source={markets}
       perps={perps}
       tickers={catalogue.tickers}
@@ -371,20 +374,19 @@ function SearchData({
   );
 }
 
-function SignedInData(props: Omit<PanelProps, 'activity' | 'portfolio'>) {
+function SignedInData(props: Omit<PanelProps, 'activity'>) {
   const activity = useActivity();
-  const portfolio = usePortfolio();
-  return <SearchPanel {...props} activity={activity} portfolio={portfolio} />;
+  return <SearchPanel {...props} activity={activity} />;
 }
 
 interface PanelProps {
+  values: Held['values'];
   id: string;
   query: string;
   pages: Row[];
   help: HelpState;
   payment: PaymentState;
   activity: Loadable<{ items: ActivityItem[] }> | null;
-  portfolio: Loadable<PortfolioSummary> | null;
   active: number;
   setActive: (index: number) => void;
   kind: Kind;
@@ -404,13 +406,13 @@ interface PanelProps {
 }
 
 function SearchPanel({
+  values,
   id,
   query,
   pages,
   help,
   payment,
   activity,
-  portfolio,
   active,
   setActive,
   kind,
@@ -455,7 +457,6 @@ function SearchPanel({
       quote: market.quote,
       perp,
       last: ticker?.last ?? null,
-      price: ticker?.last ? num.price(ticker.last) : null,
       change: ticker?.changePct24h ?? null,
       volume: ticker?.quoteVolume24h ?? null,
       funding: facts[market.symbol]?.funding ?? null,
@@ -475,17 +476,19 @@ function SearchPanel({
       if (isHiddenPath(target)) return false;
       const haystack = `${item.command} ${fc.t(item.labelKey)} ${item.keywords}`.toLowerCase();
       return needle === '/' || haystack.includes(needle.slice(1)) || item.command.startsWith(needle);
-    }).map<Row>((item) => {
-      const target = item.href === '/trade/futures' && isHiddenPath('/trade/futures') ? '/trade' : item.href;
-      return {
-        key: `slash:${item.command}`,
-        group: 'Quick actions',
-        label: item.command,
-        hint: fc.t(item.labelKey),
-        href: target,
-        icon: item.icon,
-      };
-    });
+    })
+      .sort((a, b) => Number(b.command.startsWith(needle)) - Number(a.command.startsWith(needle)))
+      .map<Row>((item) => {
+        const target = item.href === '/trade/futures' && isHiddenPath('/trade/futures') ? '/trade' : item.href;
+        return {
+          key: `slash:${item.command}`,
+          group: 'Quick actions',
+          label: item.command,
+          hint: fc.t(item.labelKey),
+          href: target,
+          icon: item.icon,
+        };
+      });
   })();
 
   const orderedMarkets = ((): MarketView[] => {
@@ -508,17 +511,19 @@ function SearchPanel({
 
   const watchPages = useMemo(() => {
     const capped = orderedMarkets.slice(0, WATCHLIST_PAGE_SIZE * WATCHLIST_MAX_PAGES);
+    const size = signedIn ? 1 : WATCHLIST_PAGE_SIZE;
     const chunked: MarketView[][] = [];
-    for (let i = 0; i < capped.length; i += WATCHLIST_PAGE_SIZE) {
-      chunked.push(capped.slice(i, i + WATCHLIST_PAGE_SIZE));
+    for (let i = 0; i < capped.length; i += size) {
+      chunked.push(capped.slice(i, i + size));
     }
     return chunked;
-  }, [orderedMarkets]);
+  }, [orderedMarkets, signedIn]);
 
   const pageCount = watchPages.length;
   const currentWatchPage = pageCount > 0 ? ((watchPage % pageCount) + pageCount) % pageCount : 0;
-  const pageMarkets = watchPages[currentWatchPage] ?? [];
-  const leadMarket = pageMarkets[0] ?? orderedMarkets[0] ?? null;
+  const pageMarkets = watchPages[currentWatchPage] ?? EMPTY_MARKETS;
+  const widgetRow = useRef<HTMLDivElement>(null);
+  const widgetLinks = () => Array.from(widgetRow.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []);
 
   const paymentList = ((): Row[] =>
     payment.status === 'ready'
@@ -730,7 +735,18 @@ function SearchPanel({
   }
 
   const at = Math.min(active, Math.max(0, visible.length - 1));
+  const selectedMarket = visible[at]?.market;
+  useWhenSet(visible[at] ? id + '-' + at : null, (selected) => {
+    document.getElementById(selected)?.scrollIntoView?.({ block: 'nearest' });
+  });
   function onKeyDown(event: KeyboardEvent) {
+    if (event.nativeEvent.isComposing) return;
+    if (isSlash && event.key === 'Tab' && !event.shiftKey && visible[at] && visible[at]?.label !== trimmed) {
+      event.preventDefault();
+      setQuery(visible[at]!.label);
+      setActive(0);
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && ['1', '2', '3', '4'].includes(event.key)) {
       const target = quickJumpTargets[Number(event.key) - 1];
       if (target) {
@@ -751,6 +767,11 @@ function SearchPanel({
         return;
       }
     }
+    if (!words.length && event.key === 'ArrowUp' && at === 0 && widgetLinks().length) {
+      event.preventDefault();
+      widgetLinks()[0]?.focus();
+      return;
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setActive(visible.length ? (at + 1) % visible.length : 0);
@@ -761,7 +782,7 @@ function SearchPanel({
       event.preventDefault();
       if (missed) countMiss();
       choose(visible[at]);
-    } else if (event.key === 'Tab' && words.length && !isSlash) {
+    } else if (event.key === 'Tab' && words.length && !isSlash && !selectedMarket) {
       event.preventDefault();
       const ids = kinds.map((k) => k.id);
       pick(ids[(ids.indexOf(chosen) + (event.shiftKey ? -1 : 1) + ids.length) % ids.length]!);
@@ -772,9 +793,9 @@ function SearchPanel({
   const sparkSymbols = useMemo(() => {
     const out = new Set<string>();
     for (const row of visible) if (row.market) out.add(row.market.symbol);
-    if (!words.length && leadMarket) out.add(leadMarket.symbol);
+    if (!words.length) for (const market of pageMarkets) out.add(market.symbol);
     return [...out];
-  }, [visible, words.length, leadMarket]);
+  }, [visible, words.length, pageMarkets]);
   const sparks = useSparklines(fromVenue ? [] : sparkSymbols);
   const days = useVenueDays(fromVenue ? sparkSymbols : []);
   const points = (symbol: string) =>
@@ -863,18 +884,165 @@ function SearchPanel({
   return (
     <>
       {!words.length && (
-        <GlanceableWidgets
-          loading={loading}
-          pageMarkets={pageMarkets}
-          pageCount={pageCount}
-          currentPage={currentWatchPage}
-          onCyclePage={() => cycleWatchPage(1)}
-          onOpenMarket={(market) => openPath(market.perp ? market.desk : market.coinPage)}
-          portfolio={portfolio}
-          hideBalances={hideBalances}
-          leadMarket={leadMarket}
-          leadPoints={leadMarket ? points(leadMarket.symbol) : undefined}
-        />
+        <div
+          className="finder-widgets"
+          data-testid="finder-widgets"
+          ref={widgetRow}
+          onKeyDown={(event) => {
+            const links = widgetLinks();
+            const pos = links.indexOf(event.target as HTMLAnchorElement);
+            if (event.key === 'ArrowDown') {
+              event.preventDefault();
+              setActive(0);
+              inputRef.current?.focus();
+            } else if (pos >= 0 && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+              event.preventDefault();
+              const step = event.key === 'ArrowLeft' ? -1 : 1;
+              links[(pos + step + links.length) % links.length]?.focus();
+            } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey && event.key !== ' ') {
+              event.preventDefault();
+              setQuery(event.key);
+              setActive(0);
+              inputRef.current?.focus();
+            }
+          }}
+        >
+          <div
+            className="app-widgetgrid"
+            data-personal={signedIn || undefined}
+            role="group"
+            aria-label={fc.t('Watchlist')}
+            data-testid="finder-widget-watchlist"
+          >
+            {signedIn && !isHiddenPath('/money') && (
+              <WidgetCard
+                tone="accent"
+                title={
+                  <>
+                    <Icon name="money" small />
+                    {fc.t('Portfolio')}
+                  </>
+                }
+                href="/money"
+                onOpen={() => openPath('/money')}
+              >
+                <strong className="app-num">
+                  {hideBalances ? '••••' : values.portfolio != null ? num.money(values.portfolio) : fc.t('Open Money')}
+                </strong>
+              </WidgetCard>
+            )}
+            {signedIn && values.available != null && !isHiddenPath('/money/move') ? (
+              <WidgetCard
+                title={
+                  <>
+                    <Icon name="withdraw" small />
+                    {fc.t('Available')}
+                  </>
+                }
+                href="/money/move"
+                onOpen={() => openPath('/money/move')}
+              >
+                <strong className="app-num">{hideBalances ? '••••' : num.money(values.available)}</strong>
+              </WidgetCard>
+            ) : (
+              signedIn &&
+              !isHiddenPath('/trade/positions') && (
+                <WidgetCard
+                  title={
+                    <>
+                      <Icon name="pulse" small />
+                      {fc.t('P&L')}
+                    </>
+                  }
+                  href="/trade/positions"
+                  onOpen={() => openPath('/trade/positions')}
+                >
+                  <strong
+                    className={
+                      hideBalances || values.pnl == null
+                        ? 'app-num'
+                        : trendOf(values.pnl) === 'loss'
+                          ? 'app-num app-down'
+                          : trendOf(values.pnl) === 'gain'
+                            ? 'app-num app-gain'
+                            : 'app-num'
+                    }
+                  >
+                    {hideBalances ? '••••' : values.pnl != null ? num.moneyChange(values.pnl) : fc.t('Positions')}
+                  </strong>
+                </WidgetCard>
+              )
+            )}
+            {pageMarkets.map((market) => {
+              const href = market.perp ? market.desk : market.coinPage;
+              const history = points(market.symbol);
+              const trend = trendOf(market.change);
+              return (
+                <WidgetCard
+                  key={market.symbol}
+                  tone="market"
+                  title={
+                    <>
+                      <Coin asset={market.coin} />
+                      {market.name}
+                    </>
+                  }
+                  href={href}
+                  onOpen={() => openPath(href)}
+                >
+                  <strong className="app-num">{market.last ? num.priceIn(market.last, market.quote) : UNKNOWN}</strong>
+                  <small className={trend === 'gain' ? 'app-gain' : trend === 'loss' ? 'app-down' : undefined}>
+                    {changeText(market.change)}
+                    {history && history.length > 1 && history.every((p) => p.trim() && Number.isFinite(Number(p))) && (
+                      <Sparkline points={history} trend={trend} />
+                    )}
+                  </small>
+                </WidgetCard>
+              );
+            })}
+            {!pageMarkets.length && (
+              <span className="finder-quiet">{loading ? fc.t('Loading markets') : fc.t('No live markets available')}</span>
+            )}
+            {signedIn && !isHiddenPath('/money/move') && (
+              <WidgetCard
+                title={
+                  <>
+                    <Icon name="send" small />
+                    {fc.t('Quick actions')}
+                  </>
+                }
+                href="/money/move"
+                onOpen={() => openPath('/money/move')}
+              >
+                <strong>
+                  {fc.t('Move money')} <Icon name="chev" small />
+                </strong>
+              </WidgetCard>
+            )}
+          </div>
+          <div className="finder-tools">
+            <Key
+              variant="quiet"
+              onClick={() => {
+                setQuery('/');
+                setActive(0);
+                inputRef.current?.focus();
+              }}
+            >
+              <kbd className="finder-kbd">/</kbd> {fc.t('Commands')}
+            </Key>
+            {pageCount > 1 && (
+              <Key
+                variant="quiet"
+                data-testid="finder-watchlist-pager"
+                aria-label={fc.t('Next watchlist page')}
+                onClick={() => cycleWatchPage(1)}
+              >
+                {fc.t('Watchlist')} {currentWatchPage + 1} / {pageCount} <Icon name="chev" small />
+              </Key>
+            )}
+          </div>
+        </div>
       )}
       {words.length > 0 && !isSlash && (
         <div className="finder-kinds">
@@ -935,9 +1103,14 @@ function SearchPanel({
             </p>
           )}
         </div>
-        <div className="finder-pane" aria-hidden={visible[at] ? undefined : true}>
-          <Preview row={visible[at]} points={visible[at]?.market ? points(visible[at]!.market!.symbol) : undefined} />
-        </div>
+        {words.length > 0 && selectedMarket && (
+          <details className="finder-pane" key={visible[at]?.key}>
+            <summary>
+              {fc.t('Market details')} · {selectedMarket.name}
+            </summary>
+            <Preview market={selectedMarket} />
+          </details>
+        )}
       </div>
       <div className="finder-foot" aria-hidden="true">
         <span className="finder-foot__item">
@@ -972,265 +1145,6 @@ function SearchPanel({
   );
 }
 
-function computeMargin(portfolio: PortfolioSummary): { label: string; pct: number; high: boolean } | null {
-  const totalUsd = dec(portfolio.totalUsd);
-  if (totalUsd === null || totalUsd <= 0n) return null;
-  let committedUsd = 0n;
-  for (const holding of portfolio.holdings) {
-    const heldTotal = dec(holding.total);
-    const heldInOrders = dec(holding.inOrders);
-    const heldUsd = dec(holding.usdValue);
-    if (heldTotal && heldTotal > 0n && heldInOrders && heldInOrders > 0n && heldUsd && heldUsd > 0n) {
-      committedUsd += (heldUsd * heldInOrders) / heldTotal;
-    }
-  }
-  const scaledRatio = (committedUsd * SCALE) / totalUsd;
-  const pct = Number(scaledRatio >= SCALE ? 100n : (scaledRatio * 100n) / SCALE);
-  return {
-    label: num.share(toFixedString(scaledRatio, 6)),
-    pct: Math.max(0, Math.min(100, pct)),
-    high: pct >= 75,
-  };
-}
-
-function computeEquity(portfolio: PortfolioSummary, hideBalances: boolean): { label: string; pct: number } | null {
-  const totalUsd = dec(portfolio.totalUsd);
-  if (totalUsd === null) return null;
-  const label = hideBalances ? HIDDEN_MASK : num.money(portfolio.totalUsd);
-  if (totalUsd <= 0n) return { label, pct: 0 };
-  const cryptoUsd = dec(portfolio.cryptoUsd);
-  if (cryptoUsd !== null && cryptoUsd > 0n) {
-    const ratio = (cryptoUsd * 100n) / totalUsd;
-    return { label, pct: Math.max(12, Math.min(100, Number(ratio))) };
-  }
-  return { label, pct: 100 };
-}
-
-function sparkPath(points: readonly Decimal[]): { line: string; area: string } | null {
-  const values = points.map((p) => dec(p)).filter((v): v is Scaled => v !== null);
-  if (values.length < 2) return null;
-  let lo = values[0]!;
-  let hi = values[0]!;
-  for (const v of values) {
-    if (v < lo) lo = v;
-    if (v > hi) hi = v;
-  }
-  const span = hi - lo;
-  const coords = values.map((v, i) => {
-    const x = Math.round((i * 170) / (values.length - 1));
-    const y = span === 0n ? 18 : 30 - Number(((v - lo) * 26n) / span);
-    return `${x},${y}`;
-  });
-  const line = coords.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt}`).join(' ');
-  return { line, area: `${line} L170,36 L0,36 Z` };
-}
-
-function GlanceableWidgets({
-  loading,
-  pageMarkets,
-  pageCount,
-  currentPage,
-  onCyclePage,
-  onOpenMarket,
-  portfolio,
-  hideBalances,
-  leadMarket,
-  leadPoints,
-}: {
-  loading: boolean;
-  pageMarkets: readonly MarketView[];
-  pageCount: number;
-  currentPage: number;
-  onCyclePage: () => void;
-  onOpenMarket: (market: MarketView) => void;
-  portfolio: Loadable<PortfolioSummary> | null;
-  hideBalances: boolean;
-  leadMarket: MarketView | null;
-  leadPoints: readonly Decimal[] | undefined;
-}) {
-  const fc = finderCopy.useCopy();
-  const gradId = useId();
-  const readyPortfolio = portfolio?.status === 'ready' ? portfolio.data : null;
-  const margin = readyPortfolio ? computeMargin(readyPortfolio) : null;
-  const equity = readyPortfolio ? computeEquity(readyPortfolio, hideBalances) : null;
-  const marginOffset = margin ? Math.round((GAUGE_CIRC * (100 - margin.pct)) / 100) : GAUGE_CIRC;
-  const equityOffset = equity ? Math.round((GAUGE_CIRC * (100 - equity.pct)) / 100) : GAUGE_CIRC;
-  const leadTrend = leadMarket ? trendOf(leadMarket.change) : 'flat';
-  const leadSpark = leadPoints ? sparkPath(leadPoints) : null;
-  const watchQuotes = new Set(pageMarkets.map((market) => market.quote).filter(Boolean));
-  const sharedQuote = pageMarkets.length > 0 && watchQuotes.size === 1 ? [...watchQuotes][0]! : null;
-
-  return (
-    <div className="finder-widgets" data-testid="finder-widgets">
-      <div className="finder-tile finder-tile--watch" data-testid="finder-widget-watchlist" aria-pressed="true">
-        <div className="finder-watch__body">
-          {sharedQuote && (
-            <div className="finder-watch__head">
-              <span>{fc.t('Watchlist')}</span>
-              <span className="finder-watch__unit">{sharedQuote}</span>
-            </div>
-          )}
-          {pageMarkets.length > 0 ? (
-            pageMarkets.map((market) => {
-              const trend = trendOf(market.change);
-              const baseTicker = marketCoin(market.coin);
-              const priceLabel = market.last
-                ? sharedQuote
-                  ? market.quote === 'USD'
-                    ? num.priceUsd(market.last)
-                    : num.price(market.last)
-                  : num.priceIn(market.last, market.quote)
-                : null;
-              return (
-                <Key key={market.symbol} variant="quiet" aria-label={market.name} onPress={() => onOpenMarket(market)}>
-                  <span className="finder-watch__row">
-                    <span className="finder-watch__name">
-                      <span className="finder-watch__coin">
-                        <Coin asset={market.coin} />
-                      </span>
-                      <span className="finder-watch__ticker">{baseTicker}</span>
-                    </span>
-                    <span className="finder-watch__end">
-                      {priceLabel ? <span className="finder-watch__price">{priceLabel}</span> : null}
-                      <span
-                        className={`finder-watch__move${
-                          trend === 'gain' ? ' finder-watch__move--gain' : trend === 'loss' ? ' finder-watch__move--down' : ''
-                        }`}
-                      >
-                        {changeText(market.change)}
-                      </span>
-                    </span>
-                  </span>
-                </Key>
-              );
-            })
-          ) : (
-            <p className="finder-widget__empty">{loading ? fc.t('Loading markets') : fc.t('No live markets available')}</p>
-          )}
-        </div>
-        {pageCount > 1 && (
-          <Key variant="quiet" data-testid="finder-watchlist-pager" aria-label={fc.t('Next watchlist page')} onPress={onCyclePage}>
-            <span className="finder-pager">
-              {Array.from({ length: pageCount }, (_, i) => (
-                <span key={i} className="finder-pager__dot" data-active={i === currentPage ? 'true' : undefined} aria-hidden="true" />
-              ))}
-            </span>
-          </Key>
-        )}
-      </div>
-
-      <div className="finder-tile" data-testid="finder-widget-gauges">
-        <div className="finder-gauges">
-          <div className="finder-gauge">
-            <svg className="finder-gauge__svg" viewBox="0 0 36 36" aria-hidden="true">
-              <circle className="finder-gauge__track" cx="18" cy="18" r={GAUGE_RADIUS} />
-              <circle
-                className={`finder-gauge__arc ${margin?.high ? 'finder-gauge__arc--down' : 'finder-gauge__arc--gain'}`}
-                cx="18"
-                cy="18"
-                r={GAUGE_RADIUS}
-                strokeDasharray={GAUGE_CIRC}
-                strokeDashoffset={marginOffset}
-                transform="rotate(-90 18 18)"
-              />
-            </svg>
-            <div className="finder-gauge__meta">
-              <span className="finder-gauge__val">{margin ? margin.label : UNKNOWN}</span>
-              <span className="finder-gauge__lbl">{fc.t('Margin')}</span>
-            </div>
-          </div>
-          <div className="finder-gauge">
-            <svg className="finder-gauge__svg" viewBox="0 0 36 36" aria-hidden="true">
-              <circle className="finder-gauge__track" cx="18" cy="18" r={GAUGE_RADIUS} />
-              <circle
-                className="finder-gauge__arc"
-                cx="18"
-                cy="18"
-                r={GAUGE_RADIUS}
-                strokeDasharray={GAUGE_CIRC}
-                strokeDashoffset={equityOffset}
-                transform="rotate(-90 18 18)"
-              />
-            </svg>
-            <div className="finder-gauge__meta">
-              <span className="finder-gauge__val">{equity ? equity.label : UNKNOWN}</span>
-              <span className="finder-gauge__lbl">{fc.t('Equity')}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="finder-tile finder-tile--spark" data-testid="finder-widget-sparkline">
-        {leadMarket ? (
-          <Key variant="quiet" onPress={() => onOpenMarket(leadMarket)}>
-            <span className="finder-spark-btn">
-              <span className="finder-spark__head">
-                <span className="finder-spark__title">{leadMarket.name}</span>
-                <span className="finder-spark__nums">
-                  {leadMarket.last ? <span>{num.priceIn(leadMarket.last, leadMarket.quote)}</span> : null}
-                  <span
-                    className={
-                      leadTrend === 'gain'
-                        ? 'finder-watch__move--gain'
-                        : leadTrend === 'loss'
-                          ? 'finder-watch__move--down'
-                          : 'finder-watch__move'
-                    }
-                  >
-                    {changeText(leadMarket.change)}
-                  </span>
-                </span>
-              </span>
-              {leadSpark ? (
-                <svg className="finder-spark__svg" viewBox="0 0 170 36" preserveAspectRatio="none" aria-hidden="true">
-                  <defs>
-                    <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                      <stop
-                        offset="0%"
-                        stopOpacity="0.28"
-                        className={
-                          leadTrend === 'gain'
-                            ? 'finder-spark__stop--gain'
-                            : leadTrend === 'loss'
-                              ? 'finder-spark__stop--down'
-                              : 'finder-spark__stop'
-                        }
-                      />
-                      <stop
-                        offset="100%"
-                        stopOpacity="0"
-                        className={
-                          leadTrend === 'gain'
-                            ? 'finder-spark__stop--gain'
-                            : leadTrend === 'loss'
-                              ? 'finder-spark__stop--down'
-                              : 'finder-spark__stop'
-                        }
-                      />
-                    </linearGradient>
-                  </defs>
-                  <line className="finder-spark__base" x1="0" y1="24" x2="170" y2="24" />
-                  <path d={leadSpark.area} fill={`url(#${gradId})`} />
-                  <path
-                    className={`finder-spark__line${
-                      leadTrend === 'gain' ? ' finder-spark__line--gain' : leadTrend === 'loss' ? ' finder-spark__line--down' : ''
-                    }`}
-                    d={leadSpark.line}
-                  />
-                </svg>
-              ) : (
-                <span className="finder-widget__empty">{fc.t('No live price series yet')}</span>
-              )}
-            </span>
-          </Key>
-        ) : (
-          <p className="finder-widget__empty">{loading ? fc.t('Loading markets') : fc.t('No live price series yet')}</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function trendOf(change: Decimal | null): 'gain' | 'loss' | 'flat' {
   const v = dec(change);
   return v === null || v === 0n ? 'flat' : v > 0n ? 'gain' : 'loss';
@@ -1261,89 +1175,26 @@ function MarketLine({ market, points }: { market: MarketView; points: readonly D
   );
 }
 
-function Preview({ row, points }: { row: Row | undefined; points: readonly Decimal[] | undefined }) {
+function Preview({ market }: { market: MarketView }) {
   const { t } = shellCopy.useCopy();
-  if (!row) return <span className="finder-quiet">{t('Nothing chosen')}</span>;
-  const market = row.market;
-  if (market) {
-    const trend = trendOf(market.change);
-    const lines = [
-      { label: t('24 h volume'), value: market.volume ? volumeText(market.volume, market.quote) : UNKNOWN },
-      { label: t('Funding, 1 h'), value: market.perp ? (market.funding ? fundingText(market.funding) : UNKNOWN) : t('Spot') },
-      { label: t('Open interest'), value: market.perp && market.interest ? volumeText(market.interest, market.quote) : UNKNOWN },
-    ];
-    return (
-      <>
-        <div className="finder-head">
-          <Coin asset={market.coin} />
-          <span className="app-row__main">
-            <span className="app-row__name">{market.name}</span>
-            <span className="app-row__sub">{market.perp ? market.coinName : `${market.coinName}, spot`}</span>
-          </span>
-        </div>
-        <div className="finder-px">
-          <span className="finder-fig app-num" data-money>
-            {market.last ? (
-              market.quote === 'USD' ? (
-                num.priceUsd(market.last)
-              ) : (
-                <>
-                  {market.price} <span className="finder-unit">{market.quote}</span>
-                </>
-              )
-            ) : (
-              UNKNOWN
-            )}
-          </span>
-          <span className={`app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
-            {changeText(market.change)} <span className="finder-unit">24 h</span>
-          </span>
-        </div>
-        {points && points.length > 1 ? (
-          <div>
-            <Sparkline points={points} trend={trend} />
-          </div>
-        ) : null}
-        <Lines lines={lines} />
-        <div className="finder-keys">
-          <Key variant="grey" href={market.desk}>
-            <Icon name="trade" small />
-            {t('Trade on the desk')}
-          </Key>
-          <Door href={market.coinPage}>{t('Open {coin}', { coin: market.coinName })}</Door>
-        </div>
-      </>
-    );
-  }
+  const lines = [
+    { label: t('24 h volume'), value: market.volume ? num.volume(market.volume, market.quote) : UNKNOWN },
+    { label: t('Funding, 1 h'), value: market.perp ? (market.funding ? num.rate(market.funding) : UNKNOWN) : t('Spot') },
+    { label: t('Open interest'), value: market.perp && market.interest ? num.volume(market.interest, market.quote) : UNKNOWN },
+  ];
   return (
     <>
-      <div className="finder-head">
-        <span className="finder-disc">
-          <Icon name={row.icon ?? 'compass'} />
-        </span>
-        <span className="app-row__main">
-          <span className="app-row__name" lang={row.lang}>
-            {row.label}
-          </span>
-          {row.hint ? <span className="app-row__sub">{row.hint}</span> : null}
-        </span>
-      </div>
-      <p className="finder-line">
-        {row.group === 'Your activity' ? t('Opens this line in Activity, with its receipt.') : t('Opens it here. Press Enter.')}
-      </p>
+      <Lines lines={lines} />
       <div className="finder-keys">
-        <Key variant="grey" href={row.href}>
-          {t('Open')}
+        <Key variant="grey" href={market.desk}>
+          <Icon name="trade" small />
+          {t('Trade on the desk')}
         </Key>
+        <Door href={market.coinPage}>{t('Open {coin}', { coin: market.coinName })}</Door>
       </div>
     </>
   );
 }
-
-function volumeText(value: Decimal, quote: string): string {
-  return num.volume(value, quote);
-}
-const fundingText = (rate: Decimal): string => num.rate(rate);
 
 function marketsNote(
   source: Loadable<MarketRow[]>,

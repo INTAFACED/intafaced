@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade/futures">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -178,9 +175,9 @@
 <h2 id="dev-upcoming" tabindex="-1">Upcoming breaking changes</h2>
 <p>Breaking changes whose date has not passed, soonest first. An entry with no date is not listed here; find it in the changelog.</p>
 <article class="lt-region" data-breaking="true" lang="en" data-language="en">
-<h3 class="lt-sheet-title">TEST: balances event renamed to balance.changed</h3>
+<h3 class="lt-sheet-title">balances event renamed to balance.changed</h3>
 <p class="lt-hint">WebSocket · Breaking · 2026-10-14 · Added date not set · In effect 2026-11-18</p>
-<p>TEST</p>
+<p>balances event renamed to balance.changed</p>
 </article>
 <section class="lt-region" aria-labelledby="up-retired">
 <h3 id="up-retired" class="lt-sheet-title">Retired endpoints</h3>

@@ -16,12 +16,24 @@ type T = ReturnType<typeof whereCopy.useCopy>['t'];
 export type DepositsRead = Resource<{ value: readonly VenueDeposit[] }>;
 export type OutRead = { data: WithdrawalsRead | null; failure: unknown };
 
-export function WhereSide({ owner, deposits, withdrawals, t }: { owner: string; deposits: DepositsRead; withdrawals: OutRead; t: T }) {
+export function WhereSide({
+  owner,
+  deposits,
+  withdrawals,
+  t,
+  showWallet = true,
+}: {
+  showWallet?: boolean;
+  owner: string;
+  deposits: DepositsRead;
+  withdrawals: OutRead;
+  t: T;
+}) {
   return (
     <>
       <MovingNow deposits={deposits} withdrawals={withdrawals} t={t} />
       <WithdrawTo owner={owner} t={t} />
-      <OwnWallet owner={owner} t={t} />
+      {showWallet && <OwnWallet owner={owner} t={t} />}
       <Emergency t={t} />
       <YourLevel t={t} />
     </>

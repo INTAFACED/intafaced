@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { BentoGrid, BentoTile, ChipGroup, Coin, Skel } from '@intafaced/ui/app';
+import { HeroBalance, BentoGrid, BentoTile, ChipGroup, Coin, Skel } from '@intafaced/ui/app';
 import { useCoinTicker } from './coin-prices';
 import { CoinChart } from './CoinChart';
 import { coinCopy } from './copy';
@@ -182,11 +182,7 @@ export function PriceCard({
         : t(RANGE_SUFFIX[rangeId]);
 
   return (
-    <section
-      data-testid="coin-price-card"
-      className="app-panel app-heropanel app-heropanel--open"
-      aria-label={t('{name} price', { name: name ?? asset })}
-    >
+    <HeroBalance testId="coin-price-card" chartClass="coin-hero" label={t('{name} price', { name: name ?? asset })}>
       <div className="app-balance" data-testid="coin-price-card__figure">
         <CoinHead asset={asset} name={name} market={market} />
         {ticker.status === 'loading' ? (
@@ -220,7 +216,7 @@ export function PriceCard({
       <div className="app-chartwrap app-bleed" data-testid="chart-area">
         <ChartBody asset={asset} candles={candles} range={rangeId} onScrub={setScrub} />
       </div>
-    </section>
+    </HeroBalance>
   );
 }
 

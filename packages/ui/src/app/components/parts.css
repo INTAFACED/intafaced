@@ -1,10 +1,11 @@
+@import './collection.css';
 /*
  * The APP system's parts. Every size, radius, shadow, duration and colour is an --app- token (app.css) or a lit role;
  * a raw number here is a layout fact (a column count, a percentage, a stroke). Lime (--app-key) only on the lime key,
  * the chosen tab or chip, and gains (--app-gain): tooling/ci/app-values.mjs refuses anything else. Load after app.css.
  */
 
-/* Scope V2 Bioluminescent Solid Geist faces, solid surfaces, and solid cents to APP rooms and hosted Shell rooms, excluding /trade (.app-bare) (project-state decision PR #4930). */
+/* Consumer type and material. The bare desk supplies its own roles. */
 [data-system='app']:not(.app-bare) {
   --lit-font-ui: var(--app-font-ui);
   --lit-font-figure: var(--app-font-ui);
@@ -74,6 +75,9 @@
 .app-ic--s {
   inline-size: var(--app-ic-s);
   block-size: var(--app-ic-s);
+}
+.app-scope h1[data-sr-only] {
+  font: inherit;
 }
 .app-num {
   font-variant-numeric: tabular-nums;
@@ -568,9 +572,10 @@ button.app-avatar {
   background: color-mix(in srgb, var(--app-raised) 80%, var(--app-page));
 }
 .app-key--lime {
-  background: var(--app-key);
+  background-color: var(--app-key);
+  background-image: var(--app-ingot);
   color: var(--app-on-key);
-  box-shadow: none;
+  box-shadow: var(--app-e2-depth);
 }
 .app-key--lime:hover {
   background: var(--app-key-hover);
@@ -668,100 +673,6 @@ button.app-avatar {
   box-shadow: var(--app-chosen-rim);
 }
 
-/* ── quick actions: the lime cell is the screen's one key ── */
-.app-actions {
-  display: grid;
-  grid-template-columns: repeat(var(--app-n, 4), minmax(0, 1fr));
-}
-.app-act {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 6px;
-  padding: var(--app-sp-3) 0;
-  min-block-size: var(--app-act-h);
-  position: relative;
-  text-align: center;
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
-  font-weight: var(--app-w-body);
-  color: var(--app-text-1);
-  transition: background var(--app-m-quick) var(--app-ease);
-}
-.app-act + .app-act::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block: var(--app-sp-4);
-  inline-size: var(--app-hairline);
-  background: var(--app-line);
-}
-.app-actions--bare {
-  gap: var(--app-sp-2);
-}
-.app-actions--bare .app-act {
-  min-block-size: 0;
-  padding: var(--app-sp-2) 0;
-  border-radius: var(--app-r-tile);
-}
-.app-actions--bare .app-act + .app-act::before {
-  display: none;
-}
-.app-actions--bare .app-act:hover {
-  background: transparent;
-}
-.app-actions--bare .app-act__disc {
-  box-shadow: var(--app-orb-depth);
-}
-.app-actions--bare .app-act:hover .app-act__disc {
-  transform: translateY(calc(var(--app-hairline) * -1));
-}
-.app-act__disc {
-  inline-size: var(--app-action-disc);
-  block-size: var(--app-action-disc);
-  border-radius: var(--app-r-round);
-  display: grid;
-  place-items: center;
-  background: var(--app-e2);
-  color: var(--app-text-1);
-  box-shadow: var(--app-e2-depth);
-  transition:
-    background var(--app-m-quick) var(--app-ease),
-    transform var(--app-m-quick) var(--app-ease),
-    box-shadow var(--app-m-quick) var(--app-ease);
-}
-.app-act:hover {
-  background: var(--app-row-hover);
-}
-.app-act:hover .app-act__disc {
-  background: var(--app-raised-hover);
-}
-.app-act--lime .app-act__disc {
-  background: var(--app-key);
-  color: var(--app-on-key);
-}
-.app-act--lime:hover .app-act__disc {
-  background: var(--app-key-hover);
-}
-.app-act--danger {
-  color: var(--app-text-1);
-}
-.app-act--danger .app-act__disc {
-  background: var(--app-danger-orb);
-  color: var(--app-down);
-  box-shadow: var(--app-danger-rim);
-}
-.app-act--danger:hover .app-act__disc {
-  background: var(--app-danger-orb-hover);
-}
-:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-act--lime .app-act__disc {
-  background: var(--app-e2);
-  color: var(--app-text-1);
-}
-
 /* ── a press as large as the box it names: the words are the key, the whole positioned box around them takes the tap ── */
 .app-areakey {
   padding: 0;
@@ -819,14 +730,16 @@ button.app-avatar {
 }
 .app-balance__label {
   display: flex;
+  min-block-size: var(--app-hit);
   align-items: center;
   gap: var(--app-sp-2);
   font-size: var(--app-t-label);
   color: var(--app-text-2);
 }
 .app-balance__label .app-iconkey {
-  inline-size: var(--app-mark-s);
-  block-size: var(--app-mark-s);
+  z-index: 1;
+  inline-size: var(--app-hit);
+  block-size: var(--app-hit);
 }
 .app-balance__change {
   font-size: var(--app-t-label);
@@ -890,6 +803,12 @@ button.app-avatar {
 }
 .app-chart--gain .app-chart__endpoint {
   stroke: var(--app-gain);
+}
+.app-chart--flat :is(.app-chart__line, .app-chart__endpoint) {
+  stroke: var(--app-text-2);
+}
+.app-chart--flat .app-chart__fill {
+  stop-color: var(--app-text-3);
 }
 .app-chart--quiet .app-chart__line {
   stroke: var(--app-line-2);
@@ -1016,13 +935,14 @@ button.app-avatar {
   padding: var(--app-sp-5);
   border-radius: var(--app-r-card);
   background-color: var(--app-metal);
-  background-image: url('/art/metal-card-tex.webp');
+  background-image: url('/art/metal-card-tex.webp'), var(--app-brushed);
   background-size: cover;
   background-position: center;
-  background-blend-mode: soft-light;
+  background-blend-mode: soft-light, normal;
   box-shadow: var(--app-metal-depth);
 }
 .app-metal--press {
+  box-shadow: var(--app-hair-inset-edge), var(--app-metal-depth);
   inline-size: 100%;
   border: 0;
   text-align: start;
@@ -1527,17 +1447,9 @@ html[data-app-sheet='open'] {
   .app-metal {
     min-block-size: var(--app-metal-h-l);
   }
-  /* on a laptop the bar's Trade key is the screen's one lime key, so page actions go grey */
-  :is(.app-main, .app-scope) .app-act--lime .app-act__disc,
-  :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime) {
-    background: var(--app-e2);
-    color: var(--app-text-1);
-  }
-  :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime) {
+  /* Keep secondary page actions quiet while a sheet is open. */
+  [data-app-sheet='open'] :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime) {
     box-shadow: var(--app-hair-inset-edge);
-  }
-  :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime):hover {
-    background: var(--app-raised-hover);
   }
   .app-sheet {
     inset: 50% auto auto 50%;

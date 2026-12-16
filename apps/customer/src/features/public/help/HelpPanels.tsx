@@ -155,6 +155,7 @@ export function MyRequests({ requests }: { requests: ReturnType<typeof useMyRequ
     .slice(0, REQUESTS_SHOWN);
   return (
     <Panel
+      surface="ledger"
       title={title}
       count={openCount === null ? undefined : t('openCount', { count: openCount })}
       testId="help-requests"
@@ -317,7 +318,7 @@ export function OfficialCheck() {
   const answer = asked && list ? checkOfficialChannel(list, asked) : null;
   const ours = answer?.verdict === 'official';
   return (
-    <Panel headingId={heading} title={<a href="/help/official-channels">{t('official')}</a>} testId="help-official">
+    <Panel surface="ledger" headingId={heading} title={<a href="/help/official-channels">{t('official')}</a>} testId="help-official">
       <div className="app-checkdomain">
         <form className="app-checkdomain__form" onSubmit={submit} noValidate>
           <TextField

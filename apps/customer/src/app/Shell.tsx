@@ -1,3 +1,4 @@
+import { CommandSource } from '../shared/command-values';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { BrandBar, Key, Shell as AppShell } from '@intafaced/ui/app';
@@ -12,7 +13,7 @@ import type { Door } from './navigation';
 import { findRoom, roomTitle, safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
 import { AccountButton, TopBar } from './TopBar';
-import { TopSearch, useHeldSearch } from './TopSearch';
+import { TopSearch, useHeldSearch, openTopSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { currentReturnLocation, navigate } from './location';
@@ -86,7 +87,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
         </p>
       )}
       <SessionNotice />
-      {children}
+      <CommandSource.Provider value={held.setValues}>{children}</CommandSource.Provider>
     </>
   );
   const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
@@ -125,7 +126,17 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
                   </a>
                 }
                 links={APP_LINKS}
+                widgets={
+                  !slots && !guest
+                    ? () => {
+                        held.setQuery('');
+                        held.setActive(0);
+                        openTopSearch();
+                      }
+                    : undefined
+                }
                 bare={Boolean(slots)}
+                workspace={findRoom(path.split(/[?#]/)[0] ?? path)?.screen === 'charts'}
                 host
                 testBar={false}
                 search={wide ? <TopSearch held={held} words={t('Search markets and screens')} /> : null}

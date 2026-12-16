@@ -1,3 +1,4 @@
+import type { CommandValues } from '../shared/command-values';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { SearchKey } from '@intafaced/ui/app';
 import { useLocation } from './location';
@@ -19,6 +20,7 @@ export function openTopSearch() {
 }
 
 export function useHeldSearch() {
+  const [values, setValues] = useState<CommandValues>({});
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false);
   const [query, setQuery] = useState('');
@@ -26,7 +28,23 @@ export function useHeldSearch() {
   const [kind, setKind] = useState<Kind>('all');
   const [watchPage, setWatchPage] = useState(0);
   const counted = useRef<string | null>(null);
-  return { open, setOpen, used, setUsed, query, setQuery, active, setActive, kind, setKind, watchPage, setWatchPage, counted };
+  return {
+    values,
+    setValues,
+    open,
+    setOpen,
+    used,
+    setUsed,
+    query,
+    setQuery,
+    active,
+    setActive,
+    kind,
+    setKind,
+    watchPage,
+    setWatchPage,
+    counted,
+  };
 }
 
 export type Held = ReturnType<typeof useHeldSearch>;
@@ -67,7 +85,11 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
       event.preventDefault();
       if (open && chord) return close(true);
       inputRef.current?.focus();
-      inputRef.current?.select();
+      if (slash && !location.pathname.startsWith('/trade')) {
+        held.setQuery('/');
+        held.setActive(0);
+        held.setKind('all');
+      } else inputRef.current?.select();
       show();
     }
   });

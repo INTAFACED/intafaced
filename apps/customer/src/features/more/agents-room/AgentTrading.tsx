@@ -133,6 +133,7 @@ function Trading({ agent, owner }: { agent: OwnAgent; owner: string | null }) {
     <div>
       <AppScope label={t('title')}>
         <Panel
+          surface="ledger"
           title={t('title')}
           action={state ? <StatusWord tone={state === 'running' ? 'live' : 'plain'}>{home.t(`state_${state}`)}</StatusWord> : undefined}
         >

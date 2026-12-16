@@ -19,6 +19,7 @@ export function ApiKeysUsage() {
   const usage = resource.status === 'ready' ? resource.data : null;
   return (
     <Panel
+      surface="ledger"
       title={t('usageTitle')}
       headingId="api-keys-usage"
       testId="api-keys__usage"

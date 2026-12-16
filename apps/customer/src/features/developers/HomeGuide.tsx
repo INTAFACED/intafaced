@@ -148,6 +148,7 @@ export function ExchangePanel() {
   const botPolicyUnset = useBotPolicyUnset();
   return (
     <Panel
+      surface="ledger"
       title={portal('audience_exchange')}
       headingId="dev-exchange-api"
       action={
@@ -212,6 +213,7 @@ export function HostsPanel() {
   const unset = portal('hostUnset');
   return (
     <Panel
+      surface="ledger"
       title={portal('hostsTitle')}
       headingId="dev-home-hosts"
       action={
@@ -286,6 +288,7 @@ export function ChangelogPanel() {
   const coming = ahead.status === 'ready' ? ahead.data.upcoming.length : 0;
   return (
     <Panel
+      surface="ledger"
       title={portal('section_changelog')}
       headingId="dev-home-changelog"
       count={
@@ -340,7 +343,7 @@ export function DownloadsPanel() {
     [api, 'datasets'],
   );
   return (
-    <Panel title={t('downloadsTitle')} headingId="dev-home-downloads">
+    <Panel surface="ledger" title={t('downloadsTitle')} headingId="dev-home-downloads">
       {read.status === 'loading' ? (
         <Skel rows={FILES} label={t('loading')} />
       ) : read.status === 'failed' ? (
@@ -377,7 +380,7 @@ export function DownloadsPanel() {
 export function SupportPanel() {
   const { t } = homeCopy.useCopy();
   return (
-    <Panel title={t('supportTitle')} headingId="dev-home-support">
+    <Panel surface="ledger" title={t('supportTitle')} headingId="dev-home-support">
       <Rows>
         <li>
           <Row href="/developers/support" lead={lead('help')} name={t('supportAsk')} sub={t('supportAskSub')} chevron />

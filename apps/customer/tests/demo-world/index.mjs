@@ -4,11 +4,19 @@ import { headlinesAnswer } from './headlines.mjs';
 import { homeWorld } from './home.mjs';
 import { optionsAnswer } from './options.mjs';
 import { postQuantumAnswer } from './post-quantum.mjs';
-import { DEMO_GAS_ETH, seededAccount } from './seed.mjs';
+import { DEMO_DEPOSIT_ROUTE, DEMO_GAS_ETH, seededAccount } from './seed.mjs';
+import { DEMO_WALLET_USDC } from './wallet.mjs';
 
 function load() {
   const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
   const beta = JSON.parse(readFileSync(new URL('beta.json', dir), 'utf8'));
+  for (const group of [beta.calls.signedOut, beta.calls.signedIn]) {
+    for (const { json } of Object.values(group)) {
+      for (const venue of [json?.venue, json?.value?.venue, ...(json?.venues ?? [])]) {
+        if (venue?.id === 'hyperliquid-testnet') venue.displayName = 'Hyperliquid testnet';
+      }
+    }
+  }
   const calls = { signedOut: { ...beta.calls.signedOut }, signedIn: { ...beta.calls.signedIn } };
   for (const name of readdirSync(dir)
     .filter((f) => f.startsWith('feed-') && f.endsWith('.json'))
@@ -60,7 +68,8 @@ const homeAnswer = homeWorld(SIGNED_IN_CALLS, { now: DEMO_NOW, eth: ETH_USD, tot
 function demoTotal() {
   const held = Object.fromEntries(SEEDED['/api/v1/venue/balances'].json.value.map((row) => [row.asset, Number(row.total)]));
   const purr = Number(SIGNED_IN_CALLS['GET /api/v1/venue/tickers']?.json?.value?.['PURR-USDC']?.last ?? '0');
-  return held.USDC + held['USDC-PERP'] + held.PURR * purr + DEMO_GAS_ETH * ETH_USD;
+  const wallet = Number(DEMO_WALLET_USDC) / 10 ** DEMO_DEPOSIT_ROUTE.tokenDecimals + DEMO_GAS_ETH * ETH_USD;
+  return held.USDC + held['USDC-PERP'] + held.PURR * purr + wallet;
 }
 
 export const SEEDED_READS = Object.keys(SEEDED);
@@ -122,7 +131,7 @@ function preferencesAnswer(url, method, body, store) {
   return null;
 }
 
-const HOME_WORLD_ROOMS = new Set(['/home', '/money']);
+const HOME_WORLD_ROOMS = new Set(['/home', '/money', '/money/move']);
 
 export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences, room }) {
   const url = new URL(href, 'http://x');

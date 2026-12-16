@@ -112,6 +112,7 @@ export function Shell({
   sheet,
   search,
   phoneSearch = search,
+  widgets,
   bell,
   phoneBell = bell,
   account,
@@ -120,6 +121,7 @@ export function Shell({
   labels = {},
   testBar = true,
   bare = false,
+  workspace = false,
   host = false,
   children,
 }: {
@@ -136,6 +138,7 @@ export function Shell({
   sheet?: ReactNode;
   search?: ReactNode;
   phoneSearch?: ReactNode;
+  widgets?: () => void;
   bell?: ReactNode;
   phoneBell?: ReactNode;
   account?: ReactNode;
@@ -144,6 +147,7 @@ export function Shell({
   labels?: { nav?: string; tabs?: string; signIn?: string; signUp?: string; desk?: string };
   testBar?: boolean;
   bare?: boolean;
+  workspace?: boolean;
   host?: boolean;
   children: ReactNode;
 }) {
@@ -196,13 +200,18 @@ export function Shell({
   return (
     <div
       data-system="app"
-      className={bare ? 'app-bare' : sheetOpen ? 'app-shell app-shell--sheet-open' : 'app-shell'}
+      className={
+        bare
+          ? 'app-bare'
+          : ['app-shell', sheetOpen && 'app-shell--sheet-open', 'app-canvas', workspace && 'app-workspace'].filter(Boolean).join(' ')
+      }
+      data-palette={bare || workspace ? undefined : 'titanium'}
       onKeyDown={onKey}
       tabIndex={-1}
     >
       {!bare && testBar && <TestBar />}
       {!bare && (
-        <header className="app-topbar-l" data-obscures="top">
+        <header data-system={workspace ? 'app' : undefined} className="app-topbar-l" data-obscures="top">
           {brand ?? (
             <a className="app-topbar-l__brand" href={guest ? guest.desk : links.home} aria-label={guest ? 'INTAFACED' : 'INTAFACED, Home'}>
               INTAFACED
@@ -210,11 +219,16 @@ export function Shell({
           )}
           {!guest && (
             <nav aria-label={labels.nav ?? 'App'}>
-              {TABS.filter((t) => t.id !== 'trade').map((t) => (
+              {TABS.map((t) => (
                 <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
                   {t.label}
                 </a>
               ))}
+              {widgets && (
+                <button type="button" className="app-widget-key" onClick={widgets} aria-haspopup="dialog">
+                  Widgets
+                </button>
+              )}
             </nav>
           )}
           <span className="app-topbar-l__space" />
@@ -232,17 +246,13 @@ export function Shell({
           ) : (
             <>
               {bellKey}
-              <Key variant="lime" href={links.trade}>
-                <Icon name="trade" small />
-                Trade
-              </Key>
               {avatar}
             </>
           )}
         </header>
       )}
       {!bare && (
-        <header className="app-topbar-p" data-obscures="top">
+        <header data-system={workspace ? 'app' : undefined} className="app-topbar-p" data-obscures="top">
           {guest ? (
             (brand ?? (
               <a className="app-topbar-l__brand" href={guest.desk} aria-label="INTAFACED">

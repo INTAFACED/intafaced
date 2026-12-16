@@ -492,7 +492,7 @@ export function Verification() {
             ? page.t('heldLine', { level: t(nextLevel) })
             : page.t('topLine');
   const bank = (
-    <Panel title={trading.t('bankTitle')} headingId="verification-bank-title" testId="verification__bank">
+    <Panel surface="ledger" title={trading.t('bankTitle')} headingId="verification-bank-title" testId="verification__bank">
       <div data-testid="verification__list" aria-label={t('records')}>
         {resource.status === 'loading' ? (
           <Skel rows={1} />
@@ -568,7 +568,7 @@ export function Verification() {
     </li>
   );
   const documents = (
-    <Panel title={page.t('documents')} headingId="verification-documents-title">
+    <Panel surface="ledger" title={page.t('documents')} headingId="verification-documents-title">
       <Rows>
         <li>
           <Row lead={<Icon name="people" small />} name={page.t('whoSees')} sub={page.t('whoSeesSub')} />
