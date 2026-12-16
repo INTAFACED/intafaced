@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Segmented } from '@intafaced/ui/lit';
-import { Shares } from '@intafaced/ui/lit/templates';
+import { ChipGroup, Split } from '@intafaced/ui/app';
 import { groupSlices, useAllocation, type AllocationGrouping } from './allocation-source';
 import { moneyCopy } from './copy';
-import { dec, fmtPct, toFixedString } from './deps';
+import { dec, num, toFixedString } from './deps';
 import type { MoneyRow } from './portfolio-source';
 
 const OWN_COLOURS = 5;
@@ -29,7 +28,7 @@ function slicesOf(rows: readonly MoneyRow[], otherLabel: string): Slice[] {
 
 function pctText(share: string): string {
   const parsed = dec(share) ?? 0n;
-  const text = fmtPct(share, { signed: false });
+  const text = num.share(share);
   return parsed > 0n && text === '0.00%' ? '<0.01%' : text;
 }
 
@@ -67,31 +66,36 @@ export function AllocationBar({ rows }: { rows: readonly MoneyRow[] }) {
         : t('Share of your total by place');
 
   return (
-    <section data-testid="money-alloc" className="lt-stack" aria-label={t('Where your money is')}>
-      <Segmented
+    <section data-testid="money-alloc" aria-label={t('Where your money is')}>
+      <ChipGroup
         label={t('Group by')}
-        value={grouping}
-        onChange={setGrouping}
+        chosen={grouping}
+        onChoose={(next) => setGrouping(next as Grouping)}
         options={GROUPINGS.map((option) => ({
-          value: option,
+          id: option,
           label: option === 'coin' ? t('Coin') : option === 'class' ? t('Kind') : t('Place'),
         }))}
       />
       {note !== null ? (
-        <p className="lt-hint" role="status">
+        <p className="app-pline" role="status">
           {note}
         </p>
       ) : (
         <>
           <div data-testid="money-alloc__legend" aria-hidden="true">
-            <Shares
+            <Split
               label={caption}
-              shares={shown.map((slice) => ({ key: slice.key, label: slice.label, share: slice.share, text: pctText(slice.share) }))}
+              parts={shown.map((slice) => ({
+                id: slice.key,
+                name: slice.label,
+                share: Number(slice.share),
+                shareText: pctText(slice.share),
+              }))}
             />
           </div>
-          <div className="lt-sr">
+          <div className="app-sr">
             <table>
-              <caption className="lt-sr">{caption}</caption>
+              <caption className="app-sr">{caption}</caption>
               <thead>
                 <tr>
                   <th scope="col">{t('Group')}</th>
@@ -111,12 +115,12 @@ export function AllocationBar({ rows }: { rows: readonly MoneyRow[] }) {
             </table>
           </div>
           {unclassified.length > 0 ? (
-            <p className="lt-hint">
+            <p className="app-pline">
               {t(unclassified.length === 1 ? 'Unclassified note' : 'Unclassified note many', { assets: unclassified.join(', ') })}
             </p>
           ) : null}
           {grouping !== 'coin' && server.status === 'ready' && server.data.unpriced.length > 0 ? (
-            <p className="lt-hint">
+            <p className="app-pline">
               {server.data.unpriced.length === 1 ? t('Asset not counted') : t('Assets not counted', { count: server.data.unpriced.length })}
             </p>
           ) : null}

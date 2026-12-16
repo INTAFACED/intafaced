@@ -111,6 +111,16 @@ export async function connectWhenAsked(page, connected, within = page) {
   await expect(connected).toBeVisible();
 }
 
+// The account sources live under the total. Keep checking the connected wallet and each figure at the caller.
+export async function openMoneyBreakdown(page) {
+  const total = page.getByTestId('assets-total');
+  await connectWhenAsked(page, total);
+  const fold = total.getByTestId('standing-worked-out');
+  await expect(fold).toBeVisible({ timeout: 30_000 });
+  if ((await fold.getAttribute('open')) === null) await fold.locator(':scope > summary').click();
+  await expect(fold).toHaveAttribute('open', '');
+}
+
 /** Opens one room of the wallet (Activity, Approvals, Session keys, Accounts, Safety, ...) by its name. */
 export async function walletSection(page, name) {
   await openSection(page, name, UNBUILT);

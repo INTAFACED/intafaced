@@ -425,7 +425,7 @@ export function ActivityBoard({
       <Col span={4} stack="col">
         {wide && view ? <EntryPanel {...view} /> : null}
         <div className="app-actone">
-          <Panel title={t('Statements and exports')} testId="money-exports">
+          <Panel surface="ledger" title={t('Statements and exports')} testId="money-exports">
             <Rows>
               <li>
                 <Row

@@ -39,13 +39,9 @@ describe('Settings (/view)', () => {
     );
     const scope = host.querySelector('[data-system="app"]');
     expect(scope?.querySelector('h1')?.textContent).toBe('Settings');
-    expect([...(scope?.querySelectorAll('section.app-panel h2') ?? [])].map((h) => h.textContent)).toEqual([
-      'General',
-      'Appearance',
-      'Money',
-      'Charts and trading',
-      'Notifications',
-    ]);
+    expect(
+      [...(scope?.querySelectorAll('section.app-ledger-list:not(.app-panel) > .app-panel__head > h2') ?? [])].map((h) => h.textContent),
+    ).toEqual(['General', 'Appearance', 'Money', 'Charts and trading', 'Notifications']);
     expect(scope?.querySelector('[role="group"][aria-label="Default view"]')).toBeNull();
     const named = (name: string) =>
       [...(scope?.querySelectorAll('[aria-labelledby]') ?? [])].find(

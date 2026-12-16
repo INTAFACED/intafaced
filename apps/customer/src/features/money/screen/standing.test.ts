@@ -43,6 +43,30 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
     ]);
   });
 
+  // Catches: showing a cash subtotal and flat return as the balance before the venue prices the rest.
+  it('waits for the initial account and quote reads, then separates unpriced holdings from pending ones', () => {
+    const mixed = wallet({
+      state: 'read',
+      asOf: PRICES.asOf,
+      rows: [
+        { asset: 'USDC', amount: '10' },
+        { asset: 'ETH', amount: '2' },
+      ],
+    });
+    expect(standing([venue, wallet({ state: 'reading' })], PRICES, 'USD').totalUsd).toBeNull();
+    const pending = standing([mixed, venue], PRICES, 'USD', 'reading');
+    expect(pending).toMatchObject({ reading: true, totalUsd: null, valuation: null, unpriced: [] });
+    expect(pending.parts[0]).toMatchObject({ state: 'reading', valueUsd: null });
+    const quotes: VenueMarketQuotes = {
+      venueName: 'Venue',
+      test: true,
+      asOf: PRICES.asOf,
+      byAsset: new Map([['ETH', { symbol: 'ETH-USDC', last: '2000', open: '1900', windowStart: null }]]),
+    };
+    expect(standing([mixed, venue], PRICES, 'USD', quotes)).toMatchObject({ reading: false, totalUsd: '4510.12', unpriced: [] });
+    expect(standing([mixed, venue], PRICES, 'USD', null)).toMatchObject({ reading: false, totalUsd: '510.12', unpriced: ['ETH'] });
+  });
+
   it('adds what each source reports at its published price, each part named with its as-of time', () => {
     const s = standing(
       [

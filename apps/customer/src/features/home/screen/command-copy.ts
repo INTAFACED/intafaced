@@ -19,6 +19,7 @@ const messages = {
   Convert: 'Convert',
   Trade: 'Trade',
   'Pay yourself': 'Pay yourself',
+  'First reading': 'First reading',
   'Your balance': 'Your balance',
   'Total balance': 'Total balance',
   'Where it sits': 'Where it sits',

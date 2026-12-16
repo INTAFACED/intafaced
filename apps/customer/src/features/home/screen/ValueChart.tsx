@@ -134,20 +134,39 @@ export function ValueChartView({ range, hidden, value }: { range: RangeKey; hidd
         <Note name={t(state === 'connect' ? 'Value chart connect' : 'Value chart empty')} />
       </div>
     );
-  const plotted = points.length === 1 ? [points[0]!, points[0]!] : points;
+  if (hidden)
+    return (
+      <div className="app-first-reading">
+        <Shown value={null} hidden />
+      </div>
+    );
+  const only = points.length === 1 ? points[0] : undefined;
   return (
     <div data-testid="home-value-chart" data-of={own ? 'trading-account' : 'total'}>
       {own ? <p className="hm-chartof app-label app-t3">{t('Trading account value')}</p> : null}
-      <Chart
-        data={{ kind: 'series', points: plotted.map((p) => ({ value: p.value, at: dayTime(p.at, timeZone) ?? '' })) }}
-        label={label}
-        side={(value) => <Shown value={num.tickUsd(value)} hidden={hidden} />}
-      />
-      <div className="hm-times app-only-l app-num" aria-hidden="true">
-        {spaced(points).map((p) => (
-          <span key={p.at}>{axisTime(p.at, timeZone, range === '1D')}</span>
-        ))}
-      </div>
+      {only ? (
+        <div className="app-chart app-first-reading">
+          <span className="app-label app-t2">
+            {t('First reading')} · {dayTime(only.at, timeZone)}
+          </span>
+          <strong className="app-num">{num.money(only.value)}</strong>
+        </div>
+      ) : (
+        <>
+          <Chart
+            data={{ kind: 'series', points: points.map((p) => ({ value: p.value, at: dayTime(p.at, timeZone) ?? '' })) }}
+            key={range}
+            inspect={(value) => num.money(value)}
+            label={label}
+            side={(value) => <Shown value={num.tickUsd(value)} hidden={hidden} />}
+          />
+          <div className="hm-times app-only-l app-num" aria-hidden="true">
+            {spaced(points).map((p) => (
+              <span key={p.at}>{axisTime(p.at, timeZone, range === '1D')}</span>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

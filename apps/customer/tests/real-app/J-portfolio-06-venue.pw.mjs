@@ -5,7 +5,7 @@ import { test, expect } from './journey.mjs';
 import { DAY } from './clock.mjs';
 import { api, fromUnits, journeyState, restartService, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
-import { connectWhenAsked } from './dex.mjs';
+import { openMoneyBreakdown } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { pricesPublished, signInWithWallet, signedOnVenue, walletPerson } from './sources.mjs';
 import {
@@ -93,7 +93,8 @@ async function openMoney(page, { fresh = true } = {}) {
   if (fresh) await withWallet(page);
   await page.goto('/money');
   await expect(page.getByTestId('assets-by-source')).toBeVisible({ timeout: 30_000 });
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await openMoneyBreakdown(page);
+  await expect(page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`)).toBeVisible();
   await expect(page.getByTestId('source-venue').locator('tr[data-asset="USDT"]')).toBeVisible({ timeout: 30_000 });
 }
 
@@ -163,7 +164,7 @@ test(`${J} #1 opens allocation: by coin, kind and place; USDT as dollar coins, s
   test.setTimeout(180_000);
   const { account: who, owner, ledgerStart } = state();
   const prices = await pricesPublished();
-  expect(prices).toMatchObject({ published: true, test: true, source: 'TEST price list' });
+  expect(prices).toMatchObject({ published: true, test: true, source: 'Simulation prices' });
   const price = new Map(prices.prices.map((row) => [row.asset, toUnits(row.usd)]));
   expect(price.get('USDC')).toBe(SCALE);
   expect(price.get('USDT')).toBe(SCALE);

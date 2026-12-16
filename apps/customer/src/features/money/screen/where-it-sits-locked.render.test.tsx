@@ -30,7 +30,7 @@ vi.mock('./standing-data', async (original) => {
       },
       partner: { state: 'none' },
       withdrawals: { data: null, failure: null },
-      standing: { totalUsd: null, parts: [], prices: null, valuation: null },
+      standing: { totalUsd: null, btc: null, parts: [], reading: false, unread: [], unpriced: [], prices: null, valuation: null },
       pricesFailed: false,
       prices: null,
     }),
@@ -46,7 +46,9 @@ const STATUS = {
   venue: { id: 'test-venue', displayName: 'TEST venue (testnet)' },
 } as never;
 
-function renderVenue(rows: VenueRead['rows']) {
+const address = '0x00000000000000000000000000000000000000aa';
+
+function renderMoney(rows: VenueRead['rows'], connected = true) {
   state.rows = rows;
   const win = new Window({ url: 'https://example.test/money' });
   const prevLocation = globalThis.location;
@@ -54,13 +56,25 @@ function renderVenue(rows: VenueRead['rows']) {
   try {
     win.document.body.innerHTML = renderToString(
       <TestResourceProvider
-        value={(_load, key) =>
-          key.startsWith('where-moving:')
-            ? { resource: { status: 'ready', data: { value: [] } as never }, reload: () => undefined }
-            : { resource: { status: 'loading' }, reload: () => undefined }
-        }
+        value={(_load, key) => {
+          const data = key.startsWith('where-moving:')
+            ? { value: [] }
+            : !connected && key.startsWith('embedded-wallet-address:')
+              ? { wallet: { address } }
+              : null;
+          return { resource: data ? { status: 'ready', data: data as never } : { status: 'loading' }, reload: () => undefined };
+        }}
       >
-        <TestWalletProvider value={{ status: 'connected', address: '0x00000000000000000000000000000000000000aa' }}>
+        <TestWalletProvider
+          value={
+            connected
+              ? { status: 'connected', address }
+              : {
+                  status: 'disconnected',
+                  wallets: [{ info: { uuid: 'embedded', name: 'INTAFACED wallet' } }],
+                }
+          }
+        >
           <TestSessionProvider value={{ api: {}, userId: null }}>
             <WhereItSits status={STATUS} />
           </TestSessionProvider>
@@ -70,7 +84,22 @@ function renderVenue(rows: VenueRead['rows']) {
   } finally {
     Object.defineProperty(globalThis, 'location', { value: prevLocation, configurable: true });
   }
-  return win.document.querySelector('section[data-testid="source-venue"]');
+  return win.document;
+}
+
+// Catches: a known address moves Connect inside the closed breakdown while the wallet is still disconnected.
+it('keeps one Connect button in reach once the embedded address is known', () => {
+  const doc = renderMoney([], false);
+  expect(doc.querySelector('[data-testid="assets-total"]')).not.toBeNull();
+  expect(doc.querySelector('[data-testid="standing-worked-out"]')?.hasAttribute('open')).toBe(false);
+  const buttons = doc.querySelectorAll('[data-testid="venue-wallet"] button');
+  expect(buttons).toHaveLength(1);
+  expect(buttons[0]?.textContent).toBe('Connect INTAFACED wallet');
+  expect(buttons[0]?.closest('details')).toBeNull();
+});
+
+function renderVenue(rows: VenueRead['rows']) {
+  return renderMoney(rows).querySelector('section[data-testid="source-venue"]');
 }
 
 function renderLockedCells(rows: VenueRead['rows']) {

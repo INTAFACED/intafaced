@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { AreaKey, Col, Figures, Grid, IconKey, QuickActions, Sheet, Skel, type QuickAction } from '@intafaced/ui/app';
+import { AreaKey, Col, Figures, Grid, IconKey, ActionBar, HeroBalance, Sheet, Skel, type QuickAction } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { navigate } from '../../../app/location';
 import { isTestBuild } from '../../../shared/test-build';
@@ -76,7 +76,7 @@ function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveS
   const live = ACTIONS_FOR[mode].filter((id) => id !== 'trade' || !isHiddenPath(DESK)).map((id) => all[id]);
   return (
     <div data-testid="home-actions" data-count={live.length}>
-      <QuickActions bare actions={live} lime="deposit" />
+      <ActionBar actions={live} />
     </div>
   );
 }
@@ -440,12 +440,8 @@ function HomeFace({
   const stepsInHero = fresh && order[0] === 'work';
 
   const hero = (
-    <section
-      className={`app-panel app-heropanel app-heropanel--open${hideBalances ? ' app-hidden' : ''}`}
-      data-testid="home-hero"
-      aria-label={command.t('Your balance')}
-    >
-      <div className="app-balance">
+    <HeroBalance masked={hideBalances} testId="home-hero" label={command.t('Your balance')}>
+      <div>
         {launch ? (
           <StandingFigure hidden={hideBalances} drawn={drawn} change={<StandingChange hidden={hideBalances} />} />
         ) : (
@@ -468,16 +464,15 @@ function HomeFace({
         />
       )}
       {refused || fresh ? null : (
-        <div className="app-chartwrap app-bleed">
+        <div className="app-history">
           <ValueChart range={range} hidden={hideBalances} />
         </div>
       )}
       {fresh && arriving ? <Arrival item={arriving} /> : null}
       {stepsInHero ? first : null}
-    </section>
+      <HomeActions mode={actionMode} onMove={setMove} />
+    </HeroBalance>
   );
-
-  const actions = <HomeActions mode={actionMode} onMove={setMove} />;
 
   return (
     <div
@@ -492,12 +487,11 @@ function HomeFace({
           <Col span={12} stack>
             <HomeNotices />
           </Col>
-          <Col span={8} stack="col">
+          <Col span={7} stack="col">
             {hero}
             {fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />}
           </Col>
-          <Col span={4} stack="col">
-            {actions}
+          <Col span={5} stack="col">
             {stepsInHero ? null : first}
             {second}
             {third}

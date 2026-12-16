@@ -7,7 +7,7 @@ export const standingCopy = defineCopy('money.standing', {
     'No price is published for what you hold here, so nothing is valued and there is no total. Each amount is shown as its source reports it.',
   'Nothing priced': 'None of what you hold here has a published price, so there is no total.',
   'Prices failed': 'Prices couldn’t be read right now, so nothing is valued and there is no total.',
-  'Prices source': 'Valued at the prices {source} states.',
+  'Prices source': 'Price source · {source}.',
   'TEST note': 'Sandbox figures and prices. No real money.',
   'Shown in BTC': 'Shown in BTC at the BTC price {source} states. In dollars: {usd}',
   'Shown in BTC hidden': 'Shown in BTC at the BTC price {source} states.',

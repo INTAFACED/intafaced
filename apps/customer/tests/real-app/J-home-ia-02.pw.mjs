@@ -135,15 +135,8 @@ async function withOpsValueBlank(key, fn) {
   }
 }
 
-// The spine: on a laptop the bar holds Home, Money and Account and one Trade key to the desk; on a phone the tab bar holds
-// the four tabs.
-const LAPTOP = [
-  ['Home', '/home'],
-  ['Money', '/money'],
-  ['Account', '/uc/account'],
-];
 const DESK = '/trade/futures';
-const PHONE = [
+const TABS = [
   ['Home', '/home'],
   ['Trade', DESK],
   ['Money', '/money'],
@@ -162,15 +155,15 @@ test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the de
 
   // The laptop bar: Home, Money and Account, and one Trade key, each to a room the beta shows.
   const bar = page.getByRole('banner');
-  await expect(mainNav(page).getByRole('link')).toHaveText(LAPTOP.map(([name]) => name));
+  await expect(mainNav(page).getByRole('link')).toHaveText(TABS.map(([name]) => name));
   expect(
     await mainNav(page)
       .getByRole('link')
       .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-  ).toEqual(LAPTOP.map(([, href]) => href));
+  ).toEqual(TABS.map(([, href]) => href));
   const trade = bar.getByRole('link', { name: 'Trade', exact: true });
   await expect(trade).toHaveAttribute('href', DESK);
-  for (const [, href] of PHONE) expect(betaShows(href), `${href} is a room the beta shows`).toBe(true);
+  for (const [, href] of TABS) expect(betaShows(href), `${href} is a room the beta shows`).toBe(true);
   // No Pay or More door, and neither switch: Simple/Pro and Exchange/Web3 are gone.
   await expect(bar.getByRole('link', { name: /^(Pay|More)$/ })).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Simple or Pro layout', exact: true })).toHaveCount(0);
@@ -178,25 +171,27 @@ test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the de
   await stepPicture();
 
   // Each, pressed in the bar, opens its room, never one the beta sends elsewhere.
-  for (const [name, href] of LAPTOP) {
+  for (const [name, href] of TABS) {
     await page.goto('/home');
     await mainNav(page).getByRole('link', { name, exact: true }).click();
     await openedRoom(page, href, `the ${name} tab`);
   }
   await page.goto('/home');
-  await page.getByRole('banner').getByRole('link', { name: 'Trade', exact: true }).click();
-  await openedRoom(page, DESK, 'the Trade key');
+  await mainNav(page).getByRole('button', { name: 'Widgets', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Search', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Search', exact: true })).toHaveCount(0);
 
   // On a phone the four tabs sit in the bottom bar, in that order, to the same places, and each opens its room.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/home');
-  await expect(phoneBar(page).getByRole('link')).toHaveText(PHONE.map(([name]) => name));
+  await expect(phoneBar(page).getByRole('link')).toHaveText(TABS.map(([name]) => name));
   expect(
     await phoneBar(page)
       .getByRole('link')
       .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-  ).toEqual(PHONE.map(([, href]) => href));
-  for (const [name, href] of PHONE) {
+  ).toEqual(TABS.map(([, href]) => href));
+  for (const [name, href] of TABS) {
     await page.goto('/home');
     await phoneBar(page).getByRole('link', { name, exact: true }).click();
     await openedRoom(page, href, `the phone ${name} tab`);

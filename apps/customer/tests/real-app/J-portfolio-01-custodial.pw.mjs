@@ -49,11 +49,12 @@ function usd(decimal) {
   return cents === 0n && abs !== 0n ? `${sign}<$0.01` : `${sign}$${whole}.${frac}`;
 }
 
-/** A coin's share of the total, a ratio in 18-place units, as the screen's percent (fmtPct): half-up to 1 place. */
+/* Shares use 18-place ratios, printed half-up to hundredths of a percent. */
 function sharePct(ratio) {
-  const step = 10n ** 15n;
-  const tenths = (ratio + step / 2n) / step;
-  return `${tenths / 10n}.${tenths % 10n}%`;
+  const step = 10n ** 14n;
+  const hundredths = (ratio + step / 2n) / step;
+  if (ratio > 0n && hundredths === 0n) return '<0.01%';
+  return `${hundredths / 100n}.${String(hundredths % 100n).padStart(2, '0')}%`;
 }
 
 const ratio = (a, b) => (a * ONE) / b;

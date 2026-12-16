@@ -1,5 +1,5 @@
 import { LIT_LOOK, roleNames, roleVar, type Role, type TypeRole } from '../lit/contracts.js';
-import { CONSOLE_PALETTE, LIGHT_PALETTE, SHARED_ACCENTS, surfaceRoles, THEME_EXTRAS, V2_PALETTE } from './palette.js';
+import { TITANIUM, CONSOLE_PALETTE, LIGHT_PALETTE, SHARED_ACCENTS, surfaceRoles, THEME_EXTRAS, V2_PALETTE } from './palette.js';
 
 export const cssValue = (v: string): string => v.replace(/#[0-9A-Fa-f]{3,8}\b/g, (m) => m.toLowerCase());
 
@@ -946,15 +946,15 @@ export const appRoles: readonly AppToken[] = [
   ['text-1', litRef('text-1'), 'text'],
   ['text-2', litRef('text-2'), 'secondary text'],
   ['text-3', litRef('text-3'), 'quiet text'],
-  ['key', litRef('primary-bg'), 'Bioluminescent Jade: the one key, the chosen tab or chip'],
+  ['key', litRef('primary-bg'), 'primary action and selection'],
   ['on-key', litRef('primary-fg'), 'text on the primary key'],
   ['gain', litRef('up'), 'a gain'],
   ['down', litRef('down'), 'a loss'],
-  ['warn', litRef('warn-text'), 'TEST only'],
+  ['warn', litRef('warn-text'), 'warning or pending risk'],
   ['focus', litRef('focus'), 'the focus ring: never the colour of a lit or chosen thing'],
   ['control-rim-on', litRef('control-rim-active'), "a refused field's brighter rim (parts.css .field.bad, --control-rim-on)"],
-  ['key-hover', mix(appRef('key'), 88, appRef('text-1')), 'the lime key, hovered'],
-  ['key-press', mixLab(appRef('key'), 90, appRef('page')), 'the lime key, pressed'],
+  ['key-hover', mix(appRef('key'), 88, appRef('text-1')), 'the primary key, hovered'],
+  ['key-press', mixLab(appRef('key'), 90, appRef('page')), 'the primary key, pressed'],
   ['key-wash', mixLab(appRef('key'), 10, 'transparent'), "the chosen chip's pill"],
   ['gain-wash', mixLab(appRef('gain'), 10, 'transparent'), "a rising figure's flash"],
   ['down-wash', mixLab(appRef('down'), 10, 'transparent'), "a falling figure's flash"],
@@ -982,7 +982,41 @@ export const appRoles: readonly AppToken[] = [
 ];
 
 export const appTokens: readonly AppToken[] = [
-  ['glow', mix(appRef('key'), 14, appRef('page')), "the page's one obsidian-emerald wash from above"],
+  ['glow', litRef('top-glow'), 'indirect light'],
+  ['canvas-light', 'radial-gradient(ellipse 78% 520px at 32% -18%,var(--app-glow),transparent 92%)', 'matte black titanium'],
+  ['canvas-header', 'color-mix(in srgb,var(--lit-header-tint) 96%,transparent)', 'stationary header'],
+  ['foil', appRef('text-1'), 'engraved lettering'],
+  ['foil-alt', appRef('text-2'), 'fine engraving'],
+  ['frost', 'blur(18px) saturate(75%)', 'thin glass'],
+  ['glass-edge', mix(appRef('text-1'), 19, 'transparent'), 'reflected edge'],
+  ['glass-shadow', '0 3px 5px -2px var(--app-shade-2),0 20px 46px -16px var(--app-shade-2)', 'floating elevation'],
+  [
+    'polish',
+    'linear-gradient(165deg, color-mix(in srgb,var(--app-text-1) 9%,transparent),transparent 44%,color-mix(in srgb,var(--app-text-1) 3%,transparent))',
+    'reflected light',
+  ],
+  [
+    'ingot',
+    'linear-gradient(165deg, var(--app-text-1), var(--app-key) 60%, color-mix(in srgb,var(--app-key) 86%,var(--app-text-3)))',
+    'satin primary action',
+  ],
+  ['brushed', 'linear-gradient(117deg,var(--app-raised),var(--app-panel) 46%,var(--app-metal) 75%,var(--app-raised))', 'machined surface'],
+  ['widget-limit', '42dvh', 'room for results above the phone keyboard'],
+  ['command-inset', 'min(18dvh,160px)', 'desktop command window top'],
+  ['canvas-width', '1280px', 'reading width'],
+  [
+    'glass-film',
+    'var(--app-polish),linear-gradient(color-mix(in srgb,var(--app-raised) 69%,transparent),color-mix(in srgb,var(--app-panel) 75%,transparent))',
+    'clear graphite lens',
+  ],
+  [
+    'glass-rim',
+    'inset 0 1px 0 color-mix(in srgb,var(--app-text-1) 34%,transparent), inset 0 0 0 1px var(--app-glass-edge),inset 0 -1px 1px var(--app-edge),inset 0 2px 5px var(--app-rim)',
+    'rounded optical edge',
+  ],
+  ['balance-size', 'clamp(40px, 4.5vw, 64px)', 'currency and minor units'],
+  ['balance-track', '-0.052em', 'display numerals'],
+  ['press-scale', '0.965', 'tactile response'],
   ['glow-reach', '320px', 'how far down the top wash fades'],
   ['t-hero', '40px', 'the one monumental hero figure on phone, cents included'],
   ['lh-hero', '44px', ''],
@@ -1051,7 +1085,7 @@ export const appTokens: readonly AppToken[] = [
   ['hairline', '1px', 'rows are divided, never boxed'],
   ['rim', mix(appRef('text-1'), 6, 'transparent'), "a panel's lit top edge"],
   ['rim-hi', mix(appRef('text-1'), 10, 'transparent'), 'the same on raised keys, tiles and orbs'],
-  ['rim-e3', surfaceRoles.app.specularRim, 'luminous emerald specular top hairline on elevated sheets and floating bars'],
+  ['rim-e3', surfaceRoles.app.specularRim, 'neutral specular top hairline on elevated sheets'],
   ['edge', mix(appRef('text-1'), 3.5, 'transparent'), "a panel's side, so it parts from the page without a drawn border"],
   ['shade', mix(appRef('page'), 55, 'transparent'), 'contact shadow'],
   ['shade-2', mix(appRef('page'), 80, 'transparent'), 'cast shadow'],
@@ -1232,6 +1266,10 @@ export function renderAppCss(): string {
     " * The APP system's tokens (--app-*). GENERATED from src/tokens/ by src/tokens/generate.ts.",
     ' * Do not edit by hand: src/app/app.test.ts fails if the two drift. Load after lit/lit.css and lit/fonts.css.',
     ' */',
+    '',
+    `${APP_SCOPE}:not(.app-bare, .app-workspace) {`,
+    decl(roleVars(TITANIUM satisfies Partial<RoleMap>)),
+    '}',
     '',
     `${APP_SCOPE} {`,
     appBlock(appRoles, '  '),

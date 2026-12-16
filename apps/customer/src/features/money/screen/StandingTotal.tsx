@@ -1,5 +1,6 @@
+import { useCommandValue } from '../../../shared/command-values';
 import type { ReactNode } from 'react';
-import { Fold, Tag, heldStateOf, totalFreshness, useFreshnessClock, type HeldState } from '@intafaced/ui/lit';
+import { Tag, heldStateOf, totalFreshness, useFreshnessClock, type HeldState } from '@intafaced/ui/app';
 import type { UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
 import { useAsOfText } from '../../trade';
 import { STANDING_STALE_AFTER_MS, type PartId, type Standing, type ValuedPart } from './standing';
@@ -40,8 +41,8 @@ function Held({
   return (
     <span data-slot="held-mark" data-held={state}>
       {word ? (
-        <Tag tone="neutral" data-part="word">
-          {word}
+        <Tag>
+          <span data-part="word">{word}</span>
         </Tag>
       ) : null}
       {time ? (
@@ -76,6 +77,7 @@ export function StandingTotal({
   hidden,
   testId,
   face = 'full',
+  renderHeadline,
   foldLead,
   foldMore,
   change,
@@ -90,6 +92,7 @@ export function StandingTotal({
   hidden: boolean;
   testId: string;
   face?: 'full' | 'open' | 'headline';
+  renderHeadline?: (balance: ReactNode, details: ReactNode) => ReactNode;
   foldLead?: ReactNode;
   foldMore?: ReactNode;
   change?: ReactNode;
@@ -101,6 +104,7 @@ export function StandingTotal({
   const { t } = standingCopy.useCopy();
   const asOfText = useAsOfText();
   const { totalUsd, btc, prices } = standing;
+  useCommandValue('portfolio', (drawn || face === 'headline') && !hidden && !standing.reading ? totalUsd : null);
   const btcTotal = btc !== null && btc.total !== null ? btc.total : null;
   const test = Boolean(prices?.test) || standing.parts.some((part) => part.test);
   const figure = (
@@ -110,7 +114,11 @@ export function StandingTotal({
       data-unit={btcTotal !== null ? 'BTC' : 'USD'}
       data-total-usd={totalUsd ?? ''}
     >
-      {totalUsd === null ? (
+      {standing.reading ? (
+        <span aria-busy="true">
+          <HeroNumber value={null} unit="usd" hidden={hidden} />
+        </span>
+      ) : totalUsd === null ? (
         <span data-testid="standing-no-total">{t('No total')}</span>
       ) : face !== 'full' ? (
         <HeroNumber value={btcTotal ?? totalUsd} unit={btcTotal !== null ? 'btc' : 'usd'} hidden={hidden} />
@@ -123,7 +131,9 @@ export function StandingTotal({
     <>
       {totalUsd === null ? null : <TotalAsOf standing={standing} t={t} asOfText={asOfText} />}
       <p data-testid="standing-prices" className="lt-hint" data-state={pricesFailed ? 'failed' : prices ? 'published' : 'unpublished'}>
-        {pricesFailed ? (
+        {standing.reading ? (
+          t('Part reading')
+        ) : pricesFailed ? (
           t('Prices failed')
         ) : !prices ? (
           t('No price published')
@@ -195,23 +205,41 @@ export function StandingTotal({
         {drawn.sheet(lines)}
       </section>
     );
-  if (face === 'headline')
-    return (
-      <section data-testid={testId} data-standing="" data-face="headline" className="lt-stack lt-stack-tight" aria-label={t('Title')}>
+  if (face === 'headline') {
+    const balance = (
+      <>
         {figure}
         {change}
-        <PartsLine standing={standing} hidden={hidden} t={t} start={lineStart} end={lineEnd} />
-        <Fold title={t('Worked out')} data-testid="standing-worked-out">
-          <div className="lt-stack">
-            <div className="lt-stack lt-stack-tight">
-              {foldLead}
-              {lines}
-            </div>
-            {foldMore}
-          </div>
-        </Fold>
+        <div className="app-balance__change">
+          {lineStart}
+          {lineEnd}
+        </div>
+      </>
+    );
+    const details = (
+      <details className="app-moneyfold" data-testid="standing-worked-out">
+        <summary>{t('Worked out')}</summary>
+        <div>
+          {foldLead}
+          <PartsLine standing={standing} hidden={hidden} t={t} />
+          {lines}
+          {foldMore}
+        </div>
+      </details>
+    );
+    return (
+      <section data-testid={testId} data-standing="" data-face="headline" className="app-statement" aria-label={t('Title')}>
+        {renderHeadline ? (
+          renderHeadline(balance, details)
+        ) : (
+          <>
+            {balance}
+            {details}
+          </>
+        )}
       </section>
     );
+  }
   return (
     <section data-testid={testId} data-standing="" className="lt-stack" aria-label={t('Title')}>
       {figure}

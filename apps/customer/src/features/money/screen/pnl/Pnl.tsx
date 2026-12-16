@@ -4,6 +4,7 @@ import {
   Col,
   Door,
   EmptyPreview,
+  HeroBalance,
   PnlChart,
   Grid,
   Icon,
@@ -287,7 +288,7 @@ function ResultHero({
   const figure = figures === null ? null : view === 'last' ? figures.last.figure : figures[view];
   const trade = figures === null ? null : figures.last.trade;
   return (
-    <section data-testid="money-card" className="app-panel app-heropanel app-heropanel--open app-pnlhero" aria-label={t('Result view')}>
+    <HeroBalance testId="money-card" chartClass="app-pnlhero" label={t('Result view')}>
       <div className="app-balance">
         <div data-testid="money-card__head" className="app-balance__label">
           <h2 className="app-label">{t('Result view')}</h2>
@@ -331,7 +332,7 @@ function ResultHero({
         </p>
         {notes}
       </div>
-    </section>
+    </HeroBalance>
   );
 }
 
@@ -1401,9 +1402,14 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const methodCard = (
     <Card label={t('Matching method')} title={t('Method')} count={method === null ? undefined : t(METHOD_COPY[method])}>
       <MethodSwitch method={method} onChange={pick} copy={copy} />
-      <p data-testid="money-note" className="app-pline">
-        {t('Pnl method rule')}
-      </p>
+      <details className="app-moneyfold">
+        <summary>{t('Pnl basis details')}</summary>
+        <div>
+          <p data-testid="money-note">{t('Pnl method rule')}</p>
+          <p>{t('Pnl buy fees')}</p>
+          <p>{t('Pnl missing result')}</p>
+        </div>
+      </details>
       <p data-testid="money-note" className="app-pline" data-indicator="true">
         {t('Pnl indicator label')}
       </p>

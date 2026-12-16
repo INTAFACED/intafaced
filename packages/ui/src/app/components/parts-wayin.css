@@ -852,7 +852,6 @@ dialog.app-sheet.app-wi {
   border: 0;
   max-inline-size: none;
   overflow: hidden;
-  background: var(--app-e3);
   color: var(--app-text-1);
 }
 dialog.app-sheet.app-wi:not([open]) {

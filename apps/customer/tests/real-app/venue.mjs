@@ -6,7 +6,7 @@ import { expect } from './journey.mjs';
 import { api, fromUnits, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
-import { connectWhenAsked } from './dex.mjs';
+import { connectWhenAsked, openMoneyBreakdown } from './dex.mjs';
 import { shownStamp } from './clock.mjs';
 import { confirmWithin, deskPace, WEIGHT_WINDOW_MS, weightWaitMs } from './venue-minute.mjs';
 import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs';
@@ -412,6 +412,7 @@ export async function openVenuePage(page, who, path, privateKey) {
   const wallet = await installTestWallet(page, { chainId, privateKey });
   await signIn(page, who);
   await page.goto(path);
+  if (path === '/money') await openMoneyBreakdown(page);
   const address = page.getByTestId('venue-wallet-address');
   await connectWhenAsked(page, address);
   await expect(address).toHaveText(wallet.address.toLowerCase());

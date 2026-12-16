@@ -274,7 +274,7 @@ export function GainBars({ values, label }: { values: readonly number[]; label: 
       {values.map((v, i) => (
         <b key={i}>
           <i
-            className={v < 0 ? 'app-gainbars__down' : 'app-gainbars__up'}
+            className={v < 0 ? 'app-down' : 'app-gain'}
             style={{ blockSize: `${v === 0 ? 0 : Math.max(2, Math.round((Math.abs(v) / span) * 1000) / 10)}%` }}
           />
         </b>

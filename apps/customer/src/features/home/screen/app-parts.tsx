@@ -67,35 +67,7 @@ export function AppState(props: AppStateProps) {
   );
 }
 
-export function HomePanel({
-  id,
-  title,
-  count,
-  action,
-  testId,
-  children,
-}: {
-  id: string;
-  title: ReactNode;
-  count?: ReactNode;
-  action?: ReactNode;
-  testId?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="app-panel" data-testid={testId} aria-labelledby={id}>
-      <div className="app-panel__head">
-        <h2 className="app-head" id={id}>
-          {title}
-          {count !== undefined ? <span className="app-panel__count">{count}</span> : null}
-        </h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
+export { Ledger as HomePanel } from '@intafaced/ui/app';
 export function Shown({
   value,
   hidden,
