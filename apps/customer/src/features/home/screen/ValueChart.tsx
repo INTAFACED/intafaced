@@ -1,3 +1,4 @@
+import type { BankValueBridge } from '@intafaced/contracts/bank-value-history';
 import { useMemo, useState } from 'react';
 import { HistoryChart, historySteps } from '../../../shared/HistoryChart';
 import { Chart, ChipGroup, Fail, Note } from '@intafaced/ui/app';
@@ -29,9 +30,22 @@ export type HomeValue = {
   state: 'reading' | 'down' | 'connect' | 'empty' | 'drawn';
   own: boolean;
   interval?: number;
+  baseline?: string | null;
   threeMonths: boolean;
   points: readonly Point[];
 };
+
+function performanceOpening(points: readonly Point[], bridge?: BankValueBridge) {
+  if (!bridge || bridge.missing.length || points.length < 2 || points.some((p) => p.value === null)) return null;
+  if ([bridge.depositsUsd, bridge.withdrawalsUsd, bridge.otherFlowsUsd].some((amount) => dec(amount) !== 0n)) return null;
+  const opening = dec(bridge.openingUsd);
+  const closing = dec(bridge.closingUsd);
+  const move = dec(bridge.marketMoveUsd);
+  const fees = dec(bridge.feesUsd);
+  if (opening === null || closing === null || move === null || fees === null || fees < 0n) return null;
+  if (opening !== dec(points[0]?.value) || closing !== dec(points.at(-1)?.value)) return null;
+  return closing - opening === move - fees ? bridge.openingUsd : null;
+}
 
 function funded(points: readonly Point[]): readonly Point[] {
   return points.some((p) => p.value === null || (dec(p.value) ?? 0n) !== 0n) ? points : [];
@@ -43,7 +57,14 @@ export function homeValueOf(input: {
   range: RangeKey;
   bank:
     | { status: 'loading' }
-    | { status: 'ready'; data: { interval?: keyof typeof historySteps; points: readonly { at: string; valueUsd: string | null }[] } }
+    | {
+        status: 'ready';
+        data: {
+          bridge?: BankValueBridge;
+          interval?: keyof typeof historySteps;
+          points: readonly { at: string; valueUsd: string | null }[];
+        };
+      }
     | { status: 'error' }
     | { status: 'refused'; code?: string | null }
     | { status: 'empty' };
@@ -61,6 +82,7 @@ export function homeValueOf(input: {
       own: false,
       threeMonths: true,
       points: banked,
+      baseline: bank.status === 'ready' ? performanceOpening(banked, bank.data.bridge) : null,
       interval: bank.status === 'ready' && bank.data.interval ? historySteps[bank.data.interval] : undefined,
     };
   if (owner === null) {
@@ -151,6 +173,7 @@ export function ValueChartView({ range, hidden, value }: { range: RangeKey; hidd
       ) : (
         <HistoryChart
           kind="balance"
+          baseline={value.baseline ?? null}
           interval={value.interval}
           points={points.map((p) => ({
             value: p.value,
