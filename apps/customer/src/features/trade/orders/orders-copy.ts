@@ -99,6 +99,7 @@ const messages = {
   reasonHoldUnconfirmed: 'Its funds could not be confirmed after a restart, so it was cancelled',
 
   fillsHeading: 'Fills',
+  fillsUnavailable: 'Fill details are unavailable.',
   fillsNone: 'Nothing has filled.',
   fillsLoading: 'Reading the fills',
   fillsFailed: 'The fills couldn’t be read.',
