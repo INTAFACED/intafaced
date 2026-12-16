@@ -355,7 +355,7 @@ function Read({
                     />
                   </div>
                   {balance}
-                  {standing.unpriced.length > 0 && (
+                  {!hideBalances && standing.unpriced.length > 0 && (
                     <p className="app-label app-t2">{t('Excluded assets', { assets: standing.unpriced.join(', ') })}</p>
                   )}
                   {(standing.unread.length > 0 || standing.parts.some((p) => p.missing.length > 0)) && (
@@ -383,17 +383,23 @@ function Read({
                         t('Reading')
                       ) : value.state === 'unread' ? (
                         t('Unavailable')
+                      ) : hideBalances ? (
+                        <Shown text={null} hidden />
                       ) : value.valueUsd !== null ? (
-                        <Shown text={num.money(value.valueUsd)} hidden={hideBalances} />
-                      ) : id === 'partner' && partnerEmpty(partner) ? (
-                        <Shown text={num.money('0')} hidden={hideBalances} />
+                        <Shown text={num.money(value.valueUsd)} hidden={false} />
+                      ) : value.rows.length === 0 ? (
+                        value.missing.length > 0 ? (
+                          t('Unavailable')
+                        ) : (
+                          <Shown text={num.money('0')} hidden={false} />
+                        )
                       ) : raw ? (
-                        <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={hideBalances} />
+                        <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={false} />
                       ) : (
                         t('Not valued')
                       );
                     const caption =
-                      value?.state === 'read' && value.rows.some((r) => r.valueUsd === null)
+                      !hideBalances && value?.state === 'read' && value.rows.some((r) => r.valueUsd === null)
                         ? value.valueUsd === null
                           ? t('Excluded')
                           : t('Partial')
@@ -791,7 +797,7 @@ function SourcePanel({
       action={
         <>
           {mark}
-          {valueUsd ? (
+          {!hidden && valueUsd ? (
             <strong className="app-num" title={t('Panel total')}>
               <span className="app-sr">{t('Panel total')} </span>
               <Shown text={num.money(valueUsd)} hidden={hidden} />
@@ -995,7 +1001,7 @@ function VenueSource({
         ) : !data ? (
           <p className="app-pline">{t('Reading')}</p>
         ) : data.rows.length === 0 && vaults.length === 0 ? (
-          <p className="app-pline">{t('Venue empty')}</p>
+          <p className="app-pline">{t(valued?.state === 'unread' ? 'Unavailable' : 'Venue empty')}</p>
         ) : data.rows.length === 0 ? null : (
           <SourceTable
             label={title}

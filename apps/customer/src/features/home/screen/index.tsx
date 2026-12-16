@@ -203,7 +203,7 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
           {t('Today change rule')} <DerivedTotalTag source={data.source} className="app-t3" />
         </p>
       ) : null}
-      {unpriced > 0 ? (
+      {!hidden && unpriced > 0 ? (
         <p data-testid="home-unpriced-note" className="app-label app-t2">
           {unpriced === 1 ? t('Asset not counted') : t('Assets not counted', { count: unpriced })}{' '}
           {t('Not counted list', { assets: data.unpriced.join(', ') })}
@@ -235,7 +235,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
       {
         label: id === 'wallet' ? t('Your wallet') : t('Trading account'),
         ...(id === 'venue' ? { phoneLabel: t('Trading') } : {}),
-        value: word ? <span className="app-t2">{word}</span> : <Shown value={num.money(part.valueUsd ?? '0')} hidden={hidden} />,
+        value: !hidden && word ? <span className="app-t2">{word}</span> : <Shown value={num.money(part.valueUsd ?? '0')} hidden={hidden} />,
       },
     ];
   });

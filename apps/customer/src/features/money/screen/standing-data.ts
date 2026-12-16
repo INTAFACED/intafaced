@@ -39,7 +39,8 @@ function useWalletRead(owner: string, chainId: number, deposit: VenueDepositRout
   );
 }
 
-export type VenueVaults = { read: true; asOf: string; holdings: VenueVaultHoldings } | { read: false; detail: string };
+export type VenueVaults =
+  { read: true; asOf: string; holdings: VenueVaultHoldings } | { read: false; detail: string; notOffered?: boolean };
 
 export type VenueStakingRead = { read: true; asOf: string; account: VenueStakingAccount } | { read: false; detail: string };
 
@@ -70,7 +71,7 @@ function useVenueRead(owner: string) {
           rows: venueRows(balances.data.value, orders.data.value, summary.ok ? summary.data.value : null),
           vaults: vaults.ok
             ? { read: true, asOf: vaults.data.asOf, holdings: vaults.data.value }
-            : { read: false, detail: vaults.message ?? '' },
+            : { read: false, detail: vaults.message ?? '', notOffered: (vaults.code ?? '').endsWith('not_offered') },
           staking: staking.ok
             ? { read: true, asOf: staking.data.asOf, account: staking.data.value }
             : { read: false, detail: staking.message ?? '' },
@@ -175,6 +176,9 @@ function useVenueMarketQuotes(
 
 function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead {
   if (!read.data) return read.failure ? { state: 'unread' } : { state: 'reading' };
+  if (!read.data.vaults.read && !read.data.vaults.notOffered && !read.data.rows.some((row) => /[1-9]/.test(row.total))) {
+    return { state: 'unread' };
+  }
   const vaults = read.data.vaults.read ? read.data.vaults.holdings.positions : [];
   return {
     state: 'read',

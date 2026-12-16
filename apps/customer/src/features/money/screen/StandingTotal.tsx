@@ -118,6 +118,8 @@ export function StandingTotal({
         <span aria-busy="true">
           <HeroNumber value={null} unit="usd" hidden={hidden} />
         </span>
+      ) : hidden ? (
+        <HeroNumber value={null} unit={btcTotal !== null ? 'btc' : 'usd'} hidden />
       ) : totalUsd === null ? (
         <span data-testid="standing-no-total">{t('No total')}</span>
       ) : face !== 'full' ? (
@@ -129,7 +131,7 @@ export function StandingTotal({
   );
   const lines = (
     <>
-      {totalUsd === null ? null : <TotalAsOf standing={standing} t={t} asOfText={asOfText} />}
+      {hidden || totalUsd === null ? null : <TotalAsOf standing={standing} t={t} asOfText={asOfText} />}
       <p
         data-testid="standing-prices"
         className="lt-hint"
@@ -143,7 +145,7 @@ export function StandingTotal({
           t('No price published')
         ) : (
           <>
-            {totalUsd === null ? `${t('Nothing priced')} ` : null}
+            {!hidden && totalUsd === null ? `${t('Nothing priced')} ` : null}
             {t('Prices source', { source: prices.source })}{' '}
             <time dateTime={prices.asOf} data-testid="standing-prices-as-of">
               {asOfText(prices.asOf)}
@@ -168,13 +170,13 @@ export function StandingTotal({
         </p>
       ) : null}
       {standing.parts
-        .filter((part) => part.missing.length > 0)
+        .filter((part) => !hidden && part.missing.length > 0)
         .map((part) => (
           <p key={part.id} data-testid="standing-missing" role="status" data-part={part.id}>
             {t('Missing note', { assets: part.missing.join(', ') })}
           </p>
         ))}
-      {standing.unpriced.length > 0 && prices ? (
+      {!hidden && standing.unpriced.length > 0 && prices ? (
         <p data-testid="standing-unpriced" data-assets={standing.unpriced.join(',')}>
           {t('Unpriced note', { assets: standing.unpriced.join(', ') })}
         </p>
@@ -189,9 +191,11 @@ export function StandingTotal({
           data-testid="standing-figure"
           data-unit={btcTotal !== null ? 'BTC' : 'USD'}
           data-total-usd={hidden ? undefined : (totalUsd ?? '')}
-          className={totalUsd === null && !holdsNothing ? undefined : 'app-hero'}
+          className={!hidden && totalUsd === null && !holdsNothing ? undefined : 'app-hero'}
         >
-          {totalUsd === null && holdsNothing ? (
+          {hidden ? (
+            <HeroNumber value={null} unit={btcTotal !== null ? 'btc' : 'usd'} hidden />
+          ) : totalUsd === null && holdsNothing ? (
             drawn.figure({ value: '0', unit: 'usd' })
           ) : totalUsd === null && standing.reading ? (
             <span className="app-hero" aria-busy="true">
@@ -271,6 +275,10 @@ function PartsLine({ standing, hidden, t, start, end }: { standing: Standing; hi
               t('Line reading', { part: name })
             ) : part.state === 'unread' ? (
               t('Line not known', { part: name })
+            ) : hidden ? (
+              <>
+                {name} <Shown text={null} hidden />
+              </>
             ) : part.rows.length === 0 ? (
               t(part.missing.length > 0 ? 'Line not known' : 'Line empty', { part: name })
             ) : part.valueUsd === null ? (
@@ -387,6 +395,8 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
         <span>
           <Held state="unknown" t={t} /> <span data-testid="standing-part-unread">{t('Part unread')}</span>
         </span>
+      ) : hidden ? (
+        <Shown testId="standing-part-value" text={null} hidden />
       ) : part.rows.length === 0 ? (
         <span className="lt-hint">
           {part.missing.length > 0 ? t('Line missing', { assets: part.missing.join(', ') }) : t('Part empty')}

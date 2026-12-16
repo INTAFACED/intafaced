@@ -12,6 +12,7 @@ import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
 import { ChangeInValueCard, ValueOverTimeCard, type ValueTime } from './pnl/ValueOverTime';
 import { valueLine, type BankValueBridge } from './value-time-model';
+import type { VenueVaults } from './standing-data';
 import { WhereItSits } from './WhereItSits';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -172,10 +173,10 @@ it('suppresses premature No total and no-price refusals on Money while valuation
   const v = {
     asOf,
     rows: [{ asset: 'USDC', total: '4210', free: '4210', withdrawable: '4210', locked: '0', split: null, orders: [] }],
-    vaults: { read: false, detail: '' },
+    vaults: { read: false, detail: '' } as VenueVaults,
     staking: { read: false, detail: '' },
   };
-  const w = { ok: true, asOf, block: '1', chainId: 421614, rows: [{ symbol: 'USDC', amount: '100', token: null }], unread: [] };
+  const w = { ok: true, asOf, block: '1', chainId: 421614, rows: [{ symbol: 'USDC', amount: '100', token: null }], unread: [] as string[] };
   const st = { available: true, test: true, chainId: 421614, venue: { id: 'hl', displayName: 'TEST' }, deposit: null } as never;
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
@@ -207,7 +208,7 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     test: true,
     byAsset: new Map([['ETH', { symbol: 'ETH-USDC', open: '1900', last: '2000', windowStart: Date.parse(asOf) }]]),
   };
-  const show = (prices: ValuationPrices | null, failed = false, eth = false, spending?: string) =>
+  const show = (prices: ValuationPrices | null, failed = false, eth = false, spending?: string, wallet = w, trading = v) =>
     act(async () => {
       root.render(
         <TestResourceProvider value={res}>
@@ -219,13 +220,13 @@ it('suppresses premature No total and no-price refusals on Money while valuation
                   if (k.startsWith('where:holdings-change:')) return { ...ok(retained), failure };
                   if (k.startsWith('standing:venue-quotes:')) return { ...ok(quotes), failure };
                   if (k === 'standing:prices') return ok(prices);
-                  if (k.startsWith('assets:venue:')) return ok(eth ? withEth : v);
+                  if (k.startsWith('assets:venue:')) return ok(eth ? withEth : trading);
                   if (k.startsWith('assets:withdrawals:')) return ok({ asOf, value: [] });
                   if (k.startsWith('standing:partner:')) {
                     if (spending === undefined) return ok([]);
                     return { ...ok([{ assetId: 'USDC', balance: spending, heldAt: { label: 'Partner', asOf } }]), failure };
                   }
-                  return ok(k.startsWith(`${own}:`) ? w : null);
+                  return ok(k.startsWith(`${own}:`) ? wallet : null);
                 }}
               >
                 <WhereItSits status={st} />
@@ -284,12 +285,36 @@ it('suppresses premature No total and no-price refusals on Money while valuation
       await show(published, false, false, '0');
       expect(spendingCard()).not.toContain('$0.00');
       expect(partner()?.textContent).not.toMatch(/Holds nothing|Withdraw/);
+      expect(tid('standing-worked-out')?.textContent).not.toMatch(/holds nothing/i);
+      await show(published, false, false, '0', { ...w, rows: [{ symbol: 'DUST', amount: '100', token: null }] });
+      expect(host.innerHTML).not.toMatch(/DUST|not valued|excluded from total|holds nothing/i);
     } finally {
       act(() => {
         savePreferences({ hideBalances: false });
       });
     }
     expect(spendingCard()).toContain('$0.00');
+    const card = (icon: string) => host.querySelector(`.app-accountcard[data-icon="${icon}"]`)?.textContent;
+    expect(card('wallet')).toContain('100 DUST');
+    expect(tid('standing-unpriced')?.textContent).toContain('DUST');
+    await show(published, false, false, '0', { ...w, rows: [], unread: ['DUST'] });
+    expect(card('wallet')).not.toContain('$0.00');
+    expect(tid('standing-missing')?.textContent).toContain('DUST');
+    await show(published, false, false, '0', { ...w, rows: [] }, { ...v, rows: [] });
+    expect(card('wallet')).toContain('$0.00');
+    expect(card('trade')).toContain('Unavailable');
+    await show(published, false, false, '0', { ...w, rows: [] }, { ...v, rows: [], vaults: { read: false, detail: '', notOffered: true } });
+    expect(card('trade')).toContain('$0.00');
+    await show(
+      published,
+      false,
+      false,
+      '0',
+      { ...w, rows: [] },
+      { ...v, rows: [], vaults: { read: true, asOf, holdings: { positions: [], transfers: [], accountValue: null } } },
+    );
+    expect(card('trade')).toContain('$0.00');
+    await show(published, false, false, '0');
     const now = () => host.querySelector('[data-venue-holdings-change] [data-change-asset="USDC"]')?.getAttribute('data-end');
     expect(now()).toBe('4210');
     await show(published, false, true);
