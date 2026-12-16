@@ -34,6 +34,7 @@ export interface ScaleProps {
   exact: (value: string) => string;
   interval?: number;
   baseline?: string | null | 'auto';
+  rangeChange?: string;
   volume?: (value: string) => string;
   onScrub?: (point: ScalePoint | null) => void;
   words: Words;
@@ -249,6 +250,7 @@ export function ScaleChart({
   words,
   interval,
   baseline,
+  rangeChange,
   volume,
   onScrub,
   chart,
@@ -403,7 +405,16 @@ export function ScaleChart({
   const delta = startPt?.value != null && endPt?.value != null ? difference(startPt.value, endPt.value) : null;
   const broken = Boolean(a && (startPt?.value == null || endPt?.value == null || model.runFor[startIdx] !== model.runFor[endIdx]));
   const left = percent(x(i));
-  const side = top === null || signal === null || top === signal ? '' : top < signal ? 'app-gain' : 'app-down';
+  const closing = kind === 'balance' && !active && i === end && top !== null ? rangeChange : undefined;
+  const side = closing
+    ? closing.startsWith('-')
+      ? 'app-down'
+      : 'app-gain'
+    : top === null || signal === null || top === signal
+      ? ''
+      : top < signal
+        ? 'app-gain'
+        : 'app-down';
   const activityPath = model.activity.map((r) => (r.amount === null ? '' : 'M' + n1(r.x) + ' 22v-' + n1(r.height))).join('');
   const bar = activityPath.length > 0;
   const marks = model.flat ? [high] : [high, low];
@@ -440,7 +451,7 @@ export function ScaleChart({
         aria-valuemin={0}
         aria-valuemax={end}
         aria-valuenow={i}
-        aria-valuetext={value}
+        aria-valuetext={closing ? value + ' · ' + words.change + ' ' + (closing.startsWith('-') ? '' : '+') + exact(closing) : value}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
@@ -487,7 +498,10 @@ export function ScaleChart({
         {active && <span className="app-scale__reticle" style={{ left }} />}
         {top !== null && (
           <>
-            <span className="app-scale__level" style={{ left, top: n1(top) + '%' }} />
+            <span
+              className={closing ? 'app-scale__close ' + side : 'app-scale__level'}
+              style={{ left: closing ? undefined : left, top: n1(top) + '%' }}
+            />
             <span
               key={arrival.pulse}
               data-arrival={arrival.pulse > 0 || undefined}

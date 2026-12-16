@@ -9,7 +9,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import { axisTime, dayTime } from './clock';
-import { dec, num } from './deps';
+import { dec, num, str } from './deps';
 import { Shown } from './app-parts';
 import { useHomeOwner, useHomeStanding } from './HomeStanding';
 
@@ -30,21 +30,22 @@ export type HomeValue = {
   state: 'reading' | 'down' | 'connect' | 'empty' | 'drawn';
   own: boolean;
   interval?: number;
-  baseline?: string | null;
+  rangeChange?: string;
   threeMonths: boolean;
   points: readonly Point[];
 };
 
-function performanceOpening(points: readonly Point[], bridge?: BankValueBridge) {
-  if (!bridge || bridge.missing.length || points.length < 2 || points.some((p) => p.value === null)) return null;
-  if ([bridge.depositsUsd, bridge.withdrawalsUsd, bridge.otherFlowsUsd].some((amount) => dec(amount) !== 0n)) return null;
+function rangeChange(points: readonly Point[], bridge?: BankValueBridge) {
+  if (!bridge || bridge.missing.length || points.length < 2 || points.some((p) => p.value === null)) return undefined;
+  if ([bridge.depositsUsd, bridge.withdrawalsUsd, bridge.otherFlowsUsd].some((amount) => dec(amount) !== 0n)) return undefined;
   const opening = dec(bridge.openingUsd);
   const closing = dec(bridge.closingUsd);
   const move = dec(bridge.marketMoveUsd);
   const fees = dec(bridge.feesUsd);
-  if (opening === null || closing === null || move === null || fees === null || fees < 0n) return null;
-  if (opening !== dec(points[0]?.value) || closing !== dec(points.at(-1)?.value)) return null;
-  return closing - opening === move - fees ? bridge.openingUsd : null;
+  if (opening === null || closing === null || move === null || fees === null || fees < 0n) return undefined;
+  if (opening !== dec(points[0]?.value) || closing !== dec(points.at(-1)?.value)) return undefined;
+  if (closing - opening !== move - fees || closing === opening) return undefined;
+  return str(closing - opening);
 }
 
 function funded(points: readonly Point[]): readonly Point[] {
@@ -82,7 +83,7 @@ export function homeValueOf(input: {
       own: false,
       threeMonths: true,
       points: banked,
-      baseline: bank.status === 'ready' ? performanceOpening(banked, bank.data.bridge) : null,
+      rangeChange: bank.status === 'ready' ? rangeChange(banked, bank.data.bridge) : undefined,
       interval: bank.status === 'ready' && bank.data.interval ? historySteps[bank.data.interval] : undefined,
     };
   if (owner === null) {
@@ -173,7 +174,7 @@ export function ValueChartView({ range, hidden, value }: { range: RangeKey; hidd
       ) : (
         <HistoryChart
           kind="balance"
-          baseline={value.baseline ?? null}
+          rangeChange={value.rangeChange}
           interval={value.interval}
           points={points.map((p) => ({
             value: p.value,

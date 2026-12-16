@@ -179,7 +179,13 @@ describe('Home ValueChart 1-point funded baseline', () => {
       });
       return renderToString(<ValueChartView value={value} range="1D" hidden={false} />);
     };
-    expect(draw({})).toContain('app-scale__wedge app-gain');
+    const gain = draw({});
+    expect(gain).toContain('app-scale__wedge app-gain');
+    expect(gain).toContain('app-scale__close app-gain');
+    expect(gain).toContain('Balance change +$9.00');
+    const spike = draw({}, '109', '5000');
+    expect(spike).toContain('app-scale__close app-gain');
+    expect(spike.match(/<svg[^>]*>.*?<\/svg>/g)?.join('')).not.toMatch(/class="app-gain"|stroke="var\(--app-gain\)"/);
     expect(draw({ closingUsd: '99', marketMoveUsd: '0' }, '99')).toContain('app-scale__wedge app-down');
     for (const html of [
       draw({ depositsUsd: '9', marketMoveUsd: '1' }),
