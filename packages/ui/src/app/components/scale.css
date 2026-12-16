@@ -104,7 +104,8 @@
 .app-scale__unit {
   font-size: inherit;
   text-align: end;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
 }
 .app-scale__times {
   position: relative;

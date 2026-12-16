@@ -125,7 +125,9 @@ function StandingChange({ hidden }: { hidden: boolean }) {
       usd={valuation.change24hUsd}
       pct={valuation.change24hPct}
       when={
-        valuation.windowStart == null ? t('Price moves 24h') : home.t('Since {time}', { time: clockTime(valuation.windowStart, timeZone) })
+        valuation.windowStart == null
+          ? home.t('Price moves 24h')
+          : home.t('Since {time}', { time: clockTime(valuation.windowStart, timeZone) })
       }
       hidden={hidden}
     />
@@ -189,7 +191,7 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
           testId="home-change"
           usd={data.change24hUsd}
           pct={data.change24hPct}
-          when={since !== null ? t('Since {time}', { time: clockTime(since, timeZone) }) : command.t('Price moves 24h')}
+          when={since !== null ? t('Since {time}', { time: clockTime(since, timeZone) }) : t('Price moves 24h')}
           hidden={hidden}
         />
       ) : null}
@@ -216,6 +218,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
   const standing = useHomeStanding();
   const spendable = useHomeSpendable();
   const valuationUnavailable = useHomeValuationUnavailable();
+  const home = homeCopy.useCopy();
   if (!standing) return null;
   const items = (['wallet', 'venue'] as const).flatMap((id) => {
     const part = standing.parts.find((p) => p.id === id);
@@ -261,7 +264,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
         <span className="app-t2">••••</span>
       ) : (
         <AreaKey testId="home-spendable" onPress={onSpendable}>
-          <span className="app-t2">{t('View sources')}</span>
+          <span className="app-t2">{home.t('View sources')}</span>
         </AreaKey>
       ),
     });

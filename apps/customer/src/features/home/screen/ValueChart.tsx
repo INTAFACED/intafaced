@@ -5,6 +5,7 @@ import { classifyRefusal } from '../../../data/refusal-codes';
 import { useValueOverTime } from '../../money';
 import { READ_OF, cutRange, useAccountHistoryOf, useVenueApi, type AccountRange } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
+import { homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import { axisTime, dayTime } from './clock';
 import { dec, num } from './deps';
@@ -169,7 +170,7 @@ export function ValueChartView({ range, hidden, value }: { range: RangeKey; hidd
 export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean }) {
   const standing = useHomeStanding();
   const value = useHomeValue(range);
-  const { t } = commandCopy.useCopy();
+  const { t } = homeCopy.useCopy();
   return (
     <>
       {!hidden && value.state === 'drawn' && !value.own && standing?.totalUsd == null && (

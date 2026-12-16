@@ -105,7 +105,7 @@ describe('Home ValueChart 1-point funded baseline', () => {
     });
     const host = document.createElement('div');
     host.innerHTML = renderToString(<ValueChartView range="1D" hidden={false} value={value} />);
-    expect(host.querySelector('[data-line]')?.getAttribute('d')).toBe('M0 92 L250 50 L1000 8');
+    expect(host.querySelector('[data-line]')?.getAttribute('d')).toBe('M0 92L250 50L1000 8');
     expect(Array.from(host.querySelectorAll('.app-scale__values span'), (s) => s.textContent)).toEqual(['$25.003', '$25.001']);
     expect(host.querySelector('[role="slider"]')?.getAttribute('aria-valuetext')).toContain('$25.003');
   });

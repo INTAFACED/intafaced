@@ -17,7 +17,7 @@ const copy = defineCopy(
     previous: 'Previous reading',
     gap: 'Gaps in history',
     missing: 'Unavailable',
-    movement: 'Balance incl. transfers · |Δ USD| per bar',
+    movement: 'Bars show absolute balance changes including transfers',
     movementTable: 'Absolute balance movement between readings · USD',
     balance: 'Balance history · USD',
     pnl: 'Cumulative P&L · USD',
@@ -46,7 +46,7 @@ const copy = defineCopy(
       previous: 'Lectura anterior',
       gap: 'Faltan datos',
       missing: 'No disponible',
-      movement: 'Saldo incl. transferencias · |Δ USD| por barra',
+      movement: 'Las barras muestran cambios absolutos del saldo con transferencias',
       movementTable: 'Movimiento absoluto del saldo entre lecturas · USD',
       balance: 'Historial de saldo · USD',
       pnl: 'Pérdidas y ganancias acumuladas · USD',
@@ -74,7 +74,7 @@ const copy = defineCopy(
       previous: 'Relevé précédent',
       gap: 'Données manquantes',
       missing: 'Indisponible',
-      movement: 'Solde transferts inclus · |Δ USD| par barre',
+      movement: 'Barres de variation absolue du solde, transferts inclus',
       movementTable: 'Variation absolue du solde entre relevés · USD',
       balance: 'Historique du solde · USD',
       pnl: 'Gains et pertes cumulés · USD',
@@ -127,7 +127,7 @@ export function HistoryChart({
   };
   const exact = kind === 'market' ? marketExact : moneyExact;
   const reading = kind === 'balance' ? t('balance') : kind === 'pnl' ? t('pnl') : period ? t('interval', { interval: period }) : t('close');
-  const activity = kind === 'balance' ? '|Δ USD|' : asset ? t('shortVolume', { base: asset }) : '';
+  const activity = kind === 'balance' ? 'USD' : asset ? t('shortVolume', { base: asset }) : '';
   return (
     <ScaleChart
       {...rest}
