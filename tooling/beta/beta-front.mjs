@@ -85,7 +85,8 @@ const JOIN_LOOPBACK_ORIGINS = ['http://localhost:6220', 'http://127.0.0.1:6220']
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade']);
 
 const servedHosts = (publicHost, port) => new Set([publicHost, `localhost:${port}`, `127.0.0.1:${port}`]);
-const APP_HOSTS = servedHosts(new URL(PUBLIC_ORIGIN).host, APP.listen);
+const APP_PUBLIC_HOST = new URL(PUBLIC_ORIGIN).host;
+const APP_HOSTS = servedHosts(APP_PUBLIC_HOST, APP.listen);
 const MAIL_HOSTS = servedHosts(MAIL_PUBLIC_HOST, MAIL.listen);
 const JOIN_HOSTS = servedHosts(new URL(JOIN_PUBLIC_ORIGIN).host, JOIN.listen);
 
@@ -280,11 +281,27 @@ export function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOri
   return location;
 }
 
-function responseHeaders(ur, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
+function withSecureCookie(line) {
+  if (typeof line !== 'string' || !line.trim()) return line;
+  const attrs = line.split(';').slice(1);
+  if (attrs.some((attr) => attr.trim().toLowerCase() === 'secure')) return line;
+  return `${line}; Secure`;
+}
+
+function publicSetCookie(value) {
+  return Array.isArray(value) ? value.map(withSecureCookie) : withSecureCookie(value);
+}
+
+function responseHeaders(ur, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN, { secureCookies = false } = {}) {
   const out = {};
   for (const [k, v] of Object.entries(ur.headers)) {
     if (HOP.has(k)) continue;
-    out[k] = k === 'location' && typeof v === 'string' ? publicLocation(v, loopbacks, publicOrigin) : v;
+    out[k] =
+      k === 'location' && typeof v === 'string'
+        ? publicLocation(v, loopbacks, publicOrigin)
+        : k === 'set-cookie' && secureCookies
+          ? publicSetCookie(v)
+          : v;
   }
   return out;
 }
@@ -852,7 +869,7 @@ export function frontApp({
     if (page) delete headers['accept-encoding'];
     const forward = () => {
       const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
-        const out = responseHeaders(ur);
+        const out = responseHeaders(ur, LOOPBACK_ORIGINS, PUBLIC_ORIGIN, { secureCookies: req.headers.host === APP_PUBLIC_HOST });
         const html =
           page &&
           ur.statusCode === 200 &&
