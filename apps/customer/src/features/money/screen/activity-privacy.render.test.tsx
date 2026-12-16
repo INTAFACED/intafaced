@@ -55,6 +55,7 @@ function FilledActivity({ hidden }: { hidden: boolean }) {
     </>
   );
 }
+// Catches: masking that depends on a second amount leaks perp terms and gain colours in the rendered row and receipt, which types cannot check.
 it('masks a perp fill with no secondary amount in the row and the selected receipt', () => {
   const visible = renderToStaticMarkup(
     <TestSessionProvider value={{ userId: 'u-1' }}>
@@ -70,6 +71,7 @@ it('masks a perp fill with no secondary amount in the row and the selected recei
   );
   expect(hidden).not.toMatch(/43,?063|0\.001|7\.89|app-gain|data-direction=/);
 });
+// Catches: separate activity views can mount private tables behind a masked summary. Tests of the summary never visit them.
 it.each(['orders', 'trades'] as const)('keeps the private %s tables out of the document until reveal', (view) => {
   savePreferences({ hideBalances: true });
   try {

@@ -70,6 +70,7 @@ describe('Trade > Orders', () => {
   });
 });
 
+// Catches: a venue order opens a desk behind the sheet. Hiding only the spot detail would still expose the other order routes.
 it('protects every signed-in order route, including the venue sheet and its underlying desk', async () => {
   savePreferences({ hideBalances: true });
   try {
@@ -91,6 +92,7 @@ it('protects every signed-in order route, including the venue sheet and its unde
   }
 });
 
+// Catches: an empty execution page contradicts a positive filled quantity only at render time. Both are valid API results.
 it.each([
   ['0.00', '0.01', false, 'Nothing has filled.'],
   ['0.01', '0', false, 'Fill details are unavailable.'],
