@@ -184,7 +184,7 @@ function TileFace({
     <LedgerLine
       data-testid="assets-tile"
       data-tile={id}
-      data-value-usd={tile.valueUsd ?? ''}
+      data-value-usd={hidden ? undefined : (tile.valueUsd ?? '')}
       label={t(TILE_TITLE[id])}
       value={value}
       note={meta}

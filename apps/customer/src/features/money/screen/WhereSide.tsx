@@ -21,8 +21,10 @@ export function WhereSide({
   deposits,
   withdrawals,
   t,
+  hidden = false,
   showWallet = true,
 }: {
+  hidden?: boolean;
   showWallet?: boolean;
   owner: string;
   deposits: DepositsRead;
@@ -31,9 +33,9 @@ export function WhereSide({
 }) {
   return (
     <>
-      <MovingNow deposits={deposits} withdrawals={withdrawals} t={t} />
-      <WithdrawTo owner={owner} t={t} />
-      {showWallet && <OwnWallet owner={owner} t={t} />}
+      {!hidden && <MovingNow deposits={deposits} withdrawals={withdrawals} t={t} />}
+      {!hidden && <WithdrawTo owner={owner} t={t} />}
+      {showWallet && <OwnWallet owner={hidden ? null : owner} t={t} />}
       <Emergency t={t} />
       <YourLevel t={t} />
     </>
@@ -122,7 +124,7 @@ function WithdrawTo({ owner, t }: { owner: string; t: T }) {
   );
 }
 
-function OwnWallet({ owner, t }: { owner: string; t: T }) {
+function OwnWallet({ owner, t }: { owner: string | null; t: T }) {
   const wallet = useWallet();
   const onVenueNetwork = !wallet.guard || wallet.guard.ok;
   if (wallet.status !== 'connected' || !onVenueNetwork) return <WalletBar />;
@@ -135,16 +137,22 @@ function OwnWallet({ owner, t }: { owner: string; t: T }) {
         <div className="app-row app-row--plain">
           <span className="app-row__main">
             <span className="app-row__name">{wallet.connected?.info.name ?? t('Own wallet unnamed')}</span>
-            <span className="app-row__sub app-num">{shortAddress(owner)}</span>
-            <small className="app-row__sub app-mono" data-testid="venue-wallet-address" data-address={owner}>
-              {owner}
-            </small>
+            {owner && (
+              <>
+                <span className="app-row__sub app-num">{shortAddress(owner)}</span>
+                <small className="app-row__sub app-mono" data-testid="venue-wallet-address" data-address={owner}>
+                  {owner}
+                </small>
+              </>
+            )}
           </span>
         </div>
         <p className="app-pline">{t('Own wallet note')}</p>
-        <div className="app-pline">
-          <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
-        </div>
+        {owner && (
+          <div className="app-pline">
+            <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
+          </div>
+        )}
         <div className="app-panelkeys">
           <Key variant="grey" onClick={wallet.disconnect} data-testid="assets-disconnect">
             {t('Disconnect')}

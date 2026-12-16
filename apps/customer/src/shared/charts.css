@@ -799,7 +799,7 @@
 
 @media (width < 48rem) {
   .cw-page[data-workbench] :is(button, a, select, summary) {
-    min-block-size: var(--lit-control-h);
-    min-inline-size: var(--lit-control-h);
+    min-block-size: var(--app-hit);
+    min-inline-size: var(--app-hit);
   }
 }
