@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from 'react';
+import { SearchInput } from './activity-parts.js';
 import { Icon, type IconName } from './icon.js';
 
 export function DeadEnd({
@@ -103,12 +104,10 @@ export function HelpSearch({
       }}
     >
       <Icon name="search" small />
-      <input
+      <SearchInput
         aria-label={label}
         placeholder={label}
         maxLength={maxLength}
-        autoComplete="off"
-        enterKeyHint="search"
         value={words}
         onChange={(event) => onType(event.target.value)}
       />

@@ -1,7 +1,7 @@
 import { displayLocale, formatMoney, formatNumber, formatPercent } from '@intafaced/i18n';
 import { SCALE } from '@intafaced/money-math';
 import { dec, roundScaled, toFixedString, type Scaled } from './decimal';
-import { MINUS, PLUS, UNKNOWN } from './format';
+import { fmtPrice, MINUS, PLUS, UNKNOWN } from './format';
 import type { Decimal } from './types';
 
 type Maybe = Decimal | null | undefined;
@@ -80,7 +80,23 @@ export const pricePlaces = (value: Maybe): number => {
   const parsed = dec(value);
   return parsed === null ? PRICE_PLACES : placesOfPrice(parsed);
 };
+function displayTick(tickSize: Maybe, value: Maybe): Maybe {
+  const tickPlaces = tickSize?.split('.')[1]?.replace(/0+$/, '').length ?? 0;
+  const text = value?.replace(/^-/, '') ?? '';
+  if (!/^\d+(\.\d+)?$/.test(text)) return tickSize;
+  const [whole = '0', fraction = ''] = text.split('.');
+  const wholeDigits = whole.replace(/^0+/, '').length;
+  const sig = wholeDigits > 0 ? Math.max(2, 6 - wholeDigits) : (fraction.match(/^0*/)?.[0].length ?? 0) + 4;
+  const places = tickSize ? Math.min(tickPlaces, sig) : sig;
+  return places === 0 ? '1' : `0.${'0'.repeat(places - 1)}1`;
+}
+
 export const num = {
+  marketPrice: (market: { tickSize?: Maybe; quote: string }, value: Maybe): string => {
+    const price = fmtPrice(value, displayTick(market.tickSize, value));
+    if (price === UNKNOWN) return price;
+    return market.quote === 'USD' ? `$${price}` : `${price} ${market.quote}`;
+  },
   holdingAmount: (value: Maybe) =>
     read(value, (v) => {
       const cut = roundScaled(abs(v), 8, 'down');

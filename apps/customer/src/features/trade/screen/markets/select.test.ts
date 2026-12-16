@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { num } from '../../../../data/figures';
 import type { MarketData, TickerRow } from './deps';
 import {
   entriesFor,
   fundingText,
   interestText,
   leverageText,
-  priceText,
   volumeText,
   isAnnounced,
   isPaused,
@@ -155,8 +155,10 @@ describe('spot and perpetuals in one list (the pick)', () => {
   it('writes a USDC or USDT price and volume with its unit, never $, which only a real USD quote gets (#15595)', () => {
     const usdc = market('BTC', 'USDC', { tickSize: '0.1' } as Partial<MarketData>);
     const usd = market('BTC', 'USD', { tickSize: '0.1' } as Partial<MarketData>);
-    expect(priceText(usdc, '67812.4')).toBe('67,812.4 USDC');
-    expect(priceText(usd, '67812.4')).toBe('$67,812.4');
+    expect(num.marketPrice(usdc, '67812.4')).toBe('67,812.4 USDC');
+    expect(num.marketPrice(usd, '67812.4')).toBe('$67,812.4');
+    expect(num.marketPrice({ quote: 'USDT', tickSize: '0.00000001' }, '0.00000003')).toBe('0.00000003 USDT');
+    expect(num.marketPrice(usdc, null)).toBe('—');
     expect(volumeText(usdc, { quoteVolume24h: '284500000' } as TickerRow)).toBe('285 mn USDC');
   });
 });

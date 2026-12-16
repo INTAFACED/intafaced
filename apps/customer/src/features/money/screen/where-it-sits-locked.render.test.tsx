@@ -2,6 +2,7 @@ import { Window } from 'happy-dom';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
+import { savePreferences } from '../../../shared/preferences';
 import type { VenueRead } from './standing-data';
 import { venueRows } from './where-it-sits';
 
@@ -162,4 +163,25 @@ describe('the perp account’s USDC by a name a person understands (#12908)', ()
     expect(perp?.textContent).not.toContain('PERP');
     expect(section?.querySelector('tr[data-asset="USDC"] td strong')?.textContent).toBe('USDC');
   });
+});
+
+// Catches: opening a masked breakdown reveals balances, locked amounts and the connected account.
+it('removes private rows and raw amounts but keeps safety controls when balances are hidden', () => {
+  const rows = [{ asset: 'USDC', free: '22976.9', locked: '2466.52', total: '25443.42', withdrawable: '22976.9', split: null, orders: [] }];
+  const visible = renderMoney(rows).body.innerHTML;
+  expect(visible).toContain('2,466.52');
+  expect(visible).toContain(address);
+  savePreferences({ hideBalances: true });
+  try {
+    const doc = renderMoney(rows);
+    const html = doc.body.innerHTML;
+    expect(html).not.toMatch(/2,?466\.52|25,?443\.42|22,?976\.9/);
+    expect(html).not.toContain(address);
+    expect(html).not.toMatch(/data-(total-usd|value-usd|address|share)=/);
+    expect(doc.querySelector('[data-testid="assets-disconnect"]')).not.toBeNull();
+    expect(doc.querySelector('[data-testid="assets-emergency"]')).not.toBeNull();
+  } finally {
+    savePreferences({ hideBalances: false });
+  }
+  expect(renderMoney(rows).body.innerHTML).toContain('2,466.52');
 });

@@ -70,7 +70,9 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   const tab = appTab(door, path);
   const phoneTitle = usePhoneTitle(path);
   const parent = tab === 'money' ? 'money' : tab === 'account' ? 'account' : 'home';
-  const root = Object.values(APP_LINKS).includes(path.split(/[?#]/)[0] ?? path);
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  const room = findRoom(pathname);
+  const root = Object.values(APP_LINKS).includes(pathname) || (room?.alias ?? pathname) === '/trade';
   const back = root
     ? undefined
     : path.startsWith('/support/')
@@ -136,9 +138,8 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
                     : undefined
                 }
                 bare={Boolean(slots)}
-                workspace={findRoom(path.split(/[?#]/)[0] ?? path)?.screen === 'charts'}
+                workspace={room?.screen === 'charts'}
                 host
-                testBar={false}
                 search={wide ? <TopSearch held={held} words={t('Search markets and screens')} /> : null}
                 phoneSearch={wide ? null : <TopSearch held={held} words={t('Search')} />}
                 bell={session && wide ? <LazyBell path={path} /> : null}

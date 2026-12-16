@@ -16,7 +16,7 @@ for (const [width, height] of [
       refusal: { code: 'markets_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
     const desk = '/trade/spot/PURR-USDC';
-    const press = async (link) => {
+    const press = async (link, key) => {
       await page.goto('/trade');
       await connectDemoWallet(page, { signedIn: true });
       await page.getByRole('group', { name: 'Markets' }).getByRole('button', { name: 'Spot', exact: true }).click();
@@ -29,14 +29,19 @@ for (const [width, height] of [
       await expect(row.getByRole('link', { name: /^Details for / }), 'no coin page for a venue market').toHaveCount(0);
       const target = await link(row);
       await expect(target).toHaveAttribute('href', desk);
-      await target.click();
+      if (key) await target.press(key);
+      else await target.click();
       await expect(page).toHaveURL(new RegExp(`${desk}$`));
       await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
       await expect(page).toHaveURL(new RegExp(`${desk}$`));
       await expect(page.getByText('PURR/USDC').first()).toBeVisible();
     };
     await press((row) => row.getByRole('link', { name: /^PURR\/USDC/ }));
-    if (width >= 1024) await press((row) => row.getByRole('button', { name: 'Buy PURR' }));
+    if (width >= 1024) {
+      const buy = (row) => row.getByRole('link', { name: 'Buy PURR', exact: true });
+      await press(buy);
+      await press(buy, 'Enter');
+    }
     await press(async () => {
       const board = page.getByRole('region', { name: 'Featured' });
       await board.getByRole('group', { name: 'Show a market' }).getByRole('button', { name: 'PURR', exact: true }).click();

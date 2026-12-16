@@ -42,7 +42,7 @@ function roomFrame(area: LegacyArea, path: string): string | null {
   if (MONEY_DESK_PATHS.has(route)) return 'money-room';
   if (isAlgoRoom(path)) return 'desk-room algo-room';
   const room = findRoom(route);
-  if (room?.path === '/agents' || room?.path === '/agents/:agentId') return null;
+  if (room && ['/agents', '/agents/:agentId', '/p2p', '/support/tickets/:ticketId'].includes(room.path)) return null;
   if (room?.kit) return 'desk-room';
   if (area === 'money' && isBankRoom(path)) return 'bank-room';
   if (area === 'pay') return isPayRoom(path) ? 'pay-room' : 'if-business';

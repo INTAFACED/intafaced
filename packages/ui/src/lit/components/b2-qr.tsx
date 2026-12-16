@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { encodeQr, qrPath, type QrEcc } from './qr-encode.js';
+import { encodeQr, qrPath, type QrEcc } from '../../qr-encode.js';
 import type { DataMarks } from './b2-table.js';
 
 export function QrCode({
@@ -56,4 +56,4 @@ export function QrCode({
   );
 }
 
-export { encodeQr, qrCapacity, qrPath, type QrEcc } from './qr-encode.js';
+export { encodeQr, qrCapacity, qrPath, type QrEcc } from '../../qr-encode.js';

@@ -88,6 +88,7 @@ afterEach(() => {
 
 it('stays on its market when another market’s day line arrives first', () => {
   draw(perp('BTC', '900'), perp('ETH', '500'));
+  expect(host.querySelector('[data-testid="mkt-hero"]')?.textContent).toMatch(/Open interest.*Funding 1h.*Max leverage/);
   expectTrade('BTC');
   reads.days = { status: 'ready', asOf: 1, data: { 'ETH-PERP': { closes: ['1', '2'], high: '2', low: '1' } } };
   draw(perp('BTC', '900'), perp('ETH', '500'));
@@ -134,11 +135,27 @@ it('draws a venue spot market’s day from the venue’s candles, not our own en
   const btc = spot('BTC', '900');
   const venueBtc: Entry = { ...btc, market: { ...btc.market, venue: true }, ticker: { ...btc.ticker!, last: '60010' } };
   reads.spot = { status: 'ready', asOf: 1, data: { 'BTC-USDC': ['64990', '65186.35'] } };
-  reads.days = { status: 'ready', asOf: 1, data: { 'BTC-USDC': { closes: ['60010', '60010'], high: '60010', low: '60010' } } };
+  reads.days = { status: 'ready', asOf: 1, data: { 'BTC-USDC': { closes: ['59981.3', '60010'], high: '60010', low: '59981.3' } } };
   draw(venueBtc);
   const hero = host.querySelector('[data-testid="mkt-hero"]')!.textContent ?? '';
+  expect(hero).not.toMatch(/Open interest|Funding 1h|Max leverage/);
   expect(hero).not.toContain('65,186.35');
   expect(hero).not.toContain('64,990');
-  expect(hero).toContain('60,010 USDC');
+  const chart = host.querySelector<HTMLElement>('[data-testid="mkt-hero"] [role="slider"]');
+  if (!chart) throw new Error('Missing venue price history');
+  expect(chart.getAttribute('aria-valuetext')).toBe('60,010.0 USDC 2 / 2');
+  act(() => {
+    chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+  });
+  expect(chart.getAttribute('aria-valuetext')).toBe('59,981.3 USDC 1 / 2');
+  act(() => {
+    chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+  });
+  expect(chart.getAttribute('aria-valuetext')).toBe('60,010.0 USDC 2 / 2');
+  const history = host.querySelector('[data-testid="mkt-hero"] table');
+  expect(history?.querySelector('caption')?.textContent).toBe('BTC/USDC, last 24 hours');
+  expect(Array.from(history?.querySelectorAll('th[scope="row"]') ?? [], (cell) => cell.textContent)).toEqual(['1 / 2', '2 / 2']);
+  expect(Array.from(history?.querySelectorAll('td') ?? [], (cell) => cell.textContent)).toEqual(['59,981.3 USDC', '60,010 USDC']);
+  expect(hero).toContain('24h low59,981.3 USDC');
   expect(hero).toContain('24h high60,010.0 USDC');
 });

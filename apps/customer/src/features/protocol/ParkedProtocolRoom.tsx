@@ -15,7 +15,6 @@ import { TokensNav } from './tokens/TokensRoom';
 import { BridgeRoutes } from './rails/BridgeRoutes';
 import { VenueRoom } from './venue/VenueRoom';
 import { LendRoom } from './lend/LendRoom';
-import './explorer/explorer.css';
 import './protocol.css';
 import { AuditRoom } from './audit/AuditRoom';
 
