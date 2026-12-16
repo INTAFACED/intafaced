@@ -97,7 +97,15 @@ export function scaleModel(
       const v = points[i]?.value;
       return { x: n1(x(i)), y: v == null ? 0 : n1(y(v)) };
     });
-    const crest = vertices.map((point, j) => (j ? 'L' : 'M') + coord(point.x, point.y)).join('');
+    const crest = vertices
+      .map((point, j) => {
+        const prev = vertices[j - 1];
+        if (!prev) return 'M' + coord(point.x, point.y);
+        const absolute = 'L' + coord(point.x, point.y);
+        const relative = 'l' + coord(n1(point.x - prev.x), n1(point.y - prev.y));
+        return relative.length < absolute.length ? relative : absolute;
+      })
+      .join('');
     const a = run[0] ?? 0,
       b = run.at(-1) ?? a;
     const single = a === b;
