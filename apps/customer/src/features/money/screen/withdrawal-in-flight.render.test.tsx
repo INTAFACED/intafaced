@@ -43,18 +43,18 @@ function totalOf(withdrawals: WithdrawalsRead | null) {
   );
 }
 
-function page(withdrawals: WithdrawalsRead) {
+function page(withdrawals: WithdrawalsRead, failure: { message: string } | null = null) {
   const { t } = whereCopy.forLocale('en');
   const html = renderToString(
     <>
-      <MovingNow deposits={{ status: 'ready', data: { value: [] } }} withdrawals={{ data: withdrawals, failure: null }} t={t} />
+      <MovingNow deposits={{ status: 'ready', data: { value: [] } }} withdrawals={{ data: withdrawals, failure }} t={t} />
       <WhereTiles
         standing={totalOf(withdrawals)}
         venue={{ data: VENUE, failure: null }}
         wallet={{ data: null, failure: { message: 'no answer' } }}
         partner={{ state: 'none' }}
         deposits={{ status: 'ready', data: { value: [] } }}
-        withdrawals={{ data: withdrawals, failure: null }}
+        withdrawals={{ data: withdrawals, failure }}
         hidden={false}
         t={t}
       />
@@ -95,6 +95,19 @@ describe('#15557: a withdrawal the venue has taken but not paid stays on Money u
     const tile = page(HELD_BACK).querySelector('[data-tile="moving"]')!;
     expect(tile.getAttribute('data-value-usd')).toBe('12.49');
     expect(tile.textContent).toContain('12.49 USDC from the venue to your wallet');
+  });
+
+  // Catches: a retained pending withdrawal surviving a refresh error or being reported as settled.
+  it('stops counting and displaying retained transfers until the venue answers again', () => {
+    const failure = { message: 'offline' };
+    expect(movingPart({ data: HELD_BACK, failure })).toEqual({ state: 'unread' });
+    const doc = page(HELD_BACK, failure);
+    expect(doc.querySelector('[data-testid="assets-moving-out"]')).toBeNull();
+    expect(doc.querySelector('[data-testid="assets-moving"]')!.textContent).not.toContain('Nothing is on its way');
+    const tile = doc.querySelector('[data-tile="moving"]')!;
+    expect(tile.textContent).toContain('Transfer status unavailable');
+    expect(tile.getAttribute('data-value-usd')).toBe('');
+    expect(page(HELD_BACK).querySelector('[data-tile="moving"]')!.getAttribute('data-value-usd')).toBe('12.49');
   });
 
   // Catches: a pending withdrawal shown as completed or dropped from Activity; the state map is a plain record no other test reads for pending.

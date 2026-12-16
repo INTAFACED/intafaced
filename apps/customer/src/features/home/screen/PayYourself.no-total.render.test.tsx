@@ -37,12 +37,18 @@ afterEach(() => {
   host.remove();
 });
 
-const render = (partner: unknown, venue: unknown) =>
+const render = (partner: unknown, venue: unknown, summaryFailed = false) =>
   act(async () =>
     root.render(
       <TestSessionProvider value={{ api: { rest, call }, userId: 'u1' }}>
         <TestWalletProvider value={{ sign: async () => ({ status: 'rejected' }) }}>
-          <TestPolledProvider value={() => ({ data: SUMMARY as never, failure: null, reload: () => {} })}>
+          <TestPolledProvider
+            value={() => ({
+              data: SUMMARY as never,
+              failure: summaryFailed ? ({ ok: false, reason: 'unreachable', status: 503, message: 'unavailable' } as never) : null,
+              reload: () => {},
+            })}
+          >
             <PayYourself
               owner={OWNER}
               status={{ venue: { displayName: 'TEST venue' } } as never}
@@ -92,6 +98,20 @@ describe('Spendable now with a source that could not be read', () => {
     expect(empty, spendable!.innerHTML).not.toBeNull();
     expect(empty!.querySelector('[data-part="title"]')?.textContent).toBe('No total');
     expect(empty!.textContent).toContain('No source below could be read, so there is nothing to add up.');
+  });
+
+  // Catches: old payment terms still being offered after a failed summary refresh.
+  it('drops a retained Pay yourself summary on failure and restores it on recovery', async () => {
+    const partner = { state: 'none' };
+    const venue = { data: { asOf: SUMMARY.realised.asOf, rows: [] }, failure: null };
+    const read = () => host.querySelector('[data-testid="pay-in-unset"]');
+    await render(partner, venue);
+    expect(read()).not.toBeNull();
+    await render(partner, venue, true);
+    expect(read()).toBeNull();
+    expect(host.querySelector('[data-testid="pay-yourself-unread"]')).not.toBeNull();
+    await render(partner, venue);
+    expect(read()).not.toBeNull();
   });
 
   // Catches: retained venue.data on venue.failure rendering 0 USD + stale timestamp in locked-in-trades.

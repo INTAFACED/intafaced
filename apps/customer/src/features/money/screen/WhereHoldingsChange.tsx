@@ -39,6 +39,7 @@ export function WhereHoldingsChange({ owner, prices, t }: { owner: string; price
       if (!balances.ok) return balances;
       if (!markets.ok) return markets;
       if (!fills.ok) return fills;
+      if (!vaultsRes.ok && !/not_offered/.test(vaultsRes.code ?? '')) return vaultsRes;
 
       let arrivals;
       if (arrivalsRes.ok) {

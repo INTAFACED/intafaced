@@ -207,7 +207,7 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     test: true,
     byAsset: new Map([['ETH', { symbol: 'ETH-USDC', open: '1900', last: '2000', windowStart: Date.parse(asOf) }]]),
   };
-  const show = (prices: ValuationPrices | null, failed = false, eth = false) =>
+  const show = (prices: ValuationPrices | null, failed = false, eth = false, spending?: string) =>
     act(async () => {
       root.render(
         <TestResourceProvider value={res}>
@@ -221,7 +221,10 @@ it('suppresses premature No total and no-price refusals on Money while valuation
                   if (k === 'standing:prices') return ok(prices);
                   if (k.startsWith('assets:venue:')) return ok(eth ? withEth : v);
                   if (k.startsWith('assets:withdrawals:')) return ok({ asOf, value: [] });
-                  if (k.startsWith('standing:partner:')) return ok([]);
+                  if (k.startsWith('standing:partner:')) {
+                    if (spending === undefined) return ok([]);
+                    return { ...ok([{ assetId: 'USDC', balance: spending, heldAt: { label: 'Partner', asOf } }]), failure };
+                  }
                   return ok(k.startsWith(`${own}:`) ? w : null);
                 }}
               >
@@ -244,6 +247,20 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     expect(host.textContent).not.toMatch(/No price (is )?published/);
     const published: ValuationPrices = { published: true, test: true, source: 'TEST', asOf, prices: [{ asset: 'USDC', usd: '1' }] };
     await show(published);
+    const total = () => tid('standing-figure')?.getAttribute('data-total-usd');
+    await show(published, false, false, '1000');
+    expect(total()).toBe('5310.00');
+    expect(tid('source-partner')?.textContent).toContain('1,000');
+    await show(published, true, false, '1000');
+    expect(total()).toBe('4310.00');
+    expect(tid('source-partner')?.textContent).not.toContain('1,000');
+    expect(tid('standing-unread')).not.toBeNull();
+    await show(published, false, false, '1250');
+    expect(total()).toBe('5560.00');
+    expect(tid('source-partner')?.textContent).toContain('1,250');
+    await show(published, false, false, '0');
+    expect(total()).toBe('4310.00');
+    expect(tid('standing-unread')).toBeNull();
     const now = () => host.querySelector('[data-venue-holdings-change] [data-change-asset="USDC"]')?.getAttribute('data-end');
     expect(now()).toBe('4210');
     await show(published, false, true);
@@ -263,6 +280,7 @@ it('suppresses premature No total and no-price refusals on Money while valuation
         savePreferences({ hideBalances: true });
       });
       expect(host.querySelector('[data-venue-holdings-change], #movers')).toBeNull();
+      expect(tid('assets-tiles')?.textContent).not.toMatch(/ETH|USDC/);
     } finally {
       act(() => {
         savePreferences({ hideBalances: false });

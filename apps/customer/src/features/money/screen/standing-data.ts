@@ -100,13 +100,18 @@ function useWithdrawalsRead(owner: string) {
   );
 }
 
-export function pendingWithdrawals(read: WithdrawalsRead | null): VenueListedWithdrawal[] {
-  return (read?.value ?? []).filter((w) => w.status === 'pending');
+type WithdrawalSnapshot = { data: WithdrawalsRead | null; failure: unknown };
+
+export function pendingWithdrawals({ data, failure }: WithdrawalSnapshot): VenueListedWithdrawal[] {
+  if (failure) return [];
+  return (data?.value ?? []).filter((w) => w.status === 'pending');
 }
 
-export function movingPart({ data: read, failure }: { data: WithdrawalsRead | null; failure: unknown }): PartRead | null {
+export function movingPart(snapshot: WithdrawalSnapshot): PartRead | null {
+  const { data: read, failure } = snapshot;
   if (!read) return failure ? null : { state: 'reading' };
-  const pending = pendingWithdrawals(read);
+  if (failure) return { state: 'unread' };
+  const pending = pendingWithdrawals(snapshot);
   if (pending.length === 0) return null;
   return { state: 'read', asOf: read.asOf, rows: pending.map((w) => ({ asset: w.asset, amount: w.amount, key: `withdrawal:${w.nonce}` })) };
 }
@@ -116,7 +121,7 @@ export type { PartnerRead } from './partner-read';
 export function usePartnerRead(): PartnerRead {
   const { api, userId } = useSession();
   const read = usePolled((signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }), `standing:partner:${userId}`, READ_EVERY_MS);
-  return partnerReadOf(read.data, read.failure);
+  return partnerReadOf(read.failure ? null : read.data, read.failure);
 }
 
 function useValuationPrices(): { prices: ValuationPrices | null; failed: boolean } {

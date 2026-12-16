@@ -592,6 +592,7 @@
 }
 /* a chart drawn inside a panel: the line inside its padding, its ends and range under it */
 .app-pnl-plot {
+  min-inline-size: 0;
   padding: var(--app-sp-4) var(--app-pad) var(--app-sp-2);
   margin: 0;
 }
@@ -618,6 +619,15 @@
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
   color: var(--app-text-3);
+}
+.app-pnl-bounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-1) var(--app-sp-3);
+  min-inline-size: 0;
+}
+.app-pnl-bounds .app-num {
+  white-space: normal;
 }
 .app-pnl-plot > .app-pline {
   padding: var(--app-sp-3) 0;

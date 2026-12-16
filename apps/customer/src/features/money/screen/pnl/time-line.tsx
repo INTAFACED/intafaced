@@ -127,9 +127,13 @@ export function TimeLine({
       <HistoryChart interval={historySteps[interval]} points={line} kind={signed ? 'pnl' : 'balance'} chart={id} label={label} />
       <figcaption>
         <span>{stamp(from, timeZone)}</span>
-        <span className="app-num">
-          {t('Pnl chart low')} <Amount value={bound(ends.low)} hidden={hidden} /> · {t('Pnl chart high')}{' '}
-          <Amount value={bound(ends.high)} hidden={hidden} />
+        <span className="app-pnl-bounds">
+          <span className="app-num">
+            {t('Pnl chart low')} <Amount value={bound(ends.low)} hidden={hidden} />
+          </span>
+          <span className="app-num">
+            {t('Pnl chart high')} <Amount value={bound(ends.high)} hidden={hidden} />
+          </span>
         </span>
         <span>{stamp(to, timeZone)}</span>
       </figcaption>
