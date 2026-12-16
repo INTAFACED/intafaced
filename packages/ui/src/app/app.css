@@ -316,6 +316,7 @@
   --app-pnlchart-h: 136px; /* the P&L chart on a phone (parts-money.css .pnlchart) */
   --app-pnlchart-h-l: 236px; /* the P&L chart on a laptop (parts-money.css .pnlchart) */
   --app-metal-h-wallet: 232px; /* the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal) */
+  --app-ease-clock: linear; /* elapsed time follows the clock */
   --app-m-held: 1000ms; /* a held price's bar running down (parts-money.css .held .bar i) */
   --app-dot-unread: 8px; /* an unread notification (parts-account.css .app-unread) */
   --app-chart-h-home: 316px; /* Home's chart on a laptop, level with What's moving beside it (parts-home.css) */

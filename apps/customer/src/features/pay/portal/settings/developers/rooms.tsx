@@ -1,4 +1,3 @@
-import './developers.css';
 import type { ReactNode } from 'react';
 import type { RoomDef, RoomTable } from '../../rooms-model';
 import type { PortalRoom, PortalRoute } from '../../routes';

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '../volt/parts';
+import { useCommandValue } from '../../../shared/command-values';
 import { useIdleTimeout } from '../../../shared/idle';
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
@@ -561,6 +562,8 @@ function LiveWalletProvider({ children, discovery = true, scope, chainId: config
     idleMinutes,
     setIdleMinutes,
   };
+  const accountScreen = scope === 'home' || scope === 'assets' || scope === '/wallet';
+  useCommandValue('wallet', accountScreen && connected && api.guard?.ok && status === 'connected' ? address : null);
   return (
     <Context.Provider value={api}>
       {gate ? <WalletGate>{children}</WalletGate> : children}

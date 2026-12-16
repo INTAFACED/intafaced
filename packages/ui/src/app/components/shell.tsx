@@ -15,10 +15,6 @@ const TABS: readonly { id: AppTab; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'account' },
 ];
 
-export function TestBar(_props: { words?: string }) {
-  return null;
-}
-
 export function SearchKey({
   words,
   label,
@@ -119,7 +115,6 @@ export function Shell({
   phoneAccount = account,
   guest,
   labels = {},
-  testBar = true,
   bare = false,
   workspace = false,
   host = false,
@@ -145,7 +140,6 @@ export function Shell({
   phoneAccount?: ReactNode;
   guest?: GuestLinks;
   labels?: { nav?: string; tabs?: string; signIn?: string; signUp?: string; desk?: string };
-  testBar?: boolean;
   bare?: boolean;
   workspace?: boolean;
   host?: boolean;
@@ -209,7 +203,6 @@ export function Shell({
       onKeyDown={onKey}
       tabIndex={-1}
     >
-      {!bare && testBar && <TestBar />}
       {!bare && (
         <header data-system={workspace ? 'app' : undefined} className="app-topbar-l" data-obscures="top">
           {brand ?? (

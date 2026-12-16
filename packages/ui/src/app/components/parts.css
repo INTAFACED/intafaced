@@ -57,6 +57,9 @@
   color: inherit;
   text-decoration: none;
 }
+[data-palette='titanium'] :where(code, kbd, samp) {
+  font-family: var(--app-font-mono);
+}
 .app-shell :where(a, button, [tabindex]):focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-focus-gap);
@@ -133,32 +136,6 @@
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
   font-weight: var(--app-w-label);
-}
-
-/* ── shell: the TEST bar ── */
-.app-testbar {
-  block-size: var(--app-testbar-h);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--app-sp-2);
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
-  color: var(--app-warn);
-  background: color-mix(in srgb, var(--app-warn) 7%, var(--app-page));
-  border-block-end: var(--app-hairline) solid color-mix(in srgb, var(--app-warn) 22%, transparent);
-}
-.app-testbar__dot {
-  inline-size: var(--app-dot);
-  block-size: var(--app-dot);
-  border-radius: var(--app-r-round);
-  background: var(--app-warn);
-}
-.app-testbar b {
-  font-weight: var(--app-w-body);
-}
-.app-testbar__words {
-  color: color-mix(in srgb, var(--app-warn) 70%, var(--app-text-2));
 }
 
 /* ── shell: top bars ── */
@@ -473,6 +450,9 @@ button.app-avatar {
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
+}
+.app-spark--flat path {
+  stroke: var(--app-text-2);
 }
 .app-spark--gain path {
   stroke: var(--app-gain);
@@ -850,11 +830,6 @@ button.app-avatar {
   stroke: var(--app-text-3);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
-}
-.app-chart__dot {
-  fill: var(--app-text-1);
-  stroke: var(--app-page);
-  stroke-width: 2;
 }
 .app-chart__pill {
   position: absolute;

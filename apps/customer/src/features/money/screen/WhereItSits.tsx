@@ -208,7 +208,7 @@ const SPLIT_NAME = { wallet: 'Split wallet', venue: 'Split venue', partner: 'Spl
 
 function TotalSplit({ standing, hidden, t }: { standing: Standing; hidden: boolean; t: T }) {
   const total = standing.totalUsd === null ? 0n : parseAmount(standing.totalUsd);
-  if (total <= 0n) return null;
+  if (hidden || total <= 0n) return null;
   const parts: SplitPart[] = standing.parts.flatMap((part) => {
     if (part.valueUsd === null) return [];
     const value = parseAmount(part.valueUsd);
@@ -218,7 +218,7 @@ function TotalSplit({ standing, hidden, t }: { standing: Standing; hidden: boole
         id: part.id,
         name: t(SPLIT_NAME[part.id]),
         share: Number(share),
-        figure: hidden ? '••••' : num.money(part.valueUsd),
+        figure: num.money(part.valueUsd),
         shareText: num.share(share),
       },
     ];
@@ -395,7 +395,9 @@ function Read({
                           ? t('Excluded')
                           : t('Partial')
                         : id === 'wallet'
-                          ? shortAddress(owner)
+                          ? hideBalances
+                            ? undefined
+                            : shortAddress(owner)
                           : id === 'venue'
                             ? status.venue.displayName
                             : value?.label;
@@ -446,7 +448,7 @@ function Read({
           foldMore={
             <>
               <TotalSplit standing={standing} hidden={hideBalances} t={t} />
-              {standing.totalUsd !== null ? (
+              {!hideBalances && standing.totalUsd !== null ? (
                 <Fold title={t('Allocation fold')} testId="assets-allocation-fold" panel>
                   <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []} />
                 </Fold>
@@ -515,8 +517,8 @@ function Read({
                 </div>
               )}
 
-              <WhereSide showWallet={connected} owner={owner} deposits={deposits} withdrawals={withdrawals} t={t} />
-              {valuation && standing.prices ? (
+              <WhereSide hidden={hideBalances} showWallet={connected} owner={owner} deposits={deposits} withdrawals={withdrawals} t={t} />
+              {!hideBalances && valuation && standing.prices ? (
                 <ValuationNote
                   view={valuation}
                   copy={money}
@@ -605,7 +607,7 @@ function MovingLine({ deposits, standing, hidden, t }: { deposits: DepositsRead;
     return <span data-testid="assets-moving-line"> · {t('Line moving unpriced', { assets: unpriced.join(', ') })}</span>;
   const total = moving.reduce((sum, d) => sum + mul(parseAmount(d.amount), parseAmount(price(d.asset) ?? '0'), 'half-up'), 0n);
   return (
-    <span data-testid="assets-moving-line" data-value-usd={formatAmount(total)}>
+    <span data-testid="assets-moving-line" data-value-usd={hidden ? undefined : formatAmount(total)}>
       {' · '}
       {t('Line moving')} <Shown text={num.money(formatAmount(total))} hidden={hidden} />, {t('Line moving note')}
     </span>
@@ -800,7 +802,7 @@ function SourcePanel({
         {line && read ? ' · ' : null}
         {read}
       </p>
-      {children}
+      {hidden ? <Shown text={null} hidden /> : children}
     </Panel>
   );
 }
@@ -839,7 +841,7 @@ function WalletSource({
   const data = read.data;
   const move = isHiddenPath('/wallet/venue') ? null : '/wallet/venue';
   return (
-    <section data-testid="source-wallet" data-source="chain" data-address={owner} aria-label={t('Wallet title')}>
+    <section data-testid="source-wallet" data-source="chain" data-address={hidden ? undefined : owner} aria-label={t('Wallet title')}>
       <SourcePanel
         chip={network}
         title={t('Wallet title')}

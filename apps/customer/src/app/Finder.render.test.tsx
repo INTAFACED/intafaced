@@ -4,10 +4,11 @@ import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Storage } from 'happy-dom';
+import { Permissions, Storage } from 'happy-dom';
 import { TestSessionProvider } from '../features/session';
 import { createApiClient } from '../shared/api';
 import { createPoller, setDefaultPoller } from '../data/poll';
+import { currentPreferences, savePreferences } from '../shared/preferences';
 import { Shell } from './Shell';
 import { CommandSource, useCommandValue } from '../shared/command-values';
 import { TopSearch, useHeldSearch } from './TopSearch';
@@ -136,6 +137,7 @@ function SearchHarness() {
 function Reading() {
   useCommandValue('portfolio', '44041.70');
   useCommandValue('pnl', '443.42');
+  useCommandValue('wallet', '0x' + 'ab'.repeat(20));
   return null;
 }
 function Screen({ mounted }: { mounted: boolean }) {
@@ -251,8 +253,15 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     const option = document.body.querySelector<HTMLElement>('[role="option"][aria-label="GOLD-PERP"]')!;
     expect(option.querySelector('.app-row__note')?.textContent).toBe('▼ 0.84%');
     expect(dialog()!.textContent).toContain('285 mn USDC');
+    expect(dialog()?.querySelector('details')?.textContent).toMatch(/Funding, 1 h.*Open interest/);
     expect(dialog()!.textContent).not.toContain('xyz:');
     expect(dialog()!.textContent).not.toMatch(/\bTEST\b/);
+
+    await typeInFinder('AVAX');
+    await vi.waitFor(() => expect(dialog()?.querySelector('details')?.textContent).toContain('AVAX-USDC'));
+    const spot = dialog()?.querySelector('details')?.textContent;
+    expect(spot).toContain('KindSpot');
+    expect(spot).not.toMatch(/Funding|Open interest/);
 
     await typeInFinder('Bitcoin');
     await vi.waitFor(() => {
@@ -426,6 +435,96 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(widgets()?.textContent).not.toMatch(/44,041|443\.42/);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/account/balance'))).toBe(false);
   });
+  // Catches: copying a stale address, reporting success after a rejected write, or exposing balances on a partial command.
+  it('acts in place and forgets the address when the screen leaves', async () => {
+    const permissions: unknown = navigator.permissions;
+    if (!(permissions instanceof Permissions)) throw new Error('Expected the in-memory browser');
+    const permission = await permissions.query({ name: 'clipboard-write' });
+    const original = permission.state;
+    const prior = await navigator.clipboard.readText();
+    const press = () =>
+      act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+    const render = (mounted: boolean) =>
+      act(async () => {
+        root.render(
+          <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+            <Screen mounted={mounted} />
+          </TestSessionProvider>,
+        );
+      });
+    try {
+      await render(true);
+      await openViaKey();
+      await typeInFinder('/copy');
+      expect(dialog()?.textContent).toContain('0xabab…abab');
+      await press();
+      expect(await navigator.clipboard.readText()).toBe('0x' + 'ab'.repeat(20));
+      expect(dialog()?.textContent).toContain('Wallet address copied');
+      await navigator.clipboard.writeText('untouched');
+      permission.state = 'denied';
+      await press();
+      expect(dialog()?.textContent).toContain('Couldn’t copy');
+      expect(await navigator.clipboard.readText()).toBe('untouched');
+      permission.state = 'granted';
+      await typeInFinder('/hide');
+      await press();
+      expect(currentPreferences().hideBalances).toBe(true);
+      expect(dialog()).toBeNull();
+      await openViaKey();
+      await typeInFinder('/copy');
+      expect(dialog()?.textContent).not.toContain('0xabab');
+      await press();
+      expect(await navigator.clipboard.readText()).toBe('untouched');
+      await typeInFinder('/sh');
+      await press();
+      expect(currentPreferences().hideBalances).toBe(true);
+      await press();
+      expect(currentPreferences().hideBalances).toBe(false);
+      await render(false);
+      await openViaKey();
+      await typeInFinder('/copy');
+      await press();
+      expect(await navigator.clipboard.readText()).toBe('untouched');
+      expect(window.location.pathname).toBe('/home');
+    } finally {
+      permission.state = original;
+      await navigator.clipboard.writeText(prior);
+      await act(async () => {
+        savePreferences({ hideBalances: false });
+      });
+    }
+  });
+  // Catches: opening a second modal over a payment sheet or trapping keyboard users in the search box.
+  it('respects the open sheet and leaves Tab navigation available on screen results', async () => {
+    const view = (sheet: boolean) => (
+      <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+        <SearchHarness />
+        {sheet && <section role="dialog" aria-modal="true" aria-label="Deposit" />}
+      </TestSessionProvider>
+    );
+    await act(async () => root.render(view(true)));
+    const slash = new KeyboardEvent('keydown', { key: '/', cancelable: true });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }));
+      window.dispatchEvent(slash);
+    });
+    expect(slash.defaultPrevented).toBe(false);
+    expect(portal()).toBeNull();
+    await act(async () => root.render(view(false)));
+    await openViaKey();
+    expect(searchInput().value).toBe('');
+    await typeInFinder('fees');
+    for (const shiftKey of [false, true]) {
+      const key = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      await act(async () => {
+        searchInput().dispatchEvent(key);
+      });
+      expect(key.defaultPrevented).toBe(false);
+    }
+  });
+
   // Catches: the opening slash being selected and lost on the next key, and incidental keyword matches outranking a command prefix.
   it('opens directly in command mode and completes the leading verb with Tab', async () => {
     await act(async () => {

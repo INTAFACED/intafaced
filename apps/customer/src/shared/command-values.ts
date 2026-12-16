@@ -1,6 +1,6 @@
 import { createContext, useContext, useCallback, useImperativeHandle, type Dispatch, type SetStateAction } from 'react';
 
-export type CommandValues = Partial<Record<'portfolio' | 'pnl' | 'available', string | null>>;
+export type CommandValues = Partial<Record<'portfolio' | 'pnl' | 'available' | 'wallet', string | null>>;
 export const CommandSource = createContext<Dispatch<SetStateAction<CommandValues>> | null>(null);
 export function useCommandValue(key: keyof CommandValues, value: string | null) {
   const publish = useContext(CommandSource);

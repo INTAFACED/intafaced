@@ -207,13 +207,6 @@ button.app-door:hover {
 .app-row__end .app-state {
   justify-content: flex-end;
 }
-.app-row--sel {
-  background: var(--app-row-hover);
-}
-.app-row--sel::before,
-.app-rows > li:has(> .app-row--sel) + li > .app-row::before {
-  opacity: 0;
-}
 
 /* ── tables (laptop) ── */
 .app-table {
@@ -372,9 +365,6 @@ button.app-door:hover {
   transition: box-shadow var(--app-m-quick) var(--app-ease);
 }
 .app-field__in::placeholder,
-.app-field__ph {
-  color: var(--app-text-3);
-}
 .app-field__in:hover {
   box-shadow: var(--app-e-field-hover);
 }
@@ -386,11 +376,6 @@ button.app-door:hover {
 /* a refused value: a brighter rim and a plain line, never the loss colour */
 .app-field--bad .app-field__in {
   box-shadow: var(--app-e-field-hover);
-}
-.app-field__in--tall {
-  min-block-size: var(--app-field-tall);
-  align-items: flex-start;
-  padding-block-start: var(--app-sp-3);
 }
 textarea.app-field__in {
   block-size: auto;
@@ -622,7 +607,7 @@ select.app-field__in {
   padding: var(--app-sp-2) 0;
   margin-block: calc(var(--app-sp-2) * -1);
 }
-.app-panel:has(.app-chips--scroll, .app-actchips) {
+.app-panel:has(.app-chips--scroll) {
   min-inline-size: 0;
   overflow: visible;
 }
@@ -1193,9 +1178,6 @@ select.app-field__in {
     padding: 0 var(--app-pad) var(--app-sp-3);
   }
   /* a chart with its own price axis keeps the axis's room beside it */
-  .app-heropanel .app-chartwrap--axis .app-chart {
-    margin-inline-end: calc(var(--app-sp-7) + var(--app-sp-6));
-  }
   .app-fields--two-l {
     grid-template-columns: 1fr 1fr;
     row-gap: 0;
