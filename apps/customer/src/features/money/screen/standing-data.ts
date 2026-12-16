@@ -36,6 +36,7 @@ function useWalletRead(owner: string, chainId: number, deposit: VenueDepositRout
     async () => (tokens === null || node === null ? null : { ok: true as const, data: await readWallet(node, chainId, owner, tokens) }),
     key,
     READ_EVERY_MS,
+    'foreground',
   );
 }
 
@@ -80,6 +81,7 @@ function useVenueRead(owner: string) {
     },
     `assets:venue:${owner}`,
     READ_EVERY_MS,
+    'foreground',
   );
 }
 
@@ -98,6 +100,7 @@ function useWithdrawalsRead(owner: string) {
     },
     `assets:withdrawals:${owner}`,
     READ_EVERY_MS,
+    'foreground',
   );
 }
 
@@ -121,13 +124,23 @@ export type { PartnerRead } from './partner-read';
 
 export function usePartnerRead(): PartnerRead {
   const { api, userId } = useSession();
-  const read = usePolled((signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }), `standing:partner:${userId}`, READ_EVERY_MS);
+  const read = usePolled(
+    (signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }),
+    `standing:partner:${userId}`,
+    READ_EVERY_MS,
+    'foreground',
+  );
   return partnerReadOf(read.failure ? null : read.data, read.failure);
 }
 
 function useValuationPrices(): { prices: ValuationPrices | null; failed: boolean } {
   const { api } = useSession();
-  const read = usePolled((signal) => api.call(OPS_VALUATION_PRICES, undefined, { signal }), 'standing:prices', VALUATION_REFRESH_MS);
+  const read = usePolled(
+    (signal) => api.call(OPS_VALUATION_PRICES, undefined, { signal }),
+    'standing:prices',
+    VALUATION_REFRESH_MS,
+    'foreground',
+  );
   return { prices: read.failure ? null : read.data, failed: Boolean(read.failure) };
 }
 
@@ -169,6 +182,7 @@ function useVenueMarketQuotes(
     },
     key,
     VALUATION_REFRESH_MS,
+    'foreground',
   );
   if (!enabled || !assets.length) return null;
   return read.failure ? null : (read.data ?? 'reading');
