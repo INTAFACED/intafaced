@@ -222,7 +222,7 @@ function InTest({ test: _test, children }: { test: boolean; children: ReactNode 
 
 function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: () => void }) {
   const { t } = moveCopy.useCopy();
-  const { timeZone } = usePreferences();
+  const { timeZone, hideBalances: hide } = usePreferences();
   const { api, userId } = useSession();
   const wallet = useWallet();
   const owner = useOwner();
@@ -291,29 +291,32 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   ];
   const [tab, setTab] = useState<MoveTab>(tabs.some((k) => k.id === start) ? start : 'deposit');
   const [from, setFrom] = useState<DepositFrom>('wallet');
-  const [typed, setTyped] = useState('0');
+  const [entry, setEntry] = useState({ amount: '0', derived: false });
   const [step, setStep] = useState<Step>(() => ({ kind: moveOpensAt(at, isHiddenPath(ADD_MONEY_THROUGH_PARTNER)) }));
   const [problem, setProblem] = useState<string | null>(null);
   const [sendTo, setSendTo] = useState('');
   const payTyped = useRef(false);
-  if (tab === 'pay' && !payTyped.current && realised && /[1-9]/.test(realised.amount) && !realised.amount.startsWith('-')) {
+  if (tab === 'pay' && !hide && !payTyped.current && realised && /[1-9]/.test(realised.amount) && !realised.amount.startsWith('-')) {
     payTyped.current = true;
-    setTyped(floorPlaces(realised.amount));
+    setEntry({ amount: floorPlaces(realised.amount), derived: true });
   }
+  const typed = hide && entry.derived ? '0' : entry.amount;
 
   const partnerName = partner.state === 'read' && partner.label ? partner.label : null;
   const places: Record<'wallet' | 'trading' | 'spending' | 'address' | 'partner' | 'other', Place> = {
     wallet: {
       name: t('Place wallet'),
-      sub: owner ? shortAddress(owner) : t('Place wallet sub'),
+      sub: owner && !hide ? shortAddress(owner) : t('Place wallet sub'),
       icon: 'money',
       ...(walletHeld !== null ? { available: floorPlaces(walletHeld) } : {}),
+      masked: hide,
     },
     trading: {
       name: t('Place trading'),
       sub: venueRead.resource.status === 'loading' ? t('Reading') : t('Line not known'),
       icon: 'trade',
       ...(venue ? { available: floorPlaces(askable(venue, termsNow?.fee.known ? termsNow.fee.value : null)) } : {}),
+      masked: hide,
     },
     spending: {
       name: t('Place spending'),
@@ -335,10 +338,13 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     setStep({ kind: 'form' });
     if (next !== 'deposit') setFrom('wallet');
   };
+  const quick = hide ? QUICK.slice(0, 2) : QUICK;
+  const mask = (v: string) => (hide ? '••••' : v);
   const typeIt = (next: string) => {
     setProblem(null);
+    if (tab === 'pay') payTyped.current = true;
     const available = tab === 'deposit' ? places.wallet.available : places.trading.available;
-    setTyped(quickTyped(next, available));
+    setEntry({ amount: quickTyped(next, available), derived: next === 'Half' || next === 'Max' });
   };
   const back = backLabel(t);
   const typedAmount = canonicalAmount(typed.replace(/\.$/, ''));
@@ -795,9 +801,12 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
           </InTest>
         ),
       },
-      { label: t('Line trading after'), value: tradingAfter === null ? t('Line not known') : `${num.exactPrice(tradingAfter)} ${coin}` },
+      {
+        label: t('Line trading after'),
+        value: mask(tradingAfter === null ? t('Line not known') : `${num.exactPrice(tradingAfter)} ${coin}`),
+      },
     ];
-    if (walletHeld !== null && !/[1-9]/.test(walletHeld) && venueRead.resource.status !== 'loading') {
+    if (!hide && walletHeld !== null && !/[1-9]/.test(walletHeld) && venueRead.resource.status !== 'loading') {
       const ready = venue ? floorPlaces(venue.withdrawable) : '0';
       const name = t('Wallet empty', { asset: coin });
       return plain(
@@ -840,7 +849,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         onKind={choose}
         typed={typed}
         onType={typeIt}
-        quick={QUICK}
+        quick={quick}
         from={places.wallet}
         to={places.trading}
         lines={drawnLines}
@@ -918,13 +927,13 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
       onKind={choose}
       typed={typed}
       onType={typeIt}
-      quick={QUICK}
+      quick={quick}
       from={places.trading}
       to={tab === 'pay' ? places.spending : places.wallet}
       lines={
         tab === 'pay'
           ? [
-              ...(realised ? [{ label: t('Line realised'), value: `${realised.amount} ${venueCoin}` }] : []),
+              ...(!hide && realised ? [{ label: t('Line realised'), value: `${realised.amount} ${venueCoin}` }] : []),
               ...payoutLines,
               { label: t('Line partner fee'), value: summary?.partnerFee ? `${summary.partnerFee} ${venueCoin}` : t('Line not known') },
             ]
@@ -933,7 +942,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
               feeLine(termsNow, venueCoin, test, t),
               {
                 label: t('Line wallet after'),
-                value: walletAfter !== null && taken === null ? t('Line up to', { amount: walletAfterText }) : walletAfterText,
+                value: mask(walletAfter !== null && taken === null ? t('Line up to', { amount: walletAfterText }) : walletAfterText),
               },
             ]
       }
@@ -1140,8 +1149,9 @@ function MoveReceipt({
     `move-paid:${hash ?? ''}:${done.record?.status ?? ''}`,
   );
   const gas = paid.resource.status === 'ready' && paid.resource.data?.fee.known ? paid.resource.data.fee : null;
+  const { hideBalances } = usePreferences();
   const balance = (amount: string | null, asset: string) =>
-    amount === null ? t('Reading') : `${num.exactPrice(floorPlaces(amount))} ${asset}`;
+    hideBalances ? '••••' : amount === null ? t('Reading') : `${num.exactPrice(floorPlaces(amount))} ${asset}`;
   let title: string;
   let tone: 'done' | 'waiting' | 'plain';
   let status: string;

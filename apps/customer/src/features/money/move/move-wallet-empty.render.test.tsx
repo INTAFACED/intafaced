@@ -1,6 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { TestResourceProvider } from '../../../shared/resource';
+import { savePreferences } from '../../../shared/preferences';
 import { TestSessionProvider } from '../../session';
 import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 
@@ -71,6 +72,24 @@ describe('Deposit with an empty wallet (#15447)', () => {
       Object.assign(state, { wallet, free: '25' });
       expect(sheet()).not.toContain('move-wallet-empty');
       expect(sheet()).toContain('aria-label="Keypad"');
+    }
+  });
+
+  // Catches: Move exposing balances, Half/Max or wallet address while hidden.
+  it('masks balances, Half/Max and empty address while keeping fee and keypad', () => {
+    Object.assign(state, { wallet: '4210', free: '22976.90' });
+    const visible = sheet();
+    expect(visible).toMatch(/4,210\.00[\s\S]*22,976\.90/);
+    expect(visible).toMatch(/Half[\s\S]*Max/);
+    savePreferences({ hideBalances: true });
+    try {
+      const masked = sheet();
+      expect(masked).not.toMatch(/4,?210|22,?976|Half|Max/);
+      for (const s of ['••••', 'Network fee', 'aria-label="Keypad"']) expect(masked).toContain(s);
+      Object.assign(state, { wallet: '0', free: '0' });
+      expect(sheet()).not.toContain(OWNER);
+    } finally {
+      savePreferences({ hideBalances: false });
     }
   });
 });

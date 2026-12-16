@@ -112,7 +112,7 @@ export function StandingTotal({
       className={face === 'full' ? undefined : 'app-hero'}
       data-testid="standing-figure"
       data-unit={btcTotal !== null ? 'BTC' : 'USD'}
-      data-total-usd={totalUsd ?? ''}
+      data-total-usd={hidden ? undefined : (totalUsd ?? '')}
     >
       {standing.reading ? (
         <span aria-busy="true">
@@ -184,7 +184,7 @@ export function StandingTotal({
         <div
           data-testid="standing-figure"
           data-unit={btcTotal !== null ? 'BTC' : 'USD'}
-          data-total-usd={totalUsd ?? ''}
+          data-total-usd={hidden ? undefined : (totalUsd ?? '')}
           className={totalUsd === null && !holdsNothing ? undefined : 'app-hero'}
         >
           {totalUsd === null && holdsNothing ? (
@@ -357,7 +357,7 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
       data-part={part.id}
       data-state={part.state}
       data-held={held ?? undefined}
-      data-value-usd={part.valueUsd ?? ''}
+      data-value-usd={hidden ? undefined : (part.valueUsd ?? '')}
     >
       <span>
         <span data-testid="standing-part-label">{partName(part, t)}</span>

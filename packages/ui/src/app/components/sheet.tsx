@@ -93,8 +93,10 @@ function useEscapeCloses(onClose: () => void) {
   }, []);
 }
 
-export type Place = { name: string; sub: string; icon: IconName; available?: string };
+export type Place = { name: string; sub: string; icon: IconName; available?: string; masked?: boolean };
 export type Line = { label: string; value: ReactNode };
+
+const shown = (p: Place, d: number) => (p.available === undefined ? undefined : p.masked ? '••••' : amountText(p.available, d));
 
 const PAD: readonly PadKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
 
@@ -127,7 +129,7 @@ export function RouteBox({
                 lead={<Icon name={p.icon} small />}
                 name={p.name}
                 sub={k}
-                value={p.available === undefined ? undefined : amountText(p.available, decimals)}
+                value={shown(p, decimals)}
                 note={p.available === undefined ? p.sub : currency}
               />
             </li>
@@ -237,7 +239,7 @@ export function MoveMoney<Id extends string>({
         </div>
         {from.available !== undefined && (
           <span className="app-entry__note">
-            {note ? note(amountText(from.available, decimals), over) : `${amountText(from.available, decimals)} ${currency} available`}
+            {note ? note(shown(from, decimals) ?? '', over) : `${shown(from, decimals)} ${currency} available`}
           </span>
         )}
         {quick && quick.length > 0 && (
