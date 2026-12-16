@@ -119,3 +119,9 @@ it('integrates horizontal travel at a density-dependent speed', () => {
   expect(advance(84, { dx: 32, oldY: 0, newY: 0 }, 180)).toBe(116);
   expect(precision(120, 6)).toBe(2);
 });
+
+// Catches: cumulative rounding drift or a relative line continuing across a valuation gap.
+it('keeps dense foil coordinates on their readings and restarts after a gap', () => {
+  const model = scaleModel(points(['1', '1', '1', '1', null, '1', '1']), 'balance', { width: 390, chartValue: Number });
+  expect(model?.paths.map((p) => p.crest)).toEqual(['M0 50l166.7 0l166.6 0L500 50', 'M833.3 50L1000 50']);
+});
