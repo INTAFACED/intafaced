@@ -1431,7 +1431,15 @@ test('activity: hide balances masks the amounts; no horizontal scroll at narrow 
   expect(tabBox.x).toBeGreaterThanOrEqual(rowBox.x - 1);
   expect(tabBox.x + tabBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
   for (const tab of ['/money/activity?view=trades', '/money/activity?view=orders']) {
+    await page.evaluate(() => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ hideBalances: true })));
     await open(page, tab);
+    const reveal = page.getByRole('button', { name: 'Show balances', exact: true });
+    await expect(reveal).toBeVisible();
+    await expect(page.getByTestId('money-trade-tab')).toHaveCount(0);
+    expect(await page.getByTestId('if-money').innerHTML()).not.toMatch(/0\.00015|65,?083\.66|0\.00008/);
+    const maskedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(maskedOverflow, tab).toBeLessThanOrEqual(0);
+    await reveal.click();
     await expect(page.getByTestId('money-trade-tab').locator('table').first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, tab).toBeLessThanOrEqual(0);
