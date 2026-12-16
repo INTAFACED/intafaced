@@ -40,6 +40,7 @@ import { assetName, moneyCopy } from './copy';
 import { VALUATION_REFRESH_MS, usePartnerStanding, useStanding, venueTotals, type PartnerRead, type VenueRead } from './standing-data';
 import { collateralPar, type Standing, type ValuedPart } from './standing';
 import type { MoneyView } from './portfolio-source';
+import { standingCopy } from './standing-copy';
 import { StandingTotal } from './StandingTotal';
 import { Shown, signOf } from './money-parts';
 import { besideArrow, marketName, num } from './deps';
@@ -384,6 +385,8 @@ function Read({
                         t('Unavailable')
                       ) : value.valueUsd !== null ? (
                         <Shown text={num.money(value.valueUsd)} hidden={hideBalances} />
+                      ) : id === 'partner' && partnerEmpty(partner) ? (
+                        <Shown text={num.money('0')} hidden={hideBalances} />
                       ) : raw ? (
                         <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={hideBalances} />
                       ) : (
@@ -1208,6 +1211,10 @@ export function PartnerAccount() {
   );
 }
 
+function partnerEmpty(read: PartnerRead) {
+  return read.state === 'read' && read.rows.length === 0 && !read.missing?.length;
+}
+
 function PartnerSource({
   read,
   valued,
@@ -1223,6 +1230,8 @@ function PartnerSource({
   entriesHref?: (asset: string) => string;
   onWithdraw?: () => void;
 }) {
+  const standing = standingCopy.useCopy();
+  const empty = partnerEmpty(read);
   const title = read.state === 'read' ? t('Partner title', { partner: read.label }) : t('Partner title unnamed');
   return (
     <section data-testid="source-partner" data-source="partner" aria-label={title}>
@@ -1233,7 +1242,7 @@ function PartnerSource({
         valueUsd={read.state === 'read' ? valued?.valueUsd : null}
         hidden={hidden}
         action={
-          onWithdraw && read.state === 'read' ? (
+          onWithdraw && !hidden && read.state === 'read' && !empty ? (
             <Key variant="grey" onClick={onWithdraw}>
               {t('Partner withdraw')}
             </Key>
@@ -1249,6 +1258,8 @@ function PartnerSource({
           </div>
         ) : read.state === 'unread' ? (
           <Fail name={t('Partner read failed')} />
+        ) : empty ? (
+          <p className="app-pline">{standing.t('Part empty')}</p>
         ) : (
           <>
             <SourceTable label={title} headers={[{ text: t('Asset') }, { text: t('Amount'), end: true }, ...valueHeads(t)]}>

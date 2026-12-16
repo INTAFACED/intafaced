@@ -248,6 +248,9 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     const published: ValuationPrices = { published: true, test: true, source: 'TEST', asOf, prices: [{ asset: 'USDC', usd: '1' }] };
     await show(published);
     const total = () => tid('standing-figure')?.getAttribute('data-total-usd');
+    const spendingCard = () => host.querySelector('.app-accountcard[data-icon="pay"]')?.textContent;
+    const partner = () => tid('source-partner');
+    expect(spendingCard()).toBeUndefined();
     await show(published, false, false, '1000');
     expect(total()).toBe('5310.00');
     expect(tid('source-partner')?.textContent).toContain('1,000');
@@ -255,12 +258,38 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     expect(total()).toBe('4310.00');
     expect(tid('source-partner')?.textContent).not.toContain('1,000');
     expect(tid('standing-unread')).not.toBeNull();
+    expect(spendingCard()).toContain('Unavailable');
+    expect(partner()?.textContent).not.toContain('Withdraw');
     await show(published, false, false, '1250');
     expect(total()).toBe('5560.00');
     expect(tid('source-partner')?.textContent).toContain('1,250');
+    expect(partner()?.textContent).toContain('Withdraw');
+    expect(spendingCard()).toContain('$1,250.00');
     await show(published, false, false, '0');
     expect(total()).toBe('4310.00');
     expect(tid('standing-unread')).toBeNull();
+    expect(spendingCard()).toContain('$0.00');
+    expect(partner()?.textContent).toContain('Holds nothing');
+    expect(partner()?.querySelector('table')).toBeNull();
+    expect(partner()?.textContent).not.toContain('Withdraw');
+    await show(published, false, false, '1250');
+    expect(partner()?.textContent).toContain('Withdraw');
+    expect(partner()?.querySelector('tr[data-asset="USDC"]')).not.toBeNull();
+    try {
+      act(() => {
+        savePreferences({ hideBalances: true });
+      });
+      expect(spendingCard()).not.toContain('1,250');
+      expect(partner()?.textContent).not.toMatch(/Withdraw|1,250/);
+      await show(published, false, false, '0');
+      expect(spendingCard()).not.toContain('$0.00');
+      expect(partner()?.textContent).not.toMatch(/Holds nothing|Withdraw/);
+    } finally {
+      act(() => {
+        savePreferences({ hideBalances: false });
+      });
+    }
+    expect(spendingCard()).toContain('$0.00');
     const now = () => host.querySelector('[data-venue-holdings-change] [data-change-asset="USDC"]')?.getAttribute('data-end');
     expect(now()).toBe('4210');
     await show(published, false, true);
