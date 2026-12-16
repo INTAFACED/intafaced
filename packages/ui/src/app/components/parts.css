@@ -576,8 +576,9 @@ button.app-avatar {
 .app-sheet .app-key--grey:hover {
   background: var(--app-row-hover);
 }
-/* under a sheet, the sheet's key is the screen's one lime key */
-:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-key--lime:not(.app-sheet .app-key--lime) {
+/* under a sheet or native modal dialog, the foreground action is the screen's one primary key */
+:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-key--lime:not(.app-sheet .app-key--lime),
+:root:has(dialog[open]) .app-key--lime:not(dialog[open] .app-key--lime) {
   background: var(--app-e2);
   color: var(--app-text-1);
   box-shadow: var(--app-hair-inset-edge);
@@ -1002,7 +1003,6 @@ html[data-app-sheet='open'] {
 @keyframes app-rise {
   from {
     transform: translateY(8px);
-    opacity: 0;
   }
 }
 @keyframes app-fade {
@@ -1422,8 +1422,9 @@ html[data-app-sheet='open'] {
   .app-metal {
     min-block-size: var(--app-metal-h-l);
   }
-  /* Keep secondary page actions quiet while a sheet is open. */
-  [data-app-sheet='open'] :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime) {
+  /* Keep secondary page actions quiet while a sheet or native modal dialog is open. */
+  [data-app-sheet='open'] :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime),
+  :root:has(dialog[open]) :is(.app-main, .app-scope) .app-key--lime:not(dialog[open] .app-key--lime) {
     box-shadow: var(--app-hair-inset-edge);
   }
   .app-sheet {
@@ -1440,7 +1441,6 @@ html[data-app-sheet='open'] {
   @keyframes app-rise-centre {
     from {
       transform: translate(-50%, calc(-50% + 8px));
-      opacity: 0;
     }
   }
   .app-sheet__grab {
@@ -1619,5 +1619,14 @@ html[data-app-sheet='open'] {
   }
   .app-bento--3 > .app-bento__tile:last-child:nth-child(odd) {
     grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sheet,
+  .app-veil,
+  .app-palette,
+  .app-palette-veil {
+    animation: none;
   }
 }

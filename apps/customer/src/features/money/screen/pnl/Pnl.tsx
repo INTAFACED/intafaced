@@ -244,7 +244,7 @@ type Tip = 'realised' | 'unrealised' | null;
 function TipKey({ tip, open, label, onToggle }: { tip: Exclude<Tip, null>; open: Tip; label: string; onToggle: (tip: Tip) => void }) {
   return (
     <Key
-      variant="quiet"
+      variant="info"
       data-testid="if-tip"
       aria-label={label}
       aria-expanded={open === tip}
@@ -295,7 +295,12 @@ function ResultHero({
           <Tag>{t('Pnl indicator tag')}</Tag>
         </div>
         {figure !== null ? (
-          <p data-testid="money-total" className="app-hero app-num" data-figure="view" data-view={view}>
+          <p
+            data-testid="money-total"
+            className={figure.kind === 'value' ? 'app-hero app-num' : 'app-pnlhero__reason'}
+            data-figure="view"
+            data-view={view}
+          >
             <FigureText figure={figure} hidden={hidden} copy={copy} />
           </p>
         ) : null}
@@ -504,7 +509,7 @@ function OpenCard({
         <OpenRows assets={assets} perps={perps} hidden={hidden} copy={copy} />
       </OnlyOn>
       <OnlyOn on="laptop">
-        <TableBox>
+        <TableBox label={t('Open positions')}>
           <table data-testid="money-table" className="app-table">
             <thead>
               <tr>
@@ -839,7 +844,7 @@ function SaleRows({
           {t('No sales yet')}
         </p>
       ) : (
-        <TableBox>
+        <TableBox label={t('Sales')}>
           <table data-testid="money-table" className="app-table">
             <thead>
               <tr>
@@ -1198,7 +1203,7 @@ function LotRows({
           {t('Spaces not followed')}
         </p>
       ) : null}
-      <TableBox>
+      <TableBox label={t('Lots')}>
         <table data-testid="money-table" className="app-table">
           <thead>
             <tr>

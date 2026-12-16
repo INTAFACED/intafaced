@@ -145,4 +145,31 @@ describe('/money/pnl counts the venue’s perpetuals', () => {
     expect(withBook).toContain('ETH-PERP long closed');
     expect(withBook).toMatch(/Closed\s*1\s*Realised \+\$265\.00/);
   });
+
+  // Catches: nonnumeric ResultHero clipping inside giant app-hero nowrap text, TipKey shrinking below 44px as quiet key,
+  // or P&L scroll tables missing keyboard focus/region semantics; types allow all of these class names.
+  it('uses wrapping reason type for nonnumeric ResultHero, info variant for TipKey, and keyboard-focusable table regions', () => {
+    reads.perps = { status: 'none' };
+    reads.book = {
+      status: 'ready',
+      data: {
+        ...BOOK,
+        assets: [{ assetId: asAssetId('BTC'), openQty: '0.005', openCostUsd: null, held: '0.005', uncountedQty: '0' }],
+        lots: [{ ...BOOK.lots[0]!, costUsd: null, remainingCostUsd: null }],
+        residuals: ['tax.cost_basis_unavailable'],
+      },
+    };
+    const unknownHtml = page();
+    expect(unknownHtml).toMatch(/<p[^>]*data-testid="money-total"[^>]*class="app-pnlhero__reason"[^>]*data-figure="view"/);
+    expect(unknownHtml).not.toMatch(/class="app-hero app-num"[^>]*data-figure="view"/);
+    const tips = unknownHtml.match(/class="app-key app-key--quiet app-key--info"[^>]*data-testid="if-tip"/g) ?? [];
+    expect(tips).toHaveLength(2);
+    expect(unknownHtml).toContain('class="app-pnl-scroll" role="region" aria-label="Open positions" tabindex="0"');
+    expect(unknownHtml).toContain('class="app-pnl-scroll" role="region" aria-label="Lots" tabindex="0"');
+
+    reads.book = { status: 'empty' };
+    reads.perps = TRADING;
+    const numericHtml = page();
+    expect(numericHtml).toMatch(/<p[^>]*data-testid="money-total"[^>]*class="app-hero app-num"[^>]*data-figure="view"/);
+  });
 });

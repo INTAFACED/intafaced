@@ -76,8 +76,12 @@ export function Card({
   );
 }
 
-export function TableBox({ children }: { children: ReactNode }) {
-  return <div className="app-pnl-scroll">{children}</div>;
+export function TableBox({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <div className="app-pnl-scroll" role={label ? 'region' : undefined} aria-label={label} tabIndex={0}>
+      {children}
+    </div>
+  );
 }
 
 export function ErrorNote({ title, onRetry, retryLabel }: { title: string; onRetry: () => void; retryLabel: string }) {

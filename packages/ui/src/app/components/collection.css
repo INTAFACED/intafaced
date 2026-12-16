@@ -41,6 +41,12 @@ dialog.app-plane--glass,
 .app-canvas .app-sheet[role='dialog'] {
   background: var(--app-glass-film), var(--app-veil);
 }
+/* Solid focus sheets (Move money and its receipt) keep an opaque backing behind the graphite polish so sharp background text never shows through. */
+.app-canvas [data-focus-sheet='v2-solid'] .app-sheet[role='dialog'] {
+  background: var(--app-glass-film), var(--app-e3);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 @media (prefers-reduced-transparency: reduce) {
   [data-system='app']:not(.app-bare) {
     --app-glass-film: var(--app-polish), linear-gradient(var(--app-raised), var(--app-raised));

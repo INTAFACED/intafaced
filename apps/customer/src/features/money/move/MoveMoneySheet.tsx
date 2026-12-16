@@ -9,7 +9,8 @@ import {
   IconKey,
   Key,
   Lines,
-  MoveMoney,
+  MoveMoneyForm,
+  moveCanGo,
   Note,
   Receipt,
   RouteBox,
@@ -842,11 +843,8 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         </>,
       );
     }
-    return (
-      <MoveMoney
-        kinds={tabs}
-        kind={tab}
-        onKind={choose}
+    return plain(
+      <MoveMoneyForm
         typed={typed}
         onType={typeIt}
         quick={quick}
@@ -855,14 +853,16 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         lines={drawnLines}
         currency={coin}
         decimals={MOVE_PLACES}
-        goLabel={t('Go deposit', { amount: num.exactPrice(typedAmount ?? '0'), asset: coin })}
-        onGo={() => void deposit()}
-        onClose={onClose}
         onFrom={() => setStep({ kind: 'pick', side: 'from' })}
         onTo={() => setStep({ kind: 'account' })}
         note={entryNote}
         extra={problem ? <ErrLine>{problem}</ErrLine> : undefined}
-      />
+      />,
+      moveCanGo(typed, places.wallet, MOVE_PLACES) ? (
+        <Key variant="lime" wide="money-last-step" onClick={() => void deposit()}>
+          {t('Go deposit', { amount: num.exactPrice(typedAmount ?? '0'), asset: coin })}
+        </Key>
+      ) : undefined,
     );
   }
 
@@ -920,11 +920,8 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         </div>,
       );
   }
-  return (
-    <MoveMoney
-      kinds={tabs}
-      kind={tab}
-      onKind={choose}
+  return plain(
+    <MoveMoneyForm
       typed={typed}
       onType={typeIt}
       quick={quick}
@@ -948,17 +945,19 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
       }
       currency={venueCoin}
       decimals={MOVE_PLACES}
-      goLabel={t(tab === 'pay' ? 'Go pay' : 'Go withdraw', {
-        amount: num.exactPrice(typedAmount ?? '0'),
-        asset: venueCoin,
-      })}
-      onGo={() => void askPayout(tab === 'pay' ? 'pay' : 'withdraw')}
-      onClose={onClose}
       onFrom={() => setStep({ kind: 'account' })}
       onTo={() => setStep({ kind: 'pick', side: 'to' })}
       note={entryNote}
       extra={problem ? <ErrLine>{problem}</ErrLine> : undefined}
-    />
+    />,
+    moveCanGo(typed, places.trading, MOVE_PLACES) ? (
+      <Key variant="lime" wide="money-last-step" onClick={() => void askPayout(tab === 'pay' ? 'pay' : 'withdraw')}>
+        {t(tab === 'pay' ? 'Go pay' : 'Go withdraw', {
+          amount: num.exactPrice(typedAmount ?? '0'),
+          asset: venueCoin,
+        })}
+      </Key>
+    ) : undefined,
   );
 }
 

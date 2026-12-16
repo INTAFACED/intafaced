@@ -21,7 +21,18 @@ export { Figures } from './components/figures.js';
 export { Amount } from './components/figure.js';
 export { BalanceHero, IconKey } from './components/balance-hero.js';
 export { Chart, type ChartData, type ChartPoint } from './components/chart.js';
-export { Sheet, MoveMoney, Receipt, RouteBox, Lines, type Place, type Line, type MoveKind } from './components/sheet.js';
+export {
+  Sheet,
+  MoveMoney,
+  MoveMoneyForm,
+  moveCanGo,
+  Receipt,
+  RouteBox,
+  Lines,
+  type Place,
+  type Line,
+  type MoveKind,
+} from './components/sheet.js';
 export { ArrivalCard, type ArrivalStage } from './components/arrival-card.js';
 export { MetalCard } from './components/metal-card.js';
 export { StudioHero, type StudioArtId } from './components/studio-hero.js';

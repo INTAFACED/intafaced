@@ -62,7 +62,7 @@
 /* the Home-style hero: on a phone on the page, on a laptop in a panel */
 .app-heropanel {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   background: transparent;
   box-shadow: none;
   border-radius: 0;
@@ -607,6 +607,13 @@ select.app-field__in {
   padding: var(--app-sp-2) 0;
   margin-block: calc(var(--app-sp-2) * -1);
 }
+.app-heropanel .app-chips.app-chips--scroll {
+  padding-block: var(--app-sp-2);
+  margin-block: 0;
+}
+.app-heropanel .app-chips.app-chips--scroll .app-chip {
+  flex: none;
+}
 .app-panel:has(.app-chips--scroll) {
   min-inline-size: 0;
   overflow: visible;
@@ -775,6 +782,9 @@ select.app-field__in {
   display: block;
   background: var(--app-e2);
   animation: app-live var(--app-m-live) var(--app-ease) infinite;
+}
+.app-skel--still :is(.app-skel__lead, .app-skel__bar, .app-skel__end) {
+  animation: none;
 }
 .app-skel__lead {
   inline-size: var(--app-mark);
@@ -1055,6 +1065,13 @@ select.app-field__in {
   block-size: var(--app-hit);
 }
 
+/* New wallet link in APP rooms (/fees, /money) meets the 44px touch target without altering non-APP lit rooms. */
+[data-system='app']:not(.app-bare) a[data-testid='venue-wallet-make'] {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--app-hit);
+}
+
 /* ══ phone ══ */
 @media (max-width: 1023.98px) {
   .app-only-l,
@@ -1143,7 +1160,7 @@ select.app-field__in {
     box-shadow: var(--app-e1-depth);
     border-radius: var(--app-r-panel);
     overflow: hidden;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'bal chips' 'figs figs' 'chart chart';
     padding: var(--app-pad) 0 var(--app-sp-3);
   }
@@ -1155,6 +1172,9 @@ select.app-field__in {
     grid-area: chips;
     align-self: start;
     padding: 0 var(--app-pad);
+  }
+  .app-heropanel .app-chips.app-chips--scroll {
+    padding-block: var(--app-sp-2);
   }
   .app-heropanel .app-chips .app-chip {
     flex: none;
