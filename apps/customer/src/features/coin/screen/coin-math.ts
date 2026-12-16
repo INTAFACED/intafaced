@@ -12,7 +12,7 @@ export interface Move {
 }
 
 export function moveSince(candles: readonly Candle[], price: Decimal | null): Move | null {
-  const base = candles[0]?.o;
+  const base = candles[0]?.filled ? undefined : candles[0]?.o;
   const from = dec(base);
   const to = dec(price);
   if (base === undefined || from === null || to === null) return null;

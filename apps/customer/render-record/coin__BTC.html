@@ -86,11 +86,7 @@
 </span>
 </p>
 <div class="app-balance__change" data-testid="change">
-<span class="app-num app-gain" dir="ltr">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" fill="currentColor" stroke="none" style="display: inline-block; margin-inline-end: var(--app-sp-1); vertical-align: middle;" aria-hidden="true" focusable="false" data-arrow="up">
-<path d="M12 6.5 18.5 17h-13z">
-</path>
-</svg>1,812.40 (2.75%)</span>
+<span class="app-num" dir="ltr">—</span>
 <span class="app-balance__when">past 24 h</span>
 </div>
 </div>
@@ -145,45 +141,2498 @@
 </div>
 <div class="app-chartwrap app-bleed" data-testid="chart-area">
 <div data-testid="coin-chart">
-<div style="position: relative;" data-testid="coin-chart__host">
-<div class="app-chart app-chart--gain" role="img" aria-label="Price chart of BTC" data-chart="" data-scrubbing="false">
+<div data-testid="coin-chart__host">
+<div class="app-scale" data-kind="market">
+<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="Price chart of BTC" aria-describedby="_r_2_" aria-valuemin="0" aria-valuemax="287" aria-valuenow="287" aria-valuetext="67,812.4 USDT Interval start Today, 12:00">
 <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <defs>
-<linearGradient id="_r_2_" x1="0" x2="0" y1="0" y2="1">
-<stop class="app-chart__fill" offset="0" stop-opacity="0.16">
+<linearGradient id="_r_3_metal" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+<stop stop-color="var(--app-text-1)" stop-opacity=".44">
 </stop>
-<stop class="app-chart__fill" offset="1" stop-opacity="0">
+<stop offset=".24" stop-color="var(--app-text-2)" stop-opacity=".19">
+</stop>
+<stop offset="1" stop-color="var(--app-text-3)" stop-opacity=".015">
 </stop>
 </linearGradient>
+<linearGradient id="_r_3_fade" x1="0" y1="0" x2="0" y2="1">
+<stop stop-opacity=".66" stop-color="var(--app-foil)">
+</stop>
+<stop offset="1" stop-opacity=".05" stop-color="var(--app-foil)">
+</stop>
+</linearGradient>
+<pattern id="_r_3_ribs" width="12" height="100" patternUnits="userSpaceOnUse">
+<rect width="2.7" height="100" fill="url(#_r_3_fade)">
+</rect>
+</pattern>
+<clipPath id="_r_3_above">
+<rect width="1000" height="0">
+</rect>
+</clipPath>
 </defs>
-<line class="app-chart__grid" x1="0" x2="1000" y1="92" y2="92">
-</line>
-<line class="app-chart__grid" x1="0" x2="1000" y1="45.652615316706985" y2="45.652615316706985">
-</line>
-<line class="app-chart__base" x1="0" x2="1000" y1="92" y2="92">
-</line>
-<g class="app-chart__trace">
-<path fill="url(#_r_2_)" d="M0.0 92.0 L3.5 92.0 L7.0 92.0 L10.5 92.0 L13.9 92.0 L17.4 92.0 L20.9 92.0 L24.4 92.0 L27.9 92.0 L31.4 92.0 L34.8 92.0 L38.3 92.0 L41.8 92.0 L45.3 92.0 L48.8 92.0 L52.3 92.0 L55.7 92.0 L59.2 92.0 L62.7 92.0 L66.2 92.0 L69.7 92.0 L73.2 92.0 L76.7 92.0 L80.1 92.0 L83.6 92.0 L87.1 92.0 L90.6 92.0 L94.1 92.0 L97.6 92.0 L101.0 92.0 L104.5 92.0 L108.0 92.0 L111.5 92.0 L115.0 92.0 L118.5 92.0 L122.0 92.0 L125.4 92.0 L128.9 92.0 L132.4 92.0 L135.9 92.0 L139.4 92.0 L142.9 92.0 L146.3 92.0 L149.8 92.0 L153.3 92.0 L156.8 92.0 L160.3 92.0 L163.8 92.0 L167.2 92.0 L170.7 92.0 L174.2 92.0 L177.7 92.0 L181.2 92.0 L184.7 92.0 L188.2 92.0 L191.6 92.0 L195.1 92.0 L198.6 92.0 L202.1 92.0 L205.6 92.0 L209.1 92.0 L212.5 92.0 L216.0 92.0 L219.5 92.0 L223.0 92.0 L226.5 92.0 L230.0 92.0 L233.4 92.0 L236.9 92.0 L240.4 92.0 L243.9 92.0 L247.4 92.0 L250.9 92.0 L254.4 92.0 L257.8 92.0 L261.3 92.0 L264.8 92.0 L268.3 92.0 L271.8 92.0 L275.3 92.0 L278.7 92.0 L282.2 92.0 L285.7 92.0 L289.2 92.0 L292.7 92.0 L296.2 92.0 L299.7 92.0 L303.1 92.0 L306.6 92.0 L310.1 92.0 L313.6 92.0 L317.1 92.0 L320.6 92.0 L324.0 92.0 L327.5 92.0 L331.0 92.0 L334.5 92.0 L338.0 92.0 L341.5 92.0 L344.9 92.0 L348.4 92.0 L351.9 92.0 L355.4 92.0 L358.9 92.0 L362.4 92.0 L365.9 92.0 L369.3 92.0 L372.8 92.0 L376.3 92.0 L379.8 92.0 L383.3 92.0 L386.8 92.0 L390.2 92.0 L393.7 92.0 L397.2 92.0 L400.7 92.0 L404.2 92.0 L407.7 92.0 L411.1 92.0 L414.6 92.0 L418.1 92.0 L421.6 92.0 L425.1 92.0 L428.6 92.0 L432.1 92.0 L435.5 92.0 L439.0 92.0 L442.5 92.0 L446.0 92.0 L449.5 92.0 L453.0 92.0 L456.4 92.0 L459.9 92.0 L463.4 92.0 L466.9 92.0 L470.4 92.0 L473.9 92.0 L477.4 92.0 L480.8 92.0 L484.3 92.0 L487.8 92.0 L491.3 92.0 L494.8 92.0 L498.3 92.0 L501.7 92.0 L505.2 92.0 L508.7 92.0 L512.2 92.0 L515.7 92.0 L519.2 92.0 L522.6 92.0 L526.1 92.0 L529.6 92.0 L533.1 92.0 L536.6 92.0 L540.1 92.0 L543.6 92.0 L547.0 92.0 L550.5 92.0 L554.0 92.0 L557.5 92.0 L561.0 92.0 L564.5 92.0 L567.9 92.0 L571.4 92.0 L574.9 92.0 L578.4 92.0 L581.9 92.0 L585.4 92.0 L588.9 92.0 L592.3 92.0 L595.8 92.0 L599.3 92.0 L602.8 92.0 L606.3 92.0 L609.8 92.0 L613.2 92.0 L616.7 92.0 L620.2 92.0 L623.7 92.0 L627.2 92.0 L630.7 92.0 L634.1 92.0 L637.6 92.0 L641.1 92.0 L644.6 92.0 L648.1 92.0 L651.6 92.0 L655.1 92.0 L658.5 92.0 L662.0 92.0 L665.5 92.0 L669.0 92.0 L672.5 92.0 L676.0 92.0 L679.4 92.0 L682.9 92.0 L686.4 92.0 L689.9 92.0 L693.4 92.0 L696.9 92.0 L700.3 92.0 L703.8 92.0 L707.3 92.0 L710.8 92.0 L714.3 92.0 L717.8 92.0 L721.3 92.0 L724.7 92.0 L728.2 92.0 L731.7 92.0 L735.2 92.0 L738.7 92.0 L742.2 92.0 L745.6 92.0 L749.1 92.0 L752.6 92.0 L756.1 92.0 L759.6 92.0 L763.1 92.0 L766.6 92.0 L770.0 92.0 L773.5 92.0 L777.0 92.0 L780.5 92.0 L784.0 92.0 L787.5 92.0 L790.9 92.0 L794.4 92.0 L797.9 92.0 L801.4 92.0 L804.9 92.0 L808.4 92.0 L811.8 92.0 L815.3 92.0 L818.8 92.0 L822.3 92.0 L825.8 92.0 L829.3 92.0 L832.8 92.0 L836.2 92.0 L839.7 92.0 L843.2 92.0 L846.7 92.0 L850.2 92.0 L853.7 92.0 L857.1 92.0 L860.6 92.0 L864.1 92.0 L867.6 92.0 L871.1 92.0 L874.6 92.0 L878.0 92.0 L881.5 92.0 L885.0 92.0 L888.5 92.0 L892.0 92.0 L895.5 92.0 L899.0 92.0 L902.4 92.0 L905.9 92.0 L909.4 92.0 L912.9 92.0 L916.4 92.0 L919.9 92.0 L923.3 92.0 L926.8 92.0 L930.3 92.0 L933.8 92.0 L937.3 92.0 L940.8 92.0 L944.3 92.0 L947.7 92.0 L951.2 92.0 L954.7 92.0 L958.2 92.0 L961.7 92.0 L965.2 92.0 L968.6 92.0 L972.1 92.0 L975.6 92.0 L979.1 92.0 L982.6 92.0 L986.1 92.0 L989.5 92.0 L993.0 92.0 L996.5 92.0 L1000.0 8.0 L1000 100 L0 100Z">
+<path d="M0 8h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
 </path>
-<path class="app-chart__line" d="M0.0 92.0 L3.5 92.0 L7.0 92.0 L10.5 92.0 L13.9 92.0 L17.4 92.0 L20.9 92.0 L24.4 92.0 L27.9 92.0 L31.4 92.0 L34.8 92.0 L38.3 92.0 L41.8 92.0 L45.3 92.0 L48.8 92.0 L52.3 92.0 L55.7 92.0 L59.2 92.0 L62.7 92.0 L66.2 92.0 L69.7 92.0 L73.2 92.0 L76.7 92.0 L80.1 92.0 L83.6 92.0 L87.1 92.0 L90.6 92.0 L94.1 92.0 L97.6 92.0 L101.0 92.0 L104.5 92.0 L108.0 92.0 L111.5 92.0 L115.0 92.0 L118.5 92.0 L122.0 92.0 L125.4 92.0 L128.9 92.0 L132.4 92.0 L135.9 92.0 L139.4 92.0 L142.9 92.0 L146.3 92.0 L149.8 92.0 L153.3 92.0 L156.8 92.0 L160.3 92.0 L163.8 92.0 L167.2 92.0 L170.7 92.0 L174.2 92.0 L177.7 92.0 L181.2 92.0 L184.7 92.0 L188.2 92.0 L191.6 92.0 L195.1 92.0 L198.6 92.0 L202.1 92.0 L205.6 92.0 L209.1 92.0 L212.5 92.0 L216.0 92.0 L219.5 92.0 L223.0 92.0 L226.5 92.0 L230.0 92.0 L233.4 92.0 L236.9 92.0 L240.4 92.0 L243.9 92.0 L247.4 92.0 L250.9 92.0 L254.4 92.0 L257.8 92.0 L261.3 92.0 L264.8 92.0 L268.3 92.0 L271.8 92.0 L275.3 92.0 L278.7 92.0 L282.2 92.0 L285.7 92.0 L289.2 92.0 L292.7 92.0 L296.2 92.0 L299.7 92.0 L303.1 92.0 L306.6 92.0 L310.1 92.0 L313.6 92.0 L317.1 92.0 L320.6 92.0 L324.0 92.0 L327.5 92.0 L331.0 92.0 L334.5 92.0 L338.0 92.0 L341.5 92.0 L344.9 92.0 L348.4 92.0 L351.9 92.0 L355.4 92.0 L358.9 92.0 L362.4 92.0 L365.9 92.0 L369.3 92.0 L372.8 92.0 L376.3 92.0 L379.8 92.0 L383.3 92.0 L386.8 92.0 L390.2 92.0 L393.7 92.0 L397.2 92.0 L400.7 92.0 L404.2 92.0 L407.7 92.0 L411.1 92.0 L414.6 92.0 L418.1 92.0 L421.6 92.0 L425.1 92.0 L428.6 92.0 L432.1 92.0 L435.5 92.0 L439.0 92.0 L442.5 92.0 L446.0 92.0 L449.5 92.0 L453.0 92.0 L456.4 92.0 L459.9 92.0 L463.4 92.0 L466.9 92.0 L470.4 92.0 L473.9 92.0 L477.4 92.0 L480.8 92.0 L484.3 92.0 L487.8 92.0 L491.3 92.0 L494.8 92.0 L498.3 92.0 L501.7 92.0 L505.2 92.0 L508.7 92.0 L512.2 92.0 L515.7 92.0 L519.2 92.0 L522.6 92.0 L526.1 92.0 L529.6 92.0 L533.1 92.0 L536.6 92.0 L540.1 92.0 L543.6 92.0 L547.0 92.0 L550.5 92.0 L554.0 92.0 L557.5 92.0 L561.0 92.0 L564.5 92.0 L567.9 92.0 L571.4 92.0 L574.9 92.0 L578.4 92.0 L581.9 92.0 L585.4 92.0 L588.9 92.0 L592.3 92.0 L595.8 92.0 L599.3 92.0 L602.8 92.0 L606.3 92.0 L609.8 92.0 L613.2 92.0 L616.7 92.0 L620.2 92.0 L623.7 92.0 L627.2 92.0 L630.7 92.0 L634.1 92.0 L637.6 92.0 L641.1 92.0 L644.6 92.0 L648.1 92.0 L651.6 92.0 L655.1 92.0 L658.5 92.0 L662.0 92.0 L665.5 92.0 L669.0 92.0 L672.5 92.0 L676.0 92.0 L679.4 92.0 L682.9 92.0 L686.4 92.0 L689.9 92.0 L693.4 92.0 L696.9 92.0 L700.3 92.0 L703.8 92.0 L707.3 92.0 L710.8 92.0 L714.3 92.0 L717.8 92.0 L721.3 92.0 L724.7 92.0 L728.2 92.0 L731.7 92.0 L735.2 92.0 L738.7 92.0 L742.2 92.0 L745.6 92.0 L749.1 92.0 L752.6 92.0 L756.1 92.0 L759.6 92.0 L763.1 92.0 L766.6 92.0 L770.0 92.0 L773.5 92.0 L777.0 92.0 L780.5 92.0 L784.0 92.0 L787.5 92.0 L790.9 92.0 L794.4 92.0 L797.9 92.0 L801.4 92.0 L804.9 92.0 L808.4 92.0 L811.8 92.0 L815.3 92.0 L818.8 92.0 L822.3 92.0 L825.8 92.0 L829.3 92.0 L832.8 92.0 L836.2 92.0 L839.7 92.0 L843.2 92.0 L846.7 92.0 L850.2 92.0 L853.7 92.0 L857.1 92.0 L860.6 92.0 L864.1 92.0 L867.6 92.0 L871.1 92.0 L874.6 92.0 L878.0 92.0 L881.5 92.0 L885.0 92.0 L888.5 92.0 L892.0 92.0 L895.5 92.0 L899.0 92.0 L902.4 92.0 L905.9 92.0 L909.4 92.0 L912.9 92.0 L916.4 92.0 L919.9 92.0 L923.3 92.0 L926.8 92.0 L930.3 92.0 L933.8 92.0 L937.3 92.0 L940.8 92.0 L944.3 92.0 L947.7 92.0 L951.2 92.0 L954.7 92.0 L958.2 92.0 L961.7 92.0 L965.2 92.0 L968.6 92.0 L972.1 92.0 L975.6 92.0 L979.1 92.0 L982.6 92.0 L986.1 92.0 L989.5 92.0 L993.0 92.0 L996.5 92.0 L1000.0 8.0" data-line="">
+<path d="M0 29h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
 </path>
+<path d="M0 50h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M0 71h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M0 92h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
+</path>
+<path d="" fill="url(#_r_3_metal)">
+</path>
+<path d="" fill="url(#_r_3_ribs)">
+</path>
+<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+<path d="M38.32752613240418 8V92M80.13937282229965 8V92M121.95121951219512 8V92M163.76306620209058 8V92M205.57491289198606 8V92M247.38675958188153 8V92M289.198606271777 8V92M331.01045296167246 8V92M372.82229965156796 8V92M414.6341463414634 8V92M456.4459930313589 8V92M498.25783972125436 8V92M540.0696864111499 8V92M581.8815331010453 8V92M623.6933797909408 8V92M665.5052264808362 8V92M707.3170731707316 8V92M749.1289198606271 8V92M790.9407665505227 8V92M832.7526132404182 8V92M874.5644599303137 8V92M916.3763066202091 8V92M958.1881533101046 8V92M1000 8V92" opacity=".52" stroke-width="1" vector-effect="non-scaling-stroke">
+</path>
+<path d="M38.32752613240418 92h0.1M80.13937282229965 92h0.1M121.95121951219512 92h0.1M163.76306620209058 92h0.1M205.57491289198606 92h0.1M247.38675958188153 92h0.1M289.198606271777 92h0.1M331.01045296167246 92h0.1M372.82229965156796 92h0.1M414.6341463414634 92h0.1M456.4459930313589 92h0.1M498.25783972125436 92h0.1M540.0696864111499 92h0.1M581.8815331010453 92h0.1M623.6933797909408 92h0.1M665.5052264808362 92h0.1M707.3170731707316 92h0.1M749.1289198606271 92h0.1M790.9407665505227 92h0.1M832.7526132404182 92h0.1M874.5644599303137 92h0.1M916.3763066202091 92h0.1M958.1881533101046 92h0.1M1000 92h0.1" stroke-width="1.5" opacity=".8" vector-effect="non-scaling-stroke">
+</path>
+<path d="M38.328 92h3M80.139 92h3M121.951 92h3M163.763 92h3M205.575 92h3M247.387 92h3M289.199 92h3M331.01 92h3M372.822 92h3M414.634 92h3M456.446 92h3M498.258 92h3M540.07 92h3M581.882 92h3M623.693 92h3M665.505 92h3M707.317 92h3M749.129 92h3M790.941 92h3M832.753 92h3M874.564 92h3M916.376 92h3M958.188 92h3M1000 8h3" data-line="" stroke-width="1.65" vector-effect="non-scaling-stroke">
+</path>
+<g stroke-width=".65" stroke="var(--app-text-1)" opacity=".76">
+<line data-run="0" x1="38.328" x2="41.328" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="1" x1="80.139" x2="83.139" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="2" x1="121.951" x2="124.951" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="3" x1="163.763" x2="166.763" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="4" x1="205.575" x2="208.575" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="5" x1="247.387" x2="250.387" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="6" x1="289.199" x2="292.199" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="7" x1="331.01" x2="334.01" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="8" x1="372.822" x2="375.822" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="9" x1="414.634" x2="417.634" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="10" x1="456.446" x2="459.446" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="11" x1="498.258" x2="501.258" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="12" x1="540.07" x2="543.07" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="13" x1="581.882" x2="584.882" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="14" x1="623.693" x2="626.693" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="15" x1="665.505" x2="668.505" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="16" x1="707.317" x2="710.317" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="17" x1="749.129" x2="752.129" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="18" x1="790.941" x2="793.941" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="19" x1="832.753" x2="835.753" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="20" x1="874.564" x2="877.564" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="21" x1="916.376" x2="919.376" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="22" x1="958.188" x2="961.188" y1="92" y2="92" vector-effect="non-scaling-stroke">
+</line>
+<line data-run="23" x1="1000" x2="1003" y1="8" y2="8" vector-effect="non-scaling-stroke">
+</line>
 </g>
-<path class="app-chart__endpoint" d="M1000 8.0h.01">
+</g>
+</svg>
+<span class="app-scale__level" style="left: 100%; top: 8%;">
+</span>
+<span class="app-scale__wedge " style="top: 8%;">
+</span>
+</div>
+<div class="app-scale__values app-chart__side app-num" aria-hidden="true">
+<span class="" style="top: 8%;">67,812.4</span>
+<span class="" style="top: 92%;">66,000</span>
+</div>
+<svg class="app-scale__activity" viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true">
+<path d="M38.32752613240418 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M80.13937282229965 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M121.95121951219512 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M163.76306620209058 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M205.57491289198606 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M247.38675958188153 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M289.198606271777 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M331.01045296167246 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M372.82229965156796 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M414.6341463414634 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M456.4459930313589 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M498.25783972125436 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M540.0696864111499 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M581.8815331010453 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M623.6933797909408 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M665.5052264808362 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M707.3170731707316 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M749.1289198606271 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M790.9407665505227 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M832.7526132404182 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M874.5644599303137 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M916.3763066202091 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M958.1881533101046 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+<path d="M1000 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
 </path>
 </svg>
-<div class="app-chart__side app-only-l app-num" aria-hidden="true">
-<span style="inset-block-start: 92%;">66,000</span>
-<span style="inset-block-start: 45.652615316706985%;">67,000</span>
+<span class="app-scale__unit">Vol BTC</span>
+<div class="app-scale__times" aria-hidden="true">
+<span style="left: 0%; transform: translateX(-0%);">12:05</span>
+<span style="left: 49.825783972125436%; transform: translateX(-49.825783972125436%);">00:00</span>
+<span style="left: 100%; transform: translateX(-100%);">12:00</span>
+</div>
+<div class="app-scale__tools">
+<div id="_r_2_">5m close · Volume · BTC · Gaps in history</div>
+<button aria-pressed="false" type="button" class="app-key app-key--quiet">Measure</button>
+</div>
+<div class="app-scale__tables">
+<table>
+<caption>Price chart of BTC</caption>
+<thead>
+<tr>
+<th>Interval start</th>
+<th>5m close</th>
+<th>Open</th>
+<th>High</th>
+<th>Low</th>
+<th>Vol BTC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Yesterday, 12:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:00</th>
+<td>66,000 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:05</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:10</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:15</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:20</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:25</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:30</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:35</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:40</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:45</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:50</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:55</th>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+<td>Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 12:00</th>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>67,812.4 USDT</td>
+<td>66,000 USDT</td>
+<td>1 BTC</td>
+</tr>
+</tbody>
+</table>
 </div>
 </div>
-</div>
-<div class="app-only-l app-label app-t3" style="display: flex; justify-content: space-between; padding-inline-start: var(--app-pad); padding-inline-end: calc(var(--app-chart-gutter) + var(--app-pad)); padding-block-start: var(--app-sp-2);" aria-hidden="true">
-<span>12:05</span>
-<span>16:50</span>
-<span>21:40</span>
-<span>02:25</span>
-<span>07:15</span>
-<span>12:00</span>
 </div>
 </div>
 </div>
@@ -284,8 +2733,8 @@
 <span class="app-row__name">DOGE-USDT</span>
 <span class="app-row__sub">Dogecoin, spot</span>
 </span>
-<svg class="app-spark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
-<path d="M0 2 L2.8 2 L5.6 2 L8.3 2 L11.1 2 L13.9 2 L16.7 2 L19.5 2 L22.3 2 L25 2 L27.8 2 L30.6 2 L33.4 2 L36.2 2 L39 2 L41.7 2 L44.5 2 L47.3 2 L50.1 2 L52.9 2 L55.7 2 L58.4 2 L61.2 2 L64 22">
+<svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 8 L43.478 8 L86.957 8 L130.435 8 L173.913 8 L217.391 8 L260.87 8 L304.348 8 L347.826 8 L391.304 8 L434.783 8 L478.261 8 L521.739 8 L565.217 8 L608.696 8 L652.174 8 L695.652 8 L739.13 8 L782.609 8 L826.087 8 L869.565 8 L913.043 8 L956.522 8 L1000 92">
 </path>
 </svg>
 <span class="app-row__end">
@@ -305,8 +2754,8 @@
 <span class="app-row__name">XRP-USDT</span>
 <span class="app-row__sub">XRP, spot</span>
 </span>
-<svg class="app-spark app-spark--gain" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
-<path d="M0 22 L2.8 22 L5.6 22 L8.3 22 L11.1 22 L13.9 22 L16.7 22 L19.5 22 L22.3 22 L25 22 L27.8 22 L30.6 22 L33.4 22 L36.2 22 L39 22 L41.7 22 L44.5 22 L47.3 22 L50.1 22 L52.9 22 L55.7 22 L58.4 22 L61.2 22 L64 2">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 92 L43.478 92 L86.957 92 L130.435 92 L173.913 92 L217.391 92 L260.87 92 L304.348 92 L347.826 92 L391.304 92 L434.783 92 L478.261 92 L521.739 92 L565.217 92 L608.696 92 L652.174 92 L695.652 92 L739.13 92 L782.609 92 L826.087 92 L869.565 92 L913.043 92 L956.522 92 L1000 8">
 </path>
 </svg>
 <span class="app-row__end">
@@ -326,8 +2775,8 @@
 <span class="app-row__name">IFC-USDT</span>
 <span class="app-row__sub">IFC, spot</span>
 </span>
-<svg class="app-spark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
-<path d="M0 2 L2.8 2 L5.6 2 L8.3 2 L11.1 2 L13.9 2 L16.7 2 L19.5 2 L22.3 2 L25 2 L27.8 2 L30.6 2 L33.4 2 L36.2 2 L39 2 L41.7 2 L44.5 2 L47.3 2 L50.1 2 L52.9 2 L55.7 2 L58.4 2 L61.2 2 L64 22">
+<svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 8 L43.478 8 L86.957 8 L130.435 8 L173.913 8 L217.391 8 L260.87 8 L304.348 8 L347.826 8 L391.304 8 L434.783 8 L478.261 8 L521.739 8 L565.217 8 L608.696 8 L652.174 8 L695.652 8 L739.13 8 L782.609 8 L826.087 8 L869.565 8 L913.043 8 L956.522 8 L1000 92">
 </path>
 </svg>
 <span class="app-row__end">

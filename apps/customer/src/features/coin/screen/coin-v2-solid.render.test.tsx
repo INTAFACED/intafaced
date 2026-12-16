@@ -28,8 +28,8 @@ describe('coin V2 bioluminescent solid posture (project-state decision PR #4930,
     const html = renderToStaticMarkup(
       <CoinChart
         candles={[
-          { t: 1_700_000_000_000, o: '65000', h: '66000', l: '64500', c: '65500', v: '100', filled: true },
-          { t: 1_700_003_600_000, o: '65500', h: '67000', l: '65200', c: '66800', v: '120', filled: true },
+          { t: 1_700_000_000_000, o: '65000', h: '66000', l: '64500', c: '65500', v: '100', filled: false },
+          { t: 1_700_003_600_000, o: '65500', h: '67000', l: '65200', c: '66800', v: '120', filled: false },
         ]}
         range="1D"
         timeZone="UTC"
@@ -41,4 +41,23 @@ describe('coin V2 bioluminescent solid posture (project-state decision PR #4930,
     expect(html).not.toContain('coin-axis');
     expect(html).not.toContain('coin-xaxis');
   });
+});
+
+// Catches: exposing a synthetic carry candle as an observed trade or joining the two actual closes across it.
+it('leaves a gap in place of a carry candle in the plot and data table', () => {
+  const row = { t: 1_700_000_000_000, o: '12', h: '15', l: '10', c: '13', v: '14', filled: false };
+  const host = document.createElement('div');
+  host.innerHTML = renderToStaticMarkup(
+    <CoinChart
+      candles={[row, { ...row, t: row.t + 300000, c: '777', filled: true }, { ...row, t: row.t + 600000, c: '11' }]}
+      range="1D"
+      timeZone="UTC"
+      label="Price chart of BTC"
+      onScrub={() => undefined}
+    />,
+  );
+  expect(host.querySelector('[data-line]')?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
+  expect(host.querySelectorAll('tbody tr')).toHaveLength(3);
+  expect(host.querySelector('tbody tr:nth-child(2)')?.textContent).toContain('Unavailable');
+  expect(host.textContent).not.toContain('777');
 });
