@@ -25,6 +25,7 @@ import {
 import { marketName, num, venueDoorOff } from '../../data';
 import { dec } from '../../data/decimal';
 import type { Loadable } from '../../data/types';
+import { DESK_PATH } from '../../app/way-in';
 import { navigate } from '../../app/location';
 import { Stamp } from '../../shared/Stamp';
 import { shortAddress } from '../protocol';
@@ -120,10 +121,10 @@ export function TierHero({
             actions={[
               {
                 id: 'desk',
-                href: '/trade',
+                href: DESK_PATH,
                 label: t('openDesk'),
                 icon: 'desk',
-                onPress: () => navigate('/trade'),
+                onPress: () => navigate(DESK_PATH),
               },
               { id: 'vip', label: t('applyVip'), icon: 'star', onPress: onVip },
               {
