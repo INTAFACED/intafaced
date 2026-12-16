@@ -173,7 +173,7 @@ export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean
   const { t } = homeCopy.useCopy();
   return (
     <>
-      {!hidden && value.state === 'drawn' && !value.own && standing?.totalUsd == null && (
+      {!hidden && value.state === 'drawn' && !value.own && !standing?.reading && standing?.totalUsd == null && (
         <p className="app-label app-t2">{t(standing ? 'Balance history only' : 'Recorded balances')}</p>
       )}
       <ValueChartView range={range} hidden={hidden} value={value} />

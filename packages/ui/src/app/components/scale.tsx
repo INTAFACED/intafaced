@@ -345,21 +345,12 @@ export function ScaleChart({
     setPinned(true);
     show(j);
   };
-  const stepTo = (j: number) => {
-    const idx = Math.max(0, Math.min(end, j));
-    const p = points[idx];
-    if (armed && p && p.value !== null) {
-      setAnchor(key(p));
-      arm(false);
-    }
-    pin(idx);
-  };
   const finish = () => {
     clear();
     plot.current?.focus({ preventScroll: true });
   };
   const measure = () => {
-    if (a || armed) {
+    if (a || (armed && !active)) {
       finish();
       return;
     }
@@ -367,6 +358,7 @@ export function ScaleChart({
       arm(true);
       plot.current?.focus({ preventScroll: true });
     } else if (current.value !== null) {
+      arm(false);
       pin(i);
       setAnchor(key(current));
     }
@@ -470,7 +462,7 @@ export function ScaleChart({
           const j = targets[e.key];
           if (typeof j === 'number') {
             e.preventDefault();
-            stepTo(j);
+            pin(j);
           }
         }}
         onPointerDown={start}
@@ -546,16 +538,16 @@ export function ScaleChart({
             : [bar ? words.description : words.reading, model.hasGap ? words.gap : null].filter(Boolean).join(' · ')}
         </div>
         {active && (
-          <Key variant="quiet" aria-label={words.previous} disabled={!i} onPress={() => stepTo(i - 1)}>
+          <Key variant="quiet" aria-label={words.previous} disabled={!i} onPress={() => pin(i - 1)}>
             −
           </Key>
         )}
-        <Key variant="quiet" aria-pressed={!!a || armed} disabled={!a && !armed && index >= 0 && current.value === null} onPress={measure}>
+        <Key variant="quiet" aria-pressed={!!a || armed} disabled={!a && active && current.value === null} onPress={measure}>
           {armed ? words.choose : a ? words.reset : words.measure}
         </Key>
         {active && (
           <>
-            <Key variant="quiet" aria-label={words.next} disabled={i === end} onPress={() => stepTo(i + 1)}>
+            <Key variant="quiet" aria-label={words.next} disabled={i === end} onPress={() => pin(i + 1)}>
               +
             </Key>
             <Key variant="quiet" onPress={finish}>

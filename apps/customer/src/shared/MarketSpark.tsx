@@ -33,7 +33,7 @@ export function marketDirection(
   const open = openVal !== null ? first.open! : null;
   if (requireOpen && open === null) return flat;
   const start = openVal ?? first.v;
-  if ((trend === 'gain' && last.v < start) || (trend === 'loss' && last.v > start)) return flat;
+  if ((trend === 'gain' && last.v <= start) || (trend === 'loss' && last.v >= start)) return flat;
   return { trend, baseline: open };
 }
 

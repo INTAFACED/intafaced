@@ -228,7 +228,8 @@ export function useStanding(
   unit: 'USD' | 'BTC',
 ) {
   const wallet = useWalletRead(owner, chainId, names.deposit);
-  const venue = useVenueRead(owner);
+  const snapshot = useVenueRead(owner);
+  const venue = snapshot.failure ? { ...snapshot, data: null } : snapshot;
   const withdrawals = useWithdrawalsRead(owner);
   const partner = usePartnerRead();
   const { prices, failed } = useValuationPrices();

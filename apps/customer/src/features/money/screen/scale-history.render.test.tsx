@@ -234,3 +234,48 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     host.remove();
   }
 });
+
+// Catches: a red but unsigned price drop and keyboard navigation committing the first arrow as the start.
+it('chooses the start explicitly and preserves sub-tick price changes on both quote formats', () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const points = ['102', '100.0005', '100.0004'].map((value, i) => ({ at: 'T' + i, value }));
+  const press = (key: string) =>
+    act(() => {
+      host.querySelector('[role="slider"]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    });
+  try {
+    for (const quote of ['USDC', 'USD']) {
+      act(() => root.render(<HistoryChart key={quote} label="Price" kind="market" tickSize="0.01" quote={quote} points={points} />));
+      act(() => host.querySelector('button')!.click());
+      press('Home');
+      press('ArrowRight');
+      expect(host.querySelector('.app-scale__caliper')).toBeNull();
+      press('Enter');
+      press('End');
+      const readout = host.querySelector('.app-scale__readout')!;
+      expect(readout.textContent).toContain(quote === 'USD' ? 'Price change · −$0.0001' : 'Price change · −0.0001 USDC');
+      expect(host.querySelector('.app-scale__values')?.textContent).toContain('100.0004');
+    }
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+
+// Catches: large P&L values overrunning the axis or losing the underlying precise value.
+it('keeps long P&L compact on the rail and exact for inspection', () => {
+  const view = document.createElement('div');
+  view.innerHTML = renderToStaticMarkup(
+    <HistoryChart
+      label="Profit"
+      kind="pnl"
+      points={[
+        { at: 'a', value: '12345678.90123456' },
+        { at: 'b', value: '-9876543.21098765' },
+      ]}
+    />,
+  );
+  expect([...view.querySelectorAll('.app-scale__values span')].map((e) => e.textContent)).toEqual(['+$12.3 mn', '−$9.88 mn']);
+  expect(view.querySelector('[role="slider"]')?.getAttribute('aria-valuetext')).toContain('−$9,876,543.21098765');
+});

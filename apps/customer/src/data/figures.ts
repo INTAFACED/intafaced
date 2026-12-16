@@ -1,6 +1,6 @@
 import { displayLocale, formatMoney, formatNumber, formatPercent } from '@intafaced/i18n';
 import { SCALE } from '@intafaced/money-math';
-import { dec, roundScaled, toFixedString, type Scaled } from './decimal';
+import { dec, fractionDigits, roundScaled, toFixedString, type Scaled } from './decimal';
 import { fmtPrice, MINUS, PLUS, UNKNOWN } from './format';
 import type { Decimal } from './types';
 
@@ -91,12 +91,23 @@ function displayTick(tickSize: Maybe, value: Maybe): Maybe {
   return places === 0 ? '1' : `0.${'0'.repeat(places - 1)}1`;
 }
 
+function quoted(price: string, quote?: string): string {
+  if (price === UNKNOWN || !quote) return price;
+  if (quote !== 'USD') return price + ' ' + quote;
+  return price.startsWith(MINUS) ? MINUS + '$' + price.slice(1) : '$' + price;
+}
+
 export const num = {
-  marketPrice: (market: { tickSize?: Maybe; quote?: string }, value: Maybe): string => {
-    const price = fmtPrice(value, displayTick(market.tickSize, value));
-    if (price === UNKNOWN || !market.quote) return price;
-    return market.quote === 'USD' ? `$${price}` : `${price} ${market.quote}`;
-  },
+  marketPrice: (market: { tickSize?: Maybe; quote?: string }, value: Maybe): string =>
+    quoted(fmtPrice(value, displayTick(market.tickSize, value)), market.quote),
+  historyPrice: (value: Maybe, tickSize?: Maybe, quote?: string): string =>
+    read(value, (v) => quoted(sign(v, false) + digits(abs(v), fractionDigits(tickSize) ?? 0, ALL), quote)),
+  historyMoney: (value: Maybe, signed: boolean, axis = false): string =>
+    read(value, (v) => {
+      const exact = sign(v, signed) + '$' + digits(abs(v), PRICE_PLACES, ALL);
+      if (!axis || exact.length <= 14) return exact;
+      return abs(v) >= 1_000_000n * SCALE ? sign(v, signed) + '$' + volume(abs(v)) : dollars(v, signed, 4);
+    }),
   holdingAmount: (value: Maybe) =>
     read(value, (v) => {
       const cut = roundScaled(abs(v), 8, 'down');

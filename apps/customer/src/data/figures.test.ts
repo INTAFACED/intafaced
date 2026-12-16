@@ -34,6 +34,12 @@ describe('one number part', () => {
     expect(num.exact('836.965650565')).toBe('836.965650565');
   });
 
+  // Catches: dropping the minus sign when a price falls by less than half the displayed tick.
+  it('keeps the sign on a nonzero price below the display tick', () => {
+    const tick = { tickSize: '0.01' };
+    expect(['-0.0001', '0', '0.0001'].map((v) => num.marketPrice(tick, v))).toEqual(['−0.0001', '0.00', '0.0001']);
+  });
+
   // Catches: a cheap coin priced in cents, so $0.00001234 reads $0.00 and its price looks like nothing, or a day's traded value
   // written as a 13-digit figure, with its size word lost (2.84 bn reading 2.84) or without its unit (284.50 m, issue 15595);
   // every result is a string, so types pass it.

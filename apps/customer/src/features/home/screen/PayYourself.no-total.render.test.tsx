@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
 import { createPoller, setDefaultPoller } from '../../../data/poll';
-import { MarketSpark } from '../../../shared/MarketSpark';
+import { marketDirection, MarketSpark } from '../../../shared/MarketSpark';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import type { VenueUp } from '../../trade';
 import { HomeMarkets } from './HomeMarkets';
@@ -217,6 +217,8 @@ describe('Valuation price outages on standing and spendable', () => {
     expect([q('tot'), q('sp')?.textContent, tid('spendable-total')?.textContent]).toEqual([null, 'view-sources', '4,310 USD']);
     expect(tid('spendable-valuation-note')?.textContent).toContain('1:1 par');
     await draw(PUB, null, false, { ok: false, reason: 'unavailable', message: '503' });
+    expect([q('tot')?.textContent, q('sp')?.textContent]).toEqual(['$100.00', '100']);
+    expect(host.textContent).not.toMatch(/4,?310|4,?210/);
     expect([tid('spendable-total')?.textContent, tid('locked-in-trades')?.querySelector('[data-locked-amount], time')]).toEqual([
       '100 USD',
       null,
@@ -284,4 +286,17 @@ describe('Valuation price outages on standing and spendable', () => {
       setDefaultPoller(null);
     }
   });
+});
+
+// Catches: a nonzero ticker colouring a flat close-to-open day despite a real intraday swing.
+it('requires price movement in the claimed direction', () => {
+  const day = [
+    { value: '101', open: '100', time: 0 },
+    { value: '98', time: 43200000 },
+    { value: '100', time: 86400000 },
+  ];
+  for (const trend of ['gain', 'loss'] as const) {
+    expect(marketDirection(day, trend, { requireTimed: true, requireOpen: true })).toEqual({ trend: 'flat', baseline: null });
+    expect(marketDirection([{ value: '100' }, { value: '102' }, { value: '100' }], trend).trend).toBe('flat');
+  }
 });
