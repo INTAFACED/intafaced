@@ -37,9 +37,18 @@ import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { shortOrderId, type WalletRead } from './where-it-sits';
 import { whereCopy } from './where-it-sits-copy';
 import { assetName, moneyCopy } from './copy';
-import { VALUATION_REFRESH_MS, usePartnerStanding, useStanding, venueTotals, type PartnerRead, type VenueRead } from './standing-data';
+import {
+  VALUATION_REFRESH_MS,
+  usePartnerStanding,
+  useStanding,
+  vaultsUnavailable,
+  venueTotals,
+  type PartnerRead,
+  type VenueRead,
+} from './standing-data';
 import { collateralPar, type Standing, type ValuedPart } from './standing';
 import type { MoneyView } from './portfolio-source';
+import { standingCopy } from './standing-copy';
 import { StandingTotal } from './StandingTotal';
 import { Shown, signOf } from './money-parts';
 import { besideArrow, marketName, num } from './deps';
@@ -336,7 +345,7 @@ function Read({
           hidden={hideBalances}
           testId="assets-total"
           face="headline"
-          lineStart={valuation ? <TodayChange view={valuation} hidden={hideBalances} /> : undefined}
+          lineStart={!hideBalances && valuation ? <TodayChange view={valuation} /> : undefined}
           lineEnd={<MovingLine deposits={deposits} standing={standing} hidden={hideBalances} t={t} />}
           renderHeadline={(balance, details) => (
             <>
@@ -354,10 +363,10 @@ function Read({
                     />
                   </div>
                   {balance}
-                  {standing.unpriced.length > 0 && (
+                  {!hideBalances && standing.unpriced.length > 0 && (
                     <p className="app-label app-t2">{t('Excluded assets', { assets: standing.unpriced.join(', ') })}</p>
                   )}
-                  {(standing.unread.length > 0 || standing.parts.some((p) => p.missing.length > 0)) && (
+                  {(vaultsUnavailable(venue.data) || standing.unread.length > 0 || standing.parts.some((p) => p.missing.length > 0)) && (
                     <p role="status" className="app-label app-t2">
                       {t('Incomplete')}
                     </p>
@@ -377,20 +386,27 @@ function Read({
                     if (id === 'partner' && partner.state === 'none') return null;
                     const value = part(id);
                     const raw = value?.rows.length === 1 ? value.rows[0] : undefined;
-                    const figure =
-                      value?.state === 'reading' || !value ? (
-                        t('Reading')
-                      ) : value.state === 'unread' ? (
+                    const figure = hideBalances ? (
+                      <Shown text={null} hidden />
+                    ) : value?.state === 'reading' || !value ? (
+                      t('Reading')
+                    ) : value.state === 'unread' ? (
+                      t('Unavailable')
+                    ) : value.valueUsd !== null ? (
+                      <Shown text={num.money(value.valueUsd)} hidden={false} />
+                    ) : value.rows.length === 0 ? (
+                      value.missing.length > 0 ? (
                         t('Unavailable')
-                      ) : value.valueUsd !== null ? (
-                        <Shown text={num.money(value.valueUsd)} hidden={hideBalances} />
-                      ) : raw ? (
-                        <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={hideBalances} />
                       ) : (
-                        t('Not valued')
-                      );
+                        <Shown text={num.money('0')} hidden={false} />
+                      )
+                    ) : raw ? (
+                      <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={false} />
+                    ) : (
+                      t('Not valued')
+                    );
                     const caption =
-                      value?.state === 'read' && value.rows.some((r) => r.valueUsd === null)
+                      !hideBalances && value?.state === 'read' && value.rows.some((r) => r.valueUsd === null)
                         ? value.valueUsd === null
                           ? t('Excluded')
                           : t('Partial')
@@ -449,9 +465,13 @@ function Read({
             <>
               <TotalSplit standing={standing} hidden={hideBalances} t={t} />
               {!hideBalances && standing.totalUsd !== null ? (
-                <Fold title={t('Allocation fold')} testId="assets-allocation-fold" panel>
-                  <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []} />
-                </Fold>
+                <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []}>
+                  {(allocation) => (
+                    <Fold title={t('Allocation fold')} testId="assets-allocation-fold" panel>
+                      {allocation}
+                    </Fold>
+                  )}
+                </WhereAllocation>
               ) : null}
               <div
                 tabIndex={-1}
@@ -535,7 +555,7 @@ function Read({
           }
         />
 
-        {!standing.reading && !standing.prices && (
+        {!hideBalances && !pricesFailed && !standing.reading && !standing.prices && standing.unpriced.length > 0 && (
           <p className="app-label app-t2" data-testid="assets-no-price-note">
             {t('No price note')}
           </p>
@@ -561,7 +581,7 @@ function totalLine(standing: Standing, t: T): string {
   return t('Total line', { parts });
 }
 
-function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
+function TodayChange({ view }: { view: MoneyView }) {
   const money = moneyCopy.useCopy();
   const { timeZone } = usePreferences();
   if (view.change24hUsd === null || !/[1-9]/.test(view.cryptoUsd ?? '')) return null;
@@ -574,20 +594,14 @@ function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
   const sign = signOf(view.change24hUsd);
   const spoken = spokenOf(money);
   const text = num.moneyChange(view.change24hUsd, view.change24hPct);
-  const toneClass = hidden || sign === 'flat' ? '' : sign === 'up' ? ' app-gain' : ' app-down';
-  const arrow = hidden || sign === 'flat' ? '' : sign === 'up' ? '▲ ' : '▼ ';
+  const toneClass = sign === 'flat' ? '' : sign === 'up' ? ' app-gain' : ' app-down';
+  const arrow = sign === 'flat' ? '' : sign === 'up' ? '▲ ' : '▼ ';
   return (
     <span data-testid="assets-change">
       <span data-slot="change-text" className={`app-num${toneClass}`} dir="ltr">
-        {!hidden && spoken[sign] ? <span className="app-sr">{spoken[sign]} </span> : null}
-        {hidden ? (
-          '••••'
-        ) : (
-          <>
-            <span aria-hidden="true">{arrow}</span>
-            {besideArrow(text)}
-          </>
-        )}
+        {spoken[sign] ? <span className="app-sr">{spoken[sign]} </span> : null}
+        <span aria-hidden="true">{arrow}</span>
+        {besideArrow(text)}
       </span>{' '}
       <span className="app-balance__when">{label}</span>
     </span>
@@ -788,7 +802,7 @@ function SourcePanel({
       action={
         <>
           {mark}
-          {valueUsd ? (
+          {!hidden && valueUsd ? (
             <strong className="app-num" title={t('Panel total')}>
               <span className="app-sr">{t('Panel total')} </span>
               <Shown text={num.money(valueUsd)} hidden={hidden} />
@@ -992,7 +1006,7 @@ function VenueSource({
         ) : !data ? (
           <p className="app-pline">{t('Reading')}</p>
         ) : data.rows.length === 0 && vaults.length === 0 ? (
-          <p className="app-pline">{t('Venue empty')}</p>
+          <p className="app-pline">{t(valued?.state === 'unread' ? 'Unavailable' : 'Venue empty')}</p>
         ) : data.rows.length === 0 ? null : (
           <SourceTable
             label={title}
@@ -1208,6 +1222,10 @@ export function PartnerAccount() {
   );
 }
 
+function partnerEmpty(read: PartnerRead) {
+  return read.state === 'read' && read.rows.length === 0 && !read.missing?.length;
+}
+
 function PartnerSource({
   read,
   valued,
@@ -1223,6 +1241,8 @@ function PartnerSource({
   entriesHref?: (asset: string) => string;
   onWithdraw?: () => void;
 }) {
+  const standing = standingCopy.useCopy();
+  const empty = partnerEmpty(read);
   const title = read.state === 'read' ? t('Partner title', { partner: read.label }) : t('Partner title unnamed');
   return (
     <section data-testid="source-partner" data-source="partner" aria-label={title}>
@@ -1233,7 +1253,7 @@ function PartnerSource({
         valueUsd={read.state === 'read' ? valued?.valueUsd : null}
         hidden={hidden}
         action={
-          onWithdraw && read.state === 'read' ? (
+          onWithdraw && !hidden && read.state === 'read' && !empty ? (
             <Key variant="grey" onClick={onWithdraw}>
               {t('Partner withdraw')}
             </Key>
@@ -1249,6 +1269,8 @@ function PartnerSource({
           </div>
         ) : read.state === 'unread' ? (
           <Fail name={t('Partner read failed')} />
+        ) : empty ? (
+          <p className="app-pline">{standing.t('Part empty')}</p>
         ) : (
           <>
             <SourceTable label={title} headers={[{ text: t('Asset') }, { text: t('Amount'), end: true }, ...valueHeads(t)]}>

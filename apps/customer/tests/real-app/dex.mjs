@@ -27,6 +27,8 @@ export const TOKEN_B = {
 export const TOKEN_C = { address: '0x00000000000000000000000000000000000c0c00', name: 'TEST Token C', decimals: 18 };
 /** TEST USD, the stack's TEST dollar token. */
 export const TOKEN_USD = { address: '0x000000000000000000000000000000000000d011', name: 'TEST USD', decimals: 6 };
+/** TEST USDC, the chain's dollar coin Money values at one dollar (seed-test-chain.ts TEST_TOKENS.USDC); `usdc` funds 25. */
+export const TOKEN_USDC = { address: '0x0000000000000000000000000000000000005dc0', name: 'TEST USDC', decimals: 6 };
 
 /**
  * The journeys that run on the stack's LOCAL TEST chain (tooling/scripts/local-test-chain.mjs: anvil, chain id 84532,
@@ -43,7 +45,7 @@ export function testChain() {
 /**
  * Funds `address` on the TEST chain (TEST ETH for gas, 10,000 TEST Token A and B); refuses by name with no chain.
  * `stable` funds 100 TEST USD only and sets its TEST ETH to zero (J-dex-protocol-02 #11); `plain` adds 10,000 TEST Token C,
- * the token with no permit (J-dex-protocol-03).
+ * the token with no permit (J-dex-protocol-03); `usdc` adds 25 TEST USDC and nothing else.
  */
 export function fundOnTestChain(address, kind) {
   return kind ? tool('local-test-chain.mjs', 'fund', address, kind) : tool('local-test-chain.mjs', 'fund', address);

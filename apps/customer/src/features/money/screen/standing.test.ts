@@ -29,6 +29,25 @@ const partner: PartInput = {
 };
 
 describe('where a person stands (J-home-ia-01 #1)', () => {
+  // Catches: a completely empty set of accounts treated as an unpriced portfolio, or incomplete reads counted as zero.
+  it('totals confirmed empty accounts without inventing a value for missing or unpriced holdings', () => {
+    const empty = { state: 'read' as const, asOf: PRICES.asOf, rows: [] };
+    const parts = [wallet({ ...empty, rows: [{ asset: 'USDC', amount: '0.00' }] }), { ...venue, read: empty }, { ...partner, read: empty }];
+    const result = standing(parts, PRICES, 'USD');
+    expect(result.totalUsd).toBe('0.00');
+    expect(result.valuation?.totalUsd).toBe('0.00');
+    expect(result.valuation?.change24hUsd).toBeNull();
+    expect(standing([], PRICES, 'USD').totalUsd).toBeNull();
+    for (const input of [
+      wallet({ state: 'reading' }),
+      wallet({ state: 'unread' }),
+      wallet({ ...empty, missing: ['USDC'] }),
+      wallet({ ...empty, rows: [{ asset: 'DUST', amount: '1' }] }),
+    ]) {
+      expect(standing([input, { ...venue, read: empty }], PRICES, 'USD').totalUsd).toBeNull();
+    }
+  });
+
   it('J-portfolio-01 #1: every valued row carries its published price and its share of the total; an unpriced one carries neither', () => {
     const s = standing(
       [wallet({ state: 'read', asOf: '2026-11-14T07:59:00.000Z', rows: [{ asset: 'TESTUSD', amount: '100' }] }), venue, partner],

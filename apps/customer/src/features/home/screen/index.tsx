@@ -112,7 +112,8 @@ function StandingChange({ hidden }: { hidden: boolean }) {
   const { timeZone } = usePreferences();
   const standing = useHomeStanding();
   const valuation = standing?.valuation ?? null;
-  if (!standing || standing.totalUsd === null) return null;
+  if (hidden) return <ChangeLine testId="home-change" usd={null} pct={null} when={null} hidden />;
+  if (!standing || standing.totalUsd === null || (valuation && (dec(valuation.cryptoUsd) ?? 0n) <= 0n)) return null;
   if (!valuation || valuation.change24hUsd === null)
     return (
       <p data-testid="home-change" className="app-balance__change">
@@ -167,6 +168,11 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
     return face(<AppState kind="refused" title={copy.title} body={copy.body} code={copy.reference} action={copy.action} />);
   }
 
+  if (hidden)
+    return face(
+      total(<HeroNumber value={null} unit="usd" hidden />),
+      <ChangeLine testId="home-change" usd={null} pct={null} when={null} hidden />,
+    );
   const empty = portfolio.status === 'empty' || portfolio.data.holdings.length === 0;
   if (empty)
     return face(
@@ -203,7 +209,7 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
           {t('Today change rule')} <DerivedTotalTag source={data.source} className="app-t3" />
         </p>
       ) : null}
-      {unpriced > 0 ? (
+      {!hidden && unpriced > 0 ? (
         <p data-testid="home-unpriced-note" className="app-label app-t2">
           {unpriced === 1 ? t('Asset not counted') : t('Assets not counted', { count: unpriced })}{' '}
           {t('Not counted list', { assets: data.unpriced.join(', ') })}
@@ -235,11 +241,13 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
       {
         label: id === 'wallet' ? t('Your wallet') : t('Trading account'),
         ...(id === 'venue' ? { phoneLabel: t('Trading') } : {}),
-        value: word ? <span className="app-t2">{word}</span> : <Shown value={num.money(part.valueUsd ?? '0')} hidden={hidden} />,
+        value: !hidden && word ? <span className="app-t2">{word}</span> : <Shown value={num.money(part.valueUsd ?? '0')} hidden={hidden} />,
       },
     ];
   });
-  if (spendable) {
+  if (hidden) {
+    items.push({ label: t('Spendable now'), value: <Shown value={null} hidden /> });
+  } else if (spendable) {
     const reading = spendable.parts.some((part) => part.state === 'reading');
     const figure =
       spendable.total === null ? (
@@ -249,9 +257,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
       );
     items.push({
       label: t('Spendable now'),
-      value: hidden ? (
-        figure
-      ) : (
+      value: (
         <AreaKey testId="home-spendable" onPress={onSpendable}>
           {figure}
         </AreaKey>
@@ -260,9 +266,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
   } else if (valuationUnavailable) {
     items.push({
       label: t('Spendable now'),
-      value: hidden ? (
-        <span className="app-t2">••••</span>
-      ) : (
+      value: (
         <AreaKey testId="home-spendable" onPress={onSpendable}>
           <span className="app-t2">{home.t('View sources')}</span>
         </AreaKey>
@@ -282,7 +286,7 @@ function movedMost({ gainers, losers }: Moving, tickers: Record<string, TickerRo
 }
 
 function useHomeReads() {
-  const { displayCurrency } = usePreferences();
+  const { displayCurrency, hideBalances } = usePreferences();
   const portfolio = useHomePortfolio(moneyUnitOf(displayCurrency));
   const catalogue = useMarketCatalogue();
   const { markets, perpetuals, tickers } = catalogue;
@@ -303,8 +307,7 @@ function useHomeReads() {
 
   const home = useHomeLayout();
   const shows = (id: HomeTileId) => !isHidden(home.layout, id);
-  const started = useStartedTile(shows('started'));
-  const startedOpen = shows('started') && started.show;
+  const started = useStartedTile(!hideBalances && shows('started'));
   const [needsYou, setNeedsYou] = useNeedsYou(shows('work'));
   const work = useWorkList();
   const backup = useBackupReminder();
@@ -324,7 +327,6 @@ function useHomeReads() {
     home,
     shows,
     started,
-    startedOpen,
     setNeedsYou,
     work,
     backup,
@@ -368,7 +370,6 @@ function HomeFace({
   home,
   shows,
   started,
-  startedOpen,
   setNeedsYou,
   work,
   backup,
@@ -380,9 +381,11 @@ function HomeFace({
   const { hideBalances } = usePreferences();
   const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange } = opened;
   const start = useHomeStart();
-  const fresh = launch
-    ? start.state === 'new'
-    : portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
+  const fresh =
+    !hideBalances &&
+    (launch
+      ? start.state === 'new'
+      : portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0));
   const refused = launch === null && portfolio.status === 'refused';
   const actionMode: ActionMode = refused ? 'refused' : fresh ? 'new' : 'normal';
   const arriving = useArriving(fresh);
@@ -393,7 +396,7 @@ function HomeFace({
     hidden: hideBalances,
     backup,
     notice,
-    steps: startedOpen ? started.steps : [],
+    steps: started.show ? started.steps : [],
     onAll: () => setWhere(true),
     connect: start.connect ? <ConnectCard /> : null,
   };
@@ -402,7 +405,7 @@ function HomeFace({
     head: (_test) => (
       <div data-testid="home-label" className="app-balance__label">
         <AreaKey onPress={() => setWhere(true)}>{command.t('Total balance')}</AreaKey>
-        {fresh && !hideBalances ? null : (
+        {fresh ? null : (
           <IconKey
             icon="eye"
             label={hideBalances ? t('Show balances') : t('Hide balances')}
@@ -426,7 +429,7 @@ function HomeFace({
             )}
           </section>
           {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
-          {startedOpen ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
+          {started.show ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
           <CustomiseHome home={home} />
         </div>
       );
