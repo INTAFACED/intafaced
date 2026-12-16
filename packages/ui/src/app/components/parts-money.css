@@ -510,6 +510,12 @@
   margin-block-start: var(--app-sp-1);
 }
 .app-pnl-scroll {
+  background:
+    linear-gradient(to right, var(--app-e1) 50%, transparent) left center / var(--app-sp-6) 100% local,
+    linear-gradient(to left, var(--app-e1) 50%, transparent) right center / var(--app-sp-6) 100% local,
+    linear-gradient(to right, var(--app-line-2), transparent) left center / var(--app-sp-3) 100% scroll,
+    linear-gradient(to left, var(--app-line-2), transparent) right center / var(--app-sp-3) 100% scroll;
+  background-repeat: no-repeat;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   -webkit-overflow-scrolling: touch;
@@ -603,6 +609,7 @@
   display: none;
 }
 .app-pnl-plot figcaption {
+  overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;

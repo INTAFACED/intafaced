@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
+import { savePreferences } from '../../../shared/preferences';
 import { HistoryChart } from '../../../shared/HistoryChart';
 import { TestResourceProvider } from '../../../shared/resource';
 import { TestPolledProvider, TestWalletProvider } from '../../protocol';
@@ -183,26 +184,46 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     resource: k.startsWith('where-moving:') ? { status: 'ready' as const, data: { value: [] } as never } : { status: 'loading' as const },
     reload: () => {},
   });
-  const show = (prices: ValuationPrices | null) =>
+  const retained = {
+    from: asOf,
+    to: asOf,
+    rows: [
+      {
+        assetId: 'USDC',
+        startAmount: '100',
+        endAmount: '4210',
+        change: '4110',
+        startPriceUsd: null,
+        endPriceUsd: null,
+        startValueUsd: null,
+        endValueUsd: null,
+      },
+    ],
+  };
+  const withEth = { ...v, rows: [...v.rows, { ...v.rows[0], asset: 'ETH', free: '1', total: '1', withdrawable: '1' }] };
+  const quotes = {
+    asOf,
+    venueName: 'hl',
+    test: true,
+    byAsset: new Map([['ETH', { symbol: 'ETH-USDC', open: '1900', last: '2000', windowStart: Date.parse(asOf) }]]),
+  };
+  const show = (prices: ValuationPrices | null, failed = false, eth = false) =>
     act(async () => {
       root.render(
         <TestResourceProvider value={res}>
           <TestSessionProvider value={{ api: { rest: fail, call: fail }, userId: 'u1' }}>
             <TestWalletProvider value={{ status: 'connected', address: own, chainId: 421614 }}>
               <TestPolledProvider
-                value={(_l, k) =>
-                  k === 'standing:prices'
-                    ? ok(prices)
-                    : k.startsWith('assets:venue:')
-                      ? ok(v)
-                      : k.startsWith('assets:withdrawals:')
-                        ? ok({ asOf, value: [] })
-                        : k.startsWith('standing:partner:')
-                          ? ok([])
-                          : k.startsWith(`${own}:`)
-                            ? ok(w)
-                            : ok(null)
-                }
+                value={(_l, k) => {
+                  const failure = failed ? { ok: false as const, reason: 'unreachable' as const, status: 503, message: '503' } : null;
+                  if (k.startsWith('where:holdings-change:')) return { ...ok(retained), failure };
+                  if (k.startsWith('standing:venue-quotes:')) return { ...ok(quotes), failure };
+                  if (k === 'standing:prices') return ok(prices);
+                  if (k.startsWith('assets:venue:')) return ok(eth ? withEth : v);
+                  if (k.startsWith('assets:withdrawals:')) return ok({ asOf, value: [] });
+                  if (k.startsWith('standing:partner:')) return ok([]);
+                  return ok(k.startsWith(`${own}:`) ? w : null);
+                }}
               >
                 <WhereItSits status={st} />
               </TestPolledProvider>
@@ -221,7 +242,35 @@ it('suppresses premature No total and no-price refusals on Money while valuation
       tid('standing-prices')?.getAttribute('data-state'),
     ]).toEqual([null, null, null, 'reading']);
     expect(host.textContent).not.toMatch(/No price (is )?published/);
-    await show({ published: true, test: true, source: 'TEST', asOf, prices: [{ asset: 'USDC', usd: '1' }] });
+    const published: ValuationPrices = { published: true, test: true, source: 'TEST', asOf, prices: [{ asset: 'USDC', usd: '1' }] };
+    await show(published);
+    const now = () => host.querySelector('[data-venue-holdings-change] [data-change-asset="USDC"]')?.getAttribute('data-end');
+    expect(now()).toBe('4210');
+    await show(published, false, true);
+    const best = () => host.querySelector('#movers [data-side="best"] [data-asset="ETH"]');
+    expect(best()).not.toBeNull();
+    expect(tid('standing-figure')?.getAttribute('data-total-usd')).toBe('6310.00');
+    await show(published, true, true);
+    expect(best()).toBeNull();
+    expect(tid('standing-figure')?.getAttribute('data-total-usd')).toBe('4310.00');
+    expect(now()).toBeUndefined();
+    expect(host.querySelector('[data-venue-holdings-change] [data-kind="error"]')).not.toBeNull();
+    await show(published, false, true);
+    expect(best()).not.toBeNull();
+    expect(now()).toBe('4210');
+    try {
+      act(() => {
+        savePreferences({ hideBalances: true });
+      });
+      expect(host.querySelector('[data-venue-holdings-change], #movers')).toBeNull();
+    } finally {
+      act(() => {
+        savePreferences({ hideBalances: false });
+      });
+    }
+    expect(best()).not.toBeNull();
+    expect(now()).toBe('4210');
+    await show(published);
     expect(tid('standing-figure')?.getAttribute('data-total-usd')).toBe('4310.00');
     await show({ published: false, code: 'valuation.prices_unset' });
     expect([
@@ -278,4 +327,28 @@ it('keeps long P&L compact on the rail and exact for inspection', () => {
   );
   expect([...view.querySelectorAll('.app-scale__values span')].map((e) => e.textContent)).toEqual(['+$12.3 mn', '−$9.88 mn']);
   expect(view.querySelector('[role="slider"]')?.getAttribute('aria-valuetext')).toContain('−$9,876,543.21098765');
+});
+
+// Catches: a full-height change labelled with the same rounded price at both ends.
+it('discloses distinct bounds on tight ranges and aligns ordinary market precision', () => {
+  const view = document.createElement('div');
+  const draw = (low: string, high: string, tickSize: string) => {
+    view.innerHTML = renderToStaticMarkup(
+      <HistoryChart
+        kind="market"
+        label="Price"
+        quote="USD"
+        tickSize={tickSize}
+        points={[
+          { at: 'a', value: low },
+          { at: 'b', value: high },
+        ]}
+      />,
+    );
+    return Array.from(view.querySelectorAll('.app-scale__values > span'), (e) => e.textContent);
+  };
+  expect(draw('100.000000000004', '100.000000000009', '0.01')).toEqual(['High', 'Low']);
+  expect(view.querySelector('.app-scale__bounds')?.textContent).toContain('$100.000000000009');
+  expect(view.querySelector('.app-scale__bounds')?.textContent).toContain('$100.000000000004');
+  expect(draw('4.5342', '4.5795', '0.00000001')).toEqual(['4.57950', '4.53420']);
 });

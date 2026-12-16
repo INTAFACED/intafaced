@@ -1,4 +1,5 @@
 import { Sparkline, type Trend } from '@intafaced/ui/app';
+import type { VenueDay } from '../data/venue-day';
 import { dec } from '../data/decimal';
 import { chartValue } from './chart-value';
 
@@ -37,9 +38,24 @@ export function marketDirection(
   return { trend, baseline: open };
 }
 
-export function MarketSpark({ points, times, trend }: { points: readonly (string | null)[]; times?: readonly number[]; trend: Trend }) {
+export function venueSpark(day?: VenueDay) {
+  return { times: day?.opensAt?.map((v) => Date.parse(v)), opening: day?.candles?.find((bar) => bar?.closePrice != null)?.openPrice };
+}
+
+export function MarketSpark({
+  points,
+  times,
+  trend,
+  opening,
+}: {
+  points: readonly (string | null)[];
+  times?: readonly number[];
+  trend: Trend;
+  opening?: string;
+}) {
+  const start = points.findIndex((value) => value !== null);
   const shown = marketDirection(
-    points.map((value, i) => ({ value, time: times?.[i] })),
+    points.map((value, i) => ({ value, time: times?.[i], open: i === start ? opening : undefined })),
     trend,
     { requireTimed: times !== undefined },
   ).trend;

@@ -466,7 +466,7 @@ function Read({
                   valued={part('venue')}
                   hidden={hideBalances}
                   t={t}
-                  change={<WhereHoldingsChange owner={owner} prices={prices} hidden={hideBalances} t={t} />}
+                  change={!hideBalances && venue.data ? <WhereHoldingsChange owner={owner} prices={prices} t={t} /> : null}
                 />
                 <Rows>
                   {venueDeskHref() && (

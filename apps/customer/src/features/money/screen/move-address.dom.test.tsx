@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { savePreferences } from '../../../shared/preferences';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import betaScreens from '../../../app/beta-screens.json';
 import { findRoom, rooms, safeReturnTo } from '../../../app/navigation';
@@ -107,6 +108,23 @@ it('a deposit from another wallet names the person’s own wallet, unless the ve
     await press('Another wallet');
     expect(document.querySelector('[data-testid="move-deposit-address"]')?.textContent, `credits: ${credits}`).toBe(shown);
     expect(document.querySelector('.app-sheet')!.textContent!.includes(bridge)).toBe(shown === bridge);
+    try {
+      await act(async () => {
+        savePreferences({ hideBalances: true });
+      });
+      const sheet = () => document.querySelector('.app-sheet')!;
+      expect(sheet().innerHTML).not.toContain(shown);
+      expect(sheet().textContent).not.toContain('Copy address');
+      await press('Show address');
+      expect(sheet().textContent).toContain(shown);
+      expect(sheet().textContent).toContain('Copy address');
+      await press('Hide address');
+      expect(sheet().innerHTML).not.toContain(shown);
+    } finally {
+      await act(async () => {
+        savePreferences({ hideBalances: false });
+      });
+    }
     act(() => root!.unmount());
     document.body.replaceChildren();
   }

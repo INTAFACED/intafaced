@@ -120,14 +120,16 @@ export function TimeLine({
         </p>
       </figure>
     );
+  const sameLabel = ends.low !== ends.high && usd(ends.low) === usd(ends.high);
+  const bound = (v: string) => (sameLabel ? num.historyMoney(v, signed) : usd(v));
   return (
     <figure className="app-pnl-plot">
       <HistoryChart interval={historySteps[interval]} points={line} kind={signed ? 'pnl' : 'balance'} chart={id} label={label} />
       <figcaption>
         <span>{stamp(from, timeZone)}</span>
         <span className="app-num">
-          {t('Pnl chart low')} <Amount value={usd(ends.low)} hidden={hidden} /> · {t('Pnl chart high')}{' '}
-          <Amount value={usd(ends.high)} hidden={hidden} />
+          {t('Pnl chart low')} <Amount value={bound(ends.low)} hidden={hidden} /> · {t('Pnl chart high')}{' '}
+          <Amount value={bound(ends.high)} hidden={hidden} />
         </span>
         <span>{stamp(to, timeZone)}</span>
       </figcaption>

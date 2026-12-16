@@ -418,6 +418,7 @@ export function ScaleChart({
   const activityPath = model.activity.map((r) => (r.amount === null ? '' : 'M' + n1(r.x) + ' 22v-' + n1(r.height))).join('');
   const bar = activityPath.length > 0;
   const marks = model.flat ? [high] : [high, low];
+  const tight = !model.flat && format(high) === format(low);
   const railCh =
     Math.max(
       9,
@@ -521,12 +522,17 @@ export function ScaleChart({
       </div>
       <div className="app-scale__values app-chart__side app-num" aria-hidden="true">
         {Array.from(
-          new Set([...marks.filter((v) => top === null || Math.abs(y(v) - top) >= 16), ...(current.value === null ? [] : [current.value])]),
+          tight
+            ? marks
+            : new Set([
+                ...marks.filter((v) => top === null || Math.abs(y(v) - top) >= 16),
+                ...(current.value === null ? [] : [current.value]),
+              ]),
         )
           .sort((u, v) => y(u) - y(v))
           .map((v) => (
             <span key={v} className={v === current.value && side ? side : undefined} style={{ top: n1(y(v)) + '%' }}>
-              {format(v)}
+              {tight ? (v === high ? words.high : words.low) : format(v)}
             </span>
           ))}
       </div>
@@ -545,6 +551,16 @@ export function ScaleChart({
           </span>
         ))}
       </div>
+      {tight && (kind === 'market' || !chart) && (
+        <div className="app-scale__bounds app-num">
+          <span>
+            {words.high} {exact(high)}
+          </span>
+          <span>
+            {words.low} {exact(low)}
+          </span>
+        </div>
+      )}
       <div className="app-scale__tools">
         <div id={id}>
           {!model.timed

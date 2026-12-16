@@ -130,6 +130,7 @@
   top: var(--app-sp-2);
   white-space: nowrap;
 }
+.app-scale__bounds,
 .app-scale__tools,
 .app-scale__readout,
 .app-scale__zoom {
@@ -138,6 +139,10 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--app-sp-1);
+}
+.app-scale__bounds {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
 }
 .app-scale__tools {
   font-family: var(--app-font-ui);

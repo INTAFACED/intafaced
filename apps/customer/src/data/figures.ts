@@ -100,6 +100,8 @@ function quoted(price: string, quote?: string): string {
 export const num = {
   marketPrice: (market: { tickSize?: Maybe; quote?: string }, value: Maybe): string =>
     quoted(fmtPrice(value, displayTick(market.tickSize, value)), market.quote),
+  historyAxisPrice: (value: Maybe, tickSize?: Maybe): string =>
+    read(value, (v) => sign(v, false) + digits(abs(v), fractionDigits(tickSize ? displayTick(tickSize, value) : null) ?? 0, ALL)),
   historyPrice: (value: Maybe, tickSize?: Maybe, quote?: string): string =>
     read(value, (v) => quoted(sign(v, false) + digits(abs(v), fractionDigits(tickSize) ?? 0, ALL), quote)),
   historyMoney: (value: Maybe, signed: boolean, axis = false): string =>

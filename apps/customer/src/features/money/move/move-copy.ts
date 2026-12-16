@@ -152,3 +152,12 @@ export const moveCopy = defineCopy('money.move', {
   'Back to the desk': 'Back to the desk',
   Done: 'Done',
 });
+
+export const addressCopy = defineCopy(
+  'money.move.address',
+  { show: 'Show address', hide: 'Hide address' },
+  {
+    es: { show: 'Mostrar dirección', hide: 'Ocultar dirección' },
+    fr: { show: 'Afficher l’adresse', hide: 'Masquer l’adresse' },
+  },
+);

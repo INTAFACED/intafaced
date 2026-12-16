@@ -55,6 +55,7 @@ function MoverList({
 
 export function Movers({ view, hidden, copy, sinceLabel }: { view: MoneyView; hidden: boolean; copy: Copy; sinceLabel: string }) {
   const { t } = copy;
+  if (hidden) return null;
   const movers = moversOf(view);
   const anyCrypto = movers.best.length + movers.worst.length + movers.flat.length + movers.unranked.length > 0;
   if (!anyCrypto) return null;

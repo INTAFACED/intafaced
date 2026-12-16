@@ -38,6 +38,7 @@ function DayLine({ symbol, trend }: { symbol: string; trend: Trend }) {
     <MarketSpark
       points={candles.data.map((candle) => (candle.filled ? null : candle.c))}
       times={candles.data.map((c) => c.t)}
+      opening={candles.data.find((c) => !c.filled)?.o}
       trend={trend}
     />
   );

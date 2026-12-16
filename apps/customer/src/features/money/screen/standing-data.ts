@@ -165,7 +165,7 @@ function useVenueMarketQuotes(
     VALUATION_REFRESH_MS,
   );
   if (!enabled || !assets.length) return null;
-  return read.data ?? (read.failure ? null : 'reading');
+  return read.failure ? null : (read.data ?? 'reading');
 }
 
 function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead {

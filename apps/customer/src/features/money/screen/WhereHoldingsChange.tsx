@@ -15,17 +15,7 @@ import { whereCopy } from './where-it-sits-copy';
 
 type WhereT = ReturnType<typeof whereCopy.useCopy>['t'];
 
-export function WhereHoldingsChange({
-  owner,
-  prices,
-  hidden,
-  t,
-}: {
-  owner: string;
-  prices: ValuationPrices | null;
-  hidden: boolean;
-  t: WhereT;
-}) {
+export function WhereHoldingsChange({ owner, prices, t }: { owner: string; prices: ValuationPrices | null; t: WhereT }) {
   const copy = moneyCopy.useCopy();
   const { t: mt } = copy;
   const { api } = useSession();
@@ -95,7 +85,7 @@ export function WhereHoldingsChange({
   let body;
   if (!read.data && !read.failure) {
     body = <Skel rows={2} />;
-  } else if (read.failure && !read.data) {
+  } else if (read.failure) {
     if (read.failure.code === 'venue.arrivals_not_offered') {
       body = (
         <p data-testid="money-note" className="app-pline" data-refused="venue.arrivals_not_offered">
@@ -123,7 +113,7 @@ export function WhereHoldingsChange({
       </p>
     );
   } else {
-    body = <ChangeTable data={read.data} hidden={hidden} copy={copy} value={num.money} />;
+    body = <ChangeTable data={read.data} hidden={false} copy={copy} value={num.money} />;
   }
 
   return (

@@ -1081,7 +1081,7 @@ html[data-app-sheet='open'] {
 .app-veil + .app-sheet > .app-seg button {
   block-size: auto;
   min-block-size: var(--app-seg-h);
-  padding-inline: 0;
+  padding-inline: var(--app-sp-1);
   line-height: var(--app-lh-label);
   white-space: normal;
   overflow-wrap: anywhere;

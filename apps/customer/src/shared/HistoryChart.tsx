@@ -112,7 +112,7 @@ export function HistoryChart({
   const { t } = copy.useCopy();
   const format = (v: string) => {
     if (kind !== 'market') return num.historyMoney(v, kind === 'pnl', true);
-    const price = num.historyPrice(v, tickSize);
+    const price = num.historyAxisPrice(v, tickSize);
     return price.length > 14 ? num.marketPrice({ tickSize }, v) : price;
   };
   const exact = (v: string) => (kind === 'market' ? num.historyPrice(v, tickSize, quote) : num.historyMoney(v, kind === 'pnl'));

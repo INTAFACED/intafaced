@@ -62,7 +62,7 @@ import { usePartnerRead } from '../screen/standing-data';
 import { readWallet } from '../screen/where-it-sits';
 import { isHiddenPath } from '../screen/deps';
 import { askable, manualMoveKey, payRefusal, venueFigures } from '../screen/deps';
-import { moveCopy } from './move-copy';
+import { addressCopy, moveCopy } from './move-copy';
 import { SupportedAssets } from '../SupportedAssets';
 import { supportedAssetsCopy } from '../supported-assets-copy';
 import { AddMoneyPart } from '../add-money/AddMoneyRoom';
@@ -757,23 +757,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
           <p className="app-label app-t2">
             {t(straight ? 'Deposit address lead' : 'Receive address lead', { asset: coin, network, venue: venueName })}
           </p>
-          <div className="app-box" data-testid="deposit-terms">
-            <Lines
-              lines={[
-                {
-                  label: t('Line to address'),
-                  value: (
-                    <span className="app-num app-actwrap" data-testid="move-deposit-address">
-                      {address}
-                    </span>
-                  ),
-                },
-                { label: t('Line asset'), value: coin },
-                ...routeLines,
-              ]}
-            />
-          </div>
-          <CopyKey text={address} t={t} />
+          <DepositDetails key={JSON.stringify([address, hide])} address={address} coin={coin} lines={routeLines} hidden={hide} t={t} />
         </>,
         straight ? undefined : (
           <Key
@@ -976,6 +960,38 @@ function depositArrives(route: VenueDepositRoute, t: T): string {
 
 function IconLead({ place }: { place: Place }) {
   return <Icon name={place.icon} small />;
+}
+
+function DepositDetails({ address, coin, lines, hidden, t }: { address: string; coin: string; lines: Line[]; hidden: boolean; t: T }) {
+  const [revealed, setRevealed] = useState(false);
+  const masked = hidden && !revealed;
+  const copy = addressCopy.useCopy();
+  return (
+    <>
+      <div className="app-box" data-testid="deposit-terms">
+        <Lines
+          lines={[
+            {
+              label: t('Line to address'),
+              value: (
+                <span className="app-num app-actwrap" data-testid="move-deposit-address">
+                  {masked ? '••••' : address}
+                </span>
+              ),
+            },
+            { label: t('Line asset'), value: coin },
+            ...lines,
+          ]}
+        />
+      </div>
+      {hidden && (
+        <Key variant="grey" aria-pressed={revealed} onClick={() => setRevealed(!revealed)}>
+          {copy.t(masked ? 'show' : 'hide')}
+        </Key>
+      )}
+      {!masked && <CopyKey text={address} t={t} />}
+    </>
+  );
 }
 
 function CopyKey({ text, t }: { text: string; t: T }) {
