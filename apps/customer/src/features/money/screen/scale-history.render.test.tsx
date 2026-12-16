@@ -303,6 +303,8 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     await show(published, false, false, '0', { ...w, rows: [] }, { ...v, rows: [] });
     expect(card('wallet')).toContain('$0.00');
     expect(card('trade')).toContain('Unavailable');
+    expect(total()).toBe('');
+    expect(tid('standing-prices')?.textContent).not.toContain('None of what you hold');
     await show(published, false, false, '0', { ...w, rows: [] }, { ...v, rows: [], vaults: { read: false, detail: '', notOffered: true } });
     expect(card('trade')).toContain('$0.00');
     await show(
@@ -314,6 +316,9 @@ it('suppresses premature No total and no-price refusals on Money while valuation
       { ...v, rows: [], vaults: { read: true, asOf, holdings: { positions: [], transfers: [], accountValue: null } } },
     );
     expect(card('trade')).toContain('$0.00');
+    expect(total()).toBe('0.00');
+    expect(tid('standing-no-total')).toBeNull();
+    expect(tid('standing-prices')?.textContent).not.toContain('None of what you hold');
     await show(published, false, false, '0');
     const now = () => host.querySelector('[data-venue-holdings-change] [data-change-asset="USDC"]')?.getAttribute('data-end');
     expect(now()).toBe('4210');

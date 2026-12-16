@@ -243,7 +243,8 @@ export function standing(
     };
   });
   const reading = awaitingQuotes || valued.some((part) => part.state === 'reading');
-  const total = !reading && priced.length > 0 ? sum(priced) : null;
+  const empty = valued.length > 0 && valued.every((part) => part.state === 'read' && part.rows.length === 0 && part.missing.length === 0);
+  const total = reading ? null : empty ? 0n : priced.length > 0 ? sum(priced) : null;
   if (total !== null && total > 0n)
     for (const part of valued)
       for (const row of part.rows)
@@ -265,7 +266,7 @@ export function standing(
     const unpricedReasons: Record<string, 'no_market' | 'no_price_yet'> = {};
     let cashTotal: Amount = 0n;
     let cryptoTotal: Amount = 0n;
-    let changeTotal: Amount | null = 0n;
+    let changeTotal: Amount | null = empty ? null : 0n;
     let priorTotal: Amount | null = 0n;
     let windowStart: number | null = null;
     for (const { asset, amount } of heldByAsset.values()) {

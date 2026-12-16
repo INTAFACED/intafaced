@@ -112,7 +112,8 @@ function StandingChange({ hidden }: { hidden: boolean }) {
   const { timeZone } = usePreferences();
   const standing = useHomeStanding();
   const valuation = standing?.valuation ?? null;
-  if (!standing || standing.totalUsd === null) return null;
+  if (hidden) return <ChangeLine testId="home-change" usd={null} pct={null} when={null} hidden />;
+  if (!standing || standing.totalUsd === null || valuation?.rows.length === 0) return null;
   if (!valuation || valuation.change24hUsd === null)
     return (
       <p data-testid="home-change" className="app-balance__change">
@@ -167,6 +168,11 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
     return face(<AppState kind="refused" title={copy.title} body={copy.body} code={copy.reference} action={copy.action} />);
   }
 
+  if (hidden)
+    return face(
+      total(<HeroNumber value={null} unit="usd" hidden />),
+      <ChangeLine testId="home-change" usd={null} pct={null} when={null} hidden />,
+    );
   const empty = portfolio.status === 'empty' || portfolio.data.holdings.length === 0;
   if (empty)
     return face(
@@ -239,7 +245,9 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
       },
     ];
   });
-  if (spendable) {
+  if (hidden) {
+    items.push({ label: t('Spendable now'), value: <Shown value={null} hidden /> });
+  } else if (spendable) {
     const reading = spendable.parts.some((part) => part.state === 'reading');
     const figure =
       spendable.total === null ? (
@@ -249,9 +257,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
       );
     items.push({
       label: t('Spendable now'),
-      value: hidden ? (
-        figure
-      ) : (
+      value: (
         <AreaKey testId="home-spendable" onPress={onSpendable}>
           {figure}
         </AreaKey>
@@ -260,9 +266,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
   } else if (valuationUnavailable) {
     items.push({
       label: t('Spendable now'),
-      value: hidden ? (
-        <span className="app-t2">••••</span>
-      ) : (
+      value: (
         <AreaKey testId="home-spendable" onPress={onSpendable}>
           <span className="app-t2">{home.t('View sources')}</span>
         </AreaKey>
@@ -380,9 +384,11 @@ function HomeFace({
   const { hideBalances } = usePreferences();
   const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange } = opened;
   const start = useHomeStart();
-  const fresh = launch
-    ? start.state === 'new'
-    : portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
+  const fresh =
+    !hideBalances &&
+    (launch
+      ? start.state === 'new'
+      : portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0));
   const refused = launch === null && portfolio.status === 'refused';
   const actionMode: ActionMode = refused ? 'refused' : fresh ? 'new' : 'normal';
   const arriving = useArriving(fresh);
@@ -402,7 +408,7 @@ function HomeFace({
     head: (_test) => (
       <div data-testid="home-label" className="app-balance__label">
         <AreaKey onPress={() => setWhere(true)}>{command.t('Total balance')}</AreaKey>
-        {fresh && !hideBalances ? null : (
+        {fresh ? null : (
           <IconKey
             icon="eye"
             label={hideBalances ? t('Show balances') : t('Hide balances')}

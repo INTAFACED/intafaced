@@ -4,6 +4,8 @@ import { Tag, heldStateOf, totalFreshness, useFreshnessClock, type HeldState } f
 import type { UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
 import { useAsOfText } from '../../trade';
 import { STANDING_STALE_AFTER_MS, type PartId, type Standing, type ValuedPart } from './standing';
+import { refusalCopy } from './deps';
+import { whereCopy } from './where-it-sits-copy';
 import { standingCopy } from './standing-copy';
 import { HeroNumber } from '../../../shared/hero-number';
 import { num } from '../../../data';
@@ -102,6 +104,7 @@ export function StandingTotal({
   holdsNothing?: boolean;
 }) {
   const { t } = standingCopy.useCopy();
+  const where = whereCopy.useCopy();
   const asOfText = useAsOfText();
   const { totalUsd, btc, prices } = standing;
   useCommandValue('portfolio', (drawn || face === 'headline') && !hidden && !standing.reading ? totalUsd : null);
@@ -139,13 +142,19 @@ export function StandingTotal({
       >
         {standing.reading ? (
           t('Part reading')
+        ) : !prices && (hidden || totalUsd !== null) ? (
+          pricesFailed ? (
+            refusalCopy('bank.prices_unavailable').title
+          ) : (
+            where.t('No price published')
+          )
         ) : pricesFailed ? (
           t('Prices failed')
         ) : !prices ? (
           t('No price published')
         ) : (
           <>
-            {!hidden && totalUsd === null ? `${t('Nothing priced')} ` : null}
+            {!hidden && totalUsd === null && standing.unpriced.length > 0 ? `${t('Nothing priced')} ` : null}
             {t('Prices source', { source: prices.source })}{' '}
             <time dateTime={prices.asOf} data-testid="standing-prices-as-of">
               {asOfText(prices.asOf)}
@@ -271,14 +280,14 @@ function PartsLine({ standing, hidden, t, start, end }: { standing: Standing; hi
         return (
           <span key={part.id} data-line-part={part.id}>
             {index > 0 ? ' · ' : null}
-            {part.state === 'reading' ? (
-              t('Line reading', { part: name })
-            ) : part.state === 'unread' ? (
-              t('Line not known', { part: name })
-            ) : hidden ? (
+            {hidden ? (
               <>
                 {name} <Shown text={null} hidden />
               </>
+            ) : part.state === 'reading' ? (
+              t('Line reading', { part: name })
+            ) : part.state === 'unread' ? (
+              t('Line not known', { part: name })
             ) : part.rows.length === 0 ? (
               t(part.missing.length > 0 ? 'Line not known' : 'Line empty', { part: name })
             ) : part.valueUsd === null ? (
@@ -389,14 +398,14 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
           </>
         ) : null}
       </span>
-      {part.state === 'reading' ? (
+      {hidden ? (
+        <Shown testId="standing-part-value" text={null} hidden />
+      ) : part.state === 'reading' ? (
         <span className="lt-hint">{t('Part reading')}</span>
       ) : part.state === 'unread' ? (
         <span>
           <Held state="unknown" t={t} /> <span data-testid="standing-part-unread">{t('Part unread')}</span>
         </span>
-      ) : hidden ? (
-        <Shown testId="standing-part-value" text={null} hidden />
       ) : part.rows.length === 0 ? (
         <span className="lt-hint">
           {part.missing.length > 0 ? t('Line missing', { assets: part.missing.join(', ') }) : t('Part empty')}

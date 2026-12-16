@@ -337,7 +337,7 @@ function Read({
           hidden={hideBalances}
           testId="assets-total"
           face="headline"
-          lineStart={valuation ? <TodayChange view={valuation} hidden={hideBalances} /> : undefined}
+          lineStart={!hideBalances && valuation ? <TodayChange view={valuation} /> : undefined}
           lineEnd={<MovingLine deposits={deposits} standing={standing} hidden={hideBalances} t={t} />}
           renderHeadline={(balance, details) => (
             <>
@@ -378,26 +378,25 @@ function Read({
                     if (id === 'partner' && partner.state === 'none') return null;
                     const value = part(id);
                     const raw = value?.rows.length === 1 ? value.rows[0] : undefined;
-                    const figure =
-                      value?.state === 'reading' || !value ? (
-                        t('Reading')
-                      ) : value.state === 'unread' ? (
+                    const figure = hideBalances ? (
+                      <Shown text={null} hidden />
+                    ) : value?.state === 'reading' || !value ? (
+                      t('Reading')
+                    ) : value.state === 'unread' ? (
+                      t('Unavailable')
+                    ) : value.valueUsd !== null ? (
+                      <Shown text={num.money(value.valueUsd)} hidden={false} />
+                    ) : value.rows.length === 0 ? (
+                      value.missing.length > 0 ? (
                         t('Unavailable')
-                      ) : hideBalances ? (
-                        <Shown text={null} hidden />
-                      ) : value.valueUsd !== null ? (
-                        <Shown text={num.money(value.valueUsd)} hidden={false} />
-                      ) : value.rows.length === 0 ? (
-                        value.missing.length > 0 ? (
-                          t('Unavailable')
-                        ) : (
-                          <Shown text={num.money('0')} hidden={false} />
-                        )
-                      ) : raw ? (
-                        <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={false} />
                       ) : (
-                        t('Not valued')
-                      );
+                        <Shown text={num.money('0')} hidden={false} />
+                      )
+                    ) : raw ? (
+                      <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={false} />
+                    ) : (
+                      t('Not valued')
+                    );
                     const caption =
                       !hideBalances && value?.state === 'read' && value.rows.some((r) => r.valueUsd === null)
                         ? value.valueUsd === null
@@ -544,7 +543,7 @@ function Read({
           }
         />
 
-        {!standing.reading && !standing.prices && (
+        {!hideBalances && !pricesFailed && !standing.reading && !standing.prices && standing.unpriced.length > 0 && (
           <p className="app-label app-t2" data-testid="assets-no-price-note">
             {t('No price note')}
           </p>
@@ -570,7 +569,7 @@ function totalLine(standing: Standing, t: T): string {
   return t('Total line', { parts });
 }
 
-function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
+function TodayChange({ view }: { view: MoneyView }) {
   const money = moneyCopy.useCopy();
   const { timeZone } = usePreferences();
   if (view.change24hUsd === null || !/[1-9]/.test(view.cryptoUsd ?? '')) return null;
@@ -583,20 +582,14 @@ function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
   const sign = signOf(view.change24hUsd);
   const spoken = spokenOf(money);
   const text = num.moneyChange(view.change24hUsd, view.change24hPct);
-  const toneClass = hidden || sign === 'flat' ? '' : sign === 'up' ? ' app-gain' : ' app-down';
-  const arrow = hidden || sign === 'flat' ? '' : sign === 'up' ? '▲ ' : '▼ ';
+  const toneClass = sign === 'flat' ? '' : sign === 'up' ? ' app-gain' : ' app-down';
+  const arrow = sign === 'flat' ? '' : sign === 'up' ? '▲ ' : '▼ ';
   return (
     <span data-testid="assets-change">
       <span data-slot="change-text" className={`app-num${toneClass}`} dir="ltr">
-        {!hidden && spoken[sign] ? <span className="app-sr">{spoken[sign]} </span> : null}
-        {hidden ? (
-          '••••'
-        ) : (
-          <>
-            <span aria-hidden="true">{arrow}</span>
-            {besideArrow(text)}
-          </>
-        )}
+        {spoken[sign] ? <span className="app-sr">{spoken[sign]} </span> : null}
+        <span aria-hidden="true">{arrow}</span>
+        {besideArrow(text)}
       </span>{' '}
       <span className="app-balance__when">{label}</span>
     </span>
