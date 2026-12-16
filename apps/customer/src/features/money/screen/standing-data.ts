@@ -122,7 +122,7 @@ export function usePartnerRead(): PartnerRead {
 function useValuationPrices(): { prices: ValuationPrices | null; failed: boolean } {
   const { api } = useSession();
   const read = usePolled((signal) => api.call(OPS_VALUATION_PRICES, undefined, { signal }), 'standing:prices', VALUATION_REFRESH_MS);
-  return { prices: read.data, failed: !read.data && Boolean(read.failure) };
+  return { prices: read.data, failed: Boolean(read.failure) };
 }
 
 function useVenueMarketQuotes(

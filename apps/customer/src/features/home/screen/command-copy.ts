@@ -70,6 +70,7 @@ const messages = {
   'Not read': 'Not read',
   Reading: 'Reading',
   'Not valued': 'Not valued',
+  'View sources': 'View sources',
   'Where you stand': 'Where you stand',
   'What’s moving': 'What’s moving',
   '24 h': '24 h',
@@ -118,10 +119,12 @@ export const commandCopy = defineCopy('customer.home.command', messages, {
     'Price moves 24h': 'Variación de precios · 24 h',
     'Recorded balances': 'Saldos registrados · USD',
     'Balance history only': 'Historial de saldo · total actual no disponible',
+    'View sources': 'Ver fuentes',
   },
   fr: {
     'Price moves 24h': 'Variation des prix · 24 h',
     'Recorded balances': 'Soldes enregistrés · USD',
     'Balance history only': 'Historique du solde · total actuel indisponible',
+    'View sources': 'Voir les sources',
   },
 });

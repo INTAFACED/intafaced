@@ -187,17 +187,21 @@ function FeaturedMarket({
             key={market.symbol}
             points={points}
             kind="market"
+            baseline={
+              ticker?.changePct24h == null ||
+              (points[0]?.time !== undefined &&
+                points.at(-1)?.time !== undefined &&
+                (points.at(-1)!.time! - points[0]!.time! < 20 * 3_600_000 ||
+                  points[0]!.open === undefined ||
+                  direction(ticker.changePct24h) === 'flat'))
+                ? null
+                : 'auto'
+            }
             asset={market.base}
             quote={market.quote}
             tickSize={market.tickSize}
             period={day?.candles ? '1h' : undefined}
             interval={3600000}
-            inspect={(value) => {
-              const raw = num.exact(value);
-              const ticked = market.tickSize ? num.marketPrice({ tickSize: market.tickSize }, value) : raw;
-              const shown = (raw.split('.')[1]?.length ?? 0) > (ticked.split('.')[1]?.length ?? 0) ? raw : ticked;
-              return market.quote === 'USD' ? `$${shown}` : `${shown} ${market.quote}`;
-            }}
             label={chartLabel}
           />
         </div>
