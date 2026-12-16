@@ -229,7 +229,7 @@ export function PriceCard({
 
       <DayFigures ticker={tickerRow} day={day} quote={quote} />
 
-      <div className="app-chartwrap app-bleed" data-testid="chart-area">
+      <div className="app-chartwrap" data-testid="chart-area">
         <ChartBody
           interval={interval}
           quote={quote}

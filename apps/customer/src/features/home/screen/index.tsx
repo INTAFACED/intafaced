@@ -35,6 +35,7 @@ import {
   StandingScope,
   StandingSpendable,
   useHomeSpendable,
+  useHomeValuationUnavailable,
   useHomeStanding,
   useHomeStart,
   useLaunchVenue,
@@ -214,6 +215,7 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
   const { t } = commandCopy.useCopy();
   const standing = useHomeStanding();
   const spendable = useHomeSpendable();
+  const valuationUnavailable = useHomeValuationUnavailable();
   if (!standing) return null;
   const items = (['wallet', 'venue'] as const).flatMap((id) => {
     const part = standing.parts.find((p) => p.id === id);
@@ -248,8 +250,18 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
         figure
       ) : (
         <AreaKey testId="home-spendable" onPress={onSpendable}>
-          <span data-sr-only="">{t('Spendable now')} </span>
           {figure}
+        </AreaKey>
+      ),
+    });
+  } else if (valuationUnavailable) {
+    items.push({
+      label: t('Spendable now'),
+      value: hidden ? (
+        <span className="app-t2">••••</span>
+      ) : (
+        <AreaKey testId="home-spendable" onPress={onSpendable}>
+          <span className="app-t2">{t('View sources')}</span>
         </AreaKey>
       ),
     });

@@ -61,11 +61,37 @@ it('places flat signed reference outside the domain and sizes discrete marks wit
   expect(flatLoss?.flat).toBe(true);
   expect(flatLoss?.y('-500')).toBe(50);
   expect(flatLoss?.signal).toBe(0);
+  expect(flatLoss?.hasAbove).toBe(false);
   expect(flatGain?.y('500')).toBe(50);
   expect(flatGain?.signal).toBe(100);
+  expect(flatGain?.allAbove).toBe(true);
   expect(flatZero?.y('0')).toBe(50);
   expect(flatZero?.signal).toBe(50);
+  expect(flatZero?.hasAbove).toBe(false);
   expect(flatBal?.signal).toBeNull();
+  const equalHigh = scaleModel(
+    [
+      { at: '0', time: 0, open: '4.5795', value: '4.5795' },
+      { at: '1', time: 1000, open: '4.5795', value: '4.5342' },
+    ],
+    'market',
+    { width: 400, chartValue: Number },
+  )!;
+  expect(equalHigh.hasAbove).toBe(false);
+  const mixedPeak = scaleModel(
+    [
+      { at: '0', time: 0, open: '100', value: '100' },
+      { at: '1', time: 1000, open: '100', value: '100' },
+      { at: '2', time: 2000, open: '100', value: '90' },
+      { at: '3', time: 3000, open: '90', value: '110' },
+    ],
+    'market',
+    { width: 400, chartValue: Number },
+  )!;
+  expect(mixedPeak.hasAbove).toBe(true);
+  expect(mixedPeak.allAbove).toBe(false);
+  expect(mixedPeak.paths[0]?.gain).toBe('M666.667 92 L1000 8');
+  expect(scaleModel(points(['10', '20']), 'market', { width: 400, chartValue: Number, baseline: null })?.signal).toBeNull();
 
   const untimed = Array.from({ length: 24 }, (_, i) => ({ at: String(i + 1), value: String(100 + i) }));
   const compact = scaleModel(untimed, 'market', { width: 64, chartValue: Number })!;

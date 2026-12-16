@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { memo, useCallback, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Key } from './key.js';
 import { advance, difference, precision, scaleModel, type ScalePoint, type ScaleKind } from './scale-model.js';
 
@@ -33,6 +33,7 @@ export interface ScaleProps {
   inspect: (value: string) => string;
   exact: (value: string) => string;
   interval?: number;
+  baseline?: string | null | 'auto';
   volume?: (value: string) => string;
   onScrub?: (point: ScalePoint | null) => void;
   words: Words;
@@ -50,37 +51,56 @@ const Foil = memo(function Foil({ model, chart }: { model: Model; chart?: string
   const cuts = activity.map((p) => 'M' + n3(p.x) + ' ' + n3(p.open) + 'h0.1').join('');
   const face = paths.map((p) => p.area).join('');
   const line = paths.map((p) => p.crest).join('');
-  const showWash = signal !== null && signal > 0 && !(model.flat && signal === 50);
-  const showRef = signal !== null && !model.flat && signal >= 8 && signal <= 92;
+  const gainLine = model.allAbove
+    ? line
+    : paths
+        .map((p) => p.gain)
+        .filter(Boolean)
+        .join('');
+  const showWash = model.hasAbove && signal !== null && signal > 0;
+  const exposeRuns = chart === 'value-over-time';
+  const reuseLine = Boolean(line) && (!exposeRuns || (showWash && model.allAbove));
+  const showRef = signal !== null && !model.flat && signal > 8 && signal < 92;
   return (
     <svg data-chart={chart} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
       <defs>
-        {face && <path id={id + 'face'} d={face} />}
-        <linearGradient id={id + 'metal'} x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
-          <stop stopColor="var(--app-text-1)" stopOpacity=".44" />
-          <stop offset=".24" stopColor="var(--app-text-2)" stopOpacity=".19" />
-          <stop offset="1" stopColor="var(--app-text-3)" stopOpacity=".015" />
-        </linearGradient>
-        {showWash && (
-          <linearGradient className="app-gain" id={id + 'wash'} x1="0" y1="0" x2="0" y2="1">
-            <stop stopColor="currentColor" stopOpacity=".38" />
-            <stop offset=".9" stopColor="currentColor" stopOpacity="0" />
-          </linearGradient>
+        {face && (
+          <>
+            <path id={id + 'face'} d={face} />
+            <linearGradient id={id + 'metal'} x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+              <stop stopColor="var(--app-text-1)" stopOpacity=".44" />
+              <stop offset=".24" stopColor="var(--app-text-2)" stopOpacity=".19" />
+              <stop offset="1" stopColor="var(--app-text-3)" stopOpacity=".015" />
+            </linearGradient>
+            <linearGradient id={id + 'fade'} x1="0" y1="0" x2="0" y2="1">
+              <stop stopOpacity=".66" stopColor="var(--app-foil)" />
+              <stop offset="1" stopOpacity=".05" stopColor="var(--app-foil)" />
+            </linearGradient>
+            <pattern id={id + 'ribs'} width="12" height="100" patternUnits="userSpaceOnUse">
+              <rect width="2.7" height="100" fill={paint('fade')} />
+            </pattern>
+          </>
         )}
-        <linearGradient id={id + 'fade'} x1="0" y1="0" x2="0" y2="1">
-          <stop stopOpacity=".66" stopColor="var(--app-foil)" />
-          <stop offset="1" stopOpacity=".05" stopColor="var(--app-foil)" />
-        </linearGradient>
-        <pattern id={id + 'ribs'} width="12" height="100" patternUnits="userSpaceOnUse">
-          <rect width="2.7" height="100" fill={paint('fade')} />
-        </pattern>
-        <clipPath id={id + 'above'}>
-          <rect width="1000" height={Math.max(0, signal ?? 0)} />
-        </clipPath>
+        {reuseLine && <path id={id + 'line'} data-line="" d={line} vectorEffect="non-scaling-stroke" />}
+        {gainLine && showWash && !model.allAbove && <path id={id + 'gain'} d={gainLine} vectorEffect="non-scaling-stroke" />}
+        {showWash && (
+          <>
+            <linearGradient className="app-gain" id={id + 'wash'} x1="0" y1="0" x2="0" y2="1">
+              <stop stopColor="currentColor" stopOpacity=".38" />
+              <stop offset=".9" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+            <clipPath id={id + 'above'}>
+              <rect width="1000" height={Math.max(0, signal ?? 0)} />
+            </clipPath>
+          </>
+        )}
       </defs>
-      {[8, 29, 50, 71, 92].map((k) => (
-        <path key={k} d={'M0 ' + k + 'h1000'} stroke="var(--app-line-2)" strokeDasharray="1 5" vectorEffect="non-scaling-stroke" />
-      ))}
+      <path
+        d="M0 8h1000M0 29h1000M0 50h1000M0 71h1000M0 92h1000"
+        stroke="var(--app-line-2)"
+        strokeDasharray="1 5"
+        vectorEffect="non-scaling-stroke"
+      />
       {showRef && (
         <path
           d={'M0 ' + n3(signal) + 'h1000'}
@@ -96,31 +116,45 @@ const Foil = memo(function Foil({ model, chart }: { model: Model; chart?: string
       <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
         <path d={seam} opacity=".52" strokeWidth="1" vectorEffect="non-scaling-stroke" />
         <path d={cuts} strokeWidth="1.5" opacity=".8" vectorEffect="non-scaling-stroke" />
-        <path d={line} data-line="" strokeWidth="1.65" vectorEffect="non-scaling-stroke" />
-        {showWash && (!model.flat || signal === 100) && (
+        {line &&
+          (reuseLine ? (
+            <use href={'#' + id + 'line'} strokeWidth="1.65" />
+          ) : (
+            <path d={line} data-line="" strokeWidth="1.65" vectorEffect="non-scaling-stroke" />
+          ))}
+        {gainLine && showWash && (
           <g clipPath={paint('above')} className="app-gain" stroke="currentColor">
-            <path d={line} strokeWidth="4" opacity=".19" vectorEffect="non-scaling-stroke" />
-            <path d={line} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+            <use href={'#' + id + (model.allAbove ? 'line' : 'gain')} strokeWidth="4" opacity=".19" />
+            <use href={'#' + id + (model.allAbove ? 'line' : 'gain')} strokeWidth="2.2" />
           </g>
         )}
-        <g strokeWidth=".65" stroke="var(--app-text-1)" opacity=".76">
-          {paths.map(({ vertices, mark }, j) => {
-            const first = vertices[0];
-            return vertices.length === 1 && first ? (
-              <line
-                key={j}
-                data-run={j}
-                x1={mark?.x1 ?? first.x}
-                x2={mark?.x2 ?? first.x + 3}
-                y1={first.y}
-                y2={first.y}
-                vectorEffect="non-scaling-stroke"
-              />
-            ) : (
-              <polyline key={j} data-run={j} points={vertices.map(({ x, y }) => x + ',' + y).join(' ')} vectorEffect="non-scaling-stroke" />
-            );
-          })}
-        </g>
+        {exposeRuns ? (
+          <g strokeWidth=".65" stroke="var(--app-text-1)" opacity=".76">
+            {paths.map(({ vertices, mark }, j) => {
+              const first = vertices[0];
+              return vertices.length === 1 && first ? (
+                <line
+                  key={j}
+                  data-run={j}
+                  x1={mark?.x1 ?? first.x}
+                  x2={mark?.x2 ?? first.x + 3}
+                  y1={first.y}
+                  y2={first.y}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : (
+                <polyline
+                  key={j}
+                  data-run={j}
+                  points={vertices.map(({ x, y }) => x + ',' + y).join(' ')}
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })}
+          </g>
+        ) : (
+          reuseLine && <use href={'#' + id + 'line'} strokeWidth=".65" stroke="var(--app-text-1)" opacity=".76" />
+        )}
       </g>
     </svg>
   );
@@ -214,6 +248,7 @@ export function ScaleChart({
   exact,
   words,
   interval,
+  baseline,
   volume,
   onScrub,
   chart,
@@ -236,7 +271,10 @@ export function ScaleChart({
     },
     [observeResize],
   );
-  const model = useMemo(() => scaleModel(points, kind, { width, interval, chartValue }), [points, kind, width, interval, chartValue]);
+  const model = useMemo(
+    () => scaleModel(points, kind, { width, interval, chartValue, baseline }),
+    [points, kind, width, interval, chartValue, baseline],
+  );
   const [cursor, select] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
@@ -257,7 +295,10 @@ export function ScaleChart({
     setAnchor(null);
   }
   const end = points.length - 1;
-  const latest = points[end];
+  let lastValid = end;
+  while (lastValid > 0 && points[lastValid]?.value === null) lastValid--;
+  const restIndex = points[lastValid]?.value !== null ? lastValid : end;
+  const latest = points[restIndex];
   const [arrival, record] = useState({ time: latest?.time, value: latest?.value, pulse: 0 });
   if (arrival.time !== latest?.time || arrival.value !== latest?.value) {
     const changed =
@@ -270,7 +311,7 @@ export function ScaleChart({
   }
 
   const active = index >= 0;
-  const i = active ? index : end;
+  const i = active ? index : restIndex;
   const current = points[i],
     a = active && origin >= 0 ? points[origin] : undefined;
   if (!model || !current)
@@ -303,6 +344,15 @@ export function ScaleChart({
   const pin = (j: number) => {
     setPinned(true);
     show(j);
+  };
+  const stepTo = (j: number) => {
+    const idx = Math.max(0, Math.min(end, j));
+    const p = points[idx];
+    if (armed && p && p.value !== null) {
+      setAnchor(key(p));
+      arm(false);
+    }
+    pin(idx);
   };
   const finish = () => {
     clear();
@@ -365,12 +415,20 @@ export function ScaleChart({
   const activityPath = model.activity.map((r) => (r.amount === null ? '' : 'M' + n3(r.x) + ' 22v-' + n3(r.height))).join('');
   const bar = activityPath.length > 0;
   const marks = model.flat ? [high] : [high, low];
+  const railCh =
+    Math.max(
+      9,
+      ...[high, low, ...(current.value === null ? [] : [current.value])].map((v) => format(v).length),
+      bar ? words.activity.length : 0,
+    ) + 1;
+  const railStyle: CSSProperties & { '--scale-rail': string } = { '--scale-rail': railCh + 'ch' };
   const selection = a ? { left: percent(Math.min(x(i), x(origin))), width: percent(Math.abs(x(i) - x(origin))) } : undefined;
   const effectivePower = active ? power : 1;
   return (
     <div
       className="app-scale"
       data-kind={kind}
+      style={railStyle}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -412,7 +470,7 @@ export function ScaleChart({
           const j = targets[e.key];
           if (typeof j === 'number') {
             e.preventDefault();
-            pin(j);
+            stepTo(j);
           }
         }}
         onPointerDown={start}
@@ -488,7 +546,7 @@ export function ScaleChart({
             : [bar ? words.description : words.reading, model.hasGap ? words.gap : null].filter(Boolean).join(' · ')}
         </div>
         {active && (
-          <Key variant="quiet" aria-label={words.previous} disabled={!i} onPress={() => pin(i - 1)}>
+          <Key variant="quiet" aria-label={words.previous} disabled={!i} onPress={() => stepTo(i - 1)}>
             −
           </Key>
         )}
@@ -497,7 +555,7 @@ export function ScaleChart({
         </Key>
         {active && (
           <>
-            <Key variant="quiet" aria-label={words.next} disabled={i === end} onPress={() => pin(i + 1)}>
+            <Key variant="quiet" aria-label={words.next} disabled={i === end} onPress={() => stepTo(i + 1)}>
               +
             </Key>
             <Key variant="quiet" onPress={finish}>
@@ -512,15 +570,32 @@ export function ScaleChart({
           role="status"
           data-at={current.time === undefined || !Number.isFinite(current.time) ? undefined : new Date(current.time).toISOString()}
         >
-          {startPt && (
-            <span>
-              {words.start} · {describe(startPt)}
-            </span>
+          {startPt &&
+            (i === startIdx ? (
+              <strong>
+                {words.start} · {describe(startPt)}
+              </strong>
+            ) : (
+              <span>
+                {words.start} · {describe(startPt)}
+              </span>
+            ))}
+          {endPt ? (
+            i === endIdx && i !== startIdx ? (
+              <strong>
+                {words.end} · {describe(endPt)}
+              </strong>
+            ) : (
+              <span>
+                {words.end} · {describe(endPt)}
+              </span>
+            )
+          ) : (
+            <strong>
+              {words.reading} · {describe(current)}
+            </strong>
           )}
-          <strong>
-            {endPt ? words.end : words.reading} · {describe(endPt ?? current)}
-          </strong>
-          {current.volume !== undefined && volume && (
+          {!a && current.volume !== undefined && volume && (
             <span>
               {words.activity} · {volume(current.volume)}
             </span>

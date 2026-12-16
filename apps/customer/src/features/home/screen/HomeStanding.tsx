@@ -158,25 +158,32 @@ export function StandingFigure({ hidden, drawn, change }: { hidden: boolean; dra
 
 export function useHomeSpendable(): Spendable | null {
   const read = useContext(StandingContext)?.standing;
-  return useMemo(() => (read?.prices && !read.pricesFailed ? spendableFrom(read) : null), [read]);
+  return useMemo(() => (read?.prices?.published && !read.pricesFailed ? spendableFrom(read) : null), [read]);
+}
+
+export function useHomeValuationUnavailable(): boolean {
+  const standing = useContext(StandingContext)?.standing;
+  return Boolean(standing && (standing.pricesFailed || standing.prices?.published === false));
 }
 
 export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean; waiting?: ReactNode }) {
   const read = useContext(StandingContext);
   if (!read?.owner || !read.standing || hidden) return null;
-  if (read.standing.pricesFailed) return <PricesUnavailable />;
-  if (!read.standing.prices) return waiting;
+  if (!read.standing.prices && !read.standing.pricesFailed) return waiting;
   const { partner, venue, wallet } = read.standing;
+  const valuationUnavailable = read.standing.pricesFailed || read.standing.prices?.published === false;
   return (
     <Suspense fallback={waiting}>
-      <PayYourself owner={read.owner} status={read.status} partner={partner} venue={venue} wallet={wallet} />
+      <PayYourself
+        owner={read.owner}
+        status={read.status}
+        partner={partner}
+        venue={venue}
+        wallet={wallet}
+        valuationUnavailable={valuationUnavailable}
+      />
     </Suspense>
   );
-}
-
-function PricesUnavailable() {
-  const { t } = commandCopy.useCopy();
-  return <p role="status">{t('Not valued')}</p>;
 }
 
 function BeforeWallet({

@@ -78,12 +78,14 @@ export default function PayYourself({
   partner,
   venue,
   wallet: walletRead,
+  valuationUnavailable = false,
 }: {
   owner: string;
   status: VenueUp;
   partner: PartnerRead;
   venue: { data: { asOf: string; rows: VenueRow[] } | null; failure: unknown };
   wallet: { data: WalletRead | null };
+  valuationUnavailable?: boolean;
 }) {
   const { t } = payYourselfCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -105,7 +107,7 @@ export default function PayYourself({
       : id === 'venue'
         ? t('partVenue', { name: status.venue.displayName })
         : t('partWallet');
-  const venueRows = venue.data?.rows ?? [];
+  const venueRows = venue.data && !venue.failure ? venue.data.rows : [];
   const parts = spendableFrom({ partner, venue, wallet: walletRead });
   const someRead = parts.parts.some((part) => part.state === 'read');
   const s = summary.data;
@@ -239,6 +241,11 @@ export default function PayYourself({
           </p>
         ) : null}
         <p className="lt-hint">{t('spendableNote')}</p>
+        {valuationUnavailable ? (
+          <p className="lt-hint" role="status" data-testid="spendable-valuation-note">
+            {t('spendableValuationUnavailable')}
+          </p>
+        ) : null}
         <ul>
           {parts.parts.map((part) => (
             <li key={part.id} data-spendable={part.id}>

@@ -22,7 +22,12 @@ const n3 = (n: number) => Math.round(n * 1000) / 1000;
 export function scaleModel(
   points: readonly ScalePoint[],
   kind: ScaleKind,
-  { width, interval, chartValue }: { width: number; interval?: number; chartValue: (coordinate: string) => number },
+  {
+    width,
+    interval,
+    chartValue,
+    baseline = 'auto',
+  }: { width: number; interval?: number; chartValue: (coordinate: string) => number; baseline?: string | null | 'auto' },
 ) {
   const fraction = (v: bigint, d: bigint) => (d === 0n ? 0.5 : chartValue(String((v * 1000000n) / d)) / 1000000);
   const first = points[0],
@@ -60,9 +65,20 @@ export function scaleModel(
     hi = fixed(high);
   const level = (v: bigint) => 92 - 84 * fraction(v - lo, hi - lo);
   const y = (v: string) => level(fixed(v));
-  const base = kind === 'pnl' ? '0' : kind === 'market' && timed && first.value !== null ? (first.open ?? null) : null;
+  const base =
+    baseline === null
+      ? null
+      : baseline !== 'auto'
+        ? baseline
+        : kind === 'pnl'
+          ? '0'
+          : kind === 'market' && timed && first.value !== null
+            ? (first.open ?? null)
+            : null;
   const baseVal = base === null ? null : fixed(base);
   const signal = baseVal === null ? null : baseVal < lo ? 100 : baseVal > hi ? 0 : level(baseVal);
+  const hasAbove = baseVal !== null && points.some((p) => p.value !== null && fixed(p.value) > baseVal);
+  const allAbove = hasAbove && baseVal !== null && points.every((p) => p.value === null || fixed(p.value) > baseVal);
   const x = (i: number) => xs[i] ?? 0;
   const nearest = (at: number) => {
     let l = 0,
@@ -118,10 +134,36 @@ export function scaleModel(
       const x2 = n3(Math.min(1000, x1 + w));
       mark = { x1, x2, y: vertices[0].y };
     }
+    let gain = '';
+    if (hasAbove && baseVal !== null) {
+      if (allAbove) gain = mark ? 'M' + mark.x1 + ' ' + mark.y + 'H' + mark.x2 : crest;
+      else if (single) {
+        const v = points[a]?.value;
+        if (v != null && fixed(v) > baseVal && mark) gain = 'M' + mark.x1 + ' ' + mark.y + 'H' + mark.x2;
+      } else {
+        const segs: string[] = [];
+        let openSeg = false;
+        for (let k = 0; k < run.length - 1; k++) {
+          const i0 = run[k],
+            i1 = run[k + 1],
+            p0 = vertices[k],
+            p1 = vertices[k + 1];
+          const v0 = i0 === undefined ? null : points[i0]?.value;
+          const v1 = i1 === undefined ? null : points[i1]?.value;
+          const aboveSeg = (v0 != null && fixed(v0) > baseVal) || (v1 != null && fixed(v1) > baseVal);
+          if (aboveSeg && p0 && p1) {
+            segs.push(openSeg ? 'L' + coord(p1.x, p1.y) : 'M' + coord(p0.x, p0.y) + ' L' + coord(p1.x, p1.y));
+            openSeg = true;
+          } else openSeg = false;
+        }
+        gain = segs.join(' ');
+      }
+    }
     return {
       vertices,
       mark,
       crest: mark ? 'M' + mark.x1 + ' ' + mark.y + 'H' + mark.x2 : crest,
+      gain,
       area: single ? '' : crest + ' L' + n3(x(b)) + ' 100 L' + n3(x(a)) + ' 100Z',
     };
   });
@@ -138,6 +180,8 @@ export function scaleModel(
     low,
     flat: hi === lo,
     signal,
+    hasAbove,
+    allAbove,
     paths,
     activity,
     ticks,

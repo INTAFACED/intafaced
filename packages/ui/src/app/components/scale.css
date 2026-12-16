@@ -1,7 +1,7 @@
 .app-scale {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(9ch, 24%, 14ch);
+  grid-template-columns: minmax(0, 1fr) clamp(9ch, var(--scale-rail, 11ch), 44%);
   align-items: center;
   column-gap: var(--app-sp-4);
   padding-block-start: var(--app-sp-2);
@@ -91,9 +91,10 @@
   font: inherit;
 }
 .app-scale .app-scale__values > span {
-  white-space: normal;
+  white-space: nowrap;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: end;
 }
 .app-scale__activity {
@@ -103,7 +104,7 @@
 .app-scale__unit {
   font-size: inherit;
   text-align: end;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .app-scale__times {
   position: relative;
@@ -133,7 +134,10 @@
 }
 .app-scale__tools {
   font-family: var(--app-font-ui);
-  direction: inherit;
+}
+[dir='rtl'] .app-scale__tools,
+[dir='rtl'] .app-scale__readout {
+  direction: rtl;
 }
 .app-scale__tools > div {
   flex: 1 0 8ch;

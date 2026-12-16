@@ -119,7 +119,13 @@ export function HistoryChart({
   const { t } = copy.useCopy();
   const moneyExact = kind === 'pnl' ? signedMoneyExact : num.moneyExact;
   const format = kind === 'market' ? (tickSize ? (v: string) => num.marketPrice({ tickSize }, v) : num.exact) : moneyExact;
-  const exact = (v: string) => (quote ? num.exact(v) + ' ' + quote : kind === 'market' ? num.exact(v) : moneyExact(v));
+  const marketExact = (v: string) => {
+    const raw = num.exact(v);
+    const ticked = tickSize ? num.marketPrice({ tickSize }, v) : raw;
+    const shown = (raw.split('.')[1]?.length ?? 0) > (ticked.split('.')[1]?.length ?? 0) ? raw : ticked;
+    return quote === 'USD' ? `$${shown}` : quote ? `${shown} ${quote}` : shown;
+  };
+  const exact = kind === 'market' ? marketExact : moneyExact;
   const reading = kind === 'balance' ? t('balance') : kind === 'pnl' ? t('pnl') : period ? t('interval', { interval: period }) : t('close');
   const activity = kind === 'balance' ? '|Δ USD|' : asset ? t('shortVolume', { base: asset }) : '';
   return (
