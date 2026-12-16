@@ -47,7 +47,7 @@ import type { Reference, Side } from './order-math';
 import { EmailProofNotice } from '../../../account';
 import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { useVenueLoading } from '../../venue-loading';
-import { VenueSpotGate } from './VenueSpotGate';
+import { MissingSpotMarket, VenueSpotGate } from './VenueSpotGate';
 
 function PairPicker({ selected }: { selected: string }) {
   const { t } = deskCopy.useCopy();
@@ -437,23 +437,6 @@ function TodayDeskScreen({ params, search }: ScreenProps) {
     );
   }
   const market = markets.status === 'ready' ? findMarket(markets.data, pair) : undefined;
-  if (!market || markets.status !== 'ready')
-    return (
-      <div data-testid="if-desk">
-        <DeskTemplate
-          title={t('Spot desk')}
-          mode="pro"
-          state={{
-            kind: 'empty',
-            title: t('Market not found title'),
-            body: t('Market not found body'),
-            action: { label: t('See all markets'), href: '/trade' },
-          }}
-          instrument={undefined}
-          chart={undefined}
-          ticket={undefined}
-        />
-      </div>
-    );
+  if (!market || markets.status !== 'ready') return <MissingSpotMarket />;
   return <Desk key={market.symbol} market={market} markets={markets.data} side={side} />;
 }

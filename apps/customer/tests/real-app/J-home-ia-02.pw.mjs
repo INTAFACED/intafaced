@@ -261,7 +261,15 @@ test(`${J} #2 More and All services have a tile for every room of the one route 
   // Every tile More shows is a room the beta shows.
   const tiles = await main.getByTestId('more-tile').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   expect(tiles.length, 'More shows tiles').toBeGreaterThan(0);
-  for (const href of tiles) expect(betaShows(href), `the ${href} tile is a room the beta shows`).toBe(true);
+  const spot = '/trade/spot';
+  const listedSpot = '/trade/spot/BTC-USDC';
+  await expect(main.locator('[data-tile="spot"]')).toHaveAttribute('href', spot);
+  expect(tiles).toContain(spot);
+  expect(betaHides(spot, BETA)).toBe(false);
+  expect(findRoom(spot)?.screen).toBe('trade/desk');
+  expect(findRoom(listedSpot)?.screen).toBe(findRoom(spot)?.screen);
+  const destination = (href) => (href === spot ? listedSpot : href);
+  for (const href of tiles) expect(betaShows(destination(href)), `the ${href} tile is a room the beta shows`).toBe(true);
   await stepPicture();
 
   // Every tile and every link of All services, pressed, opens its room, never one the beta sends elsewhere.
@@ -269,7 +277,13 @@ test(`${J} #2 More and All services have a tile for every room of the one route 
   for (const href of links) {
     await page.goto('/more');
     await main.locator(`a[href="${href}"]`).first().click();
-    await openedRoom(page, href, 'More');
+    await openedRoom(page, destination(href), 'More');
+    if (href === spot) {
+      const desk = page.getByTestId('if-desk');
+      await expect(desk).toHaveAttribute('data-venue', 'on');
+      await expect(desk).toHaveAttribute('data-market', 'BTC-USDC');
+      await expect(desk.getByTestId('perps-frame')).toBeVisible();
+    }
   }
 });
 
