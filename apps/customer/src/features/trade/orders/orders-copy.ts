@@ -49,6 +49,7 @@ const messages = {
   repeated: 'A duplicate entry was removed.',
 
   detailTitle: 'Order',
+  showBalances: 'Show balances',
   detailLoading: 'Reading this order',
   notFoundTitle: 'Order not found',
   notFoundBody: 'Check the link, or find the order in your order history.',
