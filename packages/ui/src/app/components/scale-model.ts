@@ -17,6 +17,7 @@ export const difference = (a: string, b: string) => fromScaled(fixed(b) - fixed(
 const min = (a: bigint, b: bigint) => (a < b ? a : b);
 const max = (a: bigint, b: bigint) => (a > b ? a : b);
 const coord = (x: number, y: number) => x + ' ' + y;
+const n3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export function scaleModel(
   points: readonly ScalePoint[],
@@ -60,7 +61,8 @@ export function scaleModel(
   const level = (v: bigint) => 92 - 84 * fraction(v - lo, hi - lo);
   const y = (v: string) => level(fixed(v));
   const base = kind === 'pnl' ? '0' : kind === 'market' && timed && first.value !== null ? (first.open ?? null) : null;
-  const signal = base === null ? null : y(base);
+  const baseVal = base === null ? null : fixed(base);
+  const signal = baseVal === null ? null : baseVal < lo ? 100 : baseVal > hi ? 0 : level(baseVal);
   const x = (i: number) => xs[i] ?? 0;
   const nearest = (at: number) => {
     let l = 0,
@@ -105,7 +107,23 @@ export function scaleModel(
       if (kind === 'market') size = volume;
       ribs.push({ from, to: end, x: (x(i) + x(end)) / 2, top: level(top), bottom: level(bottom), open: level(open), size });
     }
-    return { vertices, crest: single ? crest + 'h3' : crest, area: single ? '' : crest + ' L' + x(b) + ' 100 L' + x(a) + ' 100Z' };
+    let mark: { x1: number; x2: number; y: number } | undefined;
+    if (single && vertices[0]) {
+      const cx = x(a);
+      const desired = ((width <= 120 ? 1.75 : 5) / Math.max(1, width)) * 1000;
+      const gapLeft = a > 0 ? cx - x(a - 1) : Infinity;
+      const gapRight = a < points.length - 1 ? x(a + 1) - cx : Infinity;
+      const w = Math.min(desired, Math.min(gapLeft, gapRight) * 0.6);
+      const x1 = n3(Math.max(0, Math.min(1000 - w, cx - w / 2)));
+      const x2 = n3(Math.min(1000, x1 + w));
+      mark = { x1, x2, y: vertices[0].y };
+    }
+    return {
+      vertices,
+      mark,
+      crest: mark ? 'M' + mark.x1 + ' ' + mark.y + 'H' + mark.x2 : crest,
+      area: single ? '' : crest + ' L' + n3(x(b)) + ' 100 L' + n3(x(a)) + ' 100Z',
+    };
   });
   const peak = ribs.reduce((v, r) => max(v, r.size ?? 0n), 0n);
   const activity = ribs.map((r) => ({

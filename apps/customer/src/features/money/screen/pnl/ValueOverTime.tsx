@@ -192,6 +192,7 @@ export function ValueOverTimeCard({
       {read.status === 'ready' ? (
         <>
           <TimeLine
+            key={search}
             interval={read.data.interval}
             points={points}
             from={read.data.from}

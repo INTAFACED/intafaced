@@ -17,7 +17,8 @@ const copy = defineCopy(
     previous: 'Previous reading',
     gap: 'Gaps in history',
     missing: 'Unavailable',
-    movement: 'Absolute balance change · USD',
+    movement: 'Balance incl. transfers · |Δ USD| per bar',
+    movementTable: 'Absolute balance movement between readings · USD',
     balance: 'Balance history · USD',
     pnl: 'Cumulative P&L · USD',
     volume: 'Volume · {base}',
@@ -45,7 +46,8 @@ const copy = defineCopy(
       previous: 'Lectura anterior',
       gap: 'Faltan datos',
       missing: 'No disponible',
-      movement: 'Cambio absoluto del saldo · USD',
+      movement: 'Saldo incl. transferencias · |Δ USD| por barra',
+      movementTable: 'Movimiento absoluto del saldo entre lecturas · USD',
       balance: 'Historial de saldo · USD',
       pnl: 'Pérdidas y ganancias acumuladas · USD',
       volume: 'Volumen · {base}',
@@ -72,7 +74,8 @@ const copy = defineCopy(
       previous: 'Relevé précédent',
       gap: 'Données manquantes',
       missing: 'Indisponible',
-      movement: 'Variation absolue du solde · USD',
+      movement: 'Solde transferts inclus · |Δ USD| par barre',
+      movementTable: 'Variation absolue du solde entre relevés · USD',
       balance: 'Historique du solde · USD',
       pnl: 'Gains et pertes cumulés · USD',
       volume: 'Volume · {base}',
@@ -93,9 +96,15 @@ const copy = defineCopy(
     },
   },
 );
+const signedMoneyExact = (v: string) => {
+  const s = num.moneyExact(v);
+  return !v.trim().startsWith('-') && /[1-9]/.test(v) && s.startsWith('$') ? '+' + s : s;
+};
+
 export function HistoryChart({
   asset,
   quote,
+  tickSize,
   period,
   inspect,
   kind,
@@ -103,11 +112,14 @@ export function HistoryChart({
 }: Omit<ScaleProps, 'words' | 'inspect' | 'exact' | 'format' | 'volume' | 'chartValue' | 'observeResize'> & {
   asset?: string;
   quote?: string;
+  tickSize?: string | null;
   period?: string;
   inspect?: (value: string) => string;
 }) {
   const { t } = copy.useCopy();
-  const exact = (v: string) => (quote ? num.exact(v) + ' ' + quote : kind === 'market' ? num.exact(v) : num.moneyExact(v));
+  const moneyExact = kind === 'pnl' ? signedMoneyExact : num.moneyExact;
+  const format = kind === 'market' ? (tickSize ? (v: string) => num.marketPrice({ tickSize }, v) : num.exact) : moneyExact;
+  const exact = (v: string) => (quote ? num.exact(v) + ' ' + quote : kind === 'market' ? num.exact(v) : moneyExact(v));
   const reading = kind === 'balance' ? t('balance') : kind === 'pnl' ? t('pnl') : period ? t('interval', { interval: period }) : t('close');
   const activity = kind === 'balance' ? '|Δ USD|' : asset ? t('shortVolume', { base: asset }) : '';
   return (
@@ -116,7 +128,7 @@ export function HistoryChart({
       chartValue={chartValue}
       observeResize={observeResize}
       kind={kind}
-      format={kind === 'market' ? num.exact : num.moneyExact}
+      format={format}
       exact={exact}
       inspect={inspect ?? exact}
       volume={asset ? (v) => num.exact(v) + ' ' + asset : undefined}
@@ -139,6 +151,7 @@ export function HistoryChart({
         low: t('low'),
         high: t('high'),
         description: kind === 'balance' ? t('movement') : asset ? reading + ' · ' + t('volume', { base: asset }) : reading,
+        activityCaption: kind === 'balance' ? t('movementTable') : undefined,
         change: t(kind === 'balance' ? 'change' : kind === 'market' ? 'price' : 'profit'),
       }}
     />

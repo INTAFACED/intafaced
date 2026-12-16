@@ -52,6 +52,39 @@ it('preserves elapsed time, OHLC, zero volume and missing volume independently',
   expect(ordinal?.signal).toBeNull();
   expect(ordinal?.paths.map((r) => r.area)).toEqual(['', '']);
 });
+// Catches: flat nonzero P&L putting zero at 50% (painting loss green or hiding sign) and invisible isolated marks.
+it('places flat signed reference outside the domain and sizes discrete marks within spacing and plot edges', () => {
+  const flatLoss = scaleModel(points(['-500', '-500']), 'pnl', { width: 400, chartValue: Number });
+  const flatGain = scaleModel(points(['500', '500']), 'pnl', { width: 400, chartValue: Number });
+  const flatZero = scaleModel(points(['0', '0']), 'pnl', { width: 400, chartValue: Number });
+  const flatBal = scaleModel(points(['500', '500']), 'balance', { width: 400, chartValue: Number });
+  expect(flatLoss?.flat).toBe(true);
+  expect(flatLoss?.y('-500')).toBe(50);
+  expect(flatLoss?.signal).toBe(0);
+  expect(flatGain?.y('500')).toBe(50);
+  expect(flatGain?.signal).toBe(100);
+  expect(flatZero?.y('0')).toBe(50);
+  expect(flatZero?.signal).toBe(50);
+  expect(flatBal?.signal).toBeNull();
+
+  const untimed = Array.from({ length: 24 }, (_, i) => ({ at: String(i + 1), value: String(100 + i) }));
+  const compact = scaleModel(untimed, 'market', { width: 64, chartValue: Number })!;
+  const featured = scaleModel(untimed, 'market', { width: 360, chartValue: Number })!;
+  for (const [m, w, loPx, hiPx] of [
+    [compact, 64, 1.5, 2],
+    [featured, 360, 4, 6],
+  ] as const) {
+    for (let i = 0; i < m.paths.length; i++) {
+      const mk = m.paths[i]!.mark!;
+      const px = ((mk.x2 - mk.x1) / 1000) * w;
+      expect(px).toBeGreaterThanOrEqual(loPx);
+      expect(px).toBeLessThanOrEqual(hiPx);
+      expect(mk.x1).toBeGreaterThanOrEqual(0);
+      expect(mk.x2).toBeLessThanOrEqual(1000);
+      if (i > 0) expect(mk.x1).toBeGreaterThan(m.paths[i - 1]!.mark!.x2);
+    }
+  }
+});
 // Catches: sudden position jumps on vertical travel and returning from fine control.
 it('integrates horizontal travel at a density-dependent speed', () => {
   expect(advance(82, { dx: 0, oldY: 0, newY: 125 }, 180)).toBe(82);

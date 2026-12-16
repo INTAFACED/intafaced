@@ -177,7 +177,7 @@ it('uses the venue time for the trace, cursor and table, with no invented candle
   draw(perp('BTC', '100'));
   const chart = host.querySelector<HTMLElement>('[data-testid="mkt-hero"] [role="slider"]');
   if (!chart) throw new Error('Missing price history');
-  expect(chart.querySelector('[data-line]')?.getAttribute('d')).toBe('M0 92 L250 50M1000 8h3');
+  expect(chart.querySelector('[data-line]')?.getAttribute('d')).toBe('M0 92 L250 50M981.481 8H1000');
   act(() => {
     chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
   });
@@ -186,5 +186,5 @@ it('uses the venue time for the trace, cursor and table, with no invented candle
   expect(rows.length).toBe(3);
   expect(rows[1]?.textContent).toMatch(/\d\d:\d\d/);
   expect(chart.getAttribute('aria-valuetext')).toContain(rows[1]?.textContent);
-  expect(Array.from(host.querySelectorAll('.app-scale__values span'), (s) => s.textContent)).toEqual(['102', '101', '100']);
+  expect(Array.from(host.querySelectorAll('.app-scale__values span'), (s) => s.textContent)).toEqual(['102.0', '101.0', '100.0']);
 });

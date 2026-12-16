@@ -289,7 +289,7 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
     const data = result.data;
     body = (
       <>
-        <PnlLine data={data} hidden={hidden} copy={copy} />
+        <PnlLine key={search} data={data} hidden={hidden} copy={copy} />
         <MissingNote data={data} copy={copy} />
         <p data-testid="money-note" className="app-pline" data-interval={data.interval}>
           {t(INTERVAL_COPY[data.interval])}

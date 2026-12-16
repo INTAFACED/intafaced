@@ -14,6 +14,7 @@ type Words = {
   missing: string;
   activity: string;
   description: string;
+  activityCaption?: string;
   interval: string;
   start: string;
   end: string;
@@ -40,23 +41,27 @@ export interface ScaleProps {
   observeResize: (element: Element, read: () => void) => () => void;
 }
 const percent = (x: number) => x / 10 + '%';
+const n3 = (n: number) => Math.round(n * 1000) / 1000;
 const Foil = memo(function Foil({ model, chart }: { model: Model; chart?: string }) {
   const id = useId().replace(/[^a-z0-9_-]/gi, '');
   const paint = (name: string) => 'url(#' + id + name + ')';
   const { paths, signal, activity } = model;
-  const seam = activity.map((p) => 'M' + p.x + ' ' + p.top + 'V' + p.bottom).join('');
-  const cuts = activity.map((p) => 'M' + p.x + ' ' + p.open + 'h0.1').join('');
+  const seam = activity.map((p) => 'M' + n3(p.x) + ' ' + n3(p.top) + 'V' + n3(p.bottom)).join('');
+  const cuts = activity.map((p) => 'M' + n3(p.x) + ' ' + n3(p.open) + 'h0.1').join('');
   const face = paths.map((p) => p.area).join('');
   const line = paths.map((p) => p.crest).join('');
+  const showWash = signal !== null && signal > 0 && !(model.flat && signal === 50);
+  const showRef = signal !== null && !model.flat && signal >= 8 && signal <= 92;
   return (
     <svg data-chart={chart} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
       <defs>
+        {face && <path id={id + 'face'} d={face} />}
         <linearGradient id={id + 'metal'} x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
           <stop stopColor="var(--app-text-1)" stopOpacity=".44" />
           <stop offset=".24" stopColor="var(--app-text-2)" stopOpacity=".19" />
           <stop offset="1" stopColor="var(--app-text-3)" stopOpacity=".015" />
         </linearGradient>
-        {signal !== null && (
+        {showWash && (
           <linearGradient className="app-gain" id={id + 'wash'} x1="0" y1="0" x2="0" y2="1">
             <stop stopColor="currentColor" stopOpacity=".38" />
             <stop offset=".9" stopColor="currentColor" stopOpacity="0" />
@@ -76,33 +81,41 @@ const Foil = memo(function Foil({ model, chart }: { model: Model; chart?: string
       {[8, 29, 50, 71, 92].map((k) => (
         <path key={k} d={'M0 ' + k + 'h1000'} stroke="var(--app-line-2)" strokeDasharray="1 5" vectorEffect="non-scaling-stroke" />
       ))}
-      {signal !== null && signal >= 8 && signal <= 92 && (
+      {showRef && (
         <path
-          d={'M0 ' + signal + 'h1000'}
+          d={'M0 ' + n3(signal) + 'h1000'}
           stroke="var(--app-text-3)"
           opacity=".5"
           strokeDasharray="3 4"
           vectorEffect="non-scaling-stroke"
         />
       )}
-      <path d={face} fill={paint('metal')} />
-      {signal !== null && <path d={face} fill={paint('wash')} clipPath={paint('above')} />}
-      <path d={face} fill={paint('ribs')} />
+      {face && <use href={'#' + id + 'face'} fill={paint('metal')} />}
+      {face && showWash && <use href={'#' + id + 'face'} fill={paint('wash')} clipPath={paint('above')} />}
+      {face && <use href={'#' + id + 'face'} fill={paint('ribs')} />}
       <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
         <path d={seam} opacity=".52" strokeWidth="1" vectorEffect="non-scaling-stroke" />
         <path d={cuts} strokeWidth="1.5" opacity=".8" vectorEffect="non-scaling-stroke" />
         <path d={line} data-line="" strokeWidth="1.65" vectorEffect="non-scaling-stroke" />
-        {signal !== null && !model.flat && (
+        {showWash && (!model.flat || signal === 100) && (
           <g clipPath={paint('above')} className="app-gain" stroke="currentColor">
             <path d={line} strokeWidth="4" opacity=".19" vectorEffect="non-scaling-stroke" />
             <path d={line} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
           </g>
         )}
         <g strokeWidth=".65" stroke="var(--app-text-1)" opacity=".76">
-          {paths.map(({ vertices }, j) => {
+          {paths.map(({ vertices, mark }, j) => {
             const first = vertices[0];
             return vertices.length === 1 && first ? (
-              <line key={j} data-run={j} x1={first.x} x2={first.x + 3} y1={first.y} y2={first.y} vectorEffect="non-scaling-stroke" />
+              <line
+                key={j}
+                data-run={j}
+                x1={mark?.x1 ?? first.x}
+                x2={mark?.x2 ?? first.x + 3}
+                y1={first.y}
+                y2={first.y}
+                vectorEffect="non-scaling-stroke"
+              />
             ) : (
               <polyline key={j} data-run={j} points={vertices.map(({ x, y }) => x + ',' + y).join(' ')} vectorEffect="non-scaling-stroke" />
             );
@@ -142,25 +155,35 @@ const Table = memo(function Table({
           </tr>
         </thead>
         <tbody>
-          {points.map((p, i) => (
-            <tr key={i}>
-              <th scope="row">{p.at}</th>
-              <td>{show(p.value)}</td>
-              {candles && (
-                <>
-                  <td>{show(p.open)}</td>
-                  <td>{show(p.high)}</td>
-                  <td>{show(p.low)}</td>
-                  <td>{p.volume !== undefined && volume ? volume(p.volume) : words.missing}</td>
-                </>
-              )}
-            </tr>
-          ))}
+          {points.map((p, i) => {
+            const emptyCandle =
+              candles && p.value === null && p.open === undefined && p.high === undefined && p.low === undefined && p.volume === undefined;
+            return (
+              <tr key={i}>
+                <th scope="row">{p.at}</th>
+                {emptyCandle ? (
+                  <td colSpan={5}>{words.missing}</td>
+                ) : (
+                  <>
+                    <td>{show(p.value)}</td>
+                    {candles && (
+                      <>
+                        <td>{show(p.open)}</td>
+                        <td>{show(p.high)}</td>
+                        <td>{show(p.low)}</td>
+                        <td>{p.volume !== undefined && volume ? volume(p.volume) : words.missing}</td>
+                      </>
+                    )}
+                  </>
+                )}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {!candles && model.activity.some((p) => p.amount !== null) && (
         <table>
-          <caption>{words.description}</caption>
+          <caption>{words.activityCaption ?? words.description}</caption>
           <tbody>
             {model.activity.map((p) =>
               p.amount === null ? null : (
@@ -216,14 +239,23 @@ export function ScaleChart({
   const model = useMemo(() => scaleModel(points, kind, { width, interval, chartValue }), [points, kind, width, interval, chartValue]);
   const [cursor, select] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
+  const [pinned, setPinned] = useState(false);
   const [power, zoom] = useState(1);
   const drag = useRef<Drag | null>(null);
-  const pinned = useRef(false);
   const id = useId();
   const key = (p: ScalePoint) => String(p.time ?? p.at);
   const lookup = (k: string | null) => (k === null ? -1 : points.findIndex((p) => key(p) === k));
   const index = lookup(cursor),
     origin = lookup(anchor);
+  if (cursor !== null && index < 0) {
+    select(null);
+    if (anchor !== null) setAnchor(null);
+    if (pinned) setPinned(false);
+    if (power !== 1) zoom(1);
+    if (armed) arm(false);
+  } else if (anchor !== null && origin < 0) {
+    setAnchor(null);
+  }
   const end = points.length - 1;
   const latest = points[end];
   const [arrival, record] = useState({ time: latest?.time, value: latest?.value, pulse: 0 });
@@ -237,9 +269,10 @@ export function ScaleChart({
     record({ time: latest?.time, value: latest?.value, pulse: changed && index < 0 ? arrival.pulse + 1 : 0 });
   }
 
-  const i = index < 0 ? end : index;
+  const active = index >= 0;
+  const i = active ? index : end;
   const current = points[i],
-    a = points[origin];
+    a = active && origin >= 0 ? points[origin] : undefined;
   if (!model || !current)
     return (
       <p className="app-label app-t2" role="status">
@@ -248,18 +281,19 @@ export function ScaleChart({
     );
   const { x, y, high, low, signal } = model;
   const text = (p: ScalePoint) => (p.value === null ? words.missing : inspect(p.value));
-  const value = text(current) + ' ' + (current.open === undefined ? '' : words.interval + ' ') + current.at;
+  const describe = (p: ScalePoint) => text(p) + ' ' + (p.open === undefined ? '' : words.interval + ' ') + p.at;
+  const value = describe(current);
   const top = current.value === null ? null : y(current.value);
   const show = (j: number) => {
     const p = points[Math.max(0, Math.min(end, j))];
     if (p) {
       select(key(p));
-      onScrub?.(p.value === null ? null : p);
+      onScrub?.(p);
     }
   };
   const clear = () => {
     arm(false);
-    pinned.current = false;
+    setPinned(false);
     drag.current = null;
     zoom(1);
     select(null);
@@ -267,7 +301,7 @@ export function ScaleChart({
     onScrub?.(null);
   };
   const pin = (j: number) => {
-    pinned.current = true;
+    setPinned(true);
     show(j);
   };
   const finish = () => {
@@ -279,7 +313,7 @@ export function ScaleChart({
       finish();
       return;
     }
-    if (index < 0) {
+    if (!active) {
       arm(true);
       plot.current?.focus({ preventScroll: true });
     } else if (current.value !== null) {
@@ -305,7 +339,7 @@ export function ScaleChart({
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) {
-      if (!armed && !pinned.current && e.pointerType === 'mouse') {
+      if (!armed && !pinned && e.pointerType === 'mouse') {
         const rect = e.currentTarget.getBoundingClientRect();
         if (rect.width) show(model.nearest(((e.clientX - rect.left) * 1000) / rect.width));
       }
@@ -320,14 +354,19 @@ export function ScaleChart({
     const next = model.nearest((d.pos * 1000) / d.span);
     if (next !== index) show(next);
   };
-  const delta = a?.value != null && current.value !== null ? difference(a.value, current.value) : null;
-  const broken = a && (current.value === null || model.runFor[i] !== model.runFor[origin]);
-  const active = index >= 0;
+  const startIdx = a ? Math.min(origin, i) : -1;
+  const endIdx = a ? Math.max(origin, i) : -1;
+  const startPt = startIdx >= 0 ? points[startIdx] : undefined;
+  const endPt = endIdx >= 0 ? points[endIdx] : undefined;
+  const delta = startPt?.value != null && endPt?.value != null ? difference(startPt.value, endPt.value) : null;
+  const broken = Boolean(a && (startPt?.value == null || endPt?.value == null || model.runFor[startIdx] !== model.runFor[endIdx]));
   const left = percent(x(i));
   const side = top === null || signal === null || top === signal ? '' : top < signal ? 'app-gain' : 'app-down';
-  const bar = model.activity.some((p) => p.amount !== null);
+  const activityPath = model.activity.map((r) => (r.amount === null ? '' : 'M' + n3(r.x) + ' 22v-' + n3(r.height))).join('');
+  const bar = activityPath.length > 0;
   const marks = model.flat ? [high] : [high, low];
   const selection = a ? { left: percent(Math.min(x(i), x(origin))), width: percent(Math.abs(x(i) - x(origin))) } : undefined;
+  const effectivePower = active ? power : 1;
   return (
     <div
       className="app-scale"
@@ -386,7 +425,7 @@ export function ScaleChart({
           }
         }}
         onPointerLeave={() => {
-          if (!armed && !pinned.current) clear();
+          if (!armed && !pinned) clear();
         }}
         onLostPointerCapture={() => {
           if (drag.current) clear();
@@ -407,9 +446,9 @@ export function ScaleChart({
             />
           </>
         )}
-        {power > 1 && (
+        {effectivePower > 1 && (
           <div className="app-scale__zoom" aria-hidden="true">
-            <b>{power}×</b>
+            <b>{effectivePower}×</b>
             {[-2, -1, 0, 1, 2].map((d) => (
               <span key={d}>{points[i + d]?.tick ?? points[i + d]?.at}</span>
             ))}
@@ -430,17 +469,7 @@ export function ScaleChart({
       {bar && (
         <>
           <svg className="app-scale__activity" viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true">
-            {model.activity.map((r) =>
-              r.amount === null ? null : (
-                <path
-                  key={r.to}
-                  d={'M' + r.x + ' 22v-' + r.height}
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ),
-            )}
+            <path d={activityPath} stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
           </svg>
           <span className="app-scale__unit">{words.activity}</span>
         </>
@@ -483,13 +512,13 @@ export function ScaleChart({
           role="status"
           data-at={current.time === undefined || !Number.isFinite(current.time) ? undefined : new Date(current.time).toISOString()}
         >
-          {a && (
+          {startPt && (
             <span>
-              {words.start} · {text(a)} · {a.at}
+              {words.start} · {describe(startPt)}
             </span>
           )}
           <strong>
-            {a ? words.end : words.reading} · {value}
+            {endPt ? words.end : words.reading} · {describe(endPt ?? current)}
           </strong>
           {current.volume !== undefined && volume && (
             <span>

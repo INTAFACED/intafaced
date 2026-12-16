@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
+import { HistoryChart } from '../../../shared/HistoryChart';
 import { ChangeInValueCard, ValueOverTimeCard, type ValueTime } from './pnl/ValueOverTime';
 import { valueLine, type BankValueBridge } from './value-time-model';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const bridge: BankValueBridge = {
   openingUsd: '0',
@@ -70,4 +75,84 @@ it('keeps missing observations separate from zero and removes chart data and bri
   const hidden = draw(['0', '1000', '800'], bridge, true);
   expect(hidden.querySelector('.app-scale, [data-usd], [data-value-point], [role="slider"]')).toBeNull();
   expect(hidden.textContent).not.toMatch(/1,?000|800/);
+});
+
+// Catches: flat loss painted green, reverse caliper inverting sign, or stale cursor/anchor substituting newest on arrival rolloff.
+it('renders flat signed P&L without false wash, orders reverse caliper chronologically, and drops expired cursor on rolloff', () => {
+  const flatLoss = document.createElement('div');
+  flatLoss.innerHTML = renderToStaticMarkup(
+    <HistoryChart
+      kind="pnl"
+      label="Flat loss"
+      points={[
+        { time: 1_700_000_000_000, at: 'T0', value: '-500' },
+        { time: 1_700_003_600_000, at: 'T1', value: '-500' },
+      ]}
+    />,
+  );
+  expect(flatLoss.querySelector('.app-scale__wedge.app-down')).not.toBeNull();
+  expect(flatLoss.querySelector('[stroke-dasharray="3 4"]')).toBeNull();
+  expect(flatLoss.querySelector('use[clip-path]')).toBeNull();
+
+  const flatGain = document.createElement('div');
+  flatGain.innerHTML = renderToStaticMarkup(
+    <HistoryChart
+      kind="pnl"
+      label="Flat gain"
+      points={[
+        { time: 1_700_000_000_000, at: 'T0', value: '500.25' },
+        { time: 1_700_003_600_000, at: 'T1', value: '500.25' },
+      ]}
+    />,
+  );
+  expect(flatGain.querySelector('.app-scale__wedge.app-gain')).not.toBeNull();
+  expect(flatGain.querySelector('.app-scale__values span')?.textContent).toBe('+$500.25');
+
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const pts = [
+    { time: 1_700_000_000_000, at: 'T0', value: '100' },
+    { time: 1_700_003_600_000, at: 'T1', value: '200' },
+    { time: 1_700_007_200_000, at: 'T2', value: '350' },
+  ];
+  try {
+    act(() => root.render(<HistoryChart kind="pnl" label="P&L" points={pts} />));
+    const slider = host.querySelector<HTMLElement>('[role="slider"]')!;
+    act(() => {
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    });
+    act(() => {
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    act(() => {
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    });
+    const readout = host.querySelector('.app-scale__readout')!;
+    expect(readout.textContent).toContain('Start · +$100.00 T0');
+    expect(readout.textContent).toContain('End · +$350.00 T2');
+    expect(readout.textContent).toContain('+$250.00');
+    expect(readout.getAttribute('data-at')).toBe(new Date(1_700_000_000_000).toISOString());
+
+    act(() => root.render(<HistoryChart kind="pnl" label="P&L" points={[...pts, { time: 1_700_010_800_000, at: 'T3', value: '400' }]} />));
+    expect(host.querySelector('.app-scale__readout')?.getAttribute('data-at')).toBe(new Date(1_700_000_000_000).toISOString());
+
+    act(() =>
+      root.render(
+        <HistoryChart
+          kind="pnl"
+          label="P&L"
+          points={[
+            { time: 1_700_003_600_000, at: 'T1', value: '200' },
+            { time: 1_700_007_200_000, at: 'T2', value: '350' },
+            { time: 1_700_010_800_000, at: 'T3', value: '400' },
+          ]}
+        />,
+      ),
+    );
+    expect(host.querySelector('.app-scale__readout')).toBeNull();
+    expect(host.querySelector('.app-scale__caliper')).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
 });

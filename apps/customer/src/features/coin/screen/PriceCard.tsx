@@ -131,6 +131,7 @@ export function PriceCard({
   market,
   symbol,
   quote,
+  tickSize,
   perpetual,
   keys,
 }: {
@@ -139,6 +140,7 @@ export function PriceCard({
   market: ReactNode;
   symbol: string;
   quote: string;
+  tickSize?: string | null;
   perpetual: boolean;
   keys: ReactNode;
 }) {
@@ -157,30 +159,39 @@ export function PriceCard({
   }
 
   const list = candles.status === 'ready' ? candles.data : null;
-  const scrub = scrubAt === null ? null : list?.find((c) => c.t === scrubAt && !c.filled);
+  const scrub = scrubAt === null ? null : (list?.find((c) => c.t === scrubAt) ?? null);
+  if (scrubAt !== null && list && !scrub) setScrubAt(null);
   const candlesUnread = candles.status === 'loading' || candles.status === 'error' || candles.status === 'refused';
   const live = ticker.status === 'ready' ? ticker.data.last : null;
   const tickerRow = ticker.status === 'ready' ? ticker.data : null;
-  const liveMove: Move | null = useMemo(
-    () => (list ? moveSince(list, live) : range.id === '1D' && candlesUnread ? tickerMove(tickerRow) : null),
-    [list, live, range.id, tickerRow, candlesUnread],
+  const firstFilled = Boolean(list?.[0]?.filled);
+  const tickerFallback = range.id === '1D' && (candlesUnread || firstFilled) ? tickerMove(tickerRow) : null;
+  const liveFromList = useMemo(() => (list ? moveSince(list, live) : null), [list, live]);
+  const liveMove: Move | null = liveFromList ?? tickerFallback;
+  const usedTickerFallback = liveFromList === null && tickerFallback !== null;
+  const move: Move | null = useMemo(
+    () => (scrub ? (scrub.filled || !list ? null : moveSince(list, scrub.c)) : liveMove),
+    [list, scrub, liveMove],
   );
-  const move: Move | null = useMemo(() => (scrub && list ? moveSince(list, scrub.c) : liveMove), [list, scrub, liveMove]);
 
-  const tickerSince = fallbackSince(candlesUnread, range.id, tickerRow, Date.now());
+  const tickerSince = fallbackSince(candlesUnread || (firstFilled && usedTickerFallback), range.id, tickerRow, Date.now());
   const step = stepOf(interval);
   const suffix = scrub
     ? dayAndTime(scrub.t, timeZone)
-    : list && startsLate(list, step, step * limit, Date.now())
-      ? t('Since {time}', {
-          time: dayAndTime(
-            Math.max(list[0]!.t, ticker.status === 'ready' ? (partialWindowStart(ticker.data, Date.now()) ?? 0) : 0),
-            timeZone,
-          ),
-        })
-      : tickerSince !== null
+    : usedTickerFallback
+      ? tickerSince !== null
         ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
-        : t(RANGE_SUFFIX[rangeId]);
+        : t(RANGE_SUFFIX[rangeId])
+      : list && startsLate(list, step, step * limit, Date.now())
+        ? t('Since {time}', {
+            time: dayAndTime(
+              Math.max(list[0]!.t, ticker.status === 'ready' ? (partialWindowStart(ticker.data, Date.now()) ?? 0) : 0),
+              timeZone,
+            ),
+          })
+        : tickerSince !== null
+          ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
+          : t(RANGE_SUFFIX[rangeId]);
 
   return (
     <HeroBalance testId="coin-price-card" chartClass="coin-hero" label={t('{name} price', { name: name ?? asset })}>
@@ -193,7 +204,11 @@ export function PriceCard({
             <span className="coin-said" data-sr-only="" data-testid="price-label">
               {scrub ? t('Closing price') : perpetual ? t('Mark price') : t('Last trade price')}
             </span>
-            {scrub ? <Price value={scrub.c} unit={quote} testId="scrub-price" /> : <Price value={live} unit={quote} />}
+            {scrub ? (
+              <Price value={scrub.filled ? null : scrub.c} unit={quote} testId="scrub-price" />
+            ) : (
+              <Price value={live} unit={quote} />
+            )}
             <Change move={move} suffix={suffix} />
           </>
         ) : (
@@ -218,6 +233,7 @@ export function PriceCard({
         <ChartBody
           interval={interval}
           quote={quote}
+          tickSize={tickSize}
           asset={asset}
           candles={candles}
           range={rangeId}
@@ -261,6 +277,7 @@ function TickerProblem({ ticker }: { ticker: Loadable<TickerRow> }) {
 function ChartBody({
   interval,
   quote,
+  tickSize,
   asset,
   candles,
   range,
@@ -268,6 +285,7 @@ function ChartBody({
 }: {
   asset: string;
   quote: string;
+  tickSize?: string | null;
   interval: RangeSpec['interval'];
   candles: Loadable<Candle[]>;
   range: RangeSpec['id'];
@@ -294,6 +312,7 @@ function ChartBody({
       interval={interval}
       asset={asset}
       quote={quote}
+      tickSize={tickSize}
       candles={candles.data}
       range={range}
       timeZone={timeZone}

@@ -8,6 +8,7 @@ export interface CoinChartProps {
   interval?: RangeSpec['interval'];
   asset?: string;
   quote?: string;
+  tickSize?: string | null;
   candles: readonly Candle[];
   range: RangeSpec['id'];
   timeZone: Zone;
@@ -15,7 +16,7 @@ export interface CoinChartProps {
   onScrub: (candle: Candle | null) => void;
 }
 
-export function CoinChart({ interval: actual, candles, asset, quote, range, timeZone, label, onScrub }: CoinChartProps) {
+export function CoinChart({ interval: actual, candles, asset, quote, tickSize, range, timeZone, label, onScrub }: CoinChartProps) {
   const interval = actual ?? rangeById(range).interval;
   const points = useMemo(
     () =>
@@ -41,6 +42,7 @@ export function CoinChart({ interval: actual, candles, asset, quote, range, time
           label={label}
           asset={asset}
           quote={quote}
+          tickSize={tickSize}
           onScrub={(p) => onScrub(p?.time !== undefined ? (byTime.get(p.time) ?? null) : null)}
         />
       </div>

@@ -4,6 +4,7 @@
   grid-template-columns: minmax(0, 1fr) clamp(9ch, 24%, 14ch);
   align-items: center;
   column-gap: var(--app-sp-4);
+  padding-block-start: var(--app-sp-2);
   font: var(--app-t-label)/1.4 var(--app-font-mono);
   font-variant-numeric: tabular-nums;
   direction: ltr;
