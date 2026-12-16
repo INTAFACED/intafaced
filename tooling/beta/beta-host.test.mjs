@@ -451,6 +451,20 @@ test('reserved names never reach a service, so they pass; a real host that only 
   assert.deepEqual(found, []);
 });
 
+test('beta declines local host receipts and sample Help and developer policies even with local overrides', () => {
+  const keys = [
+    'LOCAL_STACK_HOSTS',
+    'LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS',
+    'LOCAL_STACK_SUPPORT_MULE_POLICY',
+    'LOCAL_STACK_TRADE_DEVELOPER_HOSTS',
+    'LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE',
+    'LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS',
+    'LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY',
+  ];
+  const settings = stackEnv(betaPaths('/home/x'), Object.fromEntries(keys.map((key) => [key, 'on'])));
+  for (const key of keys) assert.equal(settings[key], 'off', key);
+});
+
 test("the beta's Customer build shows only rooms finished in Volt; the switch is the beta's alone", () => {
   assert.equal(stackEnv(betaPaths('/home/x'), {}).INTAFACED_BETA_VOLT_ONLY, '1');
   assert.equal(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_USER_VENUE, 'hl-testnet');
