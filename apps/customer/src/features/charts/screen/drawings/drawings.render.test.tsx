@@ -172,4 +172,15 @@ describe('drawings on the workbench chart', () => {
     await clickChart(fake.handlers, 105, threePixelsAboveTheClose, 'mouse');
     expect(api?.drawings[0]!.points[0]!.price).toBe('100.50');
   });
+
+  // Catches: a horizontal line drawn with no price on the price axis; a trader marking support cannot read the level to set a
+  // limit order, and the canvas stroke alone passes every other check.
+  it('shows a placed horizontal line price on the price axis at the line (#16075)', async () => {
+    const fake = fakeHost();
+    await mount(fake.host, baseOptions());
+    await press('Horizontal line');
+    await clickChart(fake.handlers, 105, 196, 'mouse');
+    const primitive = fake.attach.mock.calls[0]![0] as { priceAxisViews?(): Array<{ text(): string; coordinate(): number }> };
+    expect((primitive.priceAxisViews?.() ?? []).map((label) => [label.text(), label.coordinate()])).toEqual([['102.00', 196]]);
+  });
 });
