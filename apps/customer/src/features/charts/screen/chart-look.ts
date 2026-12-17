@@ -54,6 +54,7 @@ export interface ChartLook {
   orderKinds: Record<OrderKind, boolean>;
   openPositions: boolean;
   optionOrders: boolean;
+  optionPositions: boolean;
   pnlUnit: PnlUnit;
   stackLabels: boolean;
   candleBody: boolean;
@@ -88,6 +89,7 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   orderKinds: { market: true, limit: true, stopMarket: true, stopLimit: true, trailingStop: true },
   openPositions: true,
   optionOrders: true,
+  optionPositions: true,
   pnlUnit: 'amount',
   stackLabels: true,
   candleBody: true,

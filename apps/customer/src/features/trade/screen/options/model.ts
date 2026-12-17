@@ -321,3 +321,22 @@ export function timeLeft(expiryIso: string | null | undefined, nowMs: number): s
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${Math.max(1, minutes)}m`;
 }
+
+export interface PaperUse {
+  buyingPower: string;
+  use: string;
+  after: string;
+  total: string;
+  short: boolean;
+}
+
+export function paperUse(input: { buyingPower: string; side: Side; price: string; size: string; contractSize: string }): PaperUse | null {
+  const price = dec(input.price.trim());
+  const size = positive(input.size);
+  const contractSize = positive(input.contractSize);
+  const power = dec(input.buyingPower);
+  if (price === null || price < ZERO || size === null || contractSize === null || power === null) return null;
+  const total = times(price, times(size, contractSize));
+  const use = input.side === 'buy' ? total : ZERO;
+  return { buyingPower: str(power), use: str(use), after: str(sub(power, use)), total: str(total), short: use > power };
+}

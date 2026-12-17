@@ -208,10 +208,14 @@ export function useFeeToken(): Loadable<FeeToken> {
   );
 }
 
+export const PAPER_ACCOUNT_KEY = 'paper-options-account';
+export const PAPER_POSITIONS_KEY = 'paper-options-positions';
+
 export function useRefreshPrivate(): () => void {
   const env = useDataEnv();
   return useCallback(() => {
     if (!env.userId) return;
-    for (const key of ['desk-open', 'desk-closed', 'desk-fills', 'balance']) env.poller.refresh(`${key}:${env.userId}`);
+    for (const key of ['desk-open', 'desk-closed', 'desk-fills', 'balance', PAPER_ACCOUNT_KEY, PAPER_POSITIONS_KEY])
+      env.poller.refresh(`${key}:${env.userId}`);
   }, [env]);
 }
