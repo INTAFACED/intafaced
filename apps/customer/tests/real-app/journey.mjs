@@ -195,8 +195,9 @@ async function readCoverage(page, { last = false } = {}) {
       if (ran.startsWith('its script did not stop')) {
         ran += `; ${await processesOf(page, before)}`;
         ran += `; ${await sidesAnswering(() => page.context().newCDPSession(page)).catch((e) => `a new session not opened: ${e.message}`)}`;
-        // Each process's main-thread stack names what its kernel wait (futex_do_wait) waits on.
-        if (before.list) ran += `; ${await stacksWhileStuck(before.list).catch((e) => `stacks not read: ${e.message}`)}`;
+        // Each process's stacks name what its kernel wait (futex_do_wait) waits on, in this Chromium's own offsets.
+        if (before.list)
+          ran += `; Chromium ${page.context().browser()?.version()}; ${await stacksWhileStuck(before.list).catch((e) => `stacks not read: ${e.message}`)}`;
       }
       console.error(`${path.basename(reachFile ?? '')}: a page froze; ${ran}`);
       if (!last) await page.close().catch(() => {});
