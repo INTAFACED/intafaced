@@ -1,13 +1,13 @@
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  framesInWords,
   processSample,
   processesWhileStuck,
   ranWhileStuck,
   sidesAnswering,
   stacksWhileStuck,
   takeCoverage,
+  threadsInWords,
 } from './coverage-read.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
@@ -138,8 +138,14 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     );
     if (!stacks.startsWith('stacks not read')) {
       expect(stacks).toMatch(/^stacks: renderer \d+ main: \S/);
-      expect(stacks).toMatch(/renderer \d+ main: [^;]*(futex|syscall|pthread_cond|epoll|poll)[^;]* libc\.so\.6/);
-      expect(stacks).toMatch(/renderer \d+ main: [^;]*< [^;]*\+0x[0-9a-f]+/);
+      // The blocked main thread's callers, through Chromium to the process's start: `bt` alone read one Chromium frame.
+      const blocked = stacks.split(/; (?=renderer )/).map((words) => words.split(' | ')[0]);
+      expect(
+        blocked.some((main) => /pthread_cond_wait[^<]*( < chrome[\w-]*\+0x[0-9a-f]+| < 0x[0-9a-f]+){12,} < libc\.so\.6\+/.test(main)),
+      ).toBe(true);
+      // The threads that could wake it are read too.
+      expect(stacks).toMatch(/ \| [^;]*Compositor[^:]*: [^;|]*chrome/);
+      expect(stacks).toMatch(/ \| [^;]*Chrome_ChildIOT[^:]*: [^;|]*chrome/);
     } else console.warn(stacks);
     await context.close();
     server.close();
@@ -193,42 +199,33 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     expect(Date.now() - started).toBeLessThan(2_000);
   });
 
-  // Catches: a freeze line whose stripped Chromium frames lose their library and offset, so the stack can't be
-  // symbolized afterwards; only gdb's real output shape shows it, which no type, lint or other test reads.
-  it("a frozen process: gdb's backtrace names each frame's function and its library and offset", () => {
-    const maps = [
-      '7f0000000000-7f0000100000 r--p 00000000 08:01 11 /usr/lib/x86_64-linux-gnu/libc.so.6',
-      '7f0000100000-7f0000200000 r-xp 00028000 08:01 11 /usr/lib/x86_64-linux-gnu/libc.so.6',
-      '555500000000-555510000000 r-xp 01000000 08:01 12 /ms-playwright/chromium-1/chrome-linux/chrome',
-      '7ffd00000000-7ffd00100000 rw-p 00000000 00:00 0 [stack]',
-    ].join('\n');
-    const bt = [
+  // Catches: a freeze line that drops the threads beside the main one, or prints twenty idle pool threads one by one;
+  // only the printed line shows it, which no type, lint or other test reads.
+  it('a frozen process: its main thread first, and threads that share a stack named once', () => {
+    const line = (main, name, frames) => JSON.stringify({ main, name, frames });
+    const printed = [
       '[Thread debugging using libthread_db enabled]',
-      '#0  0x00007f0000100010 in __futex_abstimed_wait_common64 (...) at ./nptl/futex-internal.c:57',
-      '#1  0x00007f0000100020 in __GI___futex_abstimed_wait_cancelable64 (...) from /usr/lib/x86_64-linux-gnu/libc.so.6',
-      '#2  0x0000555500001234 in ?? ()',
-      '#3  0x00007ffe00000010 in ?? ()',
-      '#4  main (...) at main.c:3',
-      '#5  0x0000000000000000 in ?? ()',
-    ].join('\n');
-    expect(framesInWords(bt, maps)).toEqual([
-      '__futex_abstimed_wait_common64 libc.so.6+0x28010',
-      '__GI___futex_abstimed_wait_cancelable64 libc.so.6+0x28020',
-      'chrome+0x1001234',
-      '0x00007ffe00000010',
-      'main',
-    ]);
+      line(false, 'ThreadPoolForeg', ['futex libc.so.6+0x1', 'chrome+0x2']),
+      line(true, 'chrome', ['pthread_cond_wait libc.so.6+0x3', 'chrome+0x4', '0x5']),
+      line(false, 'Compositor', ['epoll_wait libc.so.6+0x6', 'chrome+0x7']),
+      line(false, 'ThreadPoolForeg', ['futex libc.so.6+0x1', 'chrome+0x2']),
+    ]
+      .join('\n')
+      .replaceAll('{"main":', '{"main": ');
+    expect(threadsInWords(printed)).toBe(
+      'main: pthread_cond_wait libc.so.6+0x3 < chrome+0x4 < 0x5 | ThreadPoolForeg x2: futex libc.so.6+0x1 < chrome+0x2 | Compositor: epoll_wait libc.so.6+0x6 < chrome+0x7',
+    );
+    expect(threadsInWords('gdb: no such process')).toBe('');
   });
 
   // Catches: gdb attached without root (Yama refuses a renderer that is not the test's child) or to the wrong pid, so
   // every freeze prints an empty stack; only the commands the read runs show it, which no type or lint sees.
-  it('stacks: each process main thread through gdb as root, and why not where no debugger attaches', async () => {
+  it('stacks: each process through gdb as root, and why not where no debugger attaches', async () => {
     const asked = [];
     const run = async (cmd, args) => {
       asked.push([cmd, ...args].join(' '));
-      const line = [cmd, ...args];
-      if (line.includes('cat')) return { code: 0, out: '555500000000-555510000000 r-xp 00000000 08:01 12 /x/chrome' };
-      if (line.includes('-p')) return { code: 0, out: `#0  0x0000555500000010 in ?? ()\n#1  0x0000555500000020 in ?? ()` };
+      if (args.includes('41')) return { code: 0, out: '{"main": true, "name": "chrome", "frames": ["chrome+0x10", "chrome+0x20"]}\n' };
+      if (args.includes('42')) return { code: 1, out: 'ptrace: No such process.' };
       return { code: 0, out: '' };
     };
     const words = await stacksWhileStuck(
@@ -240,10 +237,10 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     );
     expect(words).toBe(
       process.platform === 'linux'
-        ? 'stacks: renderer 41 main: chrome+0x10 < chrome+0x20; gpu 42 main: chrome+0x10 < chrome+0x20'
+        ? 'stacks: renderer 41 main: chrome+0x10 < chrome+0x20; gpu 42 not read (gdb exit 1)'
         : 'stacks not read: reads Linux processes',
     );
-    if (process.platform === 'linux') expect(asked.some((a) => /gdb -p 41 -batch .*-ex bt 16$/.test(a))).toBe(true);
+    if (process.platform === 'linux') expect(asked.some((a) => /gdb -p 41 -batch .*frozen-stacks\.py$/.test(a))).toBe(true);
     const refused = async (cmd) => ({ code: cmd === 'sudo' ? 1 : 127, out: '' });
     if (process.platform === 'linux' && process.getuid() !== 0) {
       expect(await stacksWhileStuck([{ id: 41, type: 'renderer' }], { run: refused })).toBe(
