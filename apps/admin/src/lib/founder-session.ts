@@ -206,6 +206,40 @@ export function assertAdminCsrf(request: Request, session: FounderSession): void
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new AdminSessionError('admin.session_csrf', 403);
 }
 
+export const AUTHORITY_RETRY_BUDGET_MS = 15_000;
+const AUTHORITY_RETRY_MAX_WAIT_MS = 2_000;
+const AUTHORITY_MAX_ATTEMPTS = 8;
+
+function authorityRetryWait(method: 'GET' | 'POST', response: Response, body: unknown): number | null {
+  if (method !== 'GET' || response.status !== 503 || upstreamCodeOf(body) !== 'edge.authority_unavailable') return null;
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds * 1000, AUTHORITY_RETRY_MAX_WAIT_MS) : 1000;
+}
+
+async function founderEdgeAttempt(url: string, init: RequestInit): Promise<{ response: Response; body: unknown }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new AdminSessionError('admin.upstream_unavailable', 503));
+      controller.abort();
+    }, 5000);
+  });
+  try {
+    return await Promise.race([
+      (async () => {
+        const upstream = await fetch(url, { ...init, signal: controller.signal });
+        return { response: upstream, body: (await upstream.json().catch(() => null)) as unknown };
+      })(),
+      deadline,
+    ]);
+  } catch {
+    throw new AdminSessionError('admin.upstream_unavailable', 503);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export async function founderEdgeCall(
   config: AdminSessionConfig,
   module: 'identity' | 'ops' | 'trade' | 'pay',
@@ -216,42 +250,26 @@ export async function founderEdgeCall(
   signIn?: { userAgent: string | null },
 ): Promise<unknown> {
   const query = method === 'GET' ? `?input=${encodeURIComponent(JSON.stringify(input ?? {}))}` : '';
-  let response: Response;
-  let body: unknown;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const controller = new AbortController();
-  const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      reject(new AdminSessionError('admin.upstream_unavailable', 503));
-      controller.abort();
-    }, 5000);
-  });
-  try {
-    const result = await Promise.race([
-      (async () => {
-        const upstream = await fetch(`${config.edgeUrl}/api/${module}/trpc/${procedure}${query}`, {
-          method,
-          headers: {
-            accept: 'application/json',
-            ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
-            ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
-            ...(signIn?.userAgent ? { 'user-agent': signIn.userAgent.slice(0, 512) } : {}),
-          },
-          ...(method === 'POST' ? { body: JSON.stringify(input ?? {}) } : {}),
-          cache: 'no-store',
-          redirect: 'error',
-          signal: controller.signal,
-        });
-        return { response: upstream, body: (await upstream.json().catch(() => null)) as unknown };
-      })(),
-      deadline,
-    ]);
-    response = result.response;
-    body = result.body;
-  } catch {
-    throw new AdminSessionError('admin.upstream_unavailable', 503);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
+  const url = `${config.edgeUrl}/api/${module}/trpc/${procedure}${query}`;
+  const init: RequestInit = {
+    method,
+    headers: {
+      accept: 'application/json',
+      ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+      ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+      ...(signIn?.userAgent ? { 'user-agent': signIn.userAgent.slice(0, 512) } : {}),
+    },
+    ...(method === 'POST' ? { body: JSON.stringify(input ?? {}) } : {}),
+    cache: 'no-store',
+    redirect: 'error',
+  };
+  const started = Date.now();
+  let { response, body } = await founderEdgeAttempt(url, init);
+  for (let attempt = 1; attempt < AUTHORITY_MAX_ATTEMPTS; attempt += 1) {
+    const wait = authorityRetryWait(method, response, body);
+    if (wait === null || Date.now() + wait - started >= AUTHORITY_RETRY_BUDGET_MS) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    ({ response, body } = await founderEdgeAttempt(url, init));
   }
   if (!response.ok)
     throw new AdminSessionError(
