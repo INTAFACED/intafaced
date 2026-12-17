@@ -10,6 +10,34 @@ describe('one number part', () => {
     expect(num.moneyChange('-0.001', '-0.1234')).toBe('−<$0.01 (−12.34%)');
     expect(['1234.5', '0.004', '0'].map((v) => num.cents(v))).toEqual(['1,234.50', '<0.01', '0.00']);
     expect(num.money(null)).toBe('—');
+    expect(['0.61725', '0.000001', '-0.000001', '0.5', '0', '1.205', null].map(num.holdingUsd)).toEqual([
+      '$0.6173',
+      '<$0.0001',
+      '−<$0.0001',
+      '$0.50',
+      '$0.00',
+      '$1.21',
+      '—',
+    ]);
+  });
+
+  // Catches: the Money table rounding a balance up or displaying a tiny nonzero balance as zero.
+  it('shows eight places at most for holdings unless that would erase the holding', () => {
+    expect(['836.965650565', '58.72', '13.095918', '0.000000000000000001', '0', null].map(num.holdingAmount)).toEqual([
+      '836.96565056',
+      '58.72',
+      '13.095918',
+      '0.000000000000000001',
+      '0',
+      '—',
+    ]);
+    expect(num.exact('836.965650565')).toBe('836.965650565');
+  });
+
+  // Catches: dropping the minus sign when a price falls by less than half the displayed tick.
+  it('keeps the sign on a nonzero price below the display tick', () => {
+    const tick = { tickSize: '0.01' };
+    expect(['-0.0001', '0', '0.0001'].map((v) => num.marketPrice(tick, v))).toEqual(['−0.0001', '0.00', '0.0001']);
   });
 
   // Catches: a cheap coin priced in cents, so $0.00001234 reads $0.00 and its price looks like nothing, or a day's traded value

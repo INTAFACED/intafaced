@@ -142,7 +142,7 @@ function EntryRow({
               </span>
               <span className="app-only-p"> · {when.time}</span>
               {entry.also ? <span className="app-only-p app-num"> · {hidden ? '••••' : entry.also}</span> : null}
-              {entry.detail ? <span className="app-only-l"> · {hidden && entry.also ? '••••' : entry.detail}</span> : null}
+              {entry.detail ? <span className="app-only-l"> · {hidden ? '••••' : entry.detail}</span> : null}
             </span>
           </span>
         </span>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { betaRooms } from '../../../../app/beta-volt';
 import { consumeMenuSpotNavigation, defaultDeskPair } from '../../../../app/navigation';
 import { useResource } from '../../../../shared/resource';
 import { useWhenSet } from '../../../../shared/outside';
@@ -101,7 +102,7 @@ export function VenueSpotGate({
         ? { status: 'failed', code: r.failure.code }
         : { status: 'loading' },
   );
-  if (choice === 'today') return <>{fallback}</>;
+  if (choice === 'today') return betaRooms() ? <MissingSpotMarket /> : <>{fallback}</>;
   if (choice === 'verify' && mode.status.available)
     return (
       <VenueFrame mode={mode}>
@@ -161,5 +162,26 @@ export function VenueSpotGate({
         </DeskShell>
       </SpotDeskSession>
     </VenueFrame>
+  );
+}
+
+export function MissingSpotMarket() {
+  const { t } = deskCopy.useCopy();
+  return (
+    <div data-testid="if-desk">
+      <DeskTemplate
+        title={t('Spot desk')}
+        mode="pro"
+        state={{
+          kind: 'empty',
+          title: t('Market not found title'),
+          body: t('Market not found body'),
+          action: { label: t('See all markets'), href: '/trade' },
+        }}
+        instrument={undefined}
+        chart={undefined}
+        ticket={undefined}
+      />
+    </div>
   );
 }

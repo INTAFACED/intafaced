@@ -1,5 +1,5 @@
 import { groupActivity, type ActivityGroup } from './activity-view';
-import type { ActivityItem } from './deps';
+import type { ActivityItem } from '../../../data/activity';
 
 export function idFromPath(raw: string): string {
   try {

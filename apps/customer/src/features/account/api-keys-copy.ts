@@ -25,8 +25,9 @@ const messages = {
   capFull: 'This account holds as many keys as it may. Revoke one to make another.',
   empty: 'You have no API keys.',
   appsTitle: 'Connected apps',
-  appsEmpty:
-    'No connected apps. This platform gives no outside app access to an account, so there is none to remove. Your own programs use the API keys on this page.',
+  appsEmpty: 'No connected apps.',
+  outsideApps: 'This platform gives no outside app access to an account, so there is none to remove.',
+  ownPrograms: 'Your own programs use API keys.',
   loading: 'Reading your keys',
   colName: 'Name',
   colPrefix: 'Prefix',
@@ -320,6 +321,8 @@ const messages = {
 
 const written = {
   es: {
+    outsideApps: 'Ninguna aplicación externa tiene acceso a tu cuenta. No hay permisos que revocar.',
+    ownPrograms: 'Tus programas usan claves de API.',
     colCanDo: 'Qué puede hacer',
     colKey: 'Clave',
     rotate: 'Rotar',
@@ -429,6 +432,8 @@ const written = {
       'Inicia sesión en este dispositivo. Una clave de API o una subcuenta no puede cambiar claves.',
   },
   fr: {
+    outsideApps: 'Aucune application externe n’a accès à votre compte. Il n’y a donc aucune autorisation à révoquer.',
+    ownPrograms: 'Vos programmes utilisent des clés API.',
     colCanDo: 'Peut faire',
     colKey: 'Clé',
     rotate: 'Renouveler',

@@ -3,14 +3,15 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarketRow, TickerRow } from './deps';
 
+import { currentPreferences, savePreferences } from '../../../shared/preferences';
 import { TestSessionProvider } from '../../session';
 import { TestResourceProvider } from '../../../shared/resource';
 
-const shown = vi.hoisted(() => ({ catalogue: {} as unknown }));
+const shown = vi.hoisted(() => ({ catalogue: {} as unknown, empty: false }));
 vi.mock('./deps', async (original) => ({
   ...(await original<typeof import('./deps')>()),
   useMarketCatalogue: () => shown.catalogue,
-  useHomePortfolio: () => ({ status: 'loading' }),
+  useHomePortfolio: () => ({ status: shown.empty ? 'empty' : 'loading' }),
   useActivity: () => ({ status: 'loading' }),
   useSparklines: () => ({ status: 'empty' }),
   useVenueSparklines: () => ({ status: 'empty' }),
@@ -83,6 +84,27 @@ describe("Home's What's moving, the drawn list in place of Popular, with the ven
     vi.useRealTimers();
   });
 
+  // Catches: an empty balance still identifiable from the onboarding layout while masked.
+  it('keeps empty-account instructions and layout out of masked Home and restores them on reveal', () => {
+    const { hideBalances } = currentPreferences();
+    shown.empty = true;
+    try {
+      savePreferences({ hideBalances: true });
+      const masked = renderHome();
+      expect(masked).toContain('data-hidden="true"');
+      expect(masked).not.toMatch(/data-new=|Nothing here yet|Shows here after your first trade/);
+      expect(masked).toContain('data-testid="home-actions" data-count="4"');
+      savePreferences({ hideBalances: false });
+      const visible = renderHome();
+      expect(visible).toContain('data-new="true"');
+      expect(visible).toContain('Nothing here yet');
+      expect(visible).toContain('data-testid="home-actions" data-count="2"');
+    } finally {
+      shown.empty = false;
+      savePreferences({ hideBalances });
+    }
+  });
+
   // Catches: Home listing a faller among Gainers, or a coin twice because its spot market and perpetual share a name. Every row is a valid market, so types and lint miss it.
   it('lists the risers, perpetuals included, each once and opening where it trades, and no market that fell', () => {
     expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/coin/PURR']);
@@ -113,7 +135,7 @@ describe("Home's boot frame (intafaced issue 12858)", () => {
       const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
       expect(home).toMatch(scope);
       expect(frame).toMatch(scope);
-      expect(columns(home)).toContain('app-c8 app-stack app-stack--col');
+      expect(columns(home)).toEqual(['app-c12 app-stack', 'app-c7 app-stack app-stack--col', 'app-c5 app-stack app-stack--col']);
       expect(columns(frame)).toEqual(columns(home));
     } finally {
       vi.useRealTimers();

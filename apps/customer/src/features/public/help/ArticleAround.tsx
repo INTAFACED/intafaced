@@ -67,6 +67,7 @@ function InTopic({ read, locale }: { read: Resource<ArticleTopic>; locale: UiLoc
   const articles = shown.slice(0, IN_TOPIC);
   return (
     <Panel
+      surface="ledger"
       title={t('topic', { topic: topic.name })}
       count={String(count)}
       action={<PanelLink href={helpCategoryHref(topic.id)}>{t('topicAll')}</PanelLink>}
@@ -99,7 +100,7 @@ function Stuck({ title }: { title: string | null }) {
   ).resource;
   const open = mine.status === 'ready' ? mine.data.filter((row) => customerStatus(row) !== 'solved').length : null;
   return (
-    <Panel title={t('stuck')} testId="help-article-stuck">
+    <Panel surface="ledger" title={t('stuck')} testId="help-article-stuck">
       <Rows>
         <li>
           <Row
@@ -150,7 +151,7 @@ function Popular({ current, locale }: { current: string | null; locale: UiLocale
   if (read.status === 'ready' && answers.length === 0) return null;
   return (
     <OnlyOn on="laptop">
-      <Panel title={t('popular')} testId="help-article-popular">
+      <Panel surface="ledger" title={t('popular')} testId="help-article-popular">
         {read.status === 'loading' ? (
           <Skel rows={POPULAR} label={t('reading')} />
         ) : read.status === 'failed' ? (

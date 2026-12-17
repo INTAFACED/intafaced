@@ -199,6 +199,7 @@ function CoinPage({
               market={marketWords}
               symbol={market.symbol}
               quote={perpetual ? market.quote : (quote ?? market.quote)}
+              tickSize={market.tickSize}
               perpetual={perpetual}
               keys={keys}
             />

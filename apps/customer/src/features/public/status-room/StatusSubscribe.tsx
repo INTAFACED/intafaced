@@ -70,7 +70,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
 
   const closed = policy !== null && (policy.challengeBits === null || !policy.rateLimitSet);
   return (
-    <Panel title={t('title')} headingId="status-subscribe" testId="status-subscribe" id="subscribe">
+    <Panel surface="ledger" title={t('title')} headingId="status-subscribe" testId="status-subscribe" id="subscribe">
       {policy === null && !policyFailed ? <Skel rows={1} label={t('policyLoading')} /> : null}
       {policyFailed ? (
         <Fail

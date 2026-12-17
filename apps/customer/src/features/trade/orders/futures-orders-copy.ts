@@ -107,7 +107,6 @@ const messages = {
   originRefLiquidation: 'Liquidation step {ref}',
   originRefReverse: 'Your reverse request {ref}',
   executionsHeading: 'Fills of this order',
-  executionsNone: 'Nothing has filled.',
   executionsFailed: 'The fills couldn’t be read.',
   executionsMore: 'This order has more fills than the newest {count} shown here.',
   executionLine: '{qty} at {price}',

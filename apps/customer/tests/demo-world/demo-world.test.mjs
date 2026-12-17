@@ -7,6 +7,8 @@ import { TRADE_OPTIONS_CATALOGUE } from '@intafaced/contracts/trade-options-proc
 import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
 import { listingSchema } from '../../src/features/trade/trade-api';
 import { DEMO_NOW, RECORDING, demoAnswer, recordedAnswer } from './index.mjs';
+import { demoChain } from './chain.mjs';
+import { DEMO_USDC, DEMO_WALLET } from './wallet.mjs';
 import * as demoWorld from './index.mjs';
 import { verificationStatus } from '../../src/features/account/verification-guards';
 import { owner } from '../../src/features/account/screen/account.fixtures.mjs';
@@ -14,6 +16,23 @@ import { owner } from '../../src/features/account/screen/account.fixtures.mjs';
 const read = (href) => demoAnswer(`http://x${href}`, 'GET', null, { signedIn: true, now: DEMO_NOW });
 
 describe('the demo world', () => {
+  // Catches: history excluding the USDC that the overview reads from the wallet.
+  it.each(['/home', '/money', '/money/move'])('keeps %s priced at the Home chart close', (room) => {
+    const home = (path) => demoAnswer('http://x/api/' + path, 'GET', null, { signedIn: true, room }).json;
+    const prices = home('v1/venue/tickers').value;
+    const baseline = demoAnswer('http://x/api/v1/venue/tickers', 'GET', null, { signedIn: true, room: '/home' }).json.value;
+    expect(prices['ETH-USDC'].last).toBe(baseline['ETH-USDC'].last);
+    const venue = home('v1/venue/balances').value.reduce(
+      (sum, row) => sum + Number(row.total) * (row.asset === 'PURR' ? Number(prices['PURR-USDC'].last) : 1),
+      0,
+    );
+    const chain = (method, params) => Number(BigInt(demoChain(method, params, { now: DEMO_NOW }).result));
+    const wallet =
+      (chain('eth_getBalance', [DEMO_WALLET]) / 1e18) * Number(prices['ETH-USDC'].last) + chain('eth_call', [{ to: DEMO_USDC }]) / 1e6;
+    const { points, bridge } = home('bank/trpc/portfolio.valueOverTime').result.data;
+    expect(points.at(-1).valueUsd).toBe((wallet + venue).toFixed(2));
+    expect(bridge.closingUsd).toBe(points.at(-1).valueUsd);
+  });
   it("tells one story of the person's verification: the level, the ladder's held level and the case history agree (#10995)", () => {
     const trpc = (procedure, input) =>
       read(`/api/identity/trpc/${procedure}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`)?.json

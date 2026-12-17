@@ -113,6 +113,26 @@ describe('header search: where a page lives and the Help group', () => {
     expect(dialogRoot().textContent).not.toContain('No results for');
   });
 
+  // Catches: a shortcut opening an unreachable Finder behind the native Buy or Convert dialog.
+  it('leaves search shortcuts to an open dialog, then restores them on close', async () => {
+    await mount();
+    const dialog = document.createElement('dialog');
+    host.append(dialog);
+    const shortcut = async (target: HTMLElement) => {
+      await act(
+        async () => void target.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true })),
+      );
+    };
+    dialog.showModal();
+    await shortcut(dialog);
+    expect(input()).toBeNull();
+    await press('/', dialog);
+    expect(input()).toBeNull();
+    dialog.close();
+    await shortcut(document.body);
+    await vi.waitFor(() => expect(input()).not.toBeNull());
+  });
+
   it('counts a submitted search that found nothing once, with no words or session in the call, and Enter opens Help', async () => {
     fetcher.mockImplementation(async (url: string) =>
       String(url).includes('/venue/market-states')

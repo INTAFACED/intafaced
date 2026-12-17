@@ -238,18 +238,6 @@
   font-size: var(--app-t-body);
   line-height: var(--app-lh-body);
 }
-.app-art__meta {
-  padding: var(--app-sp-3) var(--app-pad) 0;
-  display: flex;
-  align-items: center;
-  gap: var(--app-sp-3);
-  flex-wrap: wrap;
-  font-size: var(--app-t-label);
-  color: var(--app-text-2);
-}
-.app-art__meta p {
-  margin: 0;
-}
 .app-vote {
   display: grid;
   gap: var(--app-sp-3);
@@ -382,13 +370,13 @@
     max-inline-size: calc(var(--app-content-max) + var(--app-margin-laptop) * 2);
     margin: 0 auto;
   }
-  .app-c12 {
+  .app-cols > .app-c12 {
     grid-column: span 12;
   }
-  .app-c8 {
+  .app-cols > .app-c8 {
     grid-column: span 8;
   }
-  .app-c4 {
+  .app-cols > .app-c4 {
     grid-column: span 4;
   }
   .app-helphead {
@@ -472,9 +460,6 @@
   .app-article {
     padding: var(--app-sp-2) var(--app-sp-6) var(--app-sp-5);
     max-inline-size: var(--app-article-max);
-  }
-  .app-art__meta {
-    padding: var(--app-sp-3) var(--app-sp-6) 0;
   }
 }
 /* ── Get back in (get-back-in.html): the card in hand, its three-step track, and the dead link ── */
@@ -852,7 +837,6 @@ dialog.app-sheet.app-wi {
   border: 0;
   max-inline-size: none;
   overflow: hidden;
-  background: var(--app-e3);
   color: var(--app-text-1);
 }
 dialog.app-sheet.app-wi:not([open]) {
@@ -1205,9 +1189,6 @@ body:has(dialog.app-sheet.app-wi[open]) > #root {
   padding: var(--app-pad) var(--app-pad) 0;
   border-radius: var(--app-r-panel);
   background: var(--app-e3);
-}
-.app-wi__addr {
-  overflow-wrap: anywhere;
 }
 
 /* the second-step reset is still drawn by the older kit: its boxes take this sheet's field, or they vanish on it */

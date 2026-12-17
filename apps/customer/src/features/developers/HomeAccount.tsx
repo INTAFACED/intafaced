@@ -74,6 +74,7 @@ export function KeysPanel({ keys }: { keys: KeysRead }) {
   const signedOut = keys.kind === 'signed-out';
   return (
     <Panel
+      surface="ledger"
       title={t('keysTitle')}
       headingId="dev-home-keys"
       action={
@@ -185,6 +186,7 @@ export function StatusPanel({ signedIn }: { signedIn: boolean }) {
   const { t } = homeCopy.useCopy();
   return (
     <Panel
+      surface="ledger"
       title={t('statusTitle')}
       headingId="dev-home-status"
       action={

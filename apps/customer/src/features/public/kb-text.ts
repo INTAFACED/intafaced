@@ -2,11 +2,24 @@ import { supportKbParagraphs } from '@intafaced/contracts/support-kb-library';
 import { publishedCopy, publishedLanguageFor } from '../../shared/copy';
 import type { UiLocale } from '../../shared/i18n';
 
-type KbTextSource = { titleKey: string; bodyKey: string; title?: string; body?: string; language?: string };
+type KbTextSource = { id?: string; titleKey: string; bodyKey: string; title?: string; body?: string; language?: string };
+
+function publishedBody(id: string | undefined, body: string) {
+  if (id !== 'kb-test-money' && id !== 'kb-beta-guide') return body;
+  return body
+    .replace(/\bTEST USDC\b/g, 'testnet USDC')
+    .replace(/, cannot be sold or sent to a bank, and every screen that shows it says TEST\./, ' and cannot be sold or sent to a bank.');
+}
 
 export function kbArticleText(article: KbTextSource, locale?: UiLocale) {
   if (article.title && article.body)
-    return { title: article.title, body: article.body, titleLanguage: article.language, bodyLanguage: article.language, stored: true };
+    return {
+      title: article.title,
+      body: publishedBody(article.id, article.body),
+      titleLanguage: article.language,
+      bodyLanguage: article.language,
+      stored: true,
+    };
   return {
     title: publishedCopy(article.titleKey, locale),
     body: publishedCopy(article.bodyKey, locale),

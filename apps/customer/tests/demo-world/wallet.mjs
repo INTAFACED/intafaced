@@ -17,7 +17,7 @@ const ok = (data) => ({ status: 200, json: { result: { data } } });
 
 const trpc = {
   '/api/protocol/trpc/embeddedWallet.status': (at) => ({
-    provider: { id: 'test', displayName: 'TEST passkey provider', test: true, capabilities: { export: true, recovery: true } },
+    provider: { id: 'test', displayName: 'Demo passkey provider', test: true, capabilities: { export: true, recovery: true } },
     wallet: {
       address: DEMO_WALLET,
       providerWalletId: 'testw_demo',
@@ -100,7 +100,7 @@ const trpc = {
       id: GUID(750),
       assetId: 'USDC',
       kind: 'primary',
-      name: 'TEST spending account',
+      name: 'Demo spending account',
       goalTarget: null,
       lockedUntil: null,
       unlocksAt: null,
@@ -109,9 +109,9 @@ const trpc = {
       balance: '750',
       ledgerAccount: null,
       heldAt: {
-        label: 'TEST partner',
+        label: 'Demo partner',
         asOf: at(0),
-        figure: { state: 'known', source: 'TEST partner', amount: '750', asOf: at(0), staleAfterMs: 60_000, reason: null },
+        figure: { state: 'known', source: 'Demo partner', amount: '750', asOf: at(0), staleAfterMs: 60_000, reason: null },
       },
     },
   ],
@@ -120,7 +120,7 @@ const trpc = {
       id: GUID(4821),
       assetId: 'USDC',
       settlementAssetId: 'USDC',
-      issuer: 'TEST partner',
+      issuer: 'Demo partner',
       simulated: true,
       panTail: '4821',
       status: 'active',

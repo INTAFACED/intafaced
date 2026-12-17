@@ -1,6 +1,10 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type ComponentPropsWithRef, type ReactNode } from 'react';
 import { Field, FIELD_INPUT } from './field.js';
 import { Icon, type IconName } from './icon.js';
+
+export function SearchInput(props: Omit<ComponentPropsWithRef<'input'>, 'type'>) {
+  return <input type="text" autoComplete="off" spellCheck={false} enterKeyHint="search" {...props} className="app-search__input" />;
+}
 
 export function SearchBox({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (

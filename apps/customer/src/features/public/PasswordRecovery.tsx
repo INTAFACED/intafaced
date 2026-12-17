@@ -191,31 +191,19 @@ export function PasswordRecovery({ search = '' }: { search?: string } = {}) {
           <Panel title={t('otherWaysTitle')}>
             <Rows>
               <li>
-                <Row lead={<Icon name="passkey" small />} name={t('wayPasskey')} sub={t('wayPasskeySub')} onPress={signInSheet} chevron />
+                <Row lead={<Icon name="passkey" small />} name={t('wayPasskey')} onPress={signInSheet} chevron />
               </li>
               <li>
-                <Row lead={<Icon name="mail" small />} name={t('wayCode')} sub={t('wayCodeSub')} onPress={signInSheet} chevron />
+                <Row lead={<Icon name="mail" small />} name={t('wayCode')} onPress={signInSheet} chevron />
               </li>
               <li>
-                <Row
-                  lead={<Icon name="key" small />}
-                  name={t('waySecond')}
-                  sub={t('waySecondSub')}
-                  onPress={() => open('second-step')}
-                  chevron
-                />
+                <Row lead={<Icon name="key" small />} name={t('waySecond')} onPress={() => open('second-step')} chevron />
               </li>
               <li>
-                <Row lead={<Icon name="at" small />} name={t('wayHandle')} sub={t('wayHandleSub')} onPress={() => open('handle')} chevron />
+                <Row lead={<Icon name="at" small />} name={t('wayHandle')} onPress={() => open('handle')} chevron />
               </li>
               <li>
-                <Row
-                  lead={<Icon name="people" small />}
-                  name={t('waySupport')}
-                  sub={t('waySupportSub')}
-                  onPress={() => open('locked-out')}
-                  chevron
-                />
+                <Row lead={<Icon name="people" small />} name={t('waySupport')} onPress={() => open('locked-out')} chevron />
               </li>
             </Rows>
           </Panel>
@@ -231,13 +219,7 @@ export function PasswordRecovery({ search = '' }: { search?: string } = {}) {
                 />
               </li>
               <li>
-                <Row
-                  lead={<Icon name="shield" small />}
-                  name={t('official')}
-                  sub={t('officialSub')}
-                  href="/help/official-channels"
-                  chevron
-                />
+                <Row lead={<Icon name="shield" small />} name={t('official')} href="/help/official-channels" chevron />
               </li>
             </Rows>
           </Panel>

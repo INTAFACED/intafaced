@@ -1,3 +1,6 @@
+import type { Refusal } from '../contracts.js';
+export type { Refusal, RefusalVariant } from '../contracts.js';
+
 export const LIT_LOOK = 'lit' as const;
 
 /**
@@ -176,15 +179,6 @@ export type MoneyStatus = 'pending' | 'failed' | 'done' | 'unknown';
 
 export type GateReason = 'signed-out' | 'not-verified' | 'no-business-account' | 'region';
 
-export type RefusalVariant = 'parked' | 'refused' | 'unreachable' | 'account-hold' | 'platform-pause';
-export interface Refusal {
-  variant: RefusalVariant;
-  title: string;
-  body: string;
-  reference?: string;
-  action?: { label: string; href: string; onPress?: () => void };
-}
-
 export type Jurisdiction = 'uk' | 'eu' | 'unset';
 
 export type LegalSlotType =
@@ -295,7 +289,7 @@ export const components = {
   PanelHead: "A panel's head: its title as a heading at the start, an aside at the end",
   MarketTable:
     'Markets as a table: mark, symbol and name; price, 24h change, 7-day line and volume end-aligned in tabular digits; a row action shown on hover; placeholder rows while loading',
-  MoverTile: 'One market as a tile: symbol and change, the price large, its line',
+
   ActionRow: 'A row of equal action keys: wide bars beside their words, square keys with the word under on a phone',
   ActionButton: 'One action key of an ActionRow; `primary` for the one lit key',
   PanelSection: "A panel's section under a hairline: its title and an aside on one row, then its body",
@@ -314,15 +308,6 @@ export const components = {
   TrustStrip: 'Equal cells in one panel divided by hairlines: a title, an optional badge, a short body',
   WarnBadge: 'A warn-toned pill for a value that is not real yet',
   FeaturedMarket: 'The busiest market in a sunken tile: mark and name, the price large, its change, its chart filling the end',
-  MarketBoard: "A markets screen's board: its panels in a column on the page, the region it fills drawing no panel",
-  MarketHero:
-    'One market large: chips to pick it, mark and name, the price at the big-figure size, its move, one action, six figures, its day as a soft chart beside them',
-  MarketHeroSkeleton: 'The hero at its final size while its market is chosen',
-  MarketBoardSkeleton: 'The board at its final size while the markets load: the hero and a row of mover tiles',
-  Dim: 'Quieter words inside a hero or a board head',
-  ToolbarEnd: "A toolbar's end slot (a search), a whole row on a phone",
-  FootNotes: 'Short quiet lines under a list, a bold lead on each',
-  StarToggle: "A market's favourite star, grey when off and white when on",
 } as const;
 export type ComponentName = keyof typeof components;
 

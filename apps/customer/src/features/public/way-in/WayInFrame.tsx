@@ -6,6 +6,7 @@ import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-wayin.css';
 import type { ApiResult } from '../../../shared/api';
 import { useFailureWords } from '../../../shared/failure-words';
+import { useWhenSet } from '../../../shared/outside';
 import { useModalDialog } from '../../../shared/modal-dialog';
 
 const WAY_IN_CARDS = 4;
@@ -31,7 +32,11 @@ export function WayInFrame({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   useModalDialog(ref);
+  useWhenSet(named ?? title, () => {
+    if (ref.current?.open && document.activeElement === document.body) heading.current?.focus();
+  });
   return (
     <dialog
       ref={ref}
@@ -39,7 +44,8 @@ export function WayInFrame({
       data-room="way-in"
       data-focus-sheet="v2-solid"
       data-testid="way-in"
-      className="app-shell app-sheet app-wi"
+      className="app-shell app-sheet app-wi app-plane--glass"
+      data-palette="titanium"
       aria-labelledby={named === undefined ? titleId : undefined}
       aria-label={named}
       onCancel={(event) => {
@@ -54,7 +60,7 @@ export function WayInFrame({
             <Icon name="back" />
           </Key>
         )}
-        <h2 className="app-head" id={titleId}>
+        <h2 ref={heading} tabIndex={-1} className="app-head" id={titleId}>
           {title}
         </h2>
         <Key variant="quiet" aria-label={closeLabel} onClick={onClose}>

@@ -579,6 +579,20 @@ describe('/trade/spot opens the new desk (#12918)', () => {
     expect(count('perps-frame')).toBe(0);
   });
 
+  // Catches: a beta deep link for an unlisted pair starting local ticker reads against an unavailable market.
+  it('offers the market list on beta without mounting a different pair or the local desk', async () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', [['/trade/spot/:pair', true]]);
+    try {
+      await renderGate('NOTLISTED-USDT');
+      expect(count('today-desk')).toBe(0);
+      expect(count('perps-frame')).toBe(0);
+      expect(host.textContent).toContain('We couldn’t find that market');
+      expect(host.querySelector('a[href="/trade"]')).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('opening Spot and changing its layout leaves the stored Futures layouts untouched', async () => {
     const futures = JSON.stringify({ TEST: 'a person’s saved Futures layouts' });
     localStorage.setItem(LAYOUTS_KEY, futures);

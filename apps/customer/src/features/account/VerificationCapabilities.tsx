@@ -51,13 +51,10 @@ export function VerificationCapabilities({ recordsKey, lead, tail }: { recordsKe
                     <span data-testid="verification__capability-reason" data-reason={c.reasonCode ?? ''}>
                       {c.reasonText ? t('reason', { text: c.reasonText }) : t('inactiveHelp')}
                     </span>
-                  ) : c.grantedAt ? (
-                    t('grantedAt', { level: t(c.grantedAt) })
-                  ) : (
-                    t('notGranted')
-                  )
+                  ) : undefined
                 }
-                trailing={<StatusWord tone={toneOf[c.state]}>{t(c.state)}</StatusWord>}
+                value={<StatusWord tone={toneOf[c.state]}>{t(c.state)}</StatusWord>}
+                note={c.state === 'inactive' ? undefined : c.grantedAt ? t('grantedAt', { level: t(c.grantedAt) }) : t('notGranted')}
               />
             </li>
           ))}
