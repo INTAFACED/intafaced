@@ -12,7 +12,6 @@ test('desk at 390x844: every chart settings page is reached, and every switch, t
   await set(page, 'chart-display', [['snap', true]]);
   await set(page, 'chart-price', [['studyMarkers', true]]);
   const NOT_DRAWN = new Set(['perps-settings-chart-showName', 'perps-settings-chart-orderButton']);
-  const OFF_WITH_TIP = new Set(['perps-settings-chart-optionPositions']);
   const reached = [];
   const whole = async (tab, also = '') => {
     const pageRoot = page.getByTestId(`perps-settings-${tab}`);
@@ -29,10 +28,8 @@ test('desk at 390x844: every chart settings page is reached, and every switch, t
       await target.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
       await expect(target, `${id}${also}`).toBeInViewport({ ratio: 1 });
       await expect(head, `the settings' head with ${id}${also} in view`).toBeInViewport({ ratio: 1 });
-      if (OFF_WITH_TIP.has(id)) {
-        await expect(control, id).toBeDisabled();
-        await expect(page.getByTestId(`${id}-tip`), id).toBeInViewport({ ratio: 1 });
-      } else if (NOT_DRAWN.has(id)) {
+      if (id === 'perps-settings-chart-optionPositions') await expect(page.getByTestId(`${id}-tip`), id).toBeInViewport({ ratio: 1 });
+      if (NOT_DRAWN.has(id)) {
         await expect(control, id).toBeDisabled();
         await expect(control.locator('.lo-order-sublabel'), id).toBeVisible();
       } else {

@@ -157,8 +157,9 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Order button': 'Order button',
   'Order button note': 'The desk places orders from its ticket; the chart has no order button of its own.',
   'Option positions': 'Include option positions on underlying',
-  'Option positions note': 'There is no way to read your open option positions, so none can be drawn on their underlying’s chart.',
-  'Option positions note label': 'Why option positions are off',
+  'Option positions note':
+    'Each open paper option position on this market’s asset is drawn at its contract’s strike, named by the contract and its size. It needs Show open positions on.',
+  'Option positions note label': 'What option positions draw',
   'Option orders': 'Include option orders on underlying',
   'Option orders note':
     'Each resting option order on this market’s asset is drawn as a dashed line at its contract’s strike, named by the contract.',
