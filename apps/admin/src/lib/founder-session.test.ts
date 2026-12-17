@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_COOKIE,
+  AUTHORITY_RETRY_BUDGET_MS,
   adminSessionErrorResponse,
   assertAdminOrigin,
   assertCurrentFounder,
@@ -110,6 +111,59 @@ describe('founder admin session security boundaries', () => {
       expect(await outcome).toMatchObject({ code: 'admin.upstream_unavailable', status: 503 });
     },
   );
+
+  const authorityUnavailable = () =>
+    Response.json({ error: 'try again', code: 'edge.authority_unavailable' }, { status: 503, headers: { 'retry-after': '1' } });
+
+  // Catches: a founder read failing outright on the edge's brief 503 edge.authority_unavailable (identity slower than the
+  // edge's 3 s authority check), which failed J-ops-console-07 #2's save on CI; or a retry that never gives up and so stops
+  // failing closed. Only a scripted edge answer shows it: types and existing tests see one fetch per call.
+  it('asks again after the edge retry-after while the live authority stalls, then fails closed past the budget', async () => {
+    vi.useFakeTimers();
+    const recovering = vi
+      .fn()
+      .mockResolvedValueOnce(authorityUnavailable())
+      .mockResolvedValueOnce(authorityUnavailable())
+      .mockResolvedValueOnce(entitlement('enabled'));
+    vi.stubGlobal('fetch', recovering);
+    const confirmed = assertCurrentFounder(session(), config());
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(confirmed).resolves.toEqual({ kind: 'founder' });
+    expect(recovering).toHaveBeenCalledTimes(3);
+    for (const [url, init] of recovering.mock.calls) {
+      expect(String(url)).toContain('/api/identity/trpc/accountControls.operatorStatus');
+      expect((init as RequestInit).headers).toMatchObject({ authorization: `Bearer ${ACCESS}` });
+    }
+
+    const stuck = vi.fn(async () => authorityUnavailable());
+    vi.stubGlobal('fetch', stuck);
+    const refused = assertCurrentFounder(session(), config()).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(AUTHORITY_RETRY_BUDGET_MS + 1000);
+    expect(await refused).toMatchObject({ code: 'admin.upstream_refused', status: 503, upstream: 'edge.authority_unavailable' });
+    expect(stuck.mock.calls.length).toBeGreaterThan(1);
+    expect(stuck.mock.calls.length).toBeLessThanOrEqual(AUTHORITY_RETRY_BUDGET_MS / 1000);
+  });
+
+  // Catches: widening the authority retry to mutations (a founder write sent twice) or to a service's own 503, which the
+  // console must pass through at once; the retry condition is a runtime check no type or schema holds.
+  it('never sends a mutation twice and never retries a service-side 503', async () => {
+    vi.useFakeTimers();
+    const edgeRefusesWrite = vi.fn(async () => authorityUnavailable());
+    vi.stubGlobal('fetch', edgeRefusesWrite);
+    const write = founderEdgeCall(config(), 'ops', 'crm.update', 'POST', { id: 'x' }, ACCESS).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(AUTHORITY_RETRY_BUDGET_MS + 1000);
+    expect(await write).toMatchObject({ code: 'admin.upstream_refused', upstream: 'edge.authority_unavailable' });
+    expect(edgeRefusesWrite).toHaveBeenCalledTimes(1);
+
+    const serviceDown = vi.fn(async () =>
+      Response.json({ code: 'identity.unavailable' }, { status: 503, headers: { 'retry-after': '1' } }),
+    );
+    vi.stubGlobal('fetch', serviceDown);
+    const read = assertCurrentFounder(session(), config()).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(AUTHORITY_RETRY_BUDGET_MS + 1000);
+    expect(await read).toMatchObject({ code: 'admin.upstream_refused', upstream: 'identity.unavailable' });
+    expect(serviceDown).toHaveBeenCalledTimes(1);
+  });
 
   it.each([
     ['ordinary signed-in user', 'not_operator', USER_ID],
