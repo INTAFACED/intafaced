@@ -138,7 +138,14 @@ fn serve(
     );
 
     let jurisdiction = Jurisdiction::from_env(&env.raw)?;
-    let mut door = DexDoor::new(env.edge_secret.clone(), jurisdiction, deps);
+    let edge_secret = if env.edge_public_key.is_some()
+        && service_kit::posture::is_production_posture(&env.raw)
+    {
+        None
+    } else {
+        env.edge_secret.clone()
+    };
+    let mut door = DexDoor::new(edge_secret, jurisdiction, deps);
     if let Some(key) = &env.edge_public_key {
         door = door.with_edge_key(EdgeKey::from_env(
             &env.service_name,

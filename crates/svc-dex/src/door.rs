@@ -82,7 +82,7 @@ pub fn callers() -> Json {
 }
 
 pub struct DexDoor {
-    secret: String,
+    secret: Option<String>,
     edge_key: Option<EdgeKey>,
     jurisdiction: Jurisdiction,
     deps: Deps,
@@ -125,9 +125,9 @@ fn hide_refused(r: hide_list::Refused) -> TrpcError {
 }
 
 impl DexDoor {
-    pub fn new(secret: String, jurisdiction: Jurisdiction, deps: Deps) -> DexDoor {
+    pub fn new(secret: impl Into<Option<String>>, jurisdiction: Jurisdiction, deps: Deps) -> DexDoor {
         DexDoor {
-            secret,
+            secret: secret.into(),
             edge_key: None,
             jurisdiction,
             deps,
@@ -172,10 +172,10 @@ impl DexDoor {
         trpc::check_method(req.method, is_query, path)?;
         let now = (self.deps.now)();
         let region = trpc::header(req, "x-intafaced-region").unwrap_or_else(|| "XX".to_owned());
-        let principal = edge::verify_with(
+        let principal = edge::verify_with_opt(
             trpc::header(req, "x-intafaced-principal").as_deref(),
             trpc::header(req, "x-intafaced-principal-sig").as_deref(),
-            &self.secret,
+            self.secret.as_deref(),
             self.edge_key.as_ref(),
             now,
             &region,

@@ -406,11 +406,51 @@ pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<Stri
     issues
 }
 
+pub const EDGE_PRINCIPAL_REFUSE_CODE: &str = "config.edge_principal_not_asymmetric";
+
+fn set(env: &BTreeMap<String, String>, key: &str) -> bool {
+    env.get(key).is_some_and(|v| !js_trim(v).is_empty())
+}
+
+pub fn production_posture_edge_issues(env: &BTreeMap<String, String>) -> Vec<String> {
+    if !is_production_posture(env)
+        || !set(env, "EDGE_PRINCIPAL_SECRET")
+        || set(env, "EDGE_PRINCIPAL_PUBLIC_KEY")
+        || set(env, "EDGE_PRINCIPAL_PRIVATE_KEY")
+    {
+        return Vec::new();
+    }
+    vec![
+        "EDGE_PRINCIPAL_SECRET is set without EDGE_PRINCIPAL_PUBLIC_KEY (or svc-edge's EDGE_PRINCIPAL_PRIVATE_KEY): \
+         the shared-secret user signature carries no issue time, and every holder can mint any user's principal. \
+         Fix: verify with EDGE_PRINCIPAL_PUBLIC_KEY, EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS and EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS \
+         (svc-edge signs with EDGE_PRINCIPAL_PRIVATE_KEY)"
+            .to_owned(),
+    ]
+}
+
+pub fn assert_edge_posture(env: &BTreeMap<String, String>) -> Result<(), EnvError> {
+    let issues = production_posture_edge_issues(env);
+    if issues.is_empty() {
+        return Ok(());
+    }
+    let shown = match env.get("APP_ENV").map(String::as_str) {
+        None | Some("") => "APP_ENV=<unset>".to_owned(),
+        Some(a) => format!("APP_ENV={a}"),
+    };
+    let message = format!(
+        "SHARED-SECRET USER SIGNATURES ARE NOT ALLOWED HERE ({shown}, {EDGE_PRINCIPAL_REFUSE_CODE}). Refusing to start.\n\
+         Only APP_ENV exactly \"dev\" or \"test\" may verify forwarded principals without the edge's public key.\n  - {}",
+        issues.join("\n  - ")
+    );
+    Err(EnvError { message, issues })
+}
+
 pub fn assert_production_posture(env: &BTreeMap<String, String>) -> Result<(), EnvError> {
     let material = production_posture_issues(env);
     let s2s = production_posture_s2s_issues(env);
     if material.is_empty() && s2s.is_empty() {
-        return Ok(());
+        return assert_edge_posture(env);
     }
     let shown = match env.get("APP_ENV").map(String::as_str) {
         None | Some("") => "APP_ENV=<unset>".to_owned(),
@@ -502,6 +542,21 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn a_real_server_refuses_shared_secret_principals_without_the_edge_key() {
+        let secret = ("EDGE_PRINCIPAL_SECRET", "a-real-looking-edge-secret-0123456789abcdef");
+        for app_env in ["prod", "staging"] {
+            let e = assert_production_posture(&env(&[("APP_ENV", app_env), secret])).unwrap_err();
+            assert!(e.message.contains(EDGE_PRINCIPAL_REFUSE_CODE), "{app_env}: {}", e.message);
+            assert!(e.issues[0].starts_with("EDGE_PRINCIPAL_SECRET is set without EDGE_PRINCIPAL_PUBLIC_KEY"));
+        }
+        let key = "A".repeat(43);
+        assert!(assert_production_posture(&env(&[("APP_ENV", "prod"), secret, ("EDGE_PRINCIPAL_PUBLIC_KEY", &key)])).is_ok());
+        assert!(assert_production_posture(&env(&[("APP_ENV", "prod"), secret, ("EDGE_PRINCIPAL_PRIVATE_KEY", &key)])).is_ok());
+        assert!(assert_production_posture(&env(&[("APP_ENV", "prod"), ("EDGE_PRINCIPAL_PUBLIC_KEY", &key)])).is_ok());
+        assert!(assert_production_posture(&env(&[("APP_ENV", "test"), secret])).is_ok());
     }
 
     #[test]

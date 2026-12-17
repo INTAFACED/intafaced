@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { assertProductionPosture, isProductionPosture } from './production-posture.js';
 import { assertBetaPosture } from './beta-posture.js';
+import { assertEdgePosture } from './edge-posture.js';
 import { assertNoLocalTestFixtures } from './local-test-guard.js';
 
 const bool = z
@@ -120,6 +121,7 @@ export class EnvError extends Error {
 
 export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string, unknown> = process.env): z.infer<T> {
   assertProductionPosture(source);
+  assertEdgePosture(source);
   assertBetaPosture(source);
   assertNoLocalTestFixtures(source);
   const result = schema.safeParse(source);
@@ -141,7 +143,9 @@ export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string
         return `${path}: ${i.message}`;
       });
   if (missingEdgeAuth) {
-    issues.unshift('EDGE_PRINCIPAL_SECRET: Invalid input: expected string, received undefined');
+    issues.unshift(
+      'EDGE_PRINCIPAL_SECRET: set EDGE_PRINCIPAL_PUBLIC_KEY with EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS and EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS (or the legacy EDGE_PRINCIPAL_SECRET); without one the principal header is caller-controlled',
+    );
   }
   throw new EnvError(`Invalid environment for ${String(source.SERVICE_NAME ?? 'process')}:\n  - ${issues.join('\n  - ')}`, issues);
 }
