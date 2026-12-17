@@ -1,4 +1,3 @@
-import './payments.css';
 import { ButtonLink } from '@intafaced/ui/lit';
 import { Requires } from '../access/MerchantAccess';
 import { WithAccount } from '../access/WithAccount';

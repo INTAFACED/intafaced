@@ -5,7 +5,7 @@ import { test, expect } from './journey.mjs';
 import { api, journeyState, restartWithSetting } from './stack.mjs';
 import { TEST_MEMBERSHIP_TIERS } from '../../../../tooling/scripts/local-stack-services/identity.mjs';
 import { confirm, signIn, signUp, verify } from './desk.mjs';
-import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain, openMoneyBreakdown } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { fundAtPartner, holdAtPartner, setPartner } from './partner.mjs';
 import {
@@ -146,7 +146,8 @@ async function openAssets(page, { via = null, fresh = true } = {}) {
   await page.mouse.move(0, 600);
   const sources = page.getByTestId('assets-by-source');
   await expect(sources).toBeVisible({ timeout: 30_000 });
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await openMoneyBreakdown(page);
+  await expect(page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`)).toBeVisible();
   return { sources, owner };
 }
 

@@ -110,7 +110,12 @@ describe('#15111: /agents is drawn in the app design system', () => {
   it('New agent and Connect your assistant are links to their rooms, and a click opens their sheet', async () => {
     const page = await draw();
     const links = (href: string) => [...page.querySelectorAll<HTMLAnchorElement>(`a[href="${href}"]`)];
-    expect(links('/agents/new').map((link) => link.textContent)).toEqual(['New agent', 'New agent']);
+    expect(links('/agents/new').map((link) => link.textContent)).toEqual(['New agent']);
+    expect(links('/agents/new')[0]!.closest('[role="group"]')).toBe(
+      links('/agents/connect')
+        .find((link) => link.textContent === 'Assistant')
+        ?.closest('[role="group"]'),
+    );
     expect(links('/agents/connect').map((link) => link.textContent)).toContain('Assistant');
     for (const [href, title] of [
       ['/agents/new', 'New agent'],

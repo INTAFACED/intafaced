@@ -84,6 +84,12 @@ for (const [path, shows] of Object.entries(ROOMS)) {
     await connectDemoWallet(page, { signedIn: true });
     await run(SETTLE_MS);
     await still();
+    if (path === '/money') {
+      const breakdown = page.getByTestId('standing-worked-out');
+      await breakdown.locator(':scope > summary').click();
+      await expect(breakdown).toHaveAttribute('open', '');
+      await still();
+    }
     await expect(page.locator(shows).filter({ visible: true }).first(), `${path} shows its own figures`).toBeVisible();
     const from = await ticks();
     const before = await commits();

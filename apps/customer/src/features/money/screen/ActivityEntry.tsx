@@ -97,7 +97,7 @@ function Amount({ entry, hidden }: { entry: Entry; hidden: boolean }) {
   const { said } = entry;
   const cut = said.lastIndexOf(' ');
   return (
-    <span data-testid="money-entry-amount" className={entry.sign === '+' ? 'app-num app-mask app-gain' : 'app-num app-mask'}>
+    <span data-testid="money-entry-amount" className={!hidden && entry.sign === '+' ? 'app-num app-mask app-gain' : 'app-num app-mask'}>
       {hidden ? (
         '••••'
       ) : (

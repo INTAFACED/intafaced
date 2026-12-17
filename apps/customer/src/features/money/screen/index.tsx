@@ -1,6 +1,3 @@
-import './volt.css';
-import './wallet-looks.css';
-import './money-desk.css';
 import type { ScreenProps } from '../../../app/screen-types';
 import BalanceEntries from './BalanceEntries';
 import Activity from './Activity';

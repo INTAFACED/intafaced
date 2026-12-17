@@ -1,9 +1,17 @@
+import { stepFocus } from '../../components/step-focus.js';
 import * as React from 'react';
 import { ariaSortOf, nextSort, type SortState } from '../../components/table-logic.js';
-import { Skeleton } from './b2-basics.js';
-import type { Column, DataMarks } from './b2-table.js';
+type DataMarks = Readonly<Record<`data-${string}`, string | undefined>>;
 
-export interface GridColumn<Row> extends Column<Row> {
+export interface GridColumn<Row> {
+  key: string;
+  label: string;
+  cell: (row: Row) => React.ReactNode;
+  cellMarks?: (row: Row) => DataMarks;
+  headMarks?: DataMarks;
+  align?: 'start' | 'end';
+  sortType?: 'text' | 'decimal';
+  sortLabel?: string;
   quietLabel?: boolean;
   phone?: 'name' | 'top' | 'bottom' | 'hide';
   reveal?: boolean;
@@ -27,8 +35,6 @@ export interface GridTableProps<Row> {
   pinFirst?: boolean;
 }
 
-const PINNED: React.CSSProperties = { position: 'sticky', insetInlineStart: 0, zIndex: 1, background: 'var(--lit-solid-bg)' };
-
 const OWN_CONTROL = 'a, button, input, select, textarea, label, summary, [role="button"], [role="link"]';
 
 export function GridTable<Row>({
@@ -46,7 +52,6 @@ export function GridTable<Row>({
   loadingRows,
   pinFirst = false,
 }: GridTableProps<Row>) {
-  const pin = (index: number) => (pinFirst && index === 0 ? PINNED : undefined);
   const sorts = sort !== undefined && onSort !== undefined;
   const loading = loadingRows !== undefined;
   const activate = (row: Row) => (event: React.MouseEvent<HTMLTableRowElement>) => {
@@ -54,9 +59,10 @@ export function GridTable<Row>({
     onRowActivate(row);
   };
   return (
-    <div className="lt-table-scroll" tabIndex={0}>
+    <div className="app-gridscroll" tabIndex={0} role="region" aria-label={caption}>
       <table
-        className="lt-table"
+        className="app-table app-gridtable"
+        data-pin={pinFirst || undefined}
         role="grid"
         aria-label={caption}
         data-mode={mode}
@@ -65,9 +71,8 @@ export function GridTable<Row>({
       >
         <thead>
           <tr {...headMarks}>
-            {columns.map((c, i) => (
+            {columns.map((c) => (
               <th
-                style={pin(i)}
                 {...c.headMarks}
                 {...cellPlace(c)}
                 key={c.key}
@@ -77,20 +82,16 @@ export function GridTable<Row>({
                 data-said={sorts && c.sortType && !c.quietLabel ? c.label : undefined}
               >
                 {c.quietLabel ? (
-                  <span className="lt-sr">{c.label}</span>
+                  <span className="app-sr">{c.label}</span>
                 ) : sorts && c.sortType ? (
                   <button
                     type="button"
-                    className="lt-sort"
+                    className="app-sortkey"
                     aria-label={c.sortLabel}
                     onClick={() => onSort(nextSort(sort ?? null, c.key, c.sortType))}
                   >
                     {c.label}
-                    <span className="lt-sort-mark" aria-hidden="true">
-                      {ariaSortOf(sort ?? null, c.key) === 'none' ? null : (
-                        <span className={`lt-arrow lt-arrow-${ariaSortOf(sort ?? null, c.key) === 'ascending' ? 'up' : 'down'}`} />
-                      )}
-                    </span>
+                    <span aria-hidden="true">{sort?.columnId !== c.key ? '' : sort.direction === 'asc' ? '↑' : '↓'}</span>
                   </button>
                 ) : (
                   c.label
@@ -99,13 +100,13 @@ export function GridTable<Row>({
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody onKeyDown={(event) => stepFocus(event, 'a[data-row-link]', 'column')}>
           {loading
             ? Array.from({ length: loadingRows }, (_, index) => (
                 <tr key={`ghost-${index}`} data-row="" data-ghost="">
-                  {columns.map((c, i) => (
-                    <td key={c.key} {...cellPlace(c)} style={pin(i)} data-label={c.label} data-align={c.align ?? 'start'}>
-                      <Skeleton shape="text" count={1} />
+                  {columns.map((c) => (
+                    <td key={c.key} {...cellPlace(c)} data-label={c.label} data-align={c.align ?? 'start'}>
+                      <span className="app-skel__bar" />
                     </td>
                   ))}
                 </tr>
@@ -120,15 +121,8 @@ export function GridTable<Row>({
             ? null
             : rows.map((row) => (
                 <tr {...rowMarks?.(row)} key={rowKey(row)} data-row="" onClick={onRowActivate ? activate(row) : undefined}>
-                  {columns.map((c, i) => (
-                    <td
-                      {...c.cellMarks?.(row)}
-                      {...cellPlace(c)}
-                      key={c.key}
-                      style={pin(i)}
-                      data-label={c.label}
-                      data-align={c.align ?? 'start'}
-                    >
+                  {columns.map((c) => (
+                    <td {...cellPlace(c)} {...c.cellMarks?.(row)} key={c.key} data-label={c.label} data-align={c.align ?? 'start'}>
                       {c.cell(row)}
                     </td>
                   ))}

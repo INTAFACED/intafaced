@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade/futures">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -80,34 +77,34 @@
 <h1 class="app-title app-studio__title">Security</h1>
 </div>
 <div class="app-studio__actions">
-<div class="app-actions app-actions--bare" role="group" aria-label="If something is wrong" data-count="3" style="--app-n: 3;">
-<button type="button" class="app-act app-act--danger">
-<span class="app-act__disc">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="If something is wrong">
+<button class="app-act--danger" type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5">
 </path>
 </svg>
-</span>Freeze</button>
-<button type="button" class="app-act app-act--danger">
-<span class="app-act__disc">
+<span>Freeze</span>
+</button>
+<button class="app-act--danger" type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
 </path>
 </svg>
-</span>Lock</button>
-<button type="button" class="app-act app-act--danger">
-<span class="app-act__disc">
+<span>Lock</span>
+</button>
+<button class="app-act--danger" type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
 </path>
 </svg>
-</span>Compromised</button>
+<span>Compromised</span>
+</button>
 </div>
 </div>
 </section>
 </div>
 <div class="app-c4 app-stack">
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">If something is wrong</h2>
 </div>
@@ -209,7 +206,7 @@
 </li>
 </ul>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Your checklist</h2>
 <span class="app-label app-t2">3 of 5 done</span>
@@ -454,7 +451,7 @@
 </section>
 </div>
 <div class="app-c4 app-stack">
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Your devices</h2>
 <span class="app-label app-t2">2 signed in</span>
@@ -495,7 +492,7 @@
 </li>
 </ul>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Recovery</h2>
 </div>
@@ -551,7 +548,7 @@
 </li>
 </ul>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Anti-phishing code</h2>
 </div>
@@ -578,7 +575,7 @@
 <p class="app-pline">Last mail, 19 Oct: your password was changed. <b>“Your anti-phishing code: FALCON27”</b>
 </p>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Idle sign-out</h2>
 </div>
@@ -593,7 +590,7 @@
 </li>
 </ul>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Trusted devices</h2>
 <span class="app-label app-t2">2</span>
@@ -633,7 +630,7 @@
 </section>
 </div>
 <div class="app-c4 app-stack">
-<section class="app-panel" aria-label="Post-quantum account">
+<section class="app-ledger-list" aria-label="Post-quantum account">
 <div class="app-panel__head">
 <h2 class="app-head">Post-quantum account</h2>
 <span class="app-state app-state--plain">

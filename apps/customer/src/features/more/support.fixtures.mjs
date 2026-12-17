@@ -20,7 +20,7 @@ const requests = () => [
     userId: owner,
     category: 'deposit_withdraw',
     subject: 'Deposit not showing',
-    body: 'TEST I deposited 2,000 USDC from my wallet at 09:32. My trading account still shows 5,520.52 USDC.',
+    body: 'I deposited 2,000 USDC from my wallet at 09:32. My trading account still shows 5,520.52 USDC.',
     status: 'pending',
     customerStatus: 'awaiting_reply',
     assigneeId: RANI,
@@ -32,7 +32,7 @@ const requests = () => [
     userId: owner,
     category: 'trading',
     subject: 'BTC-PERP long closed early',
-    body: 'TEST My BTC-PERP long closed at 44,980.00. My stop was at 44,500.00, so why did it close higher?',
+    body: 'My BTC-PERP long closed at 44,980.00. My stop was at 44,500.00, so why did it close higher?',
     status: 'resolved',
     customerStatus: 'solved',
     assigneeId: RANI,
@@ -44,7 +44,7 @@ const requests = () => [
     userId: owner,
     category: 'account',
     subject: 'Change the email on my account',
-    body: 'TEST I have a new email address.',
+    body: 'I have a new email address.',
     status: 'closed',
     customerStatus: 'solved',
     assigneeId: RANI,
@@ -55,15 +55,12 @@ const requests = () => [
 
 const COMMENTS = {
   [REQUEST.waiting]: () => [
-    [
-      today('10:04'),
-      'TEST Thanks for writing. The deposit landed on the venue at 09:33, and your trading account reads 7,520.52 USDC now.\n\nCould you send a screenshot of the screen that showed the old figure? Then we can check why it did not refresh.',
-    ],
+    [today('10:04'), 'Your deposit arrived at 09:33. Trading balance: 7,520.52 USDC.\n\nWhich screen still shows the previous balance?'],
   ],
   [REQUEST.solved]: () => [
     [
       today('10:10', 1),
-      'TEST It was the liquidation price, not your stop. At 10x on isolated margin, your liquidation price was 44,982.40, above the stop.',
+      'It was the liquidation price, not your stop. At 10x on isolated margin, your liquidation price was 44,982.40, above the stop.',
     ],
   ],
 };

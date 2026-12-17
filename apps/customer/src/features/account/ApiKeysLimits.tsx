@@ -16,7 +16,7 @@ export function ApiKeysLimits() {
   );
   const live = resource.status === 'ready' ? resource.data.tiers.find((tier) => tier.id === 'base') : undefined;
   return (
-    <Panel title={t('limitsTitle')} headingId="api-keys-limits" testId="api-keys__limits">
+    <Panel surface="ledger" title={t('limitsTitle')} headingId="api-keys-limits" testId="api-keys__limits">
       {resource.status === 'loading' && <Skel rows={1} label={t('limitsLoading')} />}
       {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
       {resource.status === 'ready' &&

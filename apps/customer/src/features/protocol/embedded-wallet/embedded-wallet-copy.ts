@@ -26,7 +26,6 @@ const en = {
   cardUseMade: 'Use the one I made',
   cardSign: 'Sign to connect',
   cardOwn: 'Connect the one I use',
-  cardOwnSub: 'MetaMask, Rabby or another wallet',
   cardOwnNamed: 'Connect {name}',
   cardOwnNone: 'No wallet was found in this browser. Install one, or create one with a passkey.',
   walletTitle: 'Your wallet',

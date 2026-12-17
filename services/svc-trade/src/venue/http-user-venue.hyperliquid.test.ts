@@ -33,7 +33,7 @@ describe('the Hyperliquid test network behind the HTTP venue protocol (hl-record
   it('connects as a TEST partner-sandbox venue on the wallet chain the venue signs user actions on', async () => {
     const venue = await connect();
     expect(venue.venue).toMatchObject({ id: 'hyperliquid-testnet', proofLevel: 'partner-sandbox' });
-    expect(venue.venue.displayName).toMatch(/^TEST /);
+    expect(venue.venue.displayName).toBe('Hyperliquid testnet');
     expect(venue.chainId).toBe(421_614);
     expect(venue.depositRoute).toMatchObject({
       chainId: 421_614,

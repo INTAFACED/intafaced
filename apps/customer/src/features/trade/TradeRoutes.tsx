@@ -2,7 +2,7 @@ import { uiDirection } from '../../shared/locale';
 import { tradeCopy as copy, CopyText, choiceNode } from './copy';
 import { Suspense, useMemo, type ReactNode } from 'react';
 import { useApi, useSession } from '../session';
-import { usePreferences } from '../../shared/preferences';
+import { savePreferences, usePreferences } from '../../shared/preferences';
 import { navigate } from '../../app/location';
 import { screens } from '../../app/screens';
 import { hiddenFeatureFor } from '../../app/feature-registry';
@@ -25,7 +25,9 @@ import { VenueOrdersRefusal } from './orders/VenueOrders';
 import { VENUE_ORDER_ID } from './orders/venue-orders-address';
 import { useVenueMode } from './use-venue-mode';
 import { VenueReconnecting } from './venue-loading';
-import { Switch } from '@intafaced/ui/lit';
+import { ordersCopy } from './orders/orders-copy';
+import { OrderPageFrame } from './orders/orders-parts';
+import { Button, Switch } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { FuturesOrdersRoom } from './orders/FuturesOrdersRoom';
 import './trade.css';
@@ -62,21 +64,34 @@ export function TradeRoutes({ path }: { path: string }) {
   if (pathname === '/copy/lead/apply') return <LeadApplyRoom />;
   const analytics = /^\/trade\/analytics\/([^/]+)$/.exec(pathname);
   if (analytics) return <MarketAnalyticsRoom pair={decodedSegment(analytics[1]!)} />;
+  const match = /^\/trade\/orders(?:\/([^/]+))?$/.exec(pathname);
+  if (match) return <OrderRoute path={path} orderId={match[1] ? decodedSegment(match[1]) : null} />;
+  return <TradeModeRoutes path={path} />;
+}
+
+function OrderRoute({ path, orderId }: { path: string; orderId: string | null }) {
+  const { userId } = useSession();
+  const { hideBalances } = usePreferences();
+  const { t } = ordersCopy.useCopy();
+  if (userId && hideBalances)
+    return (
+      <OrderPageFrame title={t(orderId ? 'detailTitle' : 'historyTitle')}>
+        <Button onClick={() => savePreferences({ hideBalances: false })}>{t('showBalances')}</Button>
+        <a className="lt-link" href="/trade/futures">
+          {t('tradingDesk')}
+        </a>
+      </OrderPageFrame>
+    );
   const product = new URL(path, location.origin).searchParams.get('product');
   const futures = product === 'futures';
-  if (pathname === '/trade/orders') {
-    if (product === 'venue') return <OrdersOnDesk path={path} />;
-    if (futures) return <FuturesOrdersRoom path={path} />;
-    if (product === 'spot') return <OrderHistoryRoom path={path} />;
-    return <OrdersOnDesk path={path} off={<OrderHistoryRoom path={path} />} />;
-  }
-  const orderMatch = /^\/trade\/orders\/([^/]+)$/.exec(pathname);
-  if (orderMatch) {
-    const orderId = decodedSegment(orderMatch[1]!);
+  if (orderId !== null) {
     if (!futures && VENUE_ORDER_ID.test(orderId)) return <OrdersOnDesk path={path} />;
     return futures ? <FuturesOrderDetail orderId={orderId} /> : <OrderDetailRoom orderId={orderId} />;
   }
-  return <TradeModeRoutes path={path} />;
+  if (product === 'venue') return <OrdersOnDesk path={path} />;
+  if (futures) return <FuturesOrdersRoom path={path} />;
+  if (product === 'spot') return <OrderHistoryRoom path={path} />;
+  return <OrdersOnDesk path={path} off={<OrderHistoryRoom path={path} />} />;
 }
 const PerpsDesk = screens['trade/futures'];
 

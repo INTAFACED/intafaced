@@ -48,7 +48,7 @@ export function TradeSheet({
   return (
     <dialog
       ref={ref}
-      className="app-sheet app-tradesheet--dialog"
+      className="app-sheet app-tradesheet--dialog app-plane--glass"
       data-testid={testId}
       data-mode="venue"
       data-step={step}

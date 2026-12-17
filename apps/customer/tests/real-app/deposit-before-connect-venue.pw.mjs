@@ -1,7 +1,7 @@
 // World: restart
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { CHAIN_ID, connectWhenAsked, testChain } from './dex.mjs';
+import { CHAIN_ID, testChain, openMoneyBreakdown } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueDepositRoute, venueForThisFile } from './venue.mjs';
 
@@ -36,7 +36,8 @@ const fact = (terms, term) =>
 /** Money's Deposit, pressed as a trader does, and the terms Move money shows for a deposit from another wallet, before anything is signed. */
 async function openDeposit(page) {
   await page.goto('/money');
-  await connectWhenAsked(page, page.getByTestId('source-wallet'));
+  await openMoneyBreakdown(page);
+  await expect(page.getByTestId('source-wallet')).toBeVisible();
   await page.getByTestId('assets-actions').getByRole('button', { name: 'Deposit', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Move money', exact: true });
   await expect(sheet.getByRole('tab', { name: 'Deposit', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -75,6 +76,7 @@ test('Money’s Deposit, before connecting, names the network Money names, the a
 
   // One name for the network: Money's wallet panel names the same one.
   await page.goto('/money');
+  await openMoneyBreakdown(page);
   await expect(page.getByTestId('source-wallet')).toContainText(network, { timeout: 30_000 });
 
   // And so does Supported assets and networks, for the asset the venue takes.

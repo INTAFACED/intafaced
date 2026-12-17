@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ChipGroup, Split } from '@intafaced/ui/app';
 import { useSupportedAssets } from '../supported-assets-reads';
 import { moneyCopy } from './copy';
@@ -34,7 +34,15 @@ interface ShownSlice {
   assets?: string[];
 }
 
-export function WhereAllocation({ standing, venueRows }: { standing: Standing; venueRows: readonly VenueRow[] }) {
+export function WhereAllocation({
+  standing,
+  venueRows,
+  children,
+}: {
+  standing: Standing;
+  venueRows: readonly VenueRow[];
+  children: (allocation: ReactNode) => ReactNode;
+}) {
   const { t } = moneyCopy.useCopy();
   const [grouping, setGrouping] = useState<Grouping>('coin');
   const supported = useSupportedAssets();
@@ -121,7 +129,7 @@ export function WhereAllocation({ standing, venueRows }: { standing: Standing; v
     />
   );
 
-  return (
+  return children(
     <section data-testid="money-alloc" data-total-usd={alloc.totalValueUsd} aria-label={t('Where your money is')}>
       {note !== null ? (
         <p className="app-pline" role="status">
@@ -176,6 +184,6 @@ export function WhereAllocation({ standing, venueRows }: { standing: Standing; v
         ) : null}
         {control}
       </div>
-    </section>
+    </section>,
   );
 }

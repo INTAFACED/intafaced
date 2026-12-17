@@ -52,7 +52,7 @@ export function ApiVersionPanel() {
 
   const versions = [...API_VERSIONS].reverse();
   return (
-    <Panel title={t('title')} headingId="api-version-title" testId="api-version">
+    <Panel surface="ledger" title={t('title')} headingId="api-version-title" testId="api-version">
       {resource.status === 'loading' && <Skel rows={1} label={t('loading')} />}
       {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
       <Rows>

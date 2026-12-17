@@ -12,7 +12,7 @@ import { FuturesOrderOrigin, FuturesOrderStatus } from '../screen/futures/OrderS
 import { useSession } from '../../session';
 import { futuresOrdersCopy, type FuturesOrdersT } from './futures-orders-copy';
 import { ordersCopy } from './orders-copy';
-import { OrderPageFrame, SignedOut, WaitingRows } from './orders-parts';
+import { EmptyFills, OrderPageFrame, SignedOut, WaitingRows } from './orders-parts';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Read<T> = { status: 'loading' } | { status: 'failed'; failure: Refusal } | { status: 'missing' } | { status: 'ready'; data: T };
@@ -134,7 +134,7 @@ export function FuturesOrderDetail({ orderId }: { orderId: string }) {
           </Text>
           {fills.status === 'loading' ? <WaitingRows label={t('executionsHeading')} /> : null}
           {fills.status === 'failed' ? <p role="alert">{t('executionsFailed')}</p> : null}
-          {fills.status === 'ready' && fills.data.length === 0 ? <p className="lt-muted">{t('executionsNone')}</p> : null}
+          {fills.status === 'ready' && fills.data.length === 0 ? <EmptyFills filled={o.filledQty} /> : null}
           {fills.status === 'ready' && fills.data.length > 0 ? (
             <ul className="lt-rows">
               {fills.data.map((fill) => (

@@ -239,6 +239,7 @@ export function VerificationGuided({
   const reached = draft ? (draft.recordId ? KYC_PROFILE_STEPS.length + 1 : draft.step) : 0;
   return (
     <Panel
+      surface="ledger"
       title={t('title')}
       headingId="verification-guided-title"
       count={

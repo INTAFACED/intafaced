@@ -28,6 +28,7 @@ import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
 import { isBudgetResponse, budgetLine, runGh, titleFor } from './api-budget.mjs';
 import { fetchFailure } from './api-count.mjs';
 import { githubFetch } from './github-fetch.mjs';
+import { compareFilesOf, everyFileIndexed, verifyCleanDisjointMerge } from './carry-merge.mjs';
 
 export const MAX_DIFF_BYTES = 400_000;
 export const FOLD_MIN_BYTES = 20_000;
@@ -1191,11 +1192,7 @@ export const CARRY_HEADS = 5;
 
 export const CARRY_BRIEFS = ['tooling/ci/ci-review/REVIEW.md', OWNER_DECISIONS_PATH, 'tooling/ci/test-judge/JUDGE.md'];
 
-export const everyFileIndexed = (diff) =>
-  String(diff)
-    .split(/^diff --git /m)
-    .slice(1)
-    .every((sec) => /^index [0-9a-f]+\.\.[0-9a-f]+/m.test(sec));
+export { everyFileIndexed };
 
 async function reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt }) {
   const { ciReviewVerdict, REVIEW_CHECK, JUDGE_CHECK, REVIEW_WORKFLOW, REVIEW_BASE } = await import('./review-marker.mjs');
@@ -1255,7 +1252,19 @@ async function stillStands({ sha, h, briefsDate, baseAtOf }) {
 const CARRY_LINE = /^the (?:CI review|test part) FAILed on [0-9a-f]{40}, whose diff against main is byte for byte/;
 const judgedCode = (f) => !CARRY_LINE.test(f) && findingClass(f) !== 'unreviewable';
 
-export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt, failRead }) {
+export async function carriedVerdict({
+  pull,
+  diff,
+  runs,
+  attempts,
+  diffOf,
+  baseAtOf,
+  briefsAt,
+  failRead,
+  headParents,
+  isAncestor,
+  mainFilesBetween,
+}) {
   if (!everyFileIndexed(diff)) return null;
   const read = await reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt });
   if (!read) return null;
@@ -1287,13 +1296,29 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
   if (matched.length === 0) return null;
   const failed = (part) => matched.find((m) => m[part] === 'FAIL');
   if (failed('review') && citedRows(diff).some((r) => r.startsWith('#'))) return null;
-  const { from, findings } = failed('review') ?? failed('tests') ?? matched[0];
-  return {
-    from,
-    review: failed('review') ? 'FAIL' : 'PASS',
-    tests: failed('tests') ? 'FAIL' : 'PASS',
-    ...(findings.length ? { findings } : {}),
-  };
+  if (failed('review') || failed('tests')) {
+    const { from, findings } = failed('review') ?? failed('tests');
+    return {
+      from,
+      review: failed('review') ? 'FAIL' : 'PASS',
+      tests: failed('tests') ? 'FAIL' : 'PASS',
+      ...(findings.length ? { findings } : {}),
+    };
+  }
+  const prFiles = [...new Set(parseDiff(diff).flatMap((f) => [f.path, f.oldPath, f.newPath].filter(Boolean)))];
+  for (const candidate of matched) {
+    const clean = await verifyCleanDisjointMerge({
+      head: pull.head,
+      base: pull.base,
+      candidate: candidate.from,
+      prFiles,
+      headParents,
+      isAncestor,
+      mainFilesBetween,
+    });
+    if (clean.ok) return { from: clean.p1, review: 'PASS', tests: 'PASS' };
+  }
+  return null;
 }
 
 export const NARROW_MIN_BYTES = 8_000;
@@ -1362,7 +1387,7 @@ export function writeCarried(dir, { head, carried }) {
   const { from, review, tests, findings = [] } = carried;
   const said = (part, v) =>
     v === 'PASS'
-      ? `note: carried: ${from}, whose diff against main is byte for byte this head's, passed the ${part}; the same patch is not reviewed again (ci-review.mjs carriedVerdict)`
+      ? `note: carried: ${from}, whose diff against main is byte for byte this head's across a clean disjoint merge of main (zero overlapping or high-risk main changes), passed the ${part}; the same patch is not reviewed again (ci-review.mjs carriedVerdict)`
       : `the ${part} FAILed on ${from}, whose diff against main is byte for byte this head's; a FAIL stands for the same patch, so push a fix that changes it`;
   const t = join(dir, TESTS_DIR);
   mkdirSync(t, { recursive: true });
@@ -1373,7 +1398,8 @@ export function writeCarried(dir, { head, carried }) {
   const why = review === 'FAIL' ? findings : [];
   writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: review, findings: [said('CI review', review), ...why] }));
   writeFileSync(join(dir, 'skip-reviewer'), '1');
-  return `carried from ${from}: review ${review}, test part ${tests}, without asking the reviewer`;
+  const clean = review === 'PASS' && tests === 'PASS' ? ' (clean disjoint merge of main, zero overlap)' : '';
+  return `carried from ${from}: review ${review}, test part ${tests}${clean}, without asking the reviewer`;
 }
 
 async function readCarry({ repo, pull, diff, get = getText }) {
@@ -1395,10 +1421,35 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     const r = await get(`/repos/${repo}/compare/${pull.base}...${sha}`, 'application/vnd.github.v3.diff');
     return r.status === 200 ? r.text : null;
   };
-  const baseAtOf = async (sha) => {
-    const c = await json(`/repos/${repo}/compare/${pull.base}...${sha}?per_page=1`);
-    return Date.parse(c?.merge_base_commit?.commit?.committer?.date ?? '');
+  const once = (f) => {
+    const seen = new Map();
+    return (k) => (seen.has(k) ? seen.get(k) : (seen.set(k, f(k)), seen.get(k)));
   };
+  const once2 = (f) => {
+    const seen = new Map();
+    return (a, b) => {
+      const k = `${a}:${b}`;
+      return seen.has(k) ? seen.get(k) : (seen.set(k, f(a, b)), seen.get(k));
+    };
+  };
+  const compareMeta = once(async (sha) => json(`/repos/${repo}/compare/${pull.base}...${sha}?per_page=1`));
+  const baseAtOf = async (sha) => Date.parse((await compareMeta(sha))?.merge_base_commit?.commit?.committer?.date ?? '');
+  const headParents = once(async (sha) => {
+    const c = await json(`/repos/${repo}/commits/${sha}`);
+    return Array.isArray(c?.parents) ? c.parents.map((p) => p?.sha) : null;
+  });
+  const isAncestor = once2(async (anc, desc) => {
+    if (String(anc).toLowerCase() === String(desc).toLowerCase()) return true;
+    const c = await json(`/repos/${repo}/compare/${anc}...${desc}?per_page=1`);
+    return c?.behind_by === 0 && ['ahead', 'identical'].includes(c?.status);
+  });
+  const mainFilesBetween = once2(async (p1, base) => {
+    const oldBase = String((await compareMeta(p1))?.merge_base_commit?.sha ?? '').toLowerCase();
+    if (!SHA40.test(oldBase)) return null;
+    if (oldBase === String(base).toLowerCase()) return [];
+    const cmp = await json(`/repos/${repo}/compare/${oldBase}...${base}?per_page=1`);
+    return compareFilesOf(cmp);
+  });
   const briefsAt = async () => {
     let at = -Infinity;
     for (const path of CARRY_BRIEFS) {
@@ -1406,10 +1457,6 @@ async function readCarry({ repo, pull, diff, get = getText }) {
       at = Math.max(at, Date.parse(c?.commit?.committer?.date ?? ''));
     }
     return at;
-  };
-  const once = (f) => {
-    const seen = new Map();
-    return (k) => (seen.has(k) ? seen.get(k) : (seen.set(k, f(k)), seen.get(k)));
   };
   const failRead = async (sha, h) => {
     const failedIn = (job) =>
@@ -1433,6 +1480,9 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     baseAtOf: once(baseAtOf),
     briefsAt: once(briefsAt),
     failRead,
+    headParents,
+    isAncestor,
+    mainFilesBetween,
   };
   const carried = await carriedVerdict(io);
   if (carried) return { carried, narrowed: null, tests: null };

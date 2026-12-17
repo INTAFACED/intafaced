@@ -2,6 +2,13 @@ import type { ReactNode } from 'react';
 import { EmptyState } from '@intafaced/ui/lit';
 import { RecordListTemplate, SelectField, Skeleton, type RoomState } from '@intafaced/ui/lit/templates';
 import { LinkButton } from '../screen/kit-parts';
+import { dec } from '../../../data/decimal';
+import { ordersCopy } from './orders-copy';
+
+export function EmptyFills({ filled }: { filled: string }) {
+  const { t } = ordersCopy.useCopy();
+  return <p className="lt-muted">{t(dec(filled) === 0n ? 'fillsNone' : 'fillsUnavailable')}</p>;
+}
 
 const READY: RoomState = { kind: 'ready' };
 

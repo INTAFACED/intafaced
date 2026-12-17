@@ -1,3 +1,4 @@
+import { HIDDEN_MASK } from '../../contracts.js';
 import { clsx } from 'clsx';
 import { Figure, type FigurePart } from './index.js';
 
@@ -11,8 +12,6 @@ export type HeroFigureProps = {
   className?: string;
   'data-testid'?: string;
 };
-
-export const HIDDEN_MASK = '••••••';
 
 export function HeroFigure({ parts, hidden, hiddenLabel, unknownLabel, test, stale, className, 'data-testid': testId }: HeroFigureProps) {
   if (hidden || parts === null)

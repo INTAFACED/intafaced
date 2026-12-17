@@ -60,12 +60,19 @@ describe('MarketTable as a desk watchlist', () => {
 });
 
 describe('a phone-width table keeps its header for screen readers (#14561)', () => {
+  const css = [
+    readFileSync(new URL('./components.css', import.meta.url), 'utf8'),
+    readFileSync(new URL('../../app/components/collection.css', import.meta.url), 'utf8'),
+  ]
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const headers: readonly [string, string][] = [
+    ['.lt-market-table .lt-table thead', '.lt-sort'],
+    [".app-gridtable[data-phone='line'] thead", '.app-sortkey'],
+  ];
   it('hides a thead from sight only, never with display: none, which drops its column headers and row group', () => {
-    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const heads = [...css.matchAll(/([^{}]*\bthead)\s*\{([^}]*)\}/g)].map(([, sel, body]) => ({ sel: sel!.trim(), body: body! }));
-    expect(heads.map((h) => h.sel)).toEqual(
-      expect.arrayContaining(['.lt-market-table .lt-table thead', ".lt-table[data-phone='line'] thead"]),
-    );
+    expect(heads.map((h) => h.sel)).toEqual(expect.arrayContaining(headers.map(([sel]) => sel)));
     for (const { sel, body } of heads) {
       expect(body, sel).not.toMatch(/display:\s*none/);
       if (/position:\s*absolute/.test(body)) expect(body, sel).toMatch(/clip-path:\s*inset\(50%\)/);
@@ -73,10 +80,9 @@ describe('a phone-width table keeps its header for screen readers (#14561)', () 
   });
 
   it("takes the hidden header's sort keys out of reach and names each column with its words alone", () => {
-    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const head of ['.lt-market-table .lt-table thead', ".lt-table[data-phone='line'] thead"]) {
+    for (const [head, sort] of headers) {
       const rule = (part: string) => css.match(new RegExp(`${head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ${part}\\s*\\{([^}]*)\\}`))?.[1];
-      expect(rule('\\.lt-sort'), head).toMatch(/display:\s*none/);
+      expect(rule(sort.replace('.', '\\.')), head).toMatch(/display:\s*none/);
       expect(rule('th\\[data-said\\]::before'), head).toMatch(/content:\s*attr\(data-said\)/);
     }
   });

@@ -53,7 +53,7 @@ export { DeskSessionLine, DeskSessionProvider } from './venue/VenueSession';
 export { venueConvertApi } from './venue-convert-api';
 export { type Draft, draftSchema, type Preview } from './trade-api';
 export type { LiveBook } from './live-book';
-export type { FavoriteControl } from './screen/markets/MarketRow';
+export type { FavoriteControl } from './screen/markets/select';
 export type { MarketData } from './screen/markets/deps';
 export { NewsWidget } from './news/NewsWidget';
 export { REFUSED_NAME_KEY, TYPE_TAB_KEY } from './screen/desk/tif';

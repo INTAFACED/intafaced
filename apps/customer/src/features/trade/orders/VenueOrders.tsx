@@ -36,6 +36,7 @@ import { venueCopy } from '../venue/venue-copy';
 import { ProductSwitch } from './FuturesOrdersRoom';
 import { venueOrdersCopy } from './venue-orders-copy';
 import { readVenueParams, type VenueHistoryParams, type VenueOrdersView } from './venue-orders-address';
+import { EmptyFills } from './orders-parts';
 import { ordersCopy } from './orders-copy';
 import { AssistantOrders } from './AssistantOrders';
 import './orders.css';
@@ -757,7 +758,7 @@ function VenueOrderBody({
       {fills.status === 'failed' ? <Failure result={fills.failure} retry={retry} /> : null}
       {fills.status === 'ready' ? (
         fills.data.length === 0 ? (
-          <p className="lt-muted">{t('noFills')}</p>
+          <EmptyFills filled={o.filled} />
         ) : (
           <ul className="orders-fills">
             {fills.data.map((f) => (
