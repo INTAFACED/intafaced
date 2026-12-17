@@ -76,7 +76,7 @@ import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, PRICE_BASES, useDeskPriceSource } from './desk-price-source';
 import { ChartSession } from './ChartSession';
-import { useOptionOrderLines } from './option-lines';
+import { useOptionOrderLines, useOptionPositionLines } from './option-lines';
 import { deskFeed, useDeskDataStatus, useSeenAt } from './desk-data-status';
 import { useNow } from '../../../../shared/use-now';
 import { chartsCopy } from '../../../charts';
@@ -339,8 +339,9 @@ export function PerpsChart({
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? null, layers.position, look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
+  const optionHeld = useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
-  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines];
+  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines, ...optionHeld];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
@@ -656,6 +657,15 @@ export function PerpsChart({
                   {optionLines.map((line, n) => (
                     <li key={n} data-testid="chart-option-line" data-price={line.price}>
                       {t('Option order line', { contract: line.title ?? '', price: displayAmount(line.price) })}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {hideBalances || optionHeld.length === 0 ? null : (
+                <ul className="sr-only" aria-label={t('Option position lines')} data-testid="chart-option-positions">
+                  {optionHeld.map((line, n) => (
+                    <li key={n} data-testid="chart-option-position" data-price={line.price}>
+                      {t('Option position line', { contract: line.title ?? '', price: displayAmount(line.price) })}
                     </li>
                   ))}
                 </ul>
