@@ -5,10 +5,6 @@ import { outcomeText, useAsOfText, useVenueApi, word, type ActionResult } from '
 import { VENUE_POLL_MS } from '../venue/poll';
 import { venueCopy } from '../venue/venue-copy';
 
-export function TestMark({ test: _test }: { test: boolean }) {
-  return null;
-}
-
 export function AsOfLine({ asOf }: { asOf: string | null }) {
   const text = useAsOfText();
   if (!asOf) return null;

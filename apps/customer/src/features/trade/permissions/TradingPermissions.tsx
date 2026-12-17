@@ -9,7 +9,7 @@ import { useVenueMode } from '../use-venue-mode';
 import { draftId, keys, type VenueUp } from '../venue-api';
 import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { AsOfLine, OutcomeLine, TestMark, VenueFrame } from './venue-parts';
+import { AsOfLine, OutcomeLine, VenueFrame } from './venue-parts';
 
 const copy = defineCopy('trade.trading-permissions', {
   title: 'Trading permissions',
@@ -99,9 +99,7 @@ export function TradingPermissions() {
         state={{ kind: 'ready' }}
         sections={
           <section data-testid="trading-permissions" aria-labelledby="trading-permissions-title">
-            <h2 id="trading-permissions-title">
-              {t('title')} {status.available ? <TestMark test={status.test} /> : null}
-            </h2>
+            <h2 id="trading-permissions-title">{t('title')}</h2>
             <p className="lt-hint">{t('lead')}</p>
             {status.available ? (
               <>
@@ -196,9 +194,7 @@ function ApprovalRow({ venue, owner, builder, published }: { venue: VenueRef; ow
   return (
     <>
       <tr data-venue={venue.id} data-state={state} data-testid="trading-permission-row">
-        <td>
-          {venue.name} <TestMark test={venue.test} />
-        </td>
+        <td>{venue.name}</td>
         <td data-align="end" data-cell="approved">
           {state === 'unknown'
             ? t('unknown')

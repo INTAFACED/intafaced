@@ -344,6 +344,76 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     });
     expect(await post(replay, '/info', listed)).toEqual([{ name: 'trading-session', address: CURRENT_AGENT, validUntil: 1795950000000 }]);
   });
+
+  // Catches: the daily recording's session holder counted as expired once the replay's clock passes its recorded validUntil, so the run picks another session name than the recording and every money step fails.
+  it("a recorded session holder's validUntil moves onto the replay's clock, before the first write and after it", async () => {
+    const HOLDER = '0x010c651fe61a9ab71273679080a7fa215a9d2505';
+    const RECORDED_AGENT = '0x7486711df4c9ea97986ddae054af57b96cf391b5';
+    const CURRENT_AGENT = '0x2a777840ffa089460dde7d8d557c0df1ca06f431';
+    const signed = 1_797_474_922_374;
+    const held = 1_797_503_572_955;
+    const recordedExpiry = 1_797_503_722_362;
+    const approve = (agentAddress: string, agentName: string, nonce: number) => ({
+      action: { type: 'approveAgent', signatureChainId: '0x66eee', hyperliquidChain: 'Testnet', agentAddress, agentName, nonce },
+      nonce,
+      vaultAddress: null,
+    });
+    const agents = { type: 'extraAgents', user: '<trader>' };
+    const recording = parseRecording({
+      label: 'TEST',
+      note: 'TEST',
+      trader: '<trader>',
+      calls: [
+        {
+          path: '/info',
+          request: agents,
+          status: 200,
+          answer: [{ name: 'trading-session', address: HOLDER, validUntil: held }],
+          source: 'testnet',
+        },
+        {
+          path: '/exchange',
+          request: approve(RECORDED_AGENT, `trade-session2 valid_until ${recordedExpiry}`, signed),
+          status: 200,
+          answer: { status: 'ok', response: { type: 'default' } },
+          source: 'testnet',
+        },
+        {
+          path: '/info',
+          request: agents,
+          status: 200,
+          answer: [
+            { name: 'trading-session', address: HOLDER, validUntil: held },
+            { name: 'trade-session2', address: RECORDED_AGENT, validUntil: recordedExpiry },
+          ],
+          source: 'testnet',
+        },
+      ],
+    });
+    const later = 10 * 3_600_000;
+    const now = signed + later;
+    const trader = replayKey.address.toLowerCase();
+    const replay = replayRecording(recording, { trader, now: () => now });
+    const post = async (path: string, body: unknown) =>
+      JSON.parse(
+        await (
+          await replay(`https://api.hyperliquid-testnet.xyz${path}`, {
+            method: 'POST',
+            headers: {},
+            body: JSON.stringify(body),
+            signal: new AbortController().signal,
+          })
+        ).text(),
+      );
+    const listed = { type: 'extraAgents', user: trader };
+    expect(await post('/info', listed)).toEqual([{ name: 'trading-session', address: HOLDER, validUntil: held + later }]);
+    const expiry = now + (recordedExpiry - signed);
+    await post('/exchange', approve(CURRENT_AGENT, `trade-session2 valid_until ${expiry}`, now + 12));
+    expect(await post('/info', listed)).toEqual([
+      { name: 'trading-session', address: HOLDER, validUntil: held + later + 12 },
+      { name: 'trade-session2', address: CURRENT_AGENT, validUntil: expiry },
+    ]);
+  });
 });
 
 describe('recording a read that comes back while a write is in flight', () => {

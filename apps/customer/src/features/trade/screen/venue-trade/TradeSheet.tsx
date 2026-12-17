@@ -8,8 +8,6 @@ export function TradeSheet({
   testId,
   wallet,
   title,
-  test: _test,
-  testWord: _testWord,
   step,
   focusId,
   back,
@@ -22,8 +20,6 @@ export function TradeSheet({
   testId: string;
   wallet: string | null;
   title: string;
-  test?: boolean;
-  testWord?: string;
   step: string;
   focusId?: string;
   back?: { label: string; onPress: () => void };

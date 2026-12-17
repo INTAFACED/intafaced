@@ -15,8 +15,8 @@ export type MiningHttpDeps = {
   readonly sql: Sql | null;
   readonly internalSecret: string | undefined;
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
-  readonly edgeSecret: string | undefined;
-  readonly edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits'>;
+  readonly edgeSecret?: string | undefined;
+  readonly edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits' | 'allowLegacyHmac'>;
   readonly ledger: Pick<LedgerClient, 'getTxByKey'> | null;
   readonly jobSource?: JobSource | null;
 };
@@ -41,12 +41,13 @@ function trpcProcedurePath(url: string): string | null {
 
 export function createMiningRequestHandler(deps: MiningHttpDeps): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
   const secret = deps.edgeSecret?.trim() ?? '';
+  const hasPublicKey = Boolean(deps.edgeTrust?.edgePublicKey);
   let edge: ReturnType<typeof createEdgeContext> | null = null;
   let router: MiningRouter | null = null;
-  if (secret.length >= 32) {
+  if (secret.length >= 32 || hasPublicKey) {
     try {
       edge = createEdgeContext({
-        secret,
+        ...(secret.length > 0 ? { secret } : {}),
         ...deps.edgeTrust,
         serviceName: 'svc-mining-pool',
         ...(deps.internalSecret && deps.internalSecret.trim().length >= 32 ? { internalSecret: deps.internalSecret.trim() } : {}),

@@ -32,7 +32,6 @@ export {
   FillsTable,
   OrdersTable,
   OutcomeLine,
-  TestMark,
   heldKeys,
   orderPrice,
   readAllVenueOrders,

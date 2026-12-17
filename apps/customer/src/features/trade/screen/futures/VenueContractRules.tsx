@@ -1,6 +1,6 @@
 import { displayAmount } from '../../../../shared/money';
 import { leverageTimes, type MaybeKnown, type VenueMarket, type VenueMarketEvent, type VenueSession } from '../../venue-api';
-import { Known, TestMark, word } from '../../venue/VenueKit';
+import { Known, word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { venueSelfTrade } from '../desk/venue-desk';
@@ -18,15 +18,13 @@ function builderDeployed(market: VenueMarket): boolean {
   return market.listedBy.known && market.listedBy.value.kind === 'hip3';
 }
 
-export function ContractStrip({ market, test }: { market: VenueMarket; test: boolean }) {
+export function ContractStrip({ market }: { market: VenueMarket }) {
   const { timeZone } = usePreferences();
   const { t } = futuresVenueCopy.useCopy();
   const funding = market.funding.known ? market.funding.value : null;
   return (
     <section className="lt-panel" aria-label={t('Contract strip')} data-testid="venue-contract-strip">
-      <h2 className="lt-panel-title">
-        {market.symbol} <TestMark test={test} />
-      </h2>
+      <h2 className="lt-panel-title">{market.symbol}</h2>
       <dl className="lt-kv">
         <div>
           <dt>{t('Family')}</dt>
@@ -123,7 +121,7 @@ function OrderRate() {
   );
 }
 
-export function MarketRules({ market, venueName, test }: { market: VenueMarket; venueName: string; test: boolean }) {
+export function MarketRules({ market, venueName }: { market: VenueMarket; venueName: string }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const text = (value: MaybeKnown<string>) => (value.known ? value.value : t('Not published'));
@@ -131,9 +129,7 @@ export function MarketRules({ market, venueName, test }: { market: VenueMarket; 
   const selfTrade = venueSelfTrade(market);
   return (
     <section className="lt-panel" aria-label={t('Market rules', { symbol: market.symbol })} data-testid="venue-market-rules">
-      <h2 className="lt-panel-title">
-        {t('Market rules', { symbol: market.symbol })} <TestMark test={test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Market rules', { symbol: market.symbol })}</h2>
       {feed?.state === 'stale' ? (
         <p role="status" data-testid="venue-feed-stale">
           {t('Feed stale notice', {

@@ -91,7 +91,7 @@ describe("the asset panel's figures say what they are (#12978)", () => {
               },
             }}
           >
-            <DeskAsset test={false} market={market} toTicket={vi.fn()} />
+            <DeskAsset market={market} toTicket={vi.fn()} />
           </TestSessionProvider>
         </TestVenueProvider>,
       ),
@@ -180,7 +180,7 @@ describe("the asset panel's Fundamentals: the coin's market cap, supply and desc
               },
             }}
           >
-            <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
+            <DeskAsset market={BTC} toTicket={vi.fn()} />
           </TestSessionProvider>
         </TestVenueProvider>,
       ),
@@ -217,7 +217,7 @@ describe("the asset panel's Fundamentals: the coin's market cap, supply and desc
               },
             }}
           >
-            <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
+            <DeskAsset market={BTC} toTicket={vi.fn()} />
           </TestSessionProvider>
         </TestVenueProvider>,
       ),
@@ -317,7 +317,7 @@ describe("the asset panel's Recent headlines: the latest headlines naming the co
               },
             }}
           >
-            <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
+            <DeskAsset market={BTC} toTicket={vi.fn()} />
           </TestSessionProvider>
         </TestVenueProvider>,
       ),
@@ -436,7 +436,7 @@ describe("the asset panel's Options today: the coin's option contracts traded in
               },
             }}
           >
-            <DeskAsset test={false} market={BTC} toTicket={vi.fn()} />
+            <DeskAsset market={BTC} toTicket={vi.fn()} />
           </TestSessionProvider>
         </TestVenueProvider>,
       ),

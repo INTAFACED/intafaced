@@ -99,12 +99,7 @@ describe('a stop-loss resting on the venue', () => {
   it('Open orders shows it armed with its trigger and source, not as a market order', async () => {
     await act(async () =>
       root.render(
-        <OrdersTable
-          orders={{ venueId: 'test', value: [stop], asOf: '2026-12-02T00:00:00.000Z' }}
-          test
-          onCancel={() => {}}
-          onEdit={() => {}}
-        />,
+        <OrdersTable orders={{ venueId: 'test', value: [stop], asOf: '2026-12-02T00:00:00.000Z' }} onCancel={() => {}} onEdit={() => {}} />,
       ),
     );
     const row = document.body.querySelector(`[data-client-order-id="${STOP}"]`)!;

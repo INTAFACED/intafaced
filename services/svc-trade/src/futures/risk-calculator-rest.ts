@@ -21,7 +21,7 @@ export interface RiskCalculatorRefusal {
 }
 
 export interface RiskCalculatorRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   marketBySymbol(symbol: string): Promise<Market | null>;

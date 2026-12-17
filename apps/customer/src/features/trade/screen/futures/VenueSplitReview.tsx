@@ -14,7 +14,7 @@ import {
   type VenuePreview,
   type VenueUp,
 } from '../../venue-api';
-import { AsOfLine, Known, OutcomeLine, TestMark, type ActionResult, type RunAction, type VenueAccount } from '../../venue/VenueKit';
+import { AsOfLine, Known, OutcomeLine, type ActionResult, type RunAction, type VenueAccount } from '../../venue/VenueKit';
 import { builderApprovalLine, builderApproved, carriesBuilderFee, fillsNothing } from '../../venue/VenueReview';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
@@ -140,7 +140,6 @@ export function VenueSplitReview({
       closeLang={uiLanguage('closeDialog')}
     >
       <div data-testid="venue-split-review" className="lt-stack">
-        <TestMark test={status.test} />
         <dl className="lt-kv">
           <div>
             <dt>{t('Split review row')}</dt>
