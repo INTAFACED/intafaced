@@ -82,7 +82,7 @@ function ActivityBody({
       action={
         ready ? (
           <a className="app-link" href={HOME_LINKS.activity}>
-            {t('See all')}
+            {venue ? t('See all') : t('Assets')}
           </a>
         ) : undefined
       }
