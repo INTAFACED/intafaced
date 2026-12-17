@@ -432,7 +432,7 @@ mod tests {
         );
     }
 
-    // Catches: a Rust receiver holding only the edge public key accepting a shared-secret principal with no issue time (#12633); the signature check is runtime, no type separates the two forms
+    // Catches: a Rust receiver holding only the edge public key accepting a shared-secret principal with no issue time; the signature check is runtime, no type separates the two forms
     #[test]
     fn public_key_only_receiver_refuses_bare_hex_hmac_with_no_iat() {
         let now = Instant(1_795_046_400_000);

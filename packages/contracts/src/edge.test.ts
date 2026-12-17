@@ -560,7 +560,7 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
     ).not.toBeNull();
   });
 
-  // Catches: a receiver with the edge public key still accepting a forged shared-secret principal with no issue time (#12633); both forms are strings, no type tells them apart
+  // Catches: a receiver with the edge public key still accepting a forged shared-secret principal with no issue time; both forms are strings, no type tells them apart
   it('refuses a bare-hex HMAC principal with no iat in production posture even when secret is passed alongside the public key', () => {
     const forged = forward(founder, SECRET, 'DE');
     expect(JSON.parse(forged.raw)).not.toHaveProperty('iat');
@@ -607,8 +607,8 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
     }
   });
 
-  // Catches: a prod or staging receiver mounting /trpc on the shared-secret user signature alone (#12633); the refusal reads the environment at boot
-  it('refuses to boot a prod or staging receiver that would verify with the shared secret alone (#12633)', () => {
+  // Catches: a prod or staging receiver mounting /trpc on the shared-secret user signature alone; the refusal reads the environment at boot
+  it('refuses to boot a prod or staging receiver that would verify with the shared secret alone', () => {
     const prevAppEnv = process.env.APP_ENV;
     try {
       for (const appEnv of ['prod', 'staging']) {

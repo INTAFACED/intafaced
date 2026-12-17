@@ -544,7 +544,7 @@ mod tests {
             .collect()
     }
 
-    // Catches: a prod or staging Rust service booting on the shared-secret user signature alone (#12633); posture reads the environment at boot, nothing earlier sees it
+    // Catches: a prod or staging Rust service booting on the shared-secret user signature alone; posture reads the environment at boot, nothing earlier sees it
     #[test]
     fn a_real_server_refuses_shared_secret_principals_without_the_edge_key() {
         let secret = (

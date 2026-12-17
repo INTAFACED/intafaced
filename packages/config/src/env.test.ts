@@ -59,7 +59,7 @@ describe('loadEnv', () => {
     expect(() => loadEnv(edgeEnvSchema, { EDGE_PRINCIPAL_SECRET: secret, EDGE_PRINCIPAL_PUBLIC_KEY: 'short' })).toThrow(EnvError);
   });
 
-  // Catches: a receiver refusing to boot without EDGE_PRINCIPAL_SECRET once compose stops handing it out (#12633); the schema runs at boot only
+  // Catches: a receiver refusing to boot without EDGE_PRINCIPAL_SECRET once compose stops handing it out; the schema runs at boot only
   it('boots a receiver on EDGE_PRINCIPAL_PUBLIC_KEY and limits alone without EDGE_PRINCIPAL_SECRET', () => {
     const key = 'A'.repeat(43);
     const loaded = loadEnv(edgeEnvSchema, {
@@ -74,7 +74,7 @@ describe('loadEnv', () => {
     });
   });
 
-  // Catches: edgeTrustFromEnv leaving the shared-secret fallback on in prod or staging (#12633); posture is read from the environment at runtime
+  // Catches: edgeTrustFromEnv leaving the shared-secret fallback on in prod or staging; posture is read from the environment at runtime
   it('disables legacy HMAC fallback in edgeTrustFromEnv when in production posture', () => {
     const key = 'A'.repeat(43);
     for (const postureEnv of [{ APP_ENV: 'prod' }, { APP_ENV: 'staging' }, { NODE_ENV: 'production' }]) {
