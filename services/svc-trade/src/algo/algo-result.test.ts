@@ -33,6 +33,7 @@ function testDatabaseUrl(): string {
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const READ = ['trade:read'] as const;
+const FIXTURE_AND_SERVICE_CLOCK = new Date('2026-10-18T00:00:00.000Z');
 
 describe('algo.result and scheduler honesty (shared test postgres)', () => {
   let db: TestDatabase;
@@ -66,6 +67,7 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
         spotEnabled: true,
         marketSlippageCapBps: 200,
         algoJobsEnabled: false,
+        now: () => FIXTURE_AND_SERVICE_CLOCK,
       },
     );
     const market = await trade.listMarket({
@@ -84,7 +86,7 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
   });
 
   function parent(over: Partial<TwapParent> & Pick<TwapParent, 'id' | 'side' | 'status'>): TwapParent {
-    const now = new Date('2026-10-18T00:00:00.000Z');
+    const now = FIXTURE_AND_SERVICE_CLOCK;
     const made = new Date(now.getTime() - 60_000);
     return {
       userId: ALICE,
