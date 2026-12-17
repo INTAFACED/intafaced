@@ -1,10 +1,13 @@
 import { isTerminalOrder, type Order } from '../../trade-api';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { useOpenOrders } from '../desk/data';
-import { useOptionMarkets } from '../options/data';
+import { optionsCopy } from '../options/copy';
+import { useOptionMarkets, usePaperOptionPositions } from '../options/data';
 import { useFigure } from '../options/shared';
-import type { ListedMarket } from '../rooms/api';
+import type { ListedMarket, PaperOptionPosition } from '../rooms/api';
+import { dec, fmtAmount } from '../rooms/ui';
 import { useContractName } from './options-state';
+import { dayDate } from '../../../../shared/time';
 
 const NONE: readonly ChartOrderLine[] = [];
 
@@ -34,4 +37,32 @@ export function useOptionOrderLines(baseAsset: string, on: boolean): readonly Ch
   const listed = markets.status === 'ready' ? markets.data : null;
   if (!on || !orders || !listed) return NONE;
   return optionOrderLines(baseAsset, orders, listed, (market) => figure(contractName(market), market.paper));
+}
+
+export const isHeldPaperPosition = (position: PaperOptionPosition) => position.settledAt === null && (dec(position.qty) ?? 0n) > 0n;
+
+export function usePaperPositionName() {
+  const { t } = optionsCopy.useCopy();
+  return (position: PaperOptionPosition) => {
+    const day = dayDate(position.expiry, 'UTC');
+    return `${position.underlying} ${day} ${fmtAmount(position.strike)} ${position.type === 'call' ? t('Call') : t('Put')}`;
+  };
+}
+
+export function optionPositionLines(
+  baseAsset: string,
+  positions: readonly PaperOptionPosition[],
+  name: (position: PaperOptionPosition) => string,
+): ChartOrderLine[] {
+  return positions
+    .filter((position) => position.underlying === baseAsset && isHeldPaperPosition(position))
+    .map((position) => ({ price: position.strike, side: 'buy', tone: 'up', title: name(position) }));
+}
+
+export function useOptionPositionLines(baseAsset: string, on: boolean): readonly ChartOrderLine[] {
+  const read = usePaperOptionPositions(on);
+  const name = usePaperPositionName();
+  const figure = useFigure();
+  if (!on || read.status !== 'ready') return NONE;
+  return optionPositionLines(baseAsset, read.data, (position) => figure(`${name(position)} ×${fmtAmount(position.qty)}`, position.paper));
 }

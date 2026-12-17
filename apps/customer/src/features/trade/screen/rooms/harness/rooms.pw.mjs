@@ -99,7 +99,10 @@ test.describe('Options', () => {
     await ticket.getByLabel('Limit price').fill('500');
     await ticket.getByRole('button', { name: 'Review order' }).click();
     await expect(ticket.getByText('Cost before you confirm')).toBeVisible();
-    await expect(ticket.getByText('Paper: nothing is held')).toBeVisible();
+    await expect(ticket.getByText('Paper buying power')).toBeVisible();
+    await expect(ticket.getByText('This order uses')).toBeVisible();
+    await expect(ticket.getByText('50 USDC DEMO')).toBeVisible();
+    await expect(ticket.getByText('Paper: nothing is held')).toHaveCount(0);
     await expect(ticket.getByText('Total to commit')).toHaveCount(0);
     await shot(page, 'options-02-ticket-review');
     await ticket.getByRole('button', { name: 'Place order' }).click();

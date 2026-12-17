@@ -171,6 +171,9 @@ const messages = {
   'Block price': 'Enter a limit price above zero.',
   'Block sizeStep': 'The size must be a whole number of steps.',
   'Block priceStep': 'The price must be a whole number of steps.',
+  'Block paperShort':
+    'You don’t have enough paper buying power to place this order. Paper buying power is a practice amount, so a deposit does not add to it: lower the size or the price, cancel an open paper order, or sell a paper position.',
+  'Block paperUnset': 'Paper option orders are unavailable: the paper starting balance is not set.',
   'Check the order': 'Check the order',
   'Review order': 'Review order',
   'Place order': 'Place order',
@@ -186,10 +189,14 @@ const messages = {
     'Premium is price × size × contract size. Selling requires full collateral: a sold call holds the underlying asset, and a sold put holds strike × size. A dash means the amount is unavailable.',
   'Confirm order title': 'Place this order?',
   'Confirm order body': '{kind} order: {side} {size} of {contract} at {price}. Total to commit {total}.',
-  'Confirm paper body': '{kind} order: {side} {size} of {contract} at {price}. Paper: nothing is held.',
-  'Paper nothing held': 'Paper: nothing is held',
+  'Confirm paper body': '{kind} order: {side} {size} of {contract} at {price}. It uses {use} of your paper buying power.',
+  'Paper buying power': 'Paper buying power',
+  'Paper order uses': 'This order uses',
+  'Paper buying power after': 'Buying power after',
+  'Paper total cost': 'Total cost',
+  'Paper total received': 'Total received',
   'Paper cost note':
-    'Premium is price × size × contract size, shown for practice sizing. Practice orders hold no funds and never touch your real balance.',
+    'Premium is price × size × contract size. A paper buy holds its cost from your paper buying power while it is open and gives it back if cancelled. Paper figures never touch your real balance.',
   'Go back': 'Go back',
   Close: 'Close',
   'Numbers changed': 'The numbers changed since your review. Nothing was sent. Check the new cost and place it again.',
@@ -232,9 +239,8 @@ const messages = {
   'Check no market': 'Pick a contract so the order can be looked up.',
   'Check in another room': 'This request belongs to another trading room. Check it there.',
 
-  'Positions not published': 'Option positions are not published',
-  'Positions blocker':
-    'There is no way to read your open option positions. None are shown, because building them from your fills would invent a position.',
+  'No option positions': 'No open option positions',
+  'No option positions body': 'A paper option you buy shows here once it fills.',
 
   'Settlement and exercise': 'Settlement and exercise',
   'Settlement asset': 'Settlement asset',

@@ -16,7 +16,10 @@ import { useDeskOptions } from './options-state';
 const ready = vi.hoisted(() => <T,>(data: T) => ({ status: 'ready' as const, asOf: 1_797_000_000_000, data }));
 const quotes = vi.hoisted(() => new Map<string, unknown>());
 const api = vi.hoisted(() => ({ preview: vi.fn(), place: vi.fn(), cancel: vi.fn(), order: vi.fn(), reconcile: vi.fn() }));
+const PAPER_ACCOUNT = { asset: 'USDC', startBalance: '100000', cash: '100000', held: '0', buyingPower: '100000', paper: true as const };
+const paperAccount = vi.hoisted(() => ({ read: null as unknown }));
 vi.mock('../options/data', () => ({
+  usePaperOptionsAccount: () => paperAccount.read,
   useOptionsPolicy: () => ready(testPolicyLive),
   useOptionMarkets: () => ready(testChain),
   useOptionQuotes: () => quotes,
@@ -93,6 +96,7 @@ beforeEach(() => {
     data: { orderable: true, refusals: [], estimatedFee: '0', feeAsset: 'USDT', holdAmount: '0', holdAsset: 'USDT' },
   });
   api.place.mockReset().mockResolvedValue({ ok: true, data: {} });
+  paperAccount.read = ready(PAPER_ACCOUNT);
   choose.mockReset();
   quotes.clear();
   host = document.createElement('div');
@@ -194,6 +198,58 @@ describe("the perp desk's Options layout", () => {
     );
     expect(api.place).toHaveBeenCalledTimes(1);
     expect(api.place.mock.calls[0]![0]).toMatchObject({ symbol: 'TEST-BTC-25DEC26-60000-C', side: 'buy', amount: '1', price: '500' });
+  });
+
+  // Catches: the ticket telling a paper buyer nothing is held while svc-trade holds the cost from their paper balance; the preview's own hold reads 0 for a paper market, so only the drawn rows show it.
+  it('a paper ticket shows its buying power, what the order uses of it and the total, before and in its review', async () => {
+    paperAccount.read = ready({ ...PAPER_ACCOUNT, cash: '1000', held: '200', buyingPower: '800' });
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '2');
+    await type('Limit price', '500');
+    const rows = () =>
+      Object.fromEntries(
+        [...part('perps-option-buying-power').querySelectorAll('dl > div')].map((r) => [
+          r.querySelector('dt')!.textContent,
+          r.querySelector('dd')!.textContent,
+        ]),
+      );
+    expect(rows()).toEqual({
+      'Paper buying power': '800 USDC DEMO',
+      'This order uses': '100 USDC DEMO',
+      'Buying power after': '700 USDC DEMO',
+      'Total cost': '100 USDC DEMO',
+    });
+    await click(button('Review order'));
+    expect(part(TICKET).textContent).toContain('This order uses100 USDC DEMO');
+    expect(part(TICKET).textContent).not.toContain('nothing is held');
+    await click(button('Place order'));
+    const confirm = host.querySelector('[role="alertdialog"]')!;
+    expect(confirm.textContent).toContain('It uses 100 USDC DEMO of your paper buying power.');
+  });
+
+  // Catches: an unaffordable paper buy offered for review and refused only after it is sent; no other test draws the ticket with a low balance.
+  it('a paper buy above its buying power is refused by name, with nothing reviewed or sent', async () => {
+    paperAccount.read = ready({ ...PAPER_ACCOUNT, cash: '100', held: '60', buyingPower: '40' });
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    expect(part(TICKET).textContent).toContain('You don’t have enough paper buying power to place this order.');
+    expect(button('Review order')!.disabled).toBe(true);
+    await click(button('Review order'));
+    expect(api.preview).not.toHaveBeenCalled();
+    await click(button('Sell'));
+    expect(part(TICKET).textContent).not.toContain('enough paper buying power');
+  });
+
+  // Catches: a ticket that takes a paper order while the starting balance is blank, which svc-trade refuses; the test stacks always set it, so no browser test meets it.
+  it('a blank paper starting amount refuses every paper order by name', async () => {
+    paperAccount.read = { status: 'refused', code: 'trade.paper_options_balance_unset' };
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    expect(part(TICKET).textContent).toContain('the paper starting balance is not set');
+    expect(button('Review order')!.disabled).toBe(true);
+    expect(host.querySelector('[data-testid="perps-option-buying-power"]')).toBeNull();
   });
 
   it("lists the market's contracts by strike around its price, for the type and expiry picked", async () => {
