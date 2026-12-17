@@ -302,6 +302,7 @@ export function PerpsFrame(parts: DeskParts) {
     orderShown: ordersPlace?.order ?? null,
     liveCharts: () => liveChartIds(state),
     onChartHost,
+    unsavedChart: phoneChart?.added ?? null,
   };
   useSyncedCharts(
     desk.panels
