@@ -1,7 +1,7 @@
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { accountStateSchema } from '@intafaced/contracts/identity';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
-import type { Principal } from '@intafaced/auth';
+import { tradeTier, type Principal } from '@intafaced/auth';
 import { SignalError } from './signal-desk.js';
 
 const LIVE_TIER_TIMEOUT_MS = 5_000;
@@ -13,7 +13,7 @@ export interface LiveTierSource {
 export function createLiveTierClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): LiveTierSource {
   const url = baseUrl.replace(/\/$/, '');
   const sign = serviceCallSigner({ service: 'svc-trade', audience: 'svc-identity', legacySecret: internalSecret, s2s });
@@ -37,7 +37,7 @@ export function createLiveTierClient(
       const parsed = accountStateSchema.safeParse(await response.json().catch(() => null));
       if (!parsed.success)
         throw new SignalError('account state did not match the published contract', 'trade.signal_tier_unavailable', 503);
-      return parsed.data.kycTier;
+      return tradeTier({ tier: parsed.data.kycTier, trd: parsed.data.tradingCleared === true });
     },
   };
 }

@@ -1,4 +1,3 @@
-// volt-room: /mining/shares
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';

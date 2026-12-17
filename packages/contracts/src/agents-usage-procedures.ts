@@ -3,7 +3,7 @@ import { assetIdSchema } from './asset-id.js';
 import { defineProcedure } from './procedure.js';
 import { usageSummarySchema } from './agents-review.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_USAGE_CURRENT = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const AGENTS_USAGE_CURRENT = defineProcedure({
   kind: 'query',
   path: 'usage.current',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({ sessionId: z.string().guid() }),
   output: z.object({ windowId: z.string(), pending: z.string(), sessionTotal: z.string(), assetId: assetIdSchema }),
   samples: [
@@ -26,7 +25,6 @@ export const AGENTS_USAGE_SUMMARY = defineProcedure({
   kind: 'query',
   path: 'usage.summary',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(500) }).strict(),
   output: usageSummarySchema,
   samples: [

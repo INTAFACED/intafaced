@@ -4,10 +4,6 @@ import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { describe, expect, it } from 'vitest';
 import { publicProcedure, router, type Context } from './trpc.js';
 
-// An API error reply is copy for the customer: its code and its message, never the server's stack or the file paths in
-// it (raw-code-shown). Every TypeScript service's router formats its errors through this package's errorFormatter, so a
-// reply that carries the stack in one shape carries it on every route. Any code, either procedure type, a refusal or an
-// unexpected throw, and any stack of made-up frames go through the real fetch handler.
 const CODES = [
   'BAD_REQUEST',
   'UNAUTHORIZED',
@@ -47,7 +43,7 @@ const failure = fc.record({
   frames: fc.array(frame, { minLength: 1, maxLength: 6 }),
 });
 
-describe('an API error reply carries no server stack (raw-code-shown)', () => {
+describe('an API error reply carries no server stack (raw-code-shown) (#10604)', () => {
   // Catches: a formatter that lets tRPC's `data.stack` through (tRPC adds it whenever NODE_ENV isn't 'production', which
   // the beta and test stacks run), or one that copies the stack or a frame's path into another field; types allow any
   // `data` shape, and the example tests pin only one refused query and one crashed mutation.

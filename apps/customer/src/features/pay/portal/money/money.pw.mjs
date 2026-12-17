@@ -95,7 +95,6 @@ test('destinations: choose the default, see a refusal in plain words, remove one
 
 test('an approved payout can be sent: the page says so, the form is filled in, and sending uses the approval', async ({ page }) => {
   const { mock } = await setup(page);
-  // The stand-in's waiting payout is bigger than today's payout limit on purpose; this test is about sending one that fits.
   const waiting = mock.world.settlementById(STL_WAITING);
   Object.assign(waiting, { gross: '1120.00', fees: '20.00', net: '1100.00' });
   mock.state.approvals.find((a) => a.settlementId === STL_WAITING).amount = '1100.00';
@@ -581,7 +580,8 @@ test('one fee story, and the Today tiles name their UTC day', async ({ page }) =
   await setup(page);
   await signIn(page, '/pay/merchant');
   await expect(page.getByText('Starter fee 1.50% (TEST value) — taken when a payment settles')).toBeVisible();
-  const day = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const now = new Date();
+  const day = `${now.getUTCDate()} ${now.toLocaleString('en', { month: 'short', timeZone: 'UTC' })}`;
   await expect(page.getByText(`Today (UTC): ${day}`).first()).toBeVisible();
   await go(page, '/pay/pricing');
   await expect(page.getByText('Starter fee 1.50% (TEST value) — taken when a payment settles')).toBeVisible();

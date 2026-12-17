@@ -1,5 +1,3 @@
-// volt-room: /pay/developer/webhooks/:endpointId
-// volt-room: portal:developer-endpoint
 import { useState } from 'react';
 import { Field } from '@intafaced/ui/lit';
 import { DateTime } from '../../ui/DateTime';
@@ -289,7 +287,7 @@ function RotateEndpointSecret({
         description={t('rotateEndpointReview')}
         disabled={!canManage || Boolean(overlapError)}
         disabledReason={canManage ? (overlapError ?? '') : t('readOnlyRole')}
-        review={<p>{seconds ? t('overlapEffect', { n: seconds }) : t('rotateEndpointEffect')}</p>}
+        review={<p>{seconds ? t(seconds === 1 ? 'overlapEffectOne' : 'overlapEffect', { count: seconds }) : t('rotateEndpointEffect')}</p>}
         perform={() => api.endpointRotate(endpointId, requestId, seconds ?? 0)}
         onConfirmed={(result) => {
           setRequestId(newRequestId());

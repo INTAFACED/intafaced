@@ -69,7 +69,7 @@ export function parseExecutionVenueIds(raw: string): readonly string[] {
   return out;
 }
 
-export function executionVenueCredentialEnvPrefix(venueId: string): string {
+function executionVenueCredentialEnvPrefix(venueId: string): string {
   return `EXECUTION_VENUE_${venueId.trim().toUpperCase().replace(/-/g, '_')}`;
 }
 
@@ -97,7 +97,7 @@ export function loadExecutionVenueCredentials(venueId: string, env: NodeJS.Proce
   return loadVenueOperatorCredentials(venueId, env);
 }
 
-export function describeExecutionVenueCredentialSources(
+function describeExecutionVenueCredentialSources(
   venueId: string,
   env: NodeJS.ProcessEnv = process.env,
 ): {

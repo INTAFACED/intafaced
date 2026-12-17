@@ -140,7 +140,9 @@ export const personRooms = areaRooms('person', personCopy, [
     title: 'Account overview',
     description: 'Your trading account’s value, holdings and programmes',
     area: 'person',
-    screen: 'account',
+    screen: 'money',
+    alias: '/money?at=trading',
+    inPlace: true,
   },
   { path: '/uc/safe', title: 'Security', description: 'Passkeys, sign-in checks and your devices', area: 'person', screen: 'account' },
   {
@@ -150,6 +152,8 @@ export const personRooms = areaRooms('person', personCopy, [
     area: 'person',
     hidden: true,
     screen: 'account',
+    alias: '/uc/safe?at=compromised',
+    inPlace: true,
   },
   {
     path: '/uc/safe/post-quantum',
@@ -164,6 +168,8 @@ export const personRooms = areaRooms('person', personCopy, [
     description: 'Who on our staff looked at or acted on your trading account, and when',
     area: 'person',
     screen: 'account',
+    alias: '/uc/safe?at=staff-access',
+    inPlace: true,
   },
   {
     path: '/uc/safe/api-keys',

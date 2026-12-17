@@ -1,11 +1,16 @@
 import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
 });
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 vi.mock('../components', async (original) => {
   const real = await original<typeof import('../components')>();
   return {
@@ -51,7 +56,7 @@ const noop = () => undefined;
 describe('money in a review is exact, wherever it was opened from', () => {
   it('shows the exact amount in the approval decision dialog, on a list page', () => {
     const out = renderToString(
-      <ApprovalDecision portal={portal} approval={approval} me="TEST-checker" role="finance" now={Date.now()} onDone={noop} />,
+      <ApprovalDecision portal={portal} approval={approval} me="TEST-checker" role="finance" now={TEST_NOW_MS} onDone={noop} />,
     );
     expect(out).toContain(AMOUNT);
     expect(out).not.toContain('12.35<');

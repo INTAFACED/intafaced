@@ -7,10 +7,8 @@ import {
 } from '@simplewebauthn/server';
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
-import { z } from 'zod';
-import { accountHasSecondFactor, checkMayAddFactor, type FactorActor } from './factor-gate.js';
-import { queueFactorChangedNotice } from './factor-changed-notice.js';
-import { assertNotSecurityLocked } from './security-lock.js';
+import { accountHasSecondFactor, assertFactorAddOpen, checkMayAddFactor, type FactorActor } from './factor-gate.js';
+import { endOtherSignIns, recordFactorChange } from './factor-changed-notice.js';
 import {
   ES256,
   ML_DSA_65,
@@ -22,8 +20,6 @@ import {
   type PasskeyAlgorithm,
 } from './webauthn.js';
 import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
-
-const RevokedSessionRow = z.object({ id: z.string() });
 
 export class EnrollPasskeyError extends Error {
   constructor(
@@ -214,6 +210,7 @@ export async function beginEnrollPasskey(
   `;
   const user = rows[0];
   if (!user) throw new EnrollPasskeyError('User not found', 'auth.not_found');
+  await assertFactorAddOpen(sql, userId);
 
   const existing = asCreds(user.webauthn_creds);
   const options = await ceremony.generate({
@@ -270,7 +267,7 @@ export async function enrollPasskey(
       SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE
     `;
     if (!locked[0]) throw new EnrollPasskeyError('User not found', 'auth.not_found');
-    await assertNotSecurityLocked(tx, userId);
+    await assertFactorAddOpen(tx, userId);
     checkMayAddFactor(locked[0], actor);
     const existing = asCreds(locked[0].webauthn_creds);
     if (existing.some((c) => c.credentialId === stored.credentialId)) {
@@ -286,19 +283,13 @@ export async function enrollPasskey(
          SET webauthn_creds = ${tx.json(next as never)}, updated_at = now()
        WHERE id = ${userId}
     `;
-    await queueFactorChangedNotice(tx, { userId, change: 'passkey_added', now: new Date() });
-    if (isFirstFactor && actor.sessionId) {
-      const revoked = RevokedSessionRow.array().parse(
-        await tx`
-          UPDATE sessions
-             SET revoked = true
-           WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId}
-           RETURNING id
-        `,
-      );
-      return revoked.map((r) => r.id);
-    }
-    return [];
+    const { ended } = await recordFactorChange(tx, {
+      userId,
+      change: 'passkey_added',
+      signIns: isFirstFactor ? endOtherSignIns(actor) : { endNone: 'another_factor_already_guards' },
+      now: new Date(),
+    });
+    return ended;
   });
   for (const id of revokedIds) await syncNavigatorSessionClosed(sql, id);
   return { credentialId: stored.credentialId };

@@ -1,4 +1,3 @@
-// volt-room: /dex/tokens/:address
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Tag } from '@intafaced/ui/lit';
 import { Candles, MonitorTemplate } from '@intafaced/ui/lit/templates';

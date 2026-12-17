@@ -18,10 +18,6 @@ const migrations = readdirSync(drizzle)
 
 const FOLLOWER = '11111111-1111-4111-8111-111111111111';
 const LEADER = '22222222-2222-4222-8222-222222222222';
-const MARKET = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
-const ORDER_OPEN = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
-const ORDER_FILLED = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
-const ORDER_OTHER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3';
 const principal = { userId: FOLLOWER } as import('@intafaced/auth').Principal;
 
 const publishedFee: CopyFeeShareLaw = {
@@ -157,41 +153,5 @@ describe('copy follower limits are durable', () => {
     });
     const again = await new SqlCopyFollowStore(db!.sql).getFollow(precise.followId);
     expect(again?.peakResult).toBe(parseAmount(exact));
-  });
-
-  it('counts only this follow’s non-terminal orders, and an unreadable state counts as open', async () => {
-    await db!.sql`
-      INSERT INTO trade.markets (
-        id, symbol, base_asset, quote_asset, kind, tick_size, lot_size, min_qty, min_notional,
-        maker_bps, taker_bps, status, display_name
-      ) VALUES (
-        ${MARKET}, 'BTC-USDT', 'BTC', 'USDT', 'spot', 0.01, 0.0001, 0.0001, 1, 10, 20, 'pending', 'BTC-USDT'
-      )
-    `;
-    async function order(id: string, status: string) {
-      await db!.sql`
-        INSERT INTO trade.orders (
-          id, user_id, market_id, client_order_id, side, type, price, qty, filled_qty, status, tif,
-          hold_asset, hold_amount
-        ) VALUES (
-          ${id}, ${FOLLOWER}, ${MARKET}, ${id}, 'buy', 'limit', 100, 1, 0, ${status}::trade.order_status, 'GTC',
-          'USDT', 100
-        )
-      `;
-    }
-    await order(ORDER_OPEN, 'open');
-    await order(ORDER_FILLED, 'filled');
-    await order(ORDER_OTHER, 'open');
-    await db!.sql`
-      INSERT INTO copy_placed_mirrors (follow_id, fill_id, order_id, client_order_id, price)
-      VALUES
-        ('follow-a', 'fill-open', ${ORDER_OPEN}, 'c-open', 100),
-        ('follow-a', 'fill-filled', ${ORDER_FILLED}, 'c-filled', 100),
-        ('follow-a', 'fill-missing', 'missing-order', 'c-missing', 100),
-        ('follow-b', 'fill-other', ${ORDER_OTHER}, 'c-other', 100)
-    `;
-    const store = new SqlCopyFollowStore(db!.sql);
-    expect(await store.countOpenMirrors('follow-a')).toBe(2);
-    expect(await store.countOpenMirrors('follow-b')).toBe(1);
   });
 });

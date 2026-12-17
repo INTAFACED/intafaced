@@ -66,7 +66,7 @@ import {
 } from './send-model';
 import type { IdentityState } from './identity-state';
 import type { z } from 'zod';
-import { dateTimeFormatter, localeDateTime } from '@intafaced/i18n/display';
+import { monthHeading, stamp } from '../../../shared/time';
 
 const ACTIVITY_HREF = '/money/activity?tab=transfers';
 const SUPPORT_HREF = '/support';
@@ -398,7 +398,7 @@ function SendForm({
   const quotedAmount = typedAmount === null ? null : str(typedAmount);
   const [terms, recheckTerms] = useSendTerms(pay, source?.asset ?? null, quotedAmount);
   const verdict = termsVerdict(terms, quotedAmount);
-  const { hideBalances } = usePreferences();
+  const { hideBalances, timeZone } = usePreferences();
   const availableText = source
     ? hideBalances
       ? HIDDEN_MASK
@@ -661,7 +661,7 @@ function SendForm({
               },
               { label: personal.t('receiptFrom'), value: receipt.from },
               { label: payCopy.t('Amount'), value: <span data-testid="pay-receipt-amount">{shown}</span> },
-              { label: personal.t('receiptWhen'), value: localeDateTime(new Date(entry.at), undefined, personal.requestedLocale) },
+              { label: personal.t('receiptWhen'), value: stamp(entry.at, timeZone) },
               {
                 label: personal.t('receiptReference'),
                 value: <span data-testid="pay-receipt-reference">{entry.ledgerTxId}</span>,
@@ -727,11 +727,7 @@ function SendForm({
           label: payCopy.t('To'),
           value: (
             <span data-testid="pay-review-to">
-              {review.recipient.handle ? (
-                <PayeeLine who={review.recipient} locale={personal.requestedLocale} testId="pay-review-payee" />
-              ) : (
-                review.recipient.userId
-              )}
+              {review.recipient.handle ? <PayeeLine who={review.recipient} testId="pay-review-payee" /> : review.recipient.userId}
             </span>
           ),
           ltr: !review.recipient.handle,
@@ -859,7 +855,7 @@ function SendForm({
               <span className="lt-muted">{payCopy.t('Checking handle')}</span>
             ) : recipient.kind === 'found' ? (
               <>
-                <PayeeLine who={recipient} locale={personal.requestedLocale} />
+                <PayeeLine who={recipient} />
                 {lookalike ? (
                   <StatusNote tone="error" data-testid="pay-lookalike">
                     {payCopy.t('Looks like saved', { handle: recipient.handle ?? '', saved: lookalike })}
@@ -1146,19 +1142,12 @@ const labelFrom = (row: Source) =>
       ? payCopy.t('Your {asset}, {name} space', { asset: row.asset, name: row.space })
       : payCopy.t('Your {asset}', { asset: row.asset });
 
-function memberMonth(month: string | null, locale: string): string | null {
-  const match = month ? /^(\d{4})-(\d{2})$/.exec(month) : null;
-  if (!match) return null;
-  const at = Date.UTC(Number(match[1]), Number(match[2]) - 1, 1);
-  try {
-    return dateTimeFormatter({ month: 'short', year: 'numeric', timeZone: 'UTC' }, locale).format(at);
-  } catch {
-    return dateTimeFormatter({ month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en').format(at);
-  }
+function memberMonth(month: string | null): string | null {
+  return month && /^\d{4}-\d{2}$/.test(month) ? monthHeading(month) : null;
 }
 
-function PayeeLine({ who, locale, testId = 'recipient-found' }: { who: Payee; locale: string; testId?: string }) {
-  const since = memberMonth(who.memberSince, locale);
+function PayeeLine({ who, testId = 'recipient-found' }: { who: Payee; testId?: string }) {
+  const since = memberMonth(who.memberSince);
   return (
     <PayeeCard
       data-testid={testId}

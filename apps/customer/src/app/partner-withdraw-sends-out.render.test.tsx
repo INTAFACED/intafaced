@@ -83,11 +83,7 @@ const wire: typeof fetch = async (url, init) => {
 };
 const api = createApiClient({ fetch: wire, token: () => 'TEST-session-token' });
 
-vi.mock('../features/session/session', async (original) => ({
-  ...(await original<typeof import('../features/session/session')>()),
-  useSession: () => ({ userId: 'u-test', api }),
-}));
-
+import { TestSessionProvider } from '../features/session';
 import { screens } from './screens';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -141,19 +137,27 @@ async function press(target: HTMLButtonElement) {
   });
 }
 
+async function compileTheMoneyScreenBeforeAnyTimedWait() {
+  await import('../features/money/screen');
+}
+
 async function openWithdraw(): Promise<HTMLElement> {
+  await compileTheMoneyScreenBeforeAnyTimedWait();
   history.replaceState(null, '', '/money?withdraw=partner');
   const host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  await import('../features/money/screen');
   const Money = screens.money;
   await act(async () => {
     root!.render(
-      createElement(
-        Suspense,
-        { fallback: null },
-        createElement(Money, { path: '/money', search: '?withdraw=partner', params: {} } as never),
-      ),
+      <TestSessionProvider value={{ userId: 'u-test', api }}>
+        {createElement(
+          Suspense,
+          { fallback: null },
+          createElement(Money, { path: '/money', search: '?withdraw=partner', params: {} } as never),
+        )}
+      </TestSessionProvider>,
     );
   });
   const sheet = await until(() => document.querySelector<HTMLElement>('[data-testid="partner-withdraw-sheet"]'), 'the Withdraw sheet');

@@ -6,6 +6,15 @@ import { Storage } from 'happy-dom';
 import { SessionProvider } from '../session';
 import { CodeSignIn } from './CodeSignIn';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 const USER = '7c1f6b8e-2d4a-4f3b-9a5e-1b2c3d4e5f60';
@@ -31,7 +40,7 @@ const refusal = (code: string, data: object = {}) =>
   new Response(JSON.stringify({ error: { message: code, data: { intafacedCode: code, ...data } } }), { status: 401 });
 const session = () =>
   new Response(
-    JSON.stringify({ result: { data: { accessToken: 'token', expiresAt: new Date(Date.now() + 600_000).toISOString(), userId: USER } } }),
+    JSON.stringify({ result: { data: { accessToken: 'token', expiresAt: new Date(TEST_NOW_MS + 600_000).toISOString(), userId: USER } } }),
   );
 
 function set(name: string, value: string) {
@@ -75,7 +84,11 @@ beforeEach(async () => {
   answers = {
     'auth.refresh': () => refusal('auth.session_invalid'),
     'auth.loginCodeRequest': () =>
-      new Response(JSON.stringify({ result: { data: { accepted: true, flowId: FLOW, resendAfterSeconds: 60 } } })),
+      new Response(
+        JSON.stringify({
+          result: { data: { accepted: true, flowId: FLOW, resendAfterSeconds: 60, expiresAt: '2027-01-01T00:10:00.000Z' } },
+        }),
+      ),
     'auth.loginSecondStepPasskey': session,
   };
   fetcher.mockReset().mockImplementation(async (url: string) => {

@@ -29,7 +29,7 @@ export interface EquityDeps {
   readonly now: () => Date;
 }
 
-export async function readEquity(deps: EquityDeps, userId: string, asset: string): Promise<EquityRead> {
+async function readEquity(deps: EquityDeps, userId: string, asset: string): Promise<EquityRead> {
   const venue = await deps.venue();
   const venueId = venue.venue.id;
   const accounts = await deps.store.ownerSignedAccounts(userId, venueId);

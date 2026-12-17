@@ -518,8 +518,9 @@ fn items(v: &Json) -> Vec<Json> {
 
 fn num(v: &Json, k: &str) -> i64 {
     match v.get(k) {
-        #[allow(clippy::cast_possible_truncation, reason = "a small whole number")]
-        Some(Json::Number(n)) => *n as i64,
+        Some(Json::Number(n)) => {
+            service_kit::json::whole(*n).unwrap_or_else(|| panic!("{k} is not whole"))
+        }
         other => panic!("{k} is not a number: {other:?}"),
     }
 }

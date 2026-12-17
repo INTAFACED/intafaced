@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
-import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 
 const amount = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amount must be an unsigned decimal string (max 18dp)');
 const idString = z.string().min(8).max(128);
@@ -182,7 +182,7 @@ const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(
 const ONE_SEND = ['bank.global_not_found'] as const;
 const CATALOGUE = ['bank.global_corridors_unset', 'bank.global_corridors_unusable', 'bank.global_payout_unusable'] as const;
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 const READ = { caller: 'scope', scope: 'bank:read', module: 'bank' } as const;
 const WRITE = { caller: 'scope', scope: 'bank:write', module: 'bank' } as const;
 const SEND_ID = 'c4b8d2f3-5e6a-4b7c-9d0e-1f2a3b4c5d6e';
@@ -197,10 +197,7 @@ export const BANK_GLOBAL_PARTNER = defineProcedure({
   kind: 'query',
   path: 'global.partner',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.object({ standIn: z.string().nullable() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_GLOBAL_CORRIDORS_LIST = defineProcedure({
@@ -210,9 +207,7 @@ export const BANK_GLOBAL_CORRIDORS_LIST = defineProcedure({
   path: 'global.corridors.list',
   access: READ,
   refusals: refuse(...CATALOGUE),
-  input: NO_INPUT,
   output: z.array(globalCorridorSchema),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_GLOBAL_RECIPIENTS_VALIDATE = defineProcedure({

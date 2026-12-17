@@ -8,9 +8,10 @@ import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 import { AuthService } from './auth-service.js';
-import { queueFactorChangedNotice, relaySecurityFactorEvents } from './factor-changed-notice.js';
+import { recordFactorChange, relaySecurityFactorEvents } from './factor-changed-notice.js';
 import { localMailLine } from './local-mail.js';
 import { relayMailOutbox } from './password-reset.js';
+import { securityLog } from './security-log.js';
 import { MemoryPendingTotpEnrolmentStore } from './pending-totp-store.js';
 import { totp } from './totp.js';
 import { TotpLifecycle } from './totp-lifecycle.js';
@@ -146,7 +147,12 @@ if (!available) {
       const userId = await account();
       await expect(
         db.sql.begin(async (tx) => {
-          await queueFactorChangedNotice(tx, { userId, change: 'passkey_added', now: new Date() });
+          await recordFactorChange(tx, {
+            userId,
+            change: 'passkey_added',
+            signIns: { endAllBut: null },
+            now: new Date('2026-06-01T00:00:00.000Z'),
+          });
           throw new Error('rolled back');
         }),
       ).rejects.toThrow('rolled back');
@@ -160,17 +166,19 @@ if (!available) {
       await db.sql`UPDATE security_factor_events SET published_at = now() WHERE user_id <> ${userId} AND published_at IS NULL`;
 
       const failing = { publish: async () => Promise.reject(new Error('bus down')) };
-      await expect(relaySecurityFactorEvents({ sql: db.sql, bus: failing, now: () => new Date() })).rejects.toThrow('bus down');
+      await expect(
+        relaySecurityFactorEvents({ sql: db.sql, bus: failing, now: () => new Date('2026-06-01T00:00:00.000Z') }),
+      ).rejects.toThrow('bus down');
       expect((await events(userId))[0]!.published_at).toBeNull();
 
       bus.reset();
-      expect(await relaySecurityFactorEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      expect(await relaySecurityFactorEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
       const sent = bus.emitted('securityFactorChanged');
       expect(sent).toHaveLength(1);
       expect(sent[0]!.idempotencyKey).toBe(`factor-changed:${userId}:1`);
       expect(sent[0]!.payload).toMatchObject({ userId, change: 'totp_added', noticeKey: `factor-changed:${userId}:1` });
       expect((await events(userId))[0]!.published_at).not.toBeNull();
-      expect(await relaySecurityFactorEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
+      expect(await relaySecurityFactorEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(0);
       expect(bus.emitted('securityFactorChanged')).toHaveLength(1);
     });
 
@@ -187,7 +195,9 @@ if (!available) {
           return bus.publish(...args);
         }) as typeof bus.publish,
       };
-      await expect(relaySecurityFactorEvents({ sql: db.sql, bus: second, now: () => new Date() })).rejects.toThrow('bus down');
+      await expect(
+        relaySecurityFactorEvents({ sql: db.sql, bus: second, now: () => new Date('2026-06-01T00:00:00.000Z') }),
+      ).rejects.toThrow('bus down');
       const [first, rest] = await events(userId);
       expect(first!.published_at).not.toBeNull();
       expect(rest!.published_at).toBeNull();
@@ -202,7 +212,7 @@ if (!available) {
         sql: db.sql,
         mail: { send: async (message: { email: string; purpose?: string; detail?: string }) => void sent.push(message) },
         ttlSeconds: 900,
-        now: () => new Date(),
+        now: () => new Date('2026-06-01T00:00:00.000Z'),
         log: { warn: () => undefined },
       } as never);
       const mine = sent.filter((m) => m.purpose === 'factor-changed' && m.email.startsWith(`fc${process.pid}x${n}@`));
@@ -210,6 +220,35 @@ if (!available) {
       expect(mine[0]).toMatchObject({ email: `fc${process.pid}x${n}@example.com`, detail: 'totp_added' });
       expect(localMailLine({ ...mine[0]!, code: '', expiresAt: new Date(0) } as never)).toContain('purpose=factor-changed email=');
       expect(localMailLine({ ...mine[0]!, code: '', expiresAt: new Date(0) } as never)).toContain('change=totp_added');
+    });
+
+    // Catches: the Security log showing another account's events, one row per token refresh, or a mail that never left; it is one SQL union no type reads.
+    it('the security log is the account’s own: one row per sign-in, newest first, and only a mail that was sent', async () => {
+      const other = await account();
+      await withApp(other);
+      const userId = await account();
+      await withApp(userId);
+      const [first] = await db.sql<Array<{ family_id: string }>>`
+        INSERT INTO sessions (user_id, refresh_hash, mfa, expires_at, signed_in_with)
+        VALUES (${userId}, ${`first-${userId}`}, true, now() + interval '1 day', 'passkey') RETURNING family_id`;
+      await db.sql`INSERT INTO sessions (user_id, family_id, refresh_hash, mfa, expires_at, created_at)
+        VALUES (${userId}, ${first!.family_id}, ${`again-${userId}`}, false, now() + interval '1 day', now() + interval '1 minute')`;
+      const log = await securityLog(db.sql, userId, 100);
+      const kinds = log.events.map((event) => event.kind);
+      expect(kinds.filter((kind) => kind === 'signed_in')).toHaveLength(1);
+      expect(log.events.find((event) => event.kind === 'signed_in')?.label).toBe('passkey');
+      expect([...kinds].sort()).toEqual(['account_made', 'email_verified', 'signed_in', 'totp_added']);
+      expect(log.events.map((event) => event.at)).toEqual(
+        log.events
+          .map((event) => event.at)
+          .sort()
+          .reverse(),
+      );
+      expect(log.passwordChangedAt).toBeNull();
+      expect(log.lastMail).toBeNull();
+      await db.sql`UPDATE mail_outbox SET status = 'sent', sent_at = now() WHERE user_id = ${userId} AND purpose = 'factor-changed'`;
+      expect((await securityLog(db.sql, userId, 1)).lastMail?.change).toBe('totp_added');
+      expect((await securityLog(db.sql, userId, 1)).events).toHaveLength(1);
     });
   });
 }

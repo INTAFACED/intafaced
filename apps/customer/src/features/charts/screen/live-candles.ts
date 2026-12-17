@@ -8,7 +8,7 @@ const STREAM_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 export const isStreamInterval = (interval: ChartInterval): boolean => (STREAM_INTERVALS as readonly string[]).includes(interval);
 
 type StreamMode = 'stream' | 'poll';
-export const RECONNECT_MS = 5_000;
+const RECONNECT_MS = 5_000;
 
 interface CandleFrame {
   marketId: string;

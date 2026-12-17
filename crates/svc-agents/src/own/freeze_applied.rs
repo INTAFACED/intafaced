@@ -55,14 +55,7 @@ impl Applied {
     }
 
     fn from_json(v: &Json) -> Applied {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a count this service wrote as a whole number"
-        )]
-        let n = |k: &str| match v.get(k) {
-            Some(Json::Number(x)) => *x as i64,
-            _ => 0,
-        };
+        let n = |k: &str| v.get(k).and_then(Json::as_whole).unwrap_or(0);
         Applied {
             tokens_revoked: n(KEYS[0]),
             consents_revoked: n(KEYS[1]),

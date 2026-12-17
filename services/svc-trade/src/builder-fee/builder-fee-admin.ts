@@ -56,6 +56,8 @@ function builderAccountModeWire(view: BuilderAccountModeView) {
 
 const actorOf = (ctx: { principal?: { userId: string } | null }): string => ctx.principal?.userId ?? 'unknown';
 
+const inlineSchema1 = z.object({ from: iso, to: iso }).strict();
+
 export function builderFeeAdminRouter(reader?: BuilderFeeReconReader) {
   const operator = scopedProcedure('admin:read');
   const recoveryDesk = (): BuilderRecovery => {
@@ -64,7 +66,7 @@ export function builderFeeAdminRouter(reader?: BuilderFeeReconReader) {
   };
   return router({
     builderFees: router({
-      recon: operator.input(z.object({ from: iso, to: iso }).strict()).query(async ({ input }) => {
+      recon: operator.input(inlineSchema1).query(async ({ input }) => {
         if (!reader) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'builder_fee_recon_unconfigured' });
         try {
           return await reader.recon(new Date(input.from), new Date(input.to));

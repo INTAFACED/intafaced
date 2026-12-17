@@ -1,6 +1,6 @@
 // World: restart
 import { test, expect } from './journey.mjs';
-import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openOwnAgent, saveDraft, tableIn } from './agents.mjs';
+import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openOwnAgent, saveDraft, tableIn, agentPages } from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { api, journeyState, tool } from './stack.mjs';
 
@@ -149,7 +149,7 @@ test(`${J} starts: a verified TEST account with an agent of its own that has a t
   await saveDraft(builder);
   expect((await ownAgent()).tools).toEqual(expect.arrayContaining(['support.kb.search', 'support.ticket.comment']));
   // A session opens only once the person has set the agent's caps (J-agents-02): the journey sets them here.
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   const limits = main(page).getByRole('form', { name: 'Spending limits' });
   await limits.getByRole('textbox', { name: /^Per call/ }).fill('0.012');
   await limits.getByRole('textbox', { name: /^Per session/ }).fill('0.02');
@@ -188,7 +188,7 @@ test(`${J} #1 writes "ask before sending a comment", then a rule that acts witho
   expect(await ownRead('approvals', { id: agent.id, limit: 50 })).toEqual([]);
 
   // The first rule saves.
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Rules', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Rules', exact: true }).click();
   await saveRule(page, 'Send a comment', 'Ask me before acting');
   await expect(rules(page).getByRole('status')).toHaveText('Rule saved.');
   await expect(rules(page).getByRole('list', { name: 'Your rules' }).getByRole('listitem')).toHaveText(['Ask before sending a comment']);
@@ -206,11 +206,11 @@ test(`${J} #1 writes "ask before sending a comment", then a rule that acts witho
   // Neither refused rule was stored: svc-agents holds the one saved rule, and the page read again shows only it.
   expect(await ownRead('rules.list', { id: agent.id })).toEqual([saved]);
   await page.reload();
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Rules', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Rules', exact: true }).click();
   await expect(rules(page).getByRole('list', { name: 'Your rules' }).getByRole('listitem')).toHaveText(['Ask before sending a comment']);
 
   // When the agent tries the comment now, the saved rule turns it into an approval request and the tool does not run.
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Test', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Test', exact: true }).click();
   await runTest(page, 'Send a comment', COMMENT);
   await expect(tryTool(page).getByRole('status')).toHaveText('Waiting for your approval: sending a comment. The tool has not run.');
   await expect(tryTool(page).getByRole('alert')).toHaveCount(0);
@@ -260,7 +260,7 @@ test(`${J} #2 uses a connector class for the first time: the consent card appear
   await expect(consentCard(page)).toHaveCount(0);
 
   // Revoking withdraws it: the Permissions page says so, svc-agents holds it withdrawn, and the next call is refused again.
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Permissions', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Permissions', exact: true }).click();
   await expect(main(page).getByTestId('acts-as-you')).toContainText('This agent acts as you, with your own access and no more.');
   const ownData = main(page)
     .getByRole('list', { name: 'Kinds of tools this agent uses' })
@@ -273,7 +273,7 @@ test(`${J} #2 uses a connector class for the first time: the consent card appear
   expect(await ownRead('consents.list', { id: agent.id })).toEqual(
     expect.arrayContaining([expect.objectContaining({ dataClass: 'own_data', state: 'withdrawn' })]),
   );
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Test', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Test', exact: true }).click();
   await runTest(page, 'Search help articles', { kbQuery: 'account', limit: '5' });
   await expect(consentCard(page)).toBeVisible();
   await expect(main(page).getByRole('alert').locator('code')).toHaveText('agents.consent_required');
@@ -307,7 +307,7 @@ test(`${J} #3 runs the agent to the gated tool: the tool has not run, the run re
   expect(Number(newest.cost)).toBe(0);
 
   // The run reads waiting for approval on the agent's Live runs.
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Runs', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Runs', exact: true }).click();
   const run = tableIn(main(page), 'Live runs').getByRole('row').nth(1);
   await expect(run).toContainText('Waiting for approval');
   await expect(run).toContainText('Send a comment: the tool has not run.');
@@ -522,7 +522,7 @@ test(`${J} #7 turns on the automatic reviewer for no-value tools: "proceed" runs
   await expect(reviewer).toBeVisible(UNBUILT);
   await expect(panel).toContainText('Tools that can move value always ask you.');
   // On the stack the reviewer runs on the TEST engine, and the person turns it on for this agent.
-  await expect(panel.getByRole('note')).toContainText('TEST engine');
+  await expect(panel.getByRole('note')).toContainText('Rule engine');
   await expect(reviewer).toHaveAttribute('aria-checked', 'false');
   await reviewer.click();
   await expect(actionStatus(panel)).toHaveText('Automatic reviewer on.');

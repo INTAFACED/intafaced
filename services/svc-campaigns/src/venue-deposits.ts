@@ -53,7 +53,7 @@ export function createVenueDepositSource(options: {
   protocolUrl: string;
   tradeUrl: string;
   internalSecret: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }): VenueDepositSource {
   const protocol = options.protocolUrl.replace(/\/$/, '');
   const trade = options.tradeUrl.replace(/\/$/, '');

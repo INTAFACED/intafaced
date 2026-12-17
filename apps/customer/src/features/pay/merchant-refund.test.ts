@@ -171,6 +171,15 @@ function fixture(d = device()) {
     hold: null as null | Promise<void>,
     holdHistory: null as null | Promise<void>,
   };
+  const waiters = new Map<string, Array<() => void>>();
+  const waitForGet = (name: string) =>
+    state.gets.includes(name)
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          const list = waiters.get(name) ?? [];
+          list.push(resolve);
+          waiters.set(name, list);
+        });
   const api = createApiClient({
     canWrite: () => state.current,
     fetch: async (url, options) => {
@@ -184,6 +193,8 @@ function fixture(d = device()) {
             });
       }
       state.gets.push(name);
+      for (const resolve of waiters.get(name) ?? []) resolve();
+      waiters.delete(name);
       if (name === 'merchant.me') {
         if (state.hold) await state.hold;
         return response(merchant);
@@ -196,7 +207,7 @@ function fixture(d = device()) {
     },
   });
   const create = () => createBusinessPayApi(api, userId, authority, createPayMutationGuard(d.storage), d.ports).refund;
-  return { d, state, create, refund: create(), api };
+  return { d, state, create, refund: create(), api, waitForGet };
 }
 const input = { paymentId, amount: '25', refundId };
 const current = () => true;
@@ -310,7 +321,7 @@ describe('Original storage and asynchronous admission', () => {
     });
     let reviewCurrent = true;
     const pending = f.refund.submit(input, () => reviewCurrent, current);
-    while (!f.state.gets.includes('merchant.me')) await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.waitForGet('merchant.me');
     reviewCurrent = false;
     expect(await f.create().restore(paymentId, current)).toMatchObject({ ok: true });
     release();
@@ -381,7 +392,7 @@ describe('Original storage and asynchronous admission', () => {
       release = resolve;
     });
     const pending = f.refund.checkOriginal(paymentId, current);
-    while (!f.state.gets.includes('payment.history')) await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.waitForGet('payment.history');
     expect(await f.create().submit({ ...input, refundId: 'replacement' }, current, current)).toMatchObject({ ok: false });
     expect(f.state.posts).toEqual([]);
     release();
@@ -396,7 +407,7 @@ describe('Original storage and asynchronous admission', () => {
       release = resolve;
     });
     const pending = f.refund.checkOriginal(paymentId, current);
-    while (!f.state.gets.includes('payment.history')) await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.waitForGet('payment.history');
     const replacement = JSON.stringify({ status: 'uncertain', reference: 'replacement-original' });
     f.d.values.set(operationKey, replacement);
     release();
@@ -415,7 +426,7 @@ describe('Original storage and asynchronous admission', () => {
       release = resolve;
     });
     const pending = f.refund.checkOriginal(paymentId, current);
-    while (!f.state.gets.includes('payment.history')) await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.waitForGet('payment.history');
     f.state.current = false;
     release();
     expect(await pending).toMatchObject({ ok: false, reason: 'aborted' });

@@ -1,4 +1,3 @@
-// volt-room: /trade/spot/:pair
 import { useCallback, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import './exchange-desk.css';
@@ -48,7 +47,7 @@ import type { Reference, Side } from './order-math';
 import { EmailProofNotice } from '../../../account';
 import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { useVenueLoading } from '../../venue-loading';
-import { VenueSpotGate } from './VenueSpotGate';
+import { MissingSpotMarket, VenueSpotGate } from './VenueSpotGate';
 
 function PairPicker({ selected }: { selected: string }) {
   const { t } = deskCopy.useCopy();
@@ -103,15 +102,16 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
     ? {
         columns: layout.order.map((id) => ({
           region: id === 'markets' ? ('pairs' as const) : id === 'trades' ? ('tape' as const) : id,
-          width: id === 'chart' ? 'minmax(0, 1fr)' : `${layout.widths[id]}rem`,
+          width: id === 'chart' ? 'minmax(0, 1fr)' : `calc(${layout.widths[id]} * 0.875rem)`,
         })),
       }
     : undefined;
   const widgetName = (id: WidgetId) =>
     id === 'markets' ? t('Markets') : id === 'chart' ? t('Chart') : id === 'book' ? t('Order book') : t('Market trades');
   const chrome = (id: WidgetId) => <ArrangeChrome desk={desk} id={id} name={widgetName(id)} />;
-  const bookFrame = useMemo(() => frame('book'), [custom, layout, arranging]); // eslint-disable-line react-hooks/exhaustive-deps
-  const bookChrome = useMemo(() => chrome('book'), [layout, arranging, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bookFrame = useMemo(() => ({ 'data-widget': 'book' as const, ...dropTarget(desk, 'book') }), [desk]);
+  const bookName = widgetName('book');
+  const bookChrome = useMemo(() => <ArrangeChrome desk={desk} id="book" name={bookName} />, [desk, bookName]);
   const [requestedInterval, setRequestedInterval] = useState<{ interval: ChartInterval; nonce: number } | null>(null);
   const onOpenLayout = useCallback(
     (opened: SavedDeskLayout) => {
@@ -130,7 +130,7 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
         <DeskLayoutMenu desk={desk} symbol={symbol} onOpenLayout={onOpenLayout} />
       </>
     ),
-    [symbol, book, desk.layout, desk.arranging, desk.saved, desk.note, onOpenLayout], // eslint-disable-line react-hooks/exhaustive-deps
+    [symbol, book, desk, onOpenLayout],
   );
   const toggleFavorite = useCallback(() => toggle(symbol), [toggle, symbol]);
   const picker = useMemo(() => <PairPicker selected={symbol} />, [symbol]);
@@ -437,23 +437,6 @@ function TodayDeskScreen({ params, search }: ScreenProps) {
     );
   }
   const market = markets.status === 'ready' ? findMarket(markets.data, pair) : undefined;
-  if (!market || markets.status !== 'ready')
-    return (
-      <div data-testid="if-desk">
-        <DeskTemplate
-          title={t('Spot desk')}
-          mode="pro"
-          state={{
-            kind: 'empty',
-            title: t('Market not found title'),
-            body: t('Market not found body'),
-            action: { label: t('See all markets'), href: '/trade' },
-          }}
-          instrument={undefined}
-          chart={undefined}
-          ticket={undefined}
-        />
-      </div>
-    );
+  if (!market || markets.status !== 'ready') return <MissingSpotMarket />;
   return <Desk key={market.symbol} market={market} markets={markets.data} side={side} />;
 }

@@ -1,5 +1,3 @@
-// volt-room: /uc/promotion
-// volt-room: /uc/invitingmining
 import { useRef, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { UserPlus } from 'lucide-react';
@@ -36,7 +34,8 @@ import { PromotionTabs, promotionsViewFor } from './promotion-tabs';
 import { callAs } from '../../shared/api';
 import { ShortReference } from '../../shared/ShortReference';
 import { IDENTITY_AFFILIATES_CREATE_SHARE, IDENTITY_AFFILIATES_REVOKE_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { useMounted, useEventListener, useWhenSet } from '../../shared/outside';
 import { useLifetime } from '../../shared/lifetime';
 
@@ -68,6 +67,7 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
   const view = promotionsViewFor(path);
   const { api, userId, session } = useSession();
   const { t, Copy, requestedLocale, languageFor } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const [review, setReview] = useState<Intent | null>(null);
   const [active, setActive] = useState<{ intent: Intent; local?: ShareOriginal } | null>(null);
   const [known, setKnown] = useState<Known[]>([]);
@@ -315,7 +315,7 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
   function time(value: string) {
     return (
       <time dateTime={value} lang={requestedLocale}>
-        {dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale).format(new Date(value))} UTC
+        {stamp(value, timeZone)}
       </time>
     );
   }

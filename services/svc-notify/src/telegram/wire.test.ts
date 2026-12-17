@@ -45,11 +45,11 @@ describe("svc-trade's desk client", () => {
   const input = { userId: 'u1', since: '2026-11-23T00:00:00.000Z' };
 
   it('no URL or a short secret reads nothing', async () => {
-    expect(await createTradeDeskClient({ secret: SECRET }).read(input)).toEqual({
+    expect(await createTradeDeskClient({ s2s: undefined, secret: SECRET }).read(input)).toEqual({
       state: 'unavailable',
       code: 'trade.desk_snapshot_unavailable',
     });
-    expect(await createTradeDeskClient({ tradeUrl: 'http://trade.test', secret: 'short' }).read(input)).toMatchObject({
+    expect(await createTradeDeskClient({ s2s: undefined, tradeUrl: 'http://trade.test', secret: 'short' }).read(input)).toMatchObject({
       state: 'unavailable',
     });
   });
@@ -61,7 +61,7 @@ describe("svc-trade's desk client", () => {
       seen.push({ url: String(url), headers: new Headers(init?.headers) });
       return new Response(JSON.stringify(reply.body), { status: reply.status });
     };
-    const client = createTradeDeskClient({ tradeUrl: 'http://trade.test/', secret: SECRET, fetcher });
+    const client = createTradeDeskClient({ s2s: undefined, tradeUrl: 'http://trade.test/', secret: SECRET, fetcher });
     expect(await client.read(input)).toEqual({ state: 'off' });
     expect(seen[0]?.url).toBe('http://trade.test/trpc/venue.deskSnapshot');
     expect([...(seen[0]?.headers.keys() ?? [])].some((h) => h.startsWith('x-'))).toBe(true);

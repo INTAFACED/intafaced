@@ -1,4 +1,3 @@
-// volt-room: /bank/calendar
 import { useState, type ReactNode } from 'react';
 import { Button, EmptyState, Segmented } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
@@ -9,7 +8,7 @@ import { calendarSources, type CalendarItem, type CalendarSource, type CalendarV
 import { BankTabs, bankRoomProps } from '../bank-frame/BankFrame';
 import { Failure, Loading, Panel } from '../bank-settings/parts';
 import { calendarCopy } from '../calendar-copy';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { dayIn, monthHeading, utcDay, utcMonth } from '../../../shared/time';
 
 export function CalendarRoom() {
   const { t } = calendarCopy.useCopy();
@@ -38,20 +37,14 @@ const PAGE = 50;
 
 type Zone = ReturnType<typeof currentPreferences>['timeZone'];
 
-function dayIn(iso: string | Date, zone: Zone): string {
-  const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-  return dateTimeFormatter({ timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA').format(new Date(iso));
-}
-
 function windowFor(month: string): { from: string; days: number } {
   const [y, m] = month.split('-').map(Number) as [number, number];
-  return { from: new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10), days: daysIn(month) + 2 };
+  return { from: utcDay(Date.UTC(y, m - 1, 0)), days: daysIn(month) + 2 };
 }
 
 function shift(month: string, by: number): string {
   const [y, m] = month.split('-').map(Number) as [number, number];
-  const d = new Date(Date.UTC(y, m - 1 + by, 1));
-  return d.toISOString().slice(0, 7);
+  return utcMonth(Date.UTC(y, m - 1 + by, 1));
 }
 
 function daysIn(month: string): number {
@@ -60,8 +53,7 @@ function daysIn(month: string): number {
 }
 
 function monthName(month: string): string {
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  return dateTimeFormatter({ month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
+  return monthHeading(month);
 }
 
 function reasonOf(t: Copy, code: string | null): string {
@@ -184,7 +176,7 @@ function MonthGrid({ month, items, zone }: { month: string; items: readonly Cale
   );
 }
 
-function ItemList({ items }: { items: readonly CalendarItem[] }) {
+export function ItemList({ items }: { items: readonly CalendarItem[] }) {
   const { t } = calendarCopy.useCopy();
   return (
     <div role="region" aria-label={t('listView')} tabIndex={0}>
@@ -222,7 +214,7 @@ function ItemList({ items }: { items: readonly CalendarItem[] }) {
   );
 }
 
-function Sources({ view, items = view.items }: { view: CalendarView; items?: readonly CalendarItem[] }) {
+export function Sources({ view, items = view.items }: { view: CalendarView; items?: readonly CalendarItem[] }) {
   const { t } = calendarCopy.useCopy();
   return (
     <ul className="lt-rows" data-testid="cal-sources">

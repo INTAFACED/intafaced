@@ -4,12 +4,34 @@ import { AccountRoutes } from '../AccountRoutes';
 import { accountScreenCopy } from './copy';
 import { sectionFor, sections } from './sections';
 import { isHiddenPath } from '../../../app/feature-registry';
-import { AccountOverview } from '../overview/AccountOverview';
+const clean = (path: string) => path.split('?')[0]!.replace(/\/+$/, '') || '/';
+const isAccountRoot = (path: string) => ['/uc/account', '/uc', '/account'].includes(clean(path));
+const APP_SYSTEM_PAGES = new Set([
+  '/uc/safe',
+  '/uc/safe/api-keys',
+  '/uc/safe/compromised',
+  '/uc/safe/post-quantum',
+  '/uc/safe/staff-access',
+  '/view',
+  '/uc/trade',
+  '/verification',
+]);
 
 export default function AccountScreen({ path, search }: ScreenProps) {
   const { t } = accountScreenCopy.useCopy();
-  if (path.split('?')[0] === '/account/investing') return <AccountOverview />;
   const here = sectionFor(path);
+  if (APP_SYSTEM_PAGES.has(clean(path)))
+    return (
+      <div data-testid="acct" data-section={here}>
+        <AccountRoutes path={`${path}${search}`} />
+      </div>
+    );
+  if (isAccountRoot(path))
+    return (
+      <div data-testid="acct" data-section="account">
+        <AccountRoutes path={`${path}${search}`} />
+      </div>
+    );
   return (
     <div data-testid="acct" className="acct" data-section={here}>
       <nav data-testid="acct-nav" className="acct-nav" aria-label={t('Settings sections')}>

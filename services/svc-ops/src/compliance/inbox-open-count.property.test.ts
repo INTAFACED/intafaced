@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import {
   createEdgeContext,
@@ -12,8 +12,14 @@ import { OpsService } from '../ops-service.js';
 import { createOpsRouter } from '../router.js';
 import { createMemoryComplianceStore, type ComplianceStore } from './store.js';
 
-// One figure, two screens: an inbox's openCount on the inbox list is the same number as the case list's total for that
-// inbox, whatever the inbox's own filter and whatever state its cases are in.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-ops-mount-test-edge-secret-long-enough';
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
@@ -31,7 +37,7 @@ function signed() {
     scopes: ['admin:compliance', 'admin:write'],
     tier: 'none',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal);
   return edgeContext({
     headers: {
@@ -67,12 +73,11 @@ const caseState = fc.record({
   createdAt: fc.constantFrom(...TIMES),
 });
 
-describe('compliance inbox openCount, as a property', () => {
+describe('compliance inbox openCount, as a property (#10174)', () => {
   // Catches: an inbox's openCount computed with a different filter than the case list it opens (the inbox says 3 open,
   // the list shows 2); the example cases check a few fixed filters and miss the filter and case mixes a property
   // generates.
   it("equals compliance.cases.list's total for every inbox, whatever its filter and its cases", async () => {
-    // One router for the whole run (building it is the slow part); each case of the property gets a fresh store behind it.
     let store: ComplianceStore = createMemoryComplianceStore();
     const current = new Proxy({} as ComplianceStore, { get: (_, key) => store[key as keyof ComplianceStore] });
     const caller = createOpsRouter(new OpsService(), undefined, { now: () => NOW, compliance: current }).createCaller(await signed());

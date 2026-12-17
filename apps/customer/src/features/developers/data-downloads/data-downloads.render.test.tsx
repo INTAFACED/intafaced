@@ -4,29 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY_PROVENANCE, TRADE_HISTORY_BOOK_INTERVAL_UNSET } from '@intafaced/contracts/trade-history';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const world = vi.hoisted(() => ({
   answers: {} as Record<string, unknown>,
 }));
 
-vi.mock('../../session', () => ({
-  useSession: () => ({
-    userId: null,
-    api: {
-      rest: vi.fn(async (path: string) => {
-        const value = world.answers[path];
-        if (value && typeof value === 'object' && 'ok' in (value as Record<string, unknown>)) return value;
-        return { ok: true, data: value };
-      }),
-    },
-  }),
-}));
-
-import { DataDownloadsRoom } from './DataDownloadsRoom';
+import { DataDownloadsPart } from './DataDownloadsRoom';
+import { TestSessionProvider } from '../../session';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -45,13 +28,28 @@ afterEach(() => {
 
 async function mountAndFlush() {
   await act(async () => {
-    root.render(<DataDownloadsRoom />);
+    root.render(
+      <TestSessionProvider
+        value={{
+          userId: null,
+          api: {
+            rest: vi.fn(async (path: string) => {
+              const value = world.answers[path];
+              if (value && typeof value === 'object' && 'ok' in (value as Record<string, unknown>)) return value;
+              return { ok: true, data: value };
+            }),
+          },
+        }}
+      >
+        <DataDownloadsPart />
+      </TestSessionProvider>,
+    );
     await Promise.resolve();
     await Promise.resolve();
   });
 }
 
-describe('DataDownloadsRoom (RC-cex-spot-05; J-cex-spot-15 #10)', () => {
+describe('DataDownloadsPart (RC-cex-spot-05; J-cex-spot-15 #10)', () => {
   it('renders datasets with published window, completeness, gaps, SHA-256 checksum, corrections and download link', async () => {
     const id = '11111111-1111-4111-8111-111111111111';
     const supId = '22222222-2222-4222-8222-222222222222';

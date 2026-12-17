@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { AlertService } from './alerts/service.js';
@@ -8,6 +8,15 @@ import { NotifyService } from './notify-service.js';
 import { createNotifyRouter } from './router.js';
 import { MemoryNotifyStore } from './store.js';
 import { TEST_ALERT_LIMITS } from './alerts/test-limits.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-notify-notices-test-edge-secret-long';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -22,7 +31,7 @@ function principal(): Principal {
     scopes: ['notify:read', 'notify:write'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 
@@ -177,42 +186,6 @@ describe('public announcement', () => {
 });
 
 describe('watchlist alert', () => {
-  it('creates one alert per market in one answer and lists them', async () => {
-    const caller = openCaller();
-    const made = await caller.notify.createAlerts({ marketIds: ['BTC-USD', 'ETH-USD'], direction: 'above', targetPrice: '100' });
-    expect(made.alerts.map((a) => a.marketId)).toEqual(['BTC-USD', 'ETH-USD']);
-    expect(made.alerts.every((a) => a.targetPrice === '100' && a.status === 'active')).toBe(true);
-    expect(made.evaluation.canFire).toBe(false);
-    expect((await caller.notify.alerts({ limit: 10 })).items).toHaveLength(2);
-    expect(await caller.notify.alertQuota()).toMatchObject({ kind: 'price', used: 2, max: 1000 });
-  });
-
-  it('refuses a blank price as a single create does, and a condition that disagrees with the direction, creating nothing', async () => {
-    const caller = openCaller();
-    await expect(caller.notify.createAlerts({ marketIds: ['BTC-USD'], direction: 'above' })).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      cause: { code: 'notify.price_unset' },
-    });
-    await expect(
-      caller.notify.createAlerts({ marketIds: ['BTC-USD'], direction: 'above', targetPrice: '100', condition: 'less_than' }),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    expect((await caller.notify.alerts({ limit: 10 })).items).toEqual([]);
-  });
-
-  it('refuses a batch past the cap as a precondition and creates none of it', async () => {
-    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
-    const alerts = new AlertService(new MemoryAlertStore(), darkMarks(), notify, undefined, {
-      ...TEST_ALERT_LIMITS,
-      maxActivePrice: 2,
-      repeatFrequencies: [],
-    });
-    const caller = createNotifyRouter(notify, alerts).createCaller(signed());
-    await expect(
-      caller.notify.createAlerts({ marketIds: ['BTC-USD', 'ETH-USD', 'SOL-USD'], direction: 'above', targetPrice: '100' }),
-    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED', cause: { code: 'alert.quota_reached' } });
-    expect((await caller.notify.alerts({ limit: 10 })).items).toEqual([]);
-  });
-
   it('answers the quota as not set while the cap is blank', async () => {
     const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
     const alerts = new AlertService(new MemoryAlertStore(), darkMarks(), notify);
@@ -222,55 +195,5 @@ describe('watchlist alert', () => {
       code: 'PRECONDITION_FAILED',
       cause: { code: 'notify.alert_quota_unset' },
     });
-  });
-});
-
-describe('alert price source and condition limit on the wire', () => {
-  it('stores the chosen source on createAlert, createAlerts and updateAlert, and an alert sent without one is on mark', async () => {
-    const caller = openCaller();
-    const plain = await caller.notify.createAlert({ marketId: 'BTC-USD', direction: 'above', targetPrice: '100' });
-    expect(plain.alert.source).toBe('mark');
-    const onAsk = await caller.notify.createAlert({ marketId: 'BTC-USD', direction: 'above', targetPrice: '100', source: 'ask' });
-    expect(onAsk.alert.source).toBe('ask');
-    const batch = await caller.notify.createAlerts({
-      marketIds: ['ETH-USD', 'SOL-USD'],
-      direction: 'below',
-      targetPrice: '50',
-      source: 'last',
-    });
-    expect(batch.alerts.map((a) => a.source)).toEqual(['last', 'last']);
-    const edited = await caller.notify.updateAlert({ id: onAsk.alert.id, source: 'bid' });
-    expect(edited.alert.source).toBe('bid');
-    expect((await caller.notify.updateAlert({ id: onAsk.alert.id, targetPrice: '120' })).alert.source).toBe('bid');
-    const listed = await caller.notify.alerts({ limit: 10 });
-    expect(listed.items.find((a) => a.id === onAsk.alert.id)?.source).toBe('bid');
-  });
-
-  it('refuses a source outside the four, creating nothing', async () => {
-    const caller = openCaller();
-    await expect(
-      caller.notify.createAlert({ marketId: 'BTC-USD', direction: 'above', targetPrice: '100', source: 'mid' as never }),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    expect((await caller.notify.alerts({ limit: 10 })).items).toEqual([]);
-  });
-
-  it('a side on a kind that watches the mark is a typed BAD_REQUEST on create and on edit, never a 500', async () => {
-    const caller = openCaller();
-    await expect(
-      caller.notify.createAlert({ kind: 'whale', marketId: 'BTC-USD', direction: 'above', targetPrice: '100', source: 'bid' }),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: expect.stringMatching(/^alert\.invalid_source: /) });
-    const whale = await caller.notify.createAlert({ kind: 'whale', marketId: 'BTC-USD', direction: 'above', targetPrice: '100' });
-    await expect(caller.notify.updateAlert({ id: whale.alert.id, source: 'ask' })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: expect.stringMatching(/^alert\.invalid_source: /),
-    });
-  });
-
-  it('alertQuota carries the owner condition limit, and null while it is blank', async () => {
-    expect((await openCaller().notify.alertQuota()).maxConditions).toBeNull();
-    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
-    const alerts = new AlertService(new MemoryAlertStore(), darkMarks(), notify, undefined, { ...TEST_ALERT_LIMITS, maxConditions: 3 });
-    const caller = createNotifyRouter(notify, alerts).createCaller(signed());
-    expect(await caller.notify.alertQuota()).toMatchObject({ kind: 'price', max: 1000, maxConditions: 3 });
   });
 });

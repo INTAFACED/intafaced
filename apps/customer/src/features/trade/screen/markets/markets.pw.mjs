@@ -44,7 +44,6 @@ const open = async (page, query = '') => {
   await page.goto(`/${query}`);
   await page.getByTestId('if-markets').waitFor();
 };
-const pro = (page) => page.addInitScript(() => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ layoutMode: 'pro' })));
 const texts = (locator) => locator.evaluateAll((nodes) => nodes.map((node) => node.textContent.trim()));
 const rowSymbols = (page) => page.locator('[role="row"][data-symbol]').evaluateAll((nodes) => nodes.map((node) => node.dataset.symbol));
 const ready = (page) => expect(page.locator('[role="row"][data-symbol]').first()).toBeVisible();
@@ -111,8 +110,8 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
   await expect(btc.getByTestId('mkt-name__ticker')).toHaveText('BTC/USDT');
   await expect(btc.getByTestId('mkt-name__full')).toHaveText('Bitcoin');
   await expect(btc.locator('[data-slot="price"]')).toHaveText('$67,812.40');
-  await expect(btc.locator('[data-slot="pct"]')).toHaveText('▲+2.75%');
-  await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="pct"]')).toHaveText('▼−2.14%');
+  await expect(btc.locator('[data-slot="pct"]')).toHaveText('▲2.75%');
+  await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="pct"]')).toHaveText('▼2.14%');
   await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="price"]')).toHaveText('$0.4120');
   await expect(btc.locator('[data-slot="volume"]')).toHaveText('$91.2M');
   await expect(btc.getByTestId('mkt-range__ends')).toHaveText('$65,800.00$68,200.00');
@@ -195,20 +194,6 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
     await compare.screenshot({ path: join(shots, 'side-by-side-markets.png') });
     await compare.close();
   }
-});
-
-test('Pro mode: the action is Trade and every link goes to the desk', async ({ page }) => {
-  await pro(page);
-  await mock(page);
-  await open(page);
-  await ready(page);
-  const btc = page.locator('[data-symbol="BTC/USDT"]');
-  await expect(btc.locator('[data-col="action"] a').nth(0)).toHaveText('Trade');
-  await expect(btc.locator('[data-col="action"] a').nth(0)).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  await expect(btc.locator('[data-row-link]')).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  await expect(page.locator('[data-symbol="BTC/USDC"] [data-row-link]')).toHaveAttribute('href', '/trade/spot/BTC-USDC');
-  await expect(page.locator('[data-card="popular"] a').first()).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  await page.screenshot({ path: join(shots, 'markets-state-pro.png') });
 });
 
 test('clicking a header sorts: high to low, low to high, then the default order', async ({ page }) => {
@@ -393,11 +378,24 @@ test('a refused markets call shows plain words and a short reference, never the 
     markets: { status: 403, json: { error: { message: 'denied', data: { intafacedCode: 'denied.screening_fixture' } } } },
   });
   await open(page);
-  const block = page.locator('[data-slot="state-block"]');
+  const block = page.locator('[data-kind="refused"][data-refusal="refused"]');
   await expect(block).toContainText('Paused for account checks');
   await expect(block).toContainText('Ref SCR-1');
   await expect(block).not.toContainText('denied.screening_fixture');
   await page.screenshot({ path: join(shots, 'markets-state-refused.png') });
+});
+
+// Catches: refused tickers printing the raw refusal code inside mkt-notice instead of the short reference while rows stay listed.
+test('a refused tickers call shows plain words and a short reference while keeping market rows', async ({ page }) => {
+  await mock(page, {
+    tickers: { status: 403, json: { error: { message: 'denied', data: { intafacedCode: 'denied.screening_fixture' } } } },
+  });
+  await open(page);
+  const notice = page.getByTestId('mkt-notice');
+  await expect(notice).toContainText('Paused for account checks');
+  await expect(notice).toContainText('Ref SCR-1');
+  await expect(notice).not.toContainText('denied.screening_fixture');
+  await expect(page.locator('[data-testid="mkt-row"][data-symbol]')).toHaveCount(DEFAULT_ORDER.length);
 });
 
 test('failed prices: the list stays, prices show a dash, and a notice offers "Try again"', async ({ page }) => {
@@ -505,37 +503,34 @@ test('with two top cards, the two share the row (no empty third) (critic M8)', a
   expect(widths.reduce((a, b) => a + b, 0) + (count - 1) * 24).toBeGreaterThanOrEqual(row - 2);
 });
 
-for (const mode of ['simple', 'pro']) {
-  test(`phase2 ${mode}: phone quote identifiers remain fully visible`, async ({ page }) => {
-    if (mode === 'pro') await pro(page);
-    await mock(page);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await open(page);
-    await ready(page);
-    for (const symbol of ['BTC/USDT', 'BTC/USDC']) {
-      const row = page.locator(`[role="row"][data-symbol="${symbol}"]`);
-      const identity = await row.getByTestId('mkt-name__ticker').evaluate((node) => {
-        const quote = node.querySelector('[data-testid="mkt-name__quote"]');
-        const rect = node.getBoundingClientRect();
-        const ink = document.createRange();
-        ink.selectNodeContents(quote);
-        const value = ink.getBoundingClientRect();
-        return {
-          text: node.textContent,
-          right: rect.right,
-          inkRight: value.right,
-          top: rect.top,
-          inkTop: value.top,
-          bottom: rect.bottom,
-          inkBottom: value.bottom,
-        };
-      });
-      expect(identity.text.replace(/\s/g, '')).toBe(symbol);
-      expect(identity.inkRight).toBeLessThanOrEqual(identity.right + 1);
-      expect(identity.inkTop).toBeGreaterThanOrEqual(identity.top - 1);
-      expect(identity.inkBottom).toBeLessThanOrEqual(identity.bottom + 1);
-      expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(60);
-    }
-    await page.screenshot({ path: join(shots, `phase2-phone-${mode}.png`), fullPage: true });
-  });
-}
+test('phase2: phone quote identifiers remain fully visible', async ({ page }) => {
+  await mock(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await ready(page);
+  for (const symbol of ['BTC/USDT', 'BTC/USDC']) {
+    const row = page.locator(`[role="row"][data-symbol="${symbol}"]`);
+    const identity = await row.getByTestId('mkt-name__ticker').evaluate((node) => {
+      const quote = node.querySelector('[data-testid="mkt-name__quote"]');
+      const rect = node.getBoundingClientRect();
+      const ink = document.createRange();
+      ink.selectNodeContents(quote);
+      const value = ink.getBoundingClientRect();
+      return {
+        text: node.textContent,
+        right: rect.right,
+        inkRight: value.right,
+        top: rect.top,
+        inkTop: value.top,
+        bottom: rect.bottom,
+        inkBottom: value.bottom,
+      };
+    });
+    expect(identity.text.replace(/\s/g, '')).toBe(symbol);
+    expect(identity.inkRight).toBeLessThanOrEqual(identity.right + 1);
+    expect(identity.inkTop).toBeGreaterThanOrEqual(identity.top - 1);
+    expect(identity.inkBottom).toBeLessThanOrEqual(identity.bottom + 1);
+    expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(60);
+  }
+  await page.screenshot({ path: join(shots, 'phase2-phone.png'), fullPage: true });
+});

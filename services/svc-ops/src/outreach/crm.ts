@@ -138,13 +138,17 @@ function normalizeIds<
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 type SubmissionRow = { id: string; contact_id: string; capability_hash: string; expires_at: Date; revision: number; record: unknown };
 
+const inlineSchema1 = z
+  .object({ sourceHint: z.string().nullable(), campaign: z.unknown().nullable(), recipientLinkage: z.literal('unknown') })
+  .passthrough();
+
 export class OutreachCrm {
   readonly privacy: OutreachPrivacy;
   constructor(
     private readonly sql: Sql | null,
     private readonly configuration: unknown,
     private readonly now: () => Date = () => new Date(),
-    notify: OutreachNotificationPort = createOutreachNotificationClient({}),
+    notify: OutreachNotificationPort = createOutreachNotificationClient({ s2s: undefined }),
     archivePublisher?: ArchivePublisher,
   ) {
     this.privacy = new OutreachPrivacy(sql, configuration, notify, now, archivePublisher);
@@ -424,8 +428,8 @@ export class OutreachCrm {
       if (input.cursor) {
         try {
           cursor = cursorSchema.parse(JSON.parse(Buffer.from(input.cursor, 'base64url').toString('utf8')));
-        } catch {
-          throw new OutreachError('ops.crm.cursor_invalid');
+        } catch (cause) {
+          throw new OutreachError('ops.crm.cursor_invalid', { cause });
         }
       }
       const rows = await tx`SELECT o.record,s.id AS submission_id,s.record->>'completedAt' AS completed_at,
@@ -672,8 +676,8 @@ export class OutreachCrm {
         .parse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
       if (value.scope !== fingerprint(scope)) throw new Error('scope');
       return { at: value.at, id: value.id.toLowerCase() };
-    } catch {
-      throw new OutreachError('ops.crm.cursor_invalid');
+    } catch (cause) {
+      throw new OutreachError('ops.crm.cursor_invalid', { cause });
     }
   }
   private nextCursor(at: string, id: string, scope: string) {
@@ -684,10 +688,7 @@ export class OutreachCrm {
     return canonical(filters);
   }
   private attribution(raw: unknown, capturedAt: string) {
-    const value = z
-      .object({ sourceHint: z.string().nullable(), campaign: z.unknown().nullable(), recipientLinkage: z.literal('unknown') })
-      .passthrough()
-      .parse(raw);
+    const value = inlineSchema1.parse(raw);
     return crmAttributionSchema.parse({
       ...value,
       sourceMappingId: value.sourceMappingId ?? null,

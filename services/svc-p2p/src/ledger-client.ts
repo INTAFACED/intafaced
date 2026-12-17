@@ -40,7 +40,7 @@ const READ_BUDGET = { timeoutMs: 3_000, retries: 1, deadlineMs: 5_000 } as const
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
-  options: { timeoutMs?: number; s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } } = {},
+  options: { timeoutMs?: number; s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined },
 ): P2pLedger {
   const { timeoutMs, s2s } = options;
   if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647)) {

@@ -9,8 +9,8 @@ import type { AlgoStatus } from './types.js';
 const ALGO_LIST_HISTORY_MONTHS = 3;
 const ALGO_LIST_LIMIT_MAX = 500;
 
-export const TRADE_ALGO_LIST_LIMIT_UNSET = 'trade.algo_list_limit_unset' as const;
-export const TRADE_ALGO_LIST_FROM_BEFORE_WINDOW = 'trade.algo_list_from_before_window' as const;
+const TRADE_ALGO_LIST_LIMIT_UNSET = 'trade.algo_list_limit_unset' as const;
+const TRADE_ALGO_LIST_FROM_BEFORE_WINDOW = 'trade.algo_list_from_before_window' as const;
 const TRADE_ALGO_LIST_CURSOR_INVALID = 'trade.algo_list_cursor_invalid' as const;
 
 const STATUSES: readonly AlgoStatus[] = ['active', 'paused', 'cancelled', 'completed', 'halted'];
@@ -80,8 +80,8 @@ function decodeAlgoCursor(cursor: string): { createdAt: string; id: string } {
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');
-  } catch {
-    throw new DeskError('algo list cursor is invalid', TRADE_ALGO_LIST_CURSOR_INVALID);
+  } catch (cause) {
+    throw new DeskError('algo list cursor is invalid', TRADE_ALGO_LIST_CURSOR_INVALID, { cause });
   }
   const split = raw.indexOf('\n');
   if (split <= 0 || split === raw.length - 1) {

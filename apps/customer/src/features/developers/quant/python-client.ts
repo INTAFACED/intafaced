@@ -197,7 +197,7 @@ const QUANT_PYTHON_CLIENT_LINES: readonly string[] = [
   '',
   "# The sandbox's Python starter, the same text as the customer app's (apps/customer/src/features/quant/python-template.ts).",
   '# The sandbox runs a small Python subset: assignments, a one-line `if ...:` body, `print`, and the `market`, `oms` and',
-  '# `book` objects, with no imports, functions or loops. One limit buy below the TEST mark, and one order of quantity',
+  '# `book` objects, with no imports, functions or loops. One limit buy below the sandbox mark, and one order of quantity',
   '# zero, which the sandbox records as a rejected event.',
   '_TEMPLATE = """a = oms.limitBuy("BTC-USD", "0.01", "49990", "gtc")',
   'z = oms.limitBuy("BTC-USD", "0", "49990", "gtc")',

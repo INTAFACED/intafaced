@@ -78,10 +78,6 @@ describe('closed trades on the perp desk read from the venue (#12905)', () => {
   });
 });
 
-// J-portfolio-18 #8, through the Hyperliquid adapter the production desk reads (behind its own venue server and our
-// HttpUserVenue client), with the venue's userFillsByTime answered as Hyperliquid answers it: oldest first from
-// startTime (inclusive), at most FILLS_PAGE_CAP fills an answer. Every other read is the frozen recording. Every figure
-// is TEST.
 describe('J-portfolio-18 #8 every closed trade once across the venue pages of fills', () => {
   const COIN = 'BTC';
   const TRADES = 85;
@@ -91,7 +87,6 @@ describe('J-portfolio-18 #8 every closed trade once across the venue pages of fi
   const T0 = Date.parse('2026-12-02T00:00:00.000Z');
 
   type HlFill = Record<string, string | number | boolean>;
-  /** One long round trip after another on BTC: each order fills against PER_ORDER makers in the same millisecond. */
   function venueFills(): { fills: HlFill[]; trips: { opens: string; fillIds: string[] }[] } {
     const fills: HlFill[] = [];
     const trips: { opens: string; fillIds: string[] }[] = [];
@@ -129,7 +124,6 @@ describe('J-portfolio-18 #8 every closed trade once across the venue pages of fi
         }
       trips.push({ opens: ids[0]!, fillIds: ids });
     }
-    // The trade opened by one fill and closed by a single fill.
     at += 60_000;
     const open = fill('B', '61000.0', '0.00', at, '0.05');
     at += 60_000;
@@ -176,13 +170,11 @@ describe('J-portfolio-18 #8 every closed trade once across the venue pages of fi
     expect(journal.totals.count).toBe(trips.length);
     expect(btc).toHaveLength(trips.length);
     expect(new Set(btc.map((t) => t.tradeId)).size).toBe(trips.length);
-    // Each round trip once, with exactly its own fills, in the venue's order, none on another trade.
     const want = new Map(trips.map((t) => [t.opens, t.fillIds]));
     for (const t of btc) expect([t.tradeId, t.fills.map((f) => f.fillId)]).toEqual([t.tradeId, want.get(t.tradeId)]);
     const shown = btc.flatMap((t) => t.fills.map((f) => f.fillId));
     expect(shown).toHaveLength(fills.length);
     expect(new Set(shown).size).toBe(fills.length);
-    // The single-fill close: one round trip, its one opening fill and its one closing fill.
     const single = btc.find((t) => t.tradeId === trips.at(-1)!.opens)!;
     expect([single.side, single.entryPrice, single.exitPrice, single.realisedPnl, single.fills.length]).toEqual([
       'long',
@@ -191,10 +183,8 @@ describe('J-portfolio-18 #8 every closed trade once across the venue pages of fi
       '10',
       2,
     ]);
-    // The venue answered in more than one page, the boundary inside one order's same-millisecond fills.
     expect(pages.length).toBeGreaterThan(2);
     expect(pages.slice(0, 2)).toEqual([FILLS_PAGE_CAP, FILLS_PAGE_CAP]);
-    // Each next page starts at the last page's final millisecond, so the venue sent some fills twice.
     expect(pages.reduce((a, b) => a + b, 0)).toBeGreaterThan(fills.length);
   });
 });

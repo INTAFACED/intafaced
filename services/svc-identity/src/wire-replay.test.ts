@@ -74,6 +74,7 @@ import { createEnrollPasskeyRouter } from './enroll-passkey-router.js';
 import { createVerifyPasskeyRouter } from './verify-passkey-router.js';
 import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
+import { createSecurityLogRouter } from './security-log-router.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
 import { createWorkItemsRouter } from './work-items.js';
 import { createServerTimeRouter } from './server-time-router.js';
@@ -294,7 +295,7 @@ export function createReplayIdentityRouter() {
       mayMint: passkeyMintRule(sql),
       signingEncKey,
       signingWindowSeconds: requestSignWindowSeconds,
-      leadCheck: httpLeadCheck({ url: env.IDENTITY_CLOSURE_TRADE_URL, secret: closureSecret }),
+      leadCheck: httpLeadCheck({ s2s: undefined, url: env.IDENTITY_CLOSURE_TRADE_URL, secret: closureSecret }),
     }),
     createApiRateLimitsRouter(sql, ratePolicy),
     createDeveloperSandboxesRouter({
@@ -390,6 +391,7 @@ export function createReplayIdentityRouter() {
     ),
     createPasskeyManageRouter(sql, securityStepUp, { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT }),
     createFactorStatusRouter(sql),
+    createSecurityLogRouter(sql),
     createSigninMethodsRouter(sql, securityStepUp, {
       wallet: (auth as { walletConfig: () => never }).walletConfig(),
       social: stub('social'),
@@ -415,7 +417,7 @@ export function createReplayIdentityRouter() {
     createTrustedDevicesRouter(auth, securityStepUp),
     createDeviceKeyRouter(new DeviceKeys(sql, securityStepUp)),
     createRecoveryKeysRouter(new RecoveryKeys(sql, securityStepUp, founderPair ?? [])),
-    createDeathNoticesRouter(() => ({ sql, now: () => new Date() })),
+    createDeathNoticesRouter(() => ({ sql, now: () => new Date('2026-06-01T00:00:00.000Z') })),
     createActionApprovalRouter(actionApprovals, {
       privilegedUserIds: founderPair ?? [],
       verifyFactor: async (input) => {

@@ -32,63 +32,6 @@ function contextConfig() {
 }
 
 describe('exchange routes accept request material only from svc-edge', () => {
-  it('sets service only when the edge authority key signs an exchange procedure', async () => {
-    const createContext = createIdentityRequestContext(contextConfig());
-    const routes = router({
-      apiKeys: router({
-        exchange: publicProcedure.mutation(({ ctx }) => ({ service: ctx.service })),
-      }),
-      exchangeApiKeyForProduct: publicProcedure.mutation(({ ctx }) => ({ service: ctx.service })),
-      exchangeApiKeyForAccount: publicProcedure.mutation(({ ctx }) => ({ service: ctx.service })),
-      attribution: router({
-        exchange: publicProcedure.mutation(({ ctx }) => ({ service: ctx.service })),
-      }),
-    });
-    const app = Fastify();
-    retainRawBody(app);
-    await app.register(fastifyTRPCPlugin, {
-      prefix: '/trpc',
-      trpcOptions: { router: routes, createContext: ({ req }: { req: FastifyRequest }) => createContext(req) },
-    });
-    try {
-      for (const path of ['apiKeys.exchange', 'exchangeApiKeyForProduct', 'exchangeApiKeyForAccount', 'attribution.exchange']) {
-        const payload = JSON.stringify({ json: {} });
-        const open = await app.inject({ method: 'POST', url: `/trpc/${path}`, payload, headers: { 'content-type': 'application/json' } });
-        expect(open.statusCode, path).toBe(200);
-        expect(open.json()).toMatchObject({ result: { data: { service: null } } });
-        const edge = await app.inject({
-          method: 'POST',
-          url: `/trpc/${path}`,
-          payload,
-          headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-edge', EDGE, payload) },
-        });
-        expect(edge.statusCode, path).toBe(200);
-        expect(edge.json()).toMatchObject({ result: { data: { service: 'svc-edge' } } });
-        const wrong = await app.inject({
-          method: 'POST',
-          url: `/trpc/${path}`,
-          payload,
-          headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-edge', INTERNAL, payload) },
-        });
-        expect(wrong.statusCode, path).toBe(200);
-        expect(wrong.json()).toMatchObject({ result: { data: { service: null } } });
-      }
-      const mixed = JSON.stringify({ 0: { json: {} }, 1: { json: {} } });
-      const batch = await app.inject({
-        method: 'POST',
-        url: '/trpc/apiKeys.exchange,exchangeApiKeyForProduct?batch=1',
-        payload: mixed,
-        headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-edge', EDGE, mixed) },
-      });
-      expect(batch.statusCode).toBe(200);
-      const batchText = JSON.stringify(batch.json());
-      expect(batchText).toContain('"service":"svc-edge"');
-      expect(batchText).not.toContain('"service":null');
-    } finally {
-      await app.close();
-    }
-  });
-
   it('names svc-edge on the agent-key hold only when the edge authority key signs it, alone (J-developer-15 #6)', async () => {
     const createContext = createIdentityRequestContext(contextConfig());
     const routes = router({

@@ -5,8 +5,19 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runJobs } from './run-jobs.mjs';
 import { SHARD_COUNT, classify, narrowCandidates, reachesLook, sealNeeded, shardMatrix } from './ci-affected.mjs';
-import { MODEL_JOB, MONEY_PATHS, MONEY_WORKFLOW_PATH, START_JOB, isModelDown, pullFiles, touchesMoney } from './journey-seal.mjs';
-export { MONEY_PATHS, MONEY_WORKFLOW_PATH, touchesMoney };
+import {
+  MODEL_JOB,
+  MODEL_PATHS,
+  MODEL_WORKFLOW_PATH,
+  MONEY_PATHS,
+  MONEY_WORKFLOW_PATH,
+  START_JOB,
+  isModelDown,
+  pullFiles,
+  touchesModel,
+  touchesMoney,
+} from './journey-seal.mjs';
+export { MODEL_PATHS, MODEL_WORKFLOW_PATH, MONEY_PATHS, MONEY_WORKFLOW_PATH, touchesModel, touchesMoney };
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { BETA_GATE, isBetaPull } from './journey-verdict.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
@@ -21,6 +32,8 @@ export const CI_JOBS = {
   rust: 'Rust',
 };
 export const TEST_JOB = /^Tests \(.+\)$/;
+export const TOOLING_TEST_JOB = /^Tooling tests \(.+\)$/;
+export const TOOLING_TEST_SHARDS = ['1/4', '2/4', '3/4', '4/4'];
 export const LOOK_JOB = /^Look( \/ .+)?$/;
 const SEAL_JOBS = ['CI merge seal', 'CI jobs'];
 const NOT_RED = ['success', 'skipped', 'neutral'];
@@ -44,11 +57,13 @@ export function jobResults(jobs) {
     return results.length ? (bad ?? 'success') : undefined;
   };
   out['tests-full'] = oneResult(TEST_JOB);
+  out['tooling-tests'] = oneResult(TOOLING_TEST_JOB);
   out.look = oneResult(LOOK_JOB);
   return out;
 }
 
-const sealRead = (name) => Object.values(CI_JOBS).includes(name) || TEST_JOB.test(name) || LOOK_JOB.test(name);
+const sealRead = (name) =>
+  Object.values(CI_JOBS).includes(name) || TEST_JOB.test(name) || TOOLING_TEST_JOB.test(name) || LOOK_JOB.test(name);
 
 export function otherRedJobs(jobs) {
   const newest = new Map();
@@ -70,6 +85,7 @@ export function judgeCiJobs({ run, jobs, files, tree = null, betaPull = false })
   flags.look = files === null || reachesLook(files);
   flags.rules = true;
   const results = jobResults(jobs);
+  if (results['tooling-tests'] !== undefined) flags.toolingTests = true;
   const advisory = [];
   if (betaPull && BETA_GATE === 'lane') {
     if (results.look !== undefined && results.look !== 'success' && results.look !== 'skipped')
@@ -78,6 +94,14 @@ export function judgeCiJobs({ run, jobs, files, tree = null, betaPull = false })
     delete results.look;
   }
   const problems = [...sealNeeded(flags, results), ...otherRedJobs(jobs)];
+  if (flags.toolingTests) {
+    const names = new Set((jobs ?? []).map((j) => j?.name));
+    const missing = TOOLING_TEST_SHARDS.filter((sh) => !names.has(`Tooling tests (${sh})`));
+    if (missing.length)
+      problems.push(
+        `tooling tests are sharded, but ${missing.length} of ${TOOLING_TEST_SHARDS.length} shards never ran (Tooling tests (${missing[0]}))`,
+      );
+  }
   if (flags.full) {
     const names = new Set((jobs ?? []).map((j) => j?.name));
     const missing = shardMatrix(flags).filter((sh) => !names.has(`Tests (${sh})`));
@@ -120,9 +144,9 @@ export function moneyVerdict({ runs, jobs, files, sha }) {
   return { ok: false, wait: false, lines: [`${id}: ${job.conclusion}; fix the money screen or its check and push`] };
 }
 
-export const MODEL_WORKFLOW_PATH = '.github/workflows/model-check.yml';
-
-export function modelVerdict({ runs, jobs, sha }) {
+export function modelVerdict({ runs, jobs, files = null, sha }) {
+  if (files !== null && !touchesModel(files))
+    return { ok: true, wait: false, lines: ['the Model check: the change touches none of its paths, so none is owed'] };
   const run =
     (runs ?? [])
       .filter((r) => r?.head_sha === sha && r?.event === 'pull_request' && r?.path === MODEL_WORKFLOW_PATH)
@@ -131,7 +155,7 @@ export function modelVerdict({ runs, jobs, sha }) {
     return {
       ok: false,
       wait: false,
-      lines: ['the Model check: no run of it on this head, and it runs on every pull request; push or re-run it'],
+      lines: ['the Model check: no run of it on this head, and the change touches a modelled path; push or re-run it'],
     };
   const id = `the Model check, run ${run.id} (attempt ${run.run_attempt ?? 1})`;
   const job = (jobs ?? []).filter((j) => j?.name === MODEL_JOB).sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0];
@@ -248,8 +272,36 @@ export function rulesVerdict({ run, jobs, changes, rules = { atStart: LINT_PATHS
   };
 }
 
-export function staleRulesRerun({ ci, money, model, rules }) {
-  return ci?.ok && money?.ok && model?.ok && rules && !rules.ok ? (rules.rerun ?? null) : null;
+export const MERGED_JOB = 'Merged with main';
+export const MERGED_STEP = 'What the change and newer main both reach';
+export const MERGED_PATHS = ['apps/customer/', 'packages/'];
+export const RECORD_PATH = 'apps/customer/render-record/';
+export const MERGED_FRESH_MS = 30 * 60_000;
+
+export function mergedVerdict({ run, jobs, files, changes, now = Date.now() }) {
+  const ok = (line) => ({ ok: true, lines: [`the change beside main as it is now: ${line}`], rerun: null });
+  const job = newestStarted(jobs, MERGED_JOB);
+  if (!run || !job) return ok('this CI run has no such job');
+  if (files !== null && !files.some((f) => MERGED_PATHS.some((p) => f.startsWith(p))))
+    return ok('it touches neither the customer app nor a package');
+  const looked = (job.steps ?? []).some((s) => s?.name === MERGED_STEP && s?.conclusion === 'success');
+  const newer = (changes ?? []).filter((c) => Date.parse(c.date) > Date.parse(looked ? job.started_at : rulesTakenAt(run)));
+  if (!newer.length) return ok('main has not changed the app or its packages since this change was tested');
+  const crossingRecordings = (files === null || files.some((f) => f.startsWith(RECORD_PATH))) && newer.some((c) => c.path === RECORD_PATH);
+  if (looked && !crossingRecordings && now - Date.parse(job.started_at) < MERGED_FRESH_MS)
+    return ok(`tested together at ${job.started_at}`);
+  return {
+    ok: false,
+    rerun: { runId: run.id, jobId: job.id, name: MERGED_JOB, pollMs: 60_000, polls: 40 },
+    lines: [
+      `main changed the customer app or its packages (${newer[0].sha.slice(0, 10)}, "${newer[0].title}") after CI run ${run.id} tested this change: re-run its ${MERGED_JOB} job (gh run rerun ${run.id} --job ${job.id})`,
+    ],
+  };
+}
+
+export function staleRulesRerun({ ci, money, model, rules, merged }) {
+  const stale = [rules, merged].find((v) => v && !v.ok);
+  return ci?.ok && money?.ok && model?.ok && stale ? (stale.rerun ?? null) : null;
 }
 
 export const RERUN_POLLS = 18;
@@ -265,7 +317,7 @@ export async function rerunStaleGates({ repo, step, get, post, sleep = (ms) => n
     if (r?.status === 'completed') {
       const { status, message = '' } = await post(`/repos/${repo}/actions/jobs/${step.jobId}/rerun`);
       if (status >= 200 && status < 300)
-        return `${reran(step.name)} ${step.jobId} of CI run ${step.runId} on main's rules now; the seal waits for it`;
+        return `${reran(step.name)} ${step.jobId} of CI run ${step.runId} on main as it is now; the seal waits for it`;
       return `could not re-run ${step.name ?? CI_JOBS.gates} job ${step.jobId} of CI run ${step.runId} (${status} ${message}); re-run it by hand`;
     }
     await sleep(RERUN_POLL_MS);
@@ -274,11 +326,14 @@ export async function rerunStaleGates({ repo, step, get, post, sleep = (ms) => n
 }
 
 export async function awaitGatesRerun({ repo, step, get, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
-  for (let i = 0; i < GATES_WAIT_POLLS; i++) {
-    await sleep(RERUN_POLL_MS);
+  const { polls = GATES_WAIT_POLLS, pollMs = RERUN_POLL_MS } = step;
+  for (let i = 0; i < polls; i++) {
+    await sleep(pollMs);
     const jobs = await runJobs(`/repos/${repo}/actions/runs/${step.runId}/jobs?filter=latest`, get);
-    const gates = (Array.isArray(jobs) ? jobs : []).filter((j) => j?.name === (step.name ?? CI_JOBS.gates)).sort((a, b) => b.id - a.id)[0];
-    if (gates && String(gates.id) !== String(step.jobId) && gates.status === 'completed')
+    const all = Array.isArray(jobs) ? jobs : [];
+    const gates = all.filter((j) => j?.name === (step.name ?? CI_JOBS.gates)).sort((a, b) => b.id - a.id)[0];
+    const after = all.some((j) => j?.status !== 'completed' && !SEAL_JOBS.includes(j?.name) && j?.name !== START_JOB);
+    if (gates && String(gates.id) !== String(step.jobId) && gates.status === 'completed' && !after)
       return {
         done: true,
         line: `${step.name ?? CI_JOBS.gates} job ${gates.id} of CI run ${step.runId} ended ${gates.conclusion}; the seal judges again`,
@@ -286,21 +341,24 @@ export async function awaitGatesRerun({ repo, step, get, sleep = (ms) => new Pro
   }
   return {
     done: false,
-    line: `the re-run ${step.name ?? CI_JOBS.gates} job of CI run ${step.runId} had not ended after ${(GATES_WAIT_POLLS * RERUN_POLL_MS) / 60_000} min; its end starts the seal again`,
+    line: `the re-run ${step.name ?? CI_JOBS.gates} job of CI run ${step.runId} had not ended after ${(polls * pollMs) / 60_000} min; its end starts the seal again`,
   };
 }
 
 export async function judgeWaitingOnGates({ judge, rerun, wait, log = console.log }) {
   let v = await judge();
-  for (let round = 0; ; round++) {
+  const rounds = new Map();
+  for (;;) {
     const step = staleRulesRerun(v);
     if (!step) break;
-    for (const x of [v.ci, v.money, v.model, v.rules]) for (const l of x.lines) log(`${x.ok ? '✓' : '…'} ${l}`);
+    for (const x of [v.ci, v.money, v.model, v.rules, v.merged].filter(Boolean)) for (const l of x.lines) log(`${x.ok ? '✓' : '…'} ${l}`);
     const said = await rerun(step);
     log(said);
     if (!said.startsWith(reran(step.name))) break;
+    const round = rounds.get(step.name) ?? 0;
+    rounds.set(step.name, round + 1);
     if (round >= RERUN_ROUNDS) {
-      log(`main changed a rule again after ${RERUN_ROUNDS} re-runs; this seal ends here and that job's end starts it again`);
+      log(`main changed again after ${RERUN_ROUNDS} re-runs of one job; this seal ends here and that job's end starts it again`);
       break;
     }
     const waited = await wait(step);
@@ -359,7 +417,7 @@ export function ruleChanges({ since, until, rules = watchedRules(), cwd = fileUR
 }
 
 async function api(path, token) {
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
   });
   if (!res.ok) throw new Error(httpMessage(path, res, (await res.text()).slice(0, 200)));
@@ -367,7 +425,7 @@ async function api(path, token) {
 }
 
 async function apiPost(path, token) {
-  const res = await githubFetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
   });
@@ -401,10 +459,10 @@ async function main() {
     rerun: (step) => rerunStaleGates({ repo: REPO, step, get, post: (p) => apiPost(p, GH_TOKEN) }),
     wait: (step) => awaitGatesRerun({ repo: REPO, step, get }),
   });
-  const { ci, money, model, rules } = v;
-  for (const x of [ci, money, model, rules]) for (const l of x.lines) console.log(`${x.ok ? '✓' : '✖'} ${l}`);
-  if (ci.ok && money.ok && model.ok && rules.ok) return;
-  for (const x of [ci, money, model, rules])
+  const all = [v.ci, v.money, v.model, v.rules, v.merged];
+  for (const x of all) for (const l of x.lines) console.log(`${x.ok ? '✓' : '✖'} ${l}`);
+  if (all.every((x) => x.ok)) return;
+  for (const x of all)
     if (!x.ok) for (const l of x.lines) console.error(`::error title=${x.down ? 'judge down: Model check' : 'CI merge seal'}::${l}`);
   process.exit(1);
 }
@@ -444,20 +502,31 @@ async function verdicts({ get, REPO, sha, PR_NUMBER }) {
     if (!Array.isArray(mjobs)) throw new Error(`run ${newest.id}'s jobs: not a list`);
     money = moneyVerdict({ runs: mruns, jobs: mjobs, files, sha });
   } else money = moneyVerdict({ runs: [], jobs: [], files, sha });
-  const xruns = (await get(`/repos/${REPO}/actions/workflows/model-check.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`))
-    ?.workflow_runs;
-  if (!Array.isArray(xruns)) throw new Error(`model-check.yml runs on ${sha}: not a list`);
-  const xnewest = xruns.filter((r) => r?.head_sha === sha).sort((a, b) => b.id - a.id)[0];
-  const xjobs = xnewest ? await runJobs(`/repos/${REPO}/actions/runs/${xnewest.id}/jobs?filter=latest`, get) : [];
-  if (!Array.isArray(xjobs)) throw new Error(`run ${xnewest.id}'s jobs: not a list`);
-  const model = modelVerdict({ runs: xruns, jobs: xjobs, sha });
+  let model;
+  if (files === null || touchesModel(files)) {
+    const xruns = (await get(`/repos/${REPO}/actions/workflows/model-check.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`))
+      ?.workflow_runs;
+    if (!Array.isArray(xruns)) throw new Error(`model-check.yml runs on ${sha}: not a list`);
+    const xnewest = xruns.filter((r) => r?.head_sha === sha).sort((a, b) => b.id - a.id)[0];
+    const xjobs = xnewest ? await runJobs(`/repos/${REPO}/actions/runs/${xnewest.id}/jobs?filter=latest`, get) : [];
+    if (!Array.isArray(xjobs)) throw new Error(`run ${xnewest.id}'s jobs: not a list`);
+    model = modelVerdict({ runs: xruns, jobs: xjobs, files, sha });
+  } else model = modelVerdict({ runs: [], jobs: [], files, sha });
   const rules = run
     ? (() => {
         const rules = watchedRules();
         return rulesVerdict({ run, jobs, rules, changes: ruleChanges({ since: rulesTakenAt(run), rules }) });
       })()
     : { ok: true, lines: [] };
-  return { ci, money, model, rules };
+  const merged = mergedVerdict({
+    run,
+    jobs,
+    files,
+    changes: run
+      ? ruleChanges({ since: rulesTakenAt(run), rules: { atStart: [...MERGED_PATHS, RECORD_PATH], inTree: [] }, fetch: false })
+      : [],
+  });
+  return { ci, money, model, rules, merged };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

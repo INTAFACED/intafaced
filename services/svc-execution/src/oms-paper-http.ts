@@ -29,7 +29,7 @@ export function handleOmsPaperDoor(body: OmsPaperDoorBody, deps: OmsPaperDoorDep
   });
 }
 
-export function handleOmsPaperExtraDoor(body: OmsPaperDoorBody): OmsPaperUnsupportedRefuse | { readonly ok: true } {
+function handleOmsPaperExtraDoor(body: OmsPaperDoorBody): OmsPaperUnsupportedRefuse | { readonly ok: true } {
   const extra = refuseLiveOmsPaper({
     kind: body.kind,
     paper: body.paper === true,

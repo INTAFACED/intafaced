@@ -19,25 +19,37 @@ beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'] }));
 afterAll(() => void vi.useRealTimers());
 
 describe('the shell draws its controls whatever the feature registry says', () => {
-  it('draws the bell, the Simple/Pro switch and the account menu, and the menu holds the switch too', { timeout: 120_000 }, async () => {
-    const page = document.createElement('div');
-    const html = await renderPart({
-      name: '/more',
-      route: '/more',
-      act: (root) => {
-        page.innerHTML = root.innerHTML;
-        root.querySelector<HTMLButtonElement>('[data-testid="tb-right"] button[aria-label="Account menu"]')!.click();
-      },
-    });
-    const bar = page.querySelector('[data-testid="tb-right"]');
-    expect(bar, 'the top bar is drawn').not.toBeNull();
-    expect(bar!.querySelector('[data-testid="tb-bell"]'), 'the bell').not.toBeNull();
-    expect(bar!.querySelector('.tb-mode [aria-label="Simple or Pro layout"]'), 'the Simple/Pro switch').not.toBeNull();
-    expect(bar!.querySelector('button[aria-label="Account menu"]'), 'the account menu').not.toBeNull();
-    const opened = document.createElement('div');
-    opened.innerHTML = html;
-    const menu = opened.querySelector('.tb-account-menu');
-    expect(menu, 'the account menu opens').not.toBeNull();
-    expect(menu!.querySelector('.tb-account-mode [aria-label="Simple or Pro layout"]'), 'the Simple/Pro switch in the menu').not.toBeNull();
-  });
+  it(
+    'draws the bell, the Trade key and the account menu, and neither offers a layout or an Exchange/Web3 switch',
+    { timeout: 120_000 },
+    async () => {
+      const page = document.createElement('div');
+      const html = await renderPart({
+        name: '/more',
+        route: '/more',
+        act: (root) => {
+          page.innerHTML = root.innerHTML;
+          root.querySelector<HTMLButtonElement>('.app-topbar-l button[aria-label="Account menu"]')!.click();
+        },
+      });
+      const bar = page.querySelector('[data-system="app"] .app-topbar-l');
+      expect(bar, 'the top bar is drawn').not.toBeNull();
+      expect(bar!.querySelector('[data-testid="tb-bell"]'), 'the bell').not.toBeNull();
+      const desk = [...bar!.querySelectorAll('nav a')].filter((link) => link.textContent === 'Trade');
+      expect(
+        desk.map((link) => link.getAttribute('href')),
+        'one Trade link opens the desk',
+      ).toEqual(['/trade/futures']);
+      expect(bar!.querySelector('nav button[aria-haspopup="dialog"]')?.textContent).toBe('Widgets');
+      expect(bar!.querySelector('button[aria-label="Account menu"]'), 'the account menu').not.toBeNull();
+      expect(page.querySelector('[aria-label="Simple or Pro layout"]'), 'no Simple/Pro switch').toBeNull();
+      expect(page.querySelector('.web3-switch'), 'no Exchange/Web3 switch').toBeNull();
+      const opened = document.createElement('div');
+      opened.innerHTML = html;
+      const menu = opened.querySelector('.tb-account-menu');
+      expect(menu, 'the account menu opens').not.toBeNull();
+      expect(menu!.querySelector('[aria-label="Simple or Pro layout"]'), 'no Simple/Pro switch in the menu').toBeNull();
+      expect(menu!.querySelector('.web3-switch'), 'no Exchange/Web3 switch in the menu').toBeNull();
+    },
+  );
 });

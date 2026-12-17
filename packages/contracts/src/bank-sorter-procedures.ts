@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const amountString = z.string().regex(/^\d+(\.\d{1,18})?$/);
 
@@ -45,8 +45,6 @@ export const BANK_SORTER_LIST = defineProcedure({
   kind: 'query',
   path: 'sorter.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     terms: z.discriminatedUnion('state', [
       z.object({ state: z.literal('set'), minCredit: amountString }),
@@ -54,7 +52,6 @@ export const BANK_SORTER_LIST = defineProcedure({
     ]),
     sorters: z.array(listedView),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_SORTER_RUNS = defineProcedure({
@@ -63,7 +60,6 @@ export const BANK_SORTER_RUNS = defineProcedure({
   kind: 'query',
   path: 'sorter.runs',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ sorterId: z.string().guid(), limit: z.number().int().min(1).max(50) }).strict(),
   output: z.array(runView),
   samples: [

@@ -1,7 +1,3 @@
-// volt-room: /pay/disputes
-// volt-room: /pay/disputes/:disputeId
-// volt-room: portal:disputes
-// volt-room: portal:dispute
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { FileField, TextAreaField } from '@intafaced/ui/lit/templates';
@@ -217,17 +213,6 @@ function useDisputesSlots({ portal, summary, list, filters, due, setDue, loadMor
         </div>
       ),
   };
-}
-
-export function DisputesView(props: DisputesProps) {
-  const slots = useDisputesSlots(props);
-  return (
-    <div className="lt-stack">
-      {slots.summary}
-      {slots.filters}
-      {slots.list}
-    </div>
-  );
 }
 
 export function DisputeRoom({ portal, disputeId }: { portal: PortalApi; disputeId: string }) {

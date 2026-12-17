@@ -1,5 +1,3 @@
-// volt-room: /pay/checkout
-// volt-room: portal:checkout-settings
 import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { Field } from '@intafaced/ui/lit';
@@ -124,6 +122,8 @@ export function CheckoutSettingsRoom({ portal, authority }: { portal: PortalApi;
   );
 }
 
+const inlineSchema1 = z.object({ merchantId: shared.id, domains: z.array(z.string().min(1)).min(1) });
+
 function NewProfile({
   merchantId,
   authority,
@@ -163,7 +163,7 @@ function NewProfile({
                 pay,
                 PAY_MERCHANT_PROFILE,
                 { merchantId, domains: list },
-                z.object({ merchantId: shared.id, domains: z.array(z.string().min(1)).min(1) }),
+                inlineSchema1,
                 'pay:write',
                 'profile-create',
               ),

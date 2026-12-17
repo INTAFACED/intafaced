@@ -77,7 +77,7 @@ export function deviceAuthorisationOf(body: unknown): DeviceAuthorisation | unde
   return { flowId: d.flowId, secret: d.secret, expiresAt: d.expiresAt, mailed: d.mailed };
 }
 
-export const ADMIN_DEVICE_COOKIE = '__Host-intafaced-admin-device';
+const ADMIN_DEVICE_COOKIE = '__Host-intafaced-admin-device';
 const DEVICE_COOKIE_MAX_AGE_SECONDS = 400 * 86_400;
 export function adminDeviceKey(cookieHeader: string | null): { key: string; cookie: string } {
   const values = (cookieHeader ?? '')

@@ -1,43 +1,27 @@
 import { useRef, useState } from 'react';
 import type { ApiResult } from '../../shared/api';
-import { Button } from '@intafaced/ui/lit';
-import { CheckField, TextAreaField } from '@intafaced/ui/lit/templates';
+import { CardNote, Choice, Door, Key, TextAreaField } from '@intafaced/ui/app';
 import { safeReturnTo } from '../../app/navigation';
 import { useSession } from '../session';
-import { FailureNote, Waiting, sendArticleFeedback, supportRequestHref } from '../more';
+import { FailureNote, sendArticleFeedback, supportRequestHref } from '../more';
 import { helpFeedbackCopy as copy } from './help-feedback-copy';
 
 type Vote = { helpful: boolean; ticketId?: string; earlier?: true };
-type State =
-  | { step: 'ask' }
-  | { step: 'comment'; comment: string; asRequest: boolean; missing: boolean }
-  | { step: 'sending'; back: State }
-  | { step: 'done'; vote: Vote; askedRequest: boolean }
-  | { step: 'failed'; failure: Extract<ApiResult<unknown>, { ok: false }>; back: State };
+type Draft = { comment: string; asRequest: boolean; missing: boolean };
 
 export function HelpFeedback({ articleId, version }: { articleId: string; version: number }) {
   const { t } = copy.useCopy();
   const { api, userId, session } = useSession();
-  const [state, setState] = useState<State>({ step: 'ask' });
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
+  const [done, setDone] = useState<{ vote: Vote; askedRequest: boolean } | null>(null);
   const sending = useRef(false);
-  if (!session) {
-    return (
-      <section className="lt-stack" aria-label={t('question')} data-testid="help-feedback">
-        <h2>{t('question')}</h2>
-        <p className="lt-hint">{t('signedOut')}</p>
-        <a
-          className="lt-button lt-button-secondary"
-          href={`/login?redirect=${encodeURIComponent(safeReturnTo(location.pathname + location.search))}`}
-        >
-          {t('signIn')}
-        </a>
-      </section>
-    );
-  }
-  async function send(helpful: boolean, comment = '', asRequest = false, back: State = { step: 'ask' }) {
+  async function send(helpful: boolean, comment = '', asRequest = false) {
     if (sending.current) return;
     sending.current = true;
-    setState({ step: 'sending', back });
+    setBusy(true);
+    setFailure(null);
     const clientRequestId = `kb-vote:${articleId}:${version}`;
     try {
       const result = await sendArticleFeedback(api, {
@@ -48,91 +32,95 @@ export function HelpFeedback({ articleId, version }: { articleId: string; versio
         ...(comment ? { comment } : {}),
         ...(asRequest ? { openRequest: true } : {}),
       });
-      if (!result.ok) return setState({ step: 'failed', failure: result, back });
+      if (!result.ok) return setFailure(result);
       const earlier = Boolean(result.data.earlier) || result.data.helpful !== helpful || (asRequest && !result.data.ticketId);
-      setState({ step: 'done', vote: { ...result.data, ...(earlier ? { earlier: true } : {}) }, askedRequest: asRequest });
+      setDone({ vote: { ...result.data, ...(earlier ? { earlier: true } : {}) }, askedRequest: asRequest });
     } finally {
       sending.current = false;
+      setBusy(false);
     }
   }
-  const busy = state.step === 'sending';
-  const form = state.step === 'comment' ? state : busy && state.back.step === 'comment' ? state.back : null;
-  return (
-    <section className="lt-stack" aria-label={t('question')} data-testid="help-feedback">
-      <h2>{t('question')}</h2>
-      {state.step === 'ask' && (
-        <div className="lt-actions">
-          <Button tone="secondary" onClick={() => void send(true)}>
-            {t('yes')}
-          </Button>
-          <Button tone="secondary" onClick={() => setState({ step: 'comment', comment: '', asRequest: false, missing: false })}>
-            {t('no')}
-          </Button>
+  if (done) {
+    const { vote, askedRequest } = done;
+    const opened = Boolean(vote.ticketId) && askedRequest && !vote.earlier;
+    const lost = Boolean(vote.earlier) && askedRequest && !vote.ticketId;
+    return (
+      <section className="app-vote" aria-label={t('question')} data-testid="help-feedback">
+        <div role="status" data-testid="help-feedback-done">
+          <CardNote
+            quiet
+            icon="check"
+            name={t(vote.earlier ? 'earlier' : opened ? 'storedRequest' : 'stored')}
+            sub={t(lost ? 'requestNotSent' : vote.earlier ? 'earlierNote' : opened ? 'storedRequestNote' : 'storedNote')}
+          />
+          {vote.ticketId ? (
+            <Door href={supportRequestHref(vote.ticketId)}>{t('openRequest')}</Door>
+          ) : lost ? (
+            <Door href="/support">{t('openDesk')}</Door>
+          ) : null}
         </div>
-      )}
-      {form && (
+      </section>
+    );
+  }
+  return (
+    <section className="app-vote" aria-label={t('question')} data-testid="help-feedback" aria-busy={busy || undefined}>
+      <div className="app-vote__q">
+        <p className="app-vote__name">{t('question')}</p>
+        {session ? (
+          <>
+            <Key variant="grey" disabled={busy} aria-pressed={false} onClick={() => void send(true)}>
+              {t('yes')}
+            </Key>
+            <Key
+              variant="grey"
+              disabled={busy}
+              aria-pressed={draft !== null}
+              onClick={() => {
+                setFailure(null);
+                setDraft(draft ? null : { comment: '', asRequest: false, missing: false });
+              }}
+            >
+              {t('no')}
+            </Key>
+          </>
+        ) : (
+          <Key variant="grey" href={`/login?redirect=${encodeURIComponent(safeReturnTo(location.pathname + location.search))}`}>
+            {t('signIn')}
+          </Key>
+        )}
+      </div>
+      {draft && (
         <form
-          className="lt-stack"
           onSubmit={(event) => {
             event.preventDefault();
-            const comment = form.comment.trim();
-            if (form.asRequest && !comment) return setState({ ...form, missing: true });
-            void send(false, comment, form.asRequest, form);
+            const comment = draft.comment.trim();
+            if (draft.asRequest && !comment) return setDraft({ ...draft, missing: true });
+            void send(false, comment, draft.asRequest);
           }}
         >
           <TextAreaField
             label={t('commentLabel')}
-            name="help-feedback-comment"
-            value={form.comment}
+            value={draft.comment}
             maxLength={2000}
             rows={3}
-            aria-invalid={form.missing}
-            error={form.missing ? t('requestNeedsComment') : undefined}
-            onChange={(comment) => !busy && setState({ ...form, comment, missing: false })}
+            bad={draft.missing}
+            aria-invalid={draft.missing}
+            hint={draft.missing ? t('requestNeedsComment') : undefined}
+            readOnly={busy}
+            onChange={(event) => setDraft({ ...draft, comment: event.target.value, missing: false })}
           />
-          <CheckField
-            label={t('sendAsRequest')}
-            checked={form.asRequest}
-            onChange={(checked) => !busy && setState({ ...form, asRequest: checked, missing: false })}
-          />
-          <div className="lt-actions">
-            <Button type="submit" tone="primary" disabled={busy}>
-              {t('send')}
-            </Button>
-            <Button type="button" tone="quiet" disabled={busy} onClick={() => setState({ step: 'ask' })}>
-              {t('back')}
-            </Button>
+          <Choice checked={draft.asRequest} disabled={busy} onChange={(asRequest) => setDraft({ ...draft, asRequest, missing: false })}>
+            {t('sendAsRequest')}
+          </Choice>
+          <div className="app-vote__q">
+            <p className="app-label app-t2">{draft.asRequest ? t('requestNames') : t('oneVote')}</p>
+            <Key variant="lime" type="submit" disabled={busy}>
+              {t(busy ? 'sending' : 'send')}
+            </Key>
           </div>
         </form>
       )}
-      {state.step === 'sending' && <Waiting label={t('sending')} />}
-      {state.step === 'done' && (
-        <div role="status" data-testid="help-feedback-done">
-          <p>{state.vote.earlier ? t('earlier') : state.vote.ticketId && state.askedRequest ? t('storedRequest') : t('stored')}</p>
-          {state.vote.earlier && state.askedRequest && !state.vote.ticketId && (
-            <p>
-              {t('requestNotSent')}{' '}
-              <a className="lt-link" href="/support">
-                {t('openDesk')}
-              </a>
-            </p>
-          )}
-          {state.vote.ticketId && (
-            <a className="lt-link lt-link-alone" href={supportRequestHref(state.vote.ticketId)}>
-              {t('openRequest')}
-            </a>
-          )}
-        </div>
-      )}
-      {state.step === 'failed' && (
-        <>
-          <FailureNote result={state.failure} />
-          <Button tone="quiet" onClick={() => setState(state.back)}>
-            {t('back')}
-          </Button>
-        </>
-      )}
-      <p className="lt-hint">{t('oneVote')}</p>
+      {failure && <FailureNote result={failure} />}
     </section>
   );
 }

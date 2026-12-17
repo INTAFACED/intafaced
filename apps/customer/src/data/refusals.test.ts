@@ -204,4 +204,22 @@ describe('customer words', () => {
         );
       }
   });
+
+  // Catches: raw internal error codes (status.challenge_unset, agents.spend.cap_unset, agents.own.name_unset) falling through as generic unknown or raw keys; strings pass types and lint.
+  it('maps status and agent unset codes to plain human words with no raw code text (project-state decision PR #4930, project-state decision PR #4936)', () => {
+    const challenge = refusalCopy('status.challenge_unset');
+    expect(classifyRefusal('status.challenge_unset')).toBe('statusSubUnset');
+    expect(challenge.title).toBe('Status updates are switched off');
+    expect(`${challenge.title} ${challenge.body}`).not.toContain('status.challenge_unset');
+
+    const cap = refusalCopy('agents.spend.cap_unset');
+    expect(classifyRefusal('agents.spend.cap_unset')).toBe('agentSpendCapUnset');
+    expect(cap.title).toBe('No spend cap is set');
+    expect(`${cap.title} ${cap.body}`).not.toContain('agents.spend.cap_unset');
+
+    const name = refusalCopy('agents.own.name_unset');
+    expect(classifyRefusal('agents.own.name_unset')).toBe('agentNameUnset');
+    expect(name.title).toBe('Name this agent first');
+    expect(`${name.title} ${name.body}`).not.toContain('agents.own.name_unset');
+  });
 });

@@ -270,6 +270,19 @@ export function mandateFormDirty(form: {
   const { asset, ...typed } = form;
   return asset !== DEFAULT_ASSET || Object.values(typed).some(Boolean);
 }
+const inlineSchema1 = z.object({
+  merchantId: s.id,
+  customerId: z.string().min(1).max(128),
+  assetId: s.asset,
+  amount: s.positiveAmount,
+  ceiling: s.amount.optional(),
+  cadence: z.enum(['daily', 'weekly', 'monthly']),
+  startsAt: z.string().datetime({ offset: true }),
+  endsAt: z.string().datetime({ offset: true }).optional(),
+  railAdapter: z.string().max(64).optional(),
+  railMandateRef: z.string().max(256).optional(),
+});
+
 export function submitCreateMandate(
   pay: BusinessPayApi,
   form: {
@@ -299,18 +312,7 @@ export function submitCreateMandate(
       ...(form.rail ? { railAdapter: form.rail } : {}),
       ...(form.reference ? { railMandateRef: form.reference } : {}),
     },
-    z.object({
-      merchantId: s.id,
-      customerId: z.string().min(1).max(128),
-      assetId: s.asset,
-      amount: s.positiveAmount,
-      ceiling: s.amount.optional(),
-      cadence: z.enum(['daily', 'weekly', 'monthly']),
-      startsAt: z.string().datetime({ offset: true }),
-      endsAt: z.string().datetime({ offset: true }).optional(),
-      railAdapter: z.string().max(64).optional(),
-      railMandateRef: z.string().max(256).optional(),
-    }),
+    inlineSchema1,
     'pay:write',
     'mandate-create',
   );

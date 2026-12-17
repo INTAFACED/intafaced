@@ -176,6 +176,26 @@ describe('MuxPoller — candles', () => {
     expect(sink.frames).toEqual([expect.objectContaining({ type: 'candle', t: 9 * span, c: '1' })]);
   });
 
+  // Catches: a quiet market's chart frozen a bucket behind the venue: a desk with the live candle channel up stops polling, so if the hub sends only changed candles, a minute with no print never reaches it; types and the other tests see only changed candles.
+  it('a new bucket with no new print still reaches a watcher, once per bucket', async () => {
+    let now = 10 * 60_000 + 20_000;
+    const { poller, candles } = build({ now: () => now, candles: [{ t: 8 * 60_000, o: '1', h: '1', l: '1', c: '1', v: '5' }] });
+    const sink = new FakeSink();
+    candles.attach('id-btc', '1m', sink, now);
+    await poller.pollCandle('id-btc', '1m');
+    now += 30_000;
+    await poller.pollCandle('id-btc', '1m');
+    expect(sink.frames.map((f) => [f.t, f.closed])).toEqual([[8 * 60_000, true]]);
+    now = 11 * 60_000 + 2_000;
+    await poller.pollCandle('id-btc', '1m');
+    now += 20_000;
+    await poller.pollCandle('id-btc', '1m');
+    expect(sink.frames.map((f) => [f.t, f.closed])).toEqual([
+      [8 * 60_000, true],
+      [8 * 60_000, true],
+    ]);
+  });
+
   it('a market with no listed symbol is unavailable, not guessed', async () => {
     const { poller, candles, candleSource } = build();
     const sink = new FakeSink();

@@ -12,12 +12,11 @@ use crate::transfers::ports::PartyHandles;
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
 pub fn window_hours(hours: Option<f64>, code: &str, name: &str) -> Result<i64, Refusal> {
-    match hours {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a whole number from 1 to 720"
-        )]
-        Some(h) if h.fract() == 0.0 && (1.0..=720.0).contains(&h) => Ok(h as i64),
+    match hours
+        .and_then(service_kit::json::whole)
+        .filter(|h| (1..=720).contains(h))
+    {
+        Some(h) => Ok(h),
         _ => Err(refuse(
             code,
             format!("{name} needs windowHours from 1 to 720 ({code})"),
@@ -278,8 +277,7 @@ pub fn failed_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     if n < 1.0 {
         return Err(limit_unset());
     }
-    #[allow(clippy::cast_possible_truncation, reason = "at most 200 once capped")]
-    Ok((n.min(LIST_CAP as f64)) as i64)
+    service_kit::json::whole(n.min(LIST_CAP as f64)).ok_or_else(limit_unset)
 }
 
 fn cursor_invalid() -> Refusal {

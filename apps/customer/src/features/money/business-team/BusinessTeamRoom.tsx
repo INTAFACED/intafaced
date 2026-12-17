@@ -1,7 +1,3 @@
-// volt-room: /bank/business/team
-// volt-room: /bank/business/spend
-// volt-room: /bank/business/payment
-// volt-room: /bank/business/join
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
 import { Button, Checkbox, Select } from '@intafaced/ui/lit';
@@ -58,7 +54,7 @@ import {
   BANK_BUSINESS_TEAM_ACCEPT_INVITE,
 } from '@intafaced/contracts/bank-business-team-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../../shared/Stamp';
 import { RefusalReference } from '../../../shared/refusal-reference';
 
 const copy = defineCopy('money.business-team', {
@@ -334,7 +330,10 @@ function BalanceLine({ o, t }: { o: BusinessTeamOverview; t: T }) {
           {o.partner.asOf ? (
             <>
               {' '}
-              {t('asOf')} <time dateTime={o.partner.asOf}>{localeDateTime(new Date(o.partner.asOf))}</time>
+              {t('asOf')}{' '}
+              <time dateTime={o.partner.asOf}>
+                <Stamp at={o.partner.asOf} />
+              </time>
             </>
           ) : null}
         </>
@@ -653,7 +652,10 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
                 {i.status === 'open' ? (
                   <>
                     {' '}
-                    {t('until')} <time dateTime={i.expiresAt}>{localeDateTime(new Date(i.expiresAt))}</time>
+                    {t('until')}{' '}
+                    <time dateTime={i.expiresAt}>
+                      <Stamp at={i.expiresAt} />
+                    </time>
                   </>
                 ) : null}
                 {i.status === 'open' || i.status === 'expired' ? (
@@ -1003,7 +1005,10 @@ export function BusinessPaymentRoom({ search }: { search: string }) {
               <ol>
                 {p.approvals.map((a) => (
                   <li key={a.userId} data-testid="team-payment-approval" data-handle={a.handle}>
-                    {t('approvedBy', { handle: a.handle })} <time dateTime={a.approvedAt}>{localeDateTime(new Date(a.approvedAt))}</time>
+                    {t('approvedBy', { handle: a.handle })}{' '}
+                    <time dateTime={a.approvedAt}>
+                      <Stamp at={a.approvedAt} />
+                    </time>
                   </li>
                 ))}
               </ol>

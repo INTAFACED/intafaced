@@ -32,12 +32,13 @@ export function useDeskDataStatus({
   market,
   feed,
   now,
+  newestTradeMs = null,
   asOf = 0,
 }: {
   market: VenueMarket;
   feed: Loadable<Candle[]>;
   now: number;
-  /** When the venue's market read was taken (epoch ms), which a halt is told as of; 0 while unread. */
+  newestTradeMs?: number | null;
   asOf?: number;
 }): { status: DataStatus; stop: { code: TradeRefusal; state: string | null } | null } {
   const serverClock = useServerClock();
@@ -49,6 +50,7 @@ export function useDeskDataStatus({
     symbol,
     feed,
     now,
+    newestTradeMs,
   );
   const lastTradeSeenMs = rememberLastTrade(symbol, lastTrade);
   const status = dataStatus({

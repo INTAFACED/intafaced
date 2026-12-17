@@ -2,9 +2,7 @@ import { useRef, useState } from 'react';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiClient, ApiResult } from '../../shared/api';
-import { Button, EmptyState } from '@intafaced/ui/lit';
-import { Sheet } from '@intafaced/ui/lit/templates';
-import { Failure, Loading } from './kit-parts';
+import { Button, EmptyState, Failure, Loading, Sheet } from './security-parts';
 import { identitySessionCopy as copy } from './identity-session-copy';
 import {
   finishRevoke,
@@ -187,7 +185,7 @@ export function IdentitySessions() {
   }
   function supportReference(seatId: string) {
     return (
-      <dl className="lt-kv">
+      <dl>
         <div>
           <dt>
             <Copy k="supportReference" />
@@ -205,7 +203,7 @@ export function IdentitySessions() {
       <h3>
         <Copy k="title" />
       </h3>
-      <p className="lt-hint">
+      <p className="app-label app-t2">
         <Copy k="scope" />
       </p>
       {journal.marker && (
@@ -217,16 +215,16 @@ export function IdentitySessions() {
             <Copy k={knownGuard ? 'guardBody' : 'unknownBody'} />
           </p>
           {supportReference(journal.marker.seat.id)}
-          <p className="lt-hint">
+          <p className="app-label app-t2">
             <Copy k="lookup" />
           </p>
-          <a className="lt-link" href="/support">
+          <a className="app-safe__link" href="/support">
             <Copy k="support" />
           </a>
         </section>
       )}
       {(problem || journal.failed) && (
-        <p role="status" className="lt-hint">
+        <p role="status" className="app-label app-t2">
           <Copy k={journal.failed ? 'storage' : problem!} />
         </p>
       )}
@@ -256,7 +254,6 @@ export function IdentitySessions() {
                       </span>
                     ) : null}
                   </div>
-                  {/* Signing out the session this browser uses would end this visit: Sign out below does that on purpose. */}
                   {mine ? null : (
                     <Button tone="secondary" disabled={blocked} aria-label={t('reviewSeat', { time: started })} onClick={() => open(seat)}>
                       <Copy k="reviewAction" />
@@ -281,27 +278,27 @@ export function IdentitySessions() {
           ) : null}
         </>
       )}
-      <p className="lt-hint">
+      <p className="app-label app-t2">
         <Copy k="window" params={{ limit }} />
       </p>
       {journal.marker && (
-        <p className="lt-hint">
+        <p className="app-label app-t2">
           <Copy k="readOnly" />
         </p>
       )}
       {limit >= MAX_LIMIT && seats && seats.length >= limit ? (
-        <p className="lt-hint">
+        <p className="app-label app-t2">
           <Copy k="maximumBoundary" />
         </p>
       ) : null}
-      <div className="lt-actions">
+      <div className="app-safe__acts">
         <Button tone="secondary" disabled={busy} onClick={reload}>
           <Copy k="refresh" />
         </Button>
       </div>
       {result &&
         (result.answer.ok ? (
-          <section className="lt-hint" aria-label={t('receipt')}>
+          <section className="app-label app-t2" aria-label={t('receipt')}>
             <h3>
               <Copy k="receipt" />
             </h3>
@@ -337,7 +334,7 @@ export function IdentitySessions() {
             <p>
               <Copy k="reviewBody" />
             </p>
-            <p className="lt-hint">
+            <p className="app-label app-t2">
               <Copy k="scope" />
             </p>
             <p>

@@ -26,4 +26,189 @@ describe('the APP tokens', () => {
       .filter((n) => !n.startsWith('--app-') && !n.startsWith('--lit-'));
     expect(reads).toEqual([]);
   });
+  // Catches: an APP size written in rem (issue 15594). The customer app's root was 14px while the drawings, the browser's
+  // @media rules and the APP system assume 16px, so a rem came out an eighth small (--app-r-action 0.428571429rem drew 6px,
+  // not 6.86px). Every APP token is written in px, as the drawings are, so no root size can move it.
+  it('writes no size in rem: the drawings are in px', () => {
+    const remIn = (v: string) => /(?<![\w-])\d*\.?\d+rem\b/.test(v);
+    const tokenRems = [...roles, ...tokens, ...parts, ...laptop, ...still].filter(([, v]) => remIn(v)).map(([n, v]) => `${n}: ${v}`);
+    expect(tokenRems).toEqual([]);
+  });
+});
+
+const all = new Map([...roles, ...tokens, ...parts, ...laptop, ...still].map(([n, v]) => [n, v]));
+const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+const darkLit = css.split("[data-system='app']:not(.app-bare, .app-workspace) {")[1]?.split('}')[0] ?? '';
+const litHex = (role: string): string => {
+  const m = new RegExp(`--lit-${role}:\\s*(#[0-9a-f]{6})\\b`, 'i').exec(darkLit);
+  if (!m?.[1]) throw new Error(`no dark hex for --lit-${role}`);
+  return m[1];
+};
+const darkRgb = (name: string): number[] => {
+  const v = all.get(name);
+  if (v === undefined) throw new Error(`no --app-${name}`);
+  const role = /^var\(--lit-([\w-]+)\)$/.exec(v);
+  if (role?.[1]) {
+    const h = litHex(role[1]);
+    return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  }
+  const mix = /^color-mix\(in srgb, var\(--app-([\w-]+)\) ([\d.]+)%, var\(--app-([\w-]+)\)\)$/.exec(v);
+  if (mix?.[1] && mix[2] && mix[3]) {
+    const p = Number(mix[2]) / 100;
+    const a = darkRgb(mix[1]);
+    const b = darkRgb(mix[3]);
+    return a.map((c, i) => c * p + (b[i] ?? 0) * (1 - p));
+  }
+  throw new Error(`--app-${name} is not opaque: ${v}`);
+};
+const lum = (c: number[]) =>
+  c
+    .map((x) => x / 255)
+    .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+    .reduce((s, x, i) => s + x * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0);
+const contrast = (a: number[], b: number[]) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+};
+const appReadsDeep = (v: string, seen = new Set<string>()): Set<string> => {
+  for (const m of v.matchAll(/var\(--app-([\w-]+)\)/g)) {
+    const n = m[1] ?? '';
+    if (seen.has(n)) continue;
+    seen.add(n);
+    appReadsDeep(all.get(n) ?? '', seen);
+  }
+  return seen;
+};
+
+describe('consumer ink', () => {
+  it('reserves chroma for changes in value and safety, with readable text on every solid layer', () => {
+    for (const role of ['key', 'page', 'panel', 'raised', 'text-1', 'text-2', 'text-3', 'line', 'line-2', 'focus']) {
+      const channels = darkRgb(role);
+      expect(Math.max(...channels) - Math.min(...channels), role).toBeLessThanOrEqual(16);
+    }
+    expect(contrast(darkRgb('key'), darkRgb('on-key'))).toBeGreaterThanOrEqual(4.5);
+    for (const role of ['gain', 'down', 'warn', 'text-1', 'text-2', 'text-3']) {
+      for (const surface of ['page', 'panel', 'raised'])
+        expect(contrast(darkRgb(role), darkRgb(surface)), role + ' on ' + surface).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe('the 3:1 control edge (issue 15637)', () => {
+  // Catches: the edge token dimmed below 3:1, or made see-through so the field's fill changes it.
+  // Catches: the chosen chip's selection edge dimmed back under 3:1 (28% read 2.3 to 2.4 over its wash).
+  it("--app-chosen-rim's selection edge is 3:1 or more over its wash on the page, a panel and raised", () => {
+    const pct = Number(/var\(--app-key\) (\d+)%/.exec(all.get('chosen-rim') ?? '')?.[1]);
+    const key = darkRgb('key'),
+      over = (a: number[], b: number[], t: number) => a.map((v, i) => v * t + (b[i] ?? 0) * (1 - t));
+    for (const ground of ['page', 'panel', 'raised']) {
+      const g = darkRgb(ground);
+      expect(contrast(over(key, over(key, g, 0.1), pct / 100), g), ground).toBeGreaterThanOrEqual(3);
+    }
+  });
+  // Catches: the way-in doors back at an 8px row gap, where the waiting door's 44 tap band reached the next door's.
+  it("the way-in sheet's doors stand a 24 step apart", () => {
+    const at = partsCss.indexOf('\n.app-wi__doors {');
+    expect(at).toBeGreaterThan(-1);
+    expect(partsCss.slice(at, partsCss.indexOf('}', at))).toMatch(/gap: var\(--app-sp-5\);/);
+  });
+  it('--app-control-edge is opaque and 3:1 or more on the page, a panel and raised', () => {
+    const edge = darkRgb('control-edge');
+    for (const ground of ['page', 'panel', 'raised']) {
+      expect(contrast(edge, darkRgb(ground)), ground).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  const partsCss = ['parts.css', 'parts-shared.css', 'parts-money.css', 'parts-wayin.css'].map((f) => read(`./components/${f}`)).join('\n');
+  const resting = [
+    '.app-field__in',
+    '.app-switch',
+    '.app-tick',
+    '.app-key--line',
+    '.app-key--grey',
+    'button.app-avatar',
+    ".app-seg button[aria-selected='true']",
+    '.app-search',
+    '.app-pick',
+    '.app-searchrow .app-search,\n.app-filters .app-search',
+    '.app-filters > .app-actsearch',
+    '.app-helphead__search',
+    '.app-code6__cell',
+    ".app-wi [data-testid='public-auth-mfa-reset'] input",
+    '.app-key',
+    '.app-avatar',
+    '.app-chips--quick .app-chip',
+    ".app-seg a[aria-selected='true'],\n.app-seg a[aria-current='page'],\n.app-seg button[aria-pressed='true']",
+  ];
+  // Catches: a field, switch, tick box, outline key, picker or search field drawing its resting edge in --line or
+  // --line-2 again (1.0 to 1.6:1, the sign-in email box nearly invisible).
+  it.each(resting)('%s rests on --app-control-edge', (selector) => {
+    const at = partsCss.indexOf(`\n${selector} {`);
+    expect(at, `${selector} is drawn`).toBeGreaterThan(-1);
+    const body = partsCss.slice(at, partsCss.indexOf('}', at));
+    const shadow = /box-shadow:\s*([^;]+);/.exec(body)?.[1] ?? '';
+    expect([...appReadsDeep(shadow)]).toContain('control-edge');
+  });
+
+  // Catches: regression of customer Geist faces, solid surfaces, solid cents, 0px testbar, 17px hero currency, and neutral e3 specular hairline.
+  it('enforces customer type weights, solid cents, 17px hero currency and neutral e3 specular top hairline (project-state decision PR #4930)', () => {
+    expect(all.get('font-ui')?.startsWith("'Geist Variable'")).toBe(true);
+    expect(all.get('font-mono')?.startsWith("'Geist Mono Variable'")).toBe(true);
+    expect(all.get('testbar-h')).toBe('0px');
+    expect(all.get('w-hero')).toBe('400');
+    expect(all.get('w-title')).toBe('400');
+    expect(all.get('w-figure')).toBe('400');
+    expect(all.get('w-body')).toBe('500');
+    expect(all.get('cents-tone')).toBe('currentColor');
+    expect(all.get('rim-e3')).toBe('color-mix(in srgb, var(--app-key) 22%, transparent)');
+    expect(all.get('e3-depth')).toContain('inset 0 1px 0 var(--app-rim-e3)');
+    const scopeStart = partsCss.indexOf("[data-system='app']:not(.app-bare) {");
+    expect(scopeStart).toBeGreaterThan(-1);
+    const scopeRule = partsCss.slice(scopeStart, partsCss.indexOf('}', scopeStart));
+    expect(scopeRule).toContain('--lit-font-ui: var(--app-font-ui);');
+    expect(scopeRule).toContain('--lit-glass-bg: var(--app-panel);');
+    expect(scopeRule).toContain('--lit-glass-blur: none;');
+    expect(scopeRule).toContain('--lit-cents-size: 1em;');
+    expect(scopeRule).toContain('--lit-cents-tone: currentColor;');
+    const veilRule = partsCss.slice(partsCss.indexOf('\n.app-veil {'), partsCss.indexOf('}', partsCss.indexOf('\n.app-veil {')));
+    expect(veilRule).toContain('backdrop-filter: none;');
+    const curRule = partsCss.slice(partsCss.indexOf('\n.app-hero__cur {'), partsCss.indexOf('}', partsCss.indexOf('\n.app-hero__cur {')));
+    expect(curRule).toContain('font-size: var(--app-t-head);');
+    expect(curRule).not.toContain('var(--app-cents)');
+    const centsRule = partsCss.slice(
+      partsCss.indexOf('\n.app-hero__cents {'),
+      partsCss.indexOf('}', partsCss.indexOf('\n.app-hero__cents {')),
+    );
+    expect(centsRule).toContain('color: var(--app-cents-tone);');
+  });
+
+  // Catches: sheet entrance fading from opacity: 0 (revealing sharp background text), solid focus sheets losing opaque backing,
+  // dialog[open] leaving background primary keys bright, APP new-wallet link dropping below 44px, or hero scroll-chips clipping pseudo hits.
+  it('holds sheet entrance opacity, solid focus-sheet backing, dialog[open] primary quietening, 44px APP wallet link, and unclipped hero scroll chips', () => {
+    const rawParts = read('./components/parts.css');
+    const rawCollection = read('./components/collection.css');
+    const rawShared = read('./components/parts-shared.css');
+
+    const rise = rawParts.slice(
+      rawParts.indexOf('@keyframes app-rise {'),
+      rawParts.indexOf('}\n}', rawParts.indexOf('@keyframes app-rise {')) + 3,
+    );
+    const riseCentre = rawParts.slice(
+      rawParts.indexOf('@keyframes app-rise-centre {'),
+      rawParts.indexOf('}\n  }', rawParts.indexOf('@keyframes app-rise-centre {')) + 4,
+    );
+    expect(rise).toContain('translateY(8px)');
+    expect(rise).not.toContain('opacity');
+    expect(riseCentre).toContain('translate(-50%, calc(-50% + 8px))');
+    expect(riseCentre).not.toContain('opacity');
+
+    expect(rawCollection).toContain(".app-canvas [data-focus-sheet='v2-solid'] .app-sheet[role='dialog']");
+    expect(rawCollection).toContain('background: var(--app-glass-film), var(--app-e3);');
+    expect(rawCollection).toContain('backdrop-filter: var(--app-frost);');
+
+    expect(rawParts).toContain(':root:has(dialog[open]) .app-key--lime:not(dialog[open] .app-key--lime)');
+    expect(rawShared).toContain("[data-system='app']:not(.app-bare) a[data-testid='venue-wallet-make']");
+    expect(rawShared).toContain('.app-heropanel .app-chips.app-chips--scroll');
+    expect(rawShared).toContain('.app-skel--still :is(.app-skel__lead, .app-skel__bar, .app-skel__end)');
+  });
 });

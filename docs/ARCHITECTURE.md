@@ -21,7 +21,7 @@ Count check: 4 apps under `apps/` (`admin`, `customer`, `invitation`, `mobile`),
 
 ## Services
 
-`svc-chain` and `svc-bridge` do not exist. One Postgres schema and role per service. Seven services are Rust under `crates/`: `svc-matching` (the only order book), `svc-dex`, `svc-bank`, `svc-agents`, `svc-ledger` (the only balance store), `svc-tax`, `svc-academy`.
+`svc-chain` and `svc-bridge` do not exist. One Postgres schema and role per service. Seven services are Rust under `crates/`: `svc-matching` (the only order book), `svc-dex`, `svc-bank`, `svc-agents`, `svc-ledger` (the only balance store), `svc-tax`, `svc-academy`. Protocol Plane contracts hold their own state on chain and are not the house book.
 
 | Service           | Owns (extend, do not copy)                                                                                                              |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -44,4 +44,4 @@ Count check: 4 apps under `apps/` (`admin`, `customer`, `invitation`, `mobile`),
 | `svc-protocol`    | Non-custodial smart accounts and Solidity; the venue contract stays `audited: false`.                                                   |
 | `svc-indexer`     | Chain read models; posts no ledger transaction.                                                                                         |
 
-Money: services reach balances only through `packages/ledger-client` (`ReadOnlyLedgerClient` has no write method) with a business key. Every post takes `FOR UPDATE` on the single `chain_tip` row, so posting is one serial line; a failed scheduled reconciliation writes the platform-wide posting freeze. Current truth: `AGENTS.md`, this file, `adr/`, `runbooks/`, `refs/`, `agents/`; the rest of `docs/` is history.
+Money: services reach balances only through `packages/ledger-client` (`ReadOnlyLedgerClient` has no write method) with a business key. Every post takes `FOR UPDATE` on the single `chain_tip` row, so posting is one serial line; a failed scheduled reconciliation writes the platform-wide posting freeze. Current truth: `AGENTS.md`, this file, `adr/`, `runbooks/`, `refs/`, `agents/`; the rest of `docs/` is history. Only a proven mismatch, or N consecutive incomplete proofs (`reconcile_unproven`, default 3), freezes posting.

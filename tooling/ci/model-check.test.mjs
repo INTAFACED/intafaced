@@ -32,8 +32,11 @@ test("the repo's own tree: every model is found, none unwired", () => {
   assert.deepEqual(models.map((m) => `${m.dir}:${m.name}`).sort(), [
     'crates/svc-bank/model:CashOutLock+ReceivedHold',
     'services/svc-campaigns/model:RewardPay',
-    'services/svc-pay/model:PayoutQuery',
-    'services/svc-trade/model:OneHold',
+    'services/svc-identity/model:SessionApiKeyRevocation',
+    'services/svc-p2p/model:P2pEscrowLifecycle',
+    'services/svc-pay/model:PayoutQuery+WithdrawalApprovalStepUp',
+    'services/svc-trade/model:OneHold+OrderHoldLifecycle',
+    'services/svc-ws/model:WsReconnectGapReplay',
   ]);
 });
 
@@ -41,12 +44,15 @@ test('a change to a modelled service runs every model', () => {
   for (const path of [
     'crates/svc-bank/src/transfers/holds.rs',
     'services/svc-campaigns/src/reward-payer.ts',
+    'services/svc-identity/src/router.ts',
+    'services/svc-p2p/src/p2p-service.ts',
     'services/svc-pay/src/rails/evm-chain.ts',
     'services/svc-trade/src/index.ts',
+    'services/svc-ws/src/private/hub.ts',
   ]) {
     const p = plan(ROOT, [path]);
     assert.equal(p.run, true, path);
-    assert.equal(p.models.length, 4, path);
+    assert.equal(p.models.length, 7, path);
   }
 });
 
@@ -150,7 +156,7 @@ test('the command line writes the matrix for the workflow', () => {
         .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
     );
     assert.equal(lines.run, 'true');
-    assert.equal(JSON.parse(lines.models).length, 4);
+    assert.equal(JSON.parse(lines.models).length, 7);
     const none = spawnSync('node', [SCRIPT, 'plan'], {
       cwd: ROOT,
       input: 'docs/ARCHITECTURE.md\n',
@@ -164,11 +170,14 @@ test('the command line writes the matrix for the workflow', () => {
   }
 });
 
-test('the workflow plans every pull request and needs a broken version failing in each model run', () => {
+test('the workflow filters pull requests to modelled paths and needs a broken version failing in each model run', () => {
   const yml = readFileSync(join(ROOT, '.github/workflows/model-check.yml'), 'utf8');
   const on = yml.slice(yml.indexOf('\non:\n'), yml.indexOf('\npermissions:'));
-  assert.match(on, /\n {2}pull_request:\n {2}push:/, 'pull_request has no path filter: the plan decides');
-  for (const p of ['services/**', 'crates/**', 'packages/**', ...SELF]) assert.ok(on.includes(`- ${p}\n`), `push to main watches ${p}`);
+  const pathBlocks = [...on.matchAll(/\n {4}paths:\n((?: {6}- [^\n]+\n)+)/g)].map((m) => m[1]);
+  assert.equal(pathBlocks.length, 2, 'pull_request and push both declare paths');
+  assert.equal(pathBlocks[0], pathBlocks[1], 'pull_request and push watch the same modelled paths');
+  for (const p of ['services/**', 'crates/**', 'packages/**', "'**/*.tla'", ...SELF])
+    assert.ok(pathBlocks[0].includes(`- ${p}\n`), `pull_request and push watch ${p}`);
   assert.match(yml, /node tooling\/ci\/model-check\.mjs plan/);
   assert.match(yml, /matrix:\n\s+model: \$\{\{ fromJSON\(needs\.plan\.outputs\.models\) \}\}/);
   assert.match(yml, /violated as it should be/);

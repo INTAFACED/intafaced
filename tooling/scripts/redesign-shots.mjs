@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stackUrl } from './local-test-facts.mjs';
-import { findChromiumExecutable } from '../uiproof/playwright-browsers.mjs';
+import { assertHeadlessBrowserAllowed, findChromiumExecutable } from '../uiproof/playwright-browsers.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '..', '..');
@@ -381,7 +381,8 @@ export async function composeSideBySide(
 
 export { findChromiumExecutable };
 
-export async function launchBrowser(chromium) {
+export async function launchBrowser(chromium, opts) {
+  assertHeadlessBrowserAllowed(opts);
   try {
     return await chromium.launch();
   } catch (error) {
@@ -546,7 +547,7 @@ export async function pageChecks(page) {
       mainText: main ? main.innerText : '',
       overflow,
       money,
-      notFound: /page not found/i.test((main ? main.innerText : document.body.innerText).slice(0, 400)),
+      notFound: /page not found|nothing lives at this address/i.test((main ? main.innerText : document.body.innerText).slice(0, 400)),
       pathname: location.pathname + location.search,
       title: document.title,
     };

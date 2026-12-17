@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Order } from '../../trade-api';
 import type { Preferences } from '../../../../shared/preferences';
@@ -269,6 +269,8 @@ function MyQueue({ market, mine }: { market: FlowMarket; mine: readonly Order[] 
   );
 }
 
+const NO_PRINTS: readonly TapePrint[] = [];
+
 function TimeAndSales({
   market,
   zone,
@@ -286,7 +288,7 @@ function TimeAndSales({
   const [typed, setTyped] = useState(setting.minAmount);
   const invalid = typed.trim() !== '' && (scaled(typed.trim()) === null || (scaled(typed.trim()) ?? 0n) < 0n);
   const amountPlaces = placesOf(market.lotSize);
-  const trades: readonly TapePrint[] = tape.status === 'ready' ? tape.data : [];
+  const trades = tape.status === 'ready' ? tape.data : NO_PRINTS;
   const view = useMemo(
     () => tapeView(trades, { minAmount: setting.minAmount, units: setting.units, accumulate: setting.accumulate }),
     [trades, setting.minAmount, setting.units, setting.accumulate],
@@ -404,17 +406,15 @@ function DepthChart({ market, data }: { market: FlowMarket; data: OrderBook }) {
   const curve = useMemo(() => depthCurve(data), [data]);
   const empty = curve.bids.length === 0 && curve.asks.length === 0;
   const unitAsset = units === 'base' ? market.base : market.quote;
-  const amountOf = (p: { cumulative: string; cumulativeValue: string }) => (units === 'base' ? p.cumulative : p.cumulativeValue);
-  const geometry = useMemo(
-    () =>
-      depthGeometry(
-        curve.bids.map((p) => ({ price: p.price, amount: amountOf(p) })),
-        curve.asks.map((p) => ({ price: p.price, amount: amountOf(p) })),
-        W,
-        H,
-      ),
-    [curve, units], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const geometry = useMemo(() => {
+    const amountOf = (p: { cumulative: string; cumulativeValue: string }) => (units === 'base' ? p.cumulative : p.cumulativeValue);
+    return depthGeometry(
+      curve.bids.map((p) => ({ price: p.price, amount: amountOf(p) })),
+      curve.asks.map((p) => ({ price: p.price, amount: amountOf(p) })),
+      W,
+      H,
+    );
+  }, [curve, units]);
   const onMove = (event: ReactPointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const point = geometry.nearest(((event.clientX - box.left) / box.width) * W);
@@ -481,6 +481,17 @@ function DepthChart({ market, data }: { market: FlowMarket; data: OrderBook }) {
 
 const noop = () => {};
 
+function revealAtTop(el: HTMLElement) {
+  for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    const y = getComputedStyle(box).overflowY;
+    if ((y === 'auto' || y === 'scroll') && box.scrollHeight > box.clientHeight) {
+      box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      return;
+    }
+  }
+  el.scrollIntoView?.({ block: 'start' });
+}
+
 export interface OrderFlowViewProps<O extends WorkingOrder> {
   market: FlowMarket;
   book: Loadable<OrderBook>;
@@ -496,6 +507,7 @@ export interface OrderFlowViewProps<O extends WorkingOrder> {
   instant?: boolean;
   oneClick?: ReactNode;
   badge?: ReactNode;
+  reveal?: boolean;
 }
 
 export function OrderFlowView<O extends WorkingOrder>({
@@ -513,8 +525,15 @@ export function OrderFlowView<O extends WorkingOrder>({
   instant = false,
   oneClick,
   badge,
+  reveal = false,
 }: OrderFlowViewProps<O>) {
   const { t } = flowCopy.useCopy();
+  const shown = useCallback(
+    (el: HTMLElement | null) => {
+      if (el && reveal) revealAtTop(el);
+    },
+    [reveal],
+  );
   const now = useNow(1000);
   const data = book.status === 'ready' ? book.data : null;
   const old = data !== null && now - data.timestamp >= STALE_BOOK_MS;
@@ -542,6 +561,7 @@ export function OrderFlowView<O extends WorkingOrder>({
 
   return (
     <section
+      ref={shown}
       className="lt-panel"
       aria-label={t('Depth of market')}
       data-testid="of-dom"

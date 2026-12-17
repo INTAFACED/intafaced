@@ -1,4 +1,3 @@
-// volt-room: /agents/approvals
 import { useState } from 'react';
 import { Button, Field, Text } from '@intafaced/ui/lit';
 import { RecordListTemplate, Sheet } from '@intafaced/ui/lit/templates';
@@ -9,7 +8,7 @@ import { SHOWN, useApprovalsInbox } from '../AgentApprovals';
 import { refusalWords, requestStateWords, toolWords, type Failed } from '../AgentGuardrails';
 import { agentGuardrailsCopy } from '../agent-guardrails-copy';
 import { agentApprovalsCopy, hasApprovalsWords } from '../agent-approvals-copy';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../../shared/Stamp';
 import { RefusalReference } from '../../../shared/refusal-reference';
 
 export function AgentApprovalsRoom() {
@@ -53,7 +52,9 @@ export function AgentApprovalsRoom() {
                     <tbody>
                       {rows.slice(0, SHOWN).map((row) => (
                         <tr key={row.id} data-request-id={row.id}>
-                          <td>{localeDateTime(new Date(row.createdAt))}</td>
+                          <td>
+                            <Stamp at={row.createdAt} />
+                          </td>
                           <td>
                             <a className="lt-link" href={`/agents/${row.agentId}`}>
                               {row.agentName}

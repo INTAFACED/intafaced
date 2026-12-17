@@ -35,6 +35,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   detailEntry: 'Entry price',
   detailBreakEven: 'Break-even (entry adjusted by the opening fees)',
   detailBreakEvenRule: 'Entry {sign} opening fees {fees} ÷ size {size}',
+  detailBreakEvenUnread: 'Not known: {venue} did not answer with the fills its fees are in.',
   detailMark: 'Mark price',
   detailMarginRatio: 'Margin ratio',
   detailMarginRatioValue: '{ratio}%',
@@ -115,6 +116,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   positionMoveLead: '{venue} moves a whole position, with the margin it holds, between your accounts as one signed venue action.',
   positionMoveNone: '{venue} doesn’t move an open position between accounts. Its margin moves above.',
   positionMoveEmpty: 'No open position on that account to move.',
+  positionMoveReading: 'Reading that account’s positions…',
   positionMoveRefused:
     'Refused: {venue} doesn’t move an open position between accounts. Close it on one account and open it on the other, or move its margin above.',
   metricsTitle: 'Account metrics',
@@ -309,6 +311,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   plsRemove: 'Remove stop',
   plsCurrentTitle: 'On this position now',
   plsNone: 'No pre-liquidation stop set.',
+  plsUnread: 'Not known whether a stop rests here: {venue} has not answered. A new one waits for that answer.',
   plsArmed: 'Closes at margin ratio {level}%: close order at mark {trigger} for {size}, resting on {venue}.',
   plsTriggered: 'Fired at mark {trigger}: {venue} is closing {size}.',
   plsRow: 'Stop {level}% · close at {trigger}',

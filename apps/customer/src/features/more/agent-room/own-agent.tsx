@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useApi } from '../../session';
 import { held, useResource } from '../../../shared/resource';
@@ -6,15 +6,13 @@ import { pageWindow } from '../../../shared/page-window';
 import { useEventListener, useInterval, useMounted } from '../../../shared/outside';
 import type { ApiResult } from '../../../shared/api';
 import { Button, Checkbox, Select, Text } from '@intafaced/ui/lit';
-import { SectionTabs } from '@intafaced/ui/lit/templates';
-import { DataTable, Dialog, Failure, Field, Panel, Read, TextArea } from './parts';
+import { AgentPageTabs } from './AgentPageTabs';
+import { Dialog, Failure, Field, Panel, Read, TextArea } from './parts';
 import { agentBuilderCopy } from '../agent-builder-copy';
 import {
   ownAgentSchema,
   ownAgentCoOwnerSchema,
-  ownAgentDeletedSchema,
   ownAgentPublicationSchema,
-  OWN_AGENT_DELETE_CONFIRMATION,
   type OwnAgent,
   type OwnAgentPublication,
   type OwnAgentCatalogue,
@@ -56,15 +54,13 @@ import {
   AGENTS_OWN_PUBLICATION,
   AGENTS_OWN_PUBLISH,
   AGENTS_OWN_CO_OWNERS_LIST,
-  AGENTS_OWN_LIST,
-  AGENTS_OWN_SHARED_WITH_ME,
-  AGENTS_OWN_DELETE,
   AGENTS_OWN_CO_OWNERS_ADD,
   AGENTS_OWN_CO_OWNERS_REMOVE,
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs } from '../../../shared/api';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { AgentTrading } from '../agents-room/AgentTrading';
 import { Stamp } from '../../../shared/Stamp';
+import { stamp } from '../../../shared/time';
 
 type ToolEntry = OwnAgentCatalogue['tools'][number];
 
@@ -118,6 +114,7 @@ const CODE_WORDS = {
   'agents.own.delete_published': 'code_own_delete_published',
   'agents.own.delete_has_sessions': 'code_own_delete_has_sessions',
   'agents.agent.disabled': 'code_agent_disabled',
+  'agents.agent.paused': 'code_agent_paused',
 } as const;
 const wordsKey = (code: string) => (Object.hasOwn(CODE_WORDS, code) ? CODE_WORDS[code as keyof typeof CODE_WORDS] : null);
 
@@ -142,6 +139,7 @@ const shortAddress = (address: string) => (address.length > 12 ? `${address.slic
 const text = (params: RefusalParams, key: string) => (params[key] === undefined ? '' : String(params[key]));
 
 function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
+  if (params.method === 'partner') return partnerFundsWords(t, code, params);
   if (params.method !== 'wallet' || typeof params.address !== 'string') return null;
   const address = shortAddress(params.address);
   if (code === 'agents.funds_insufficient') {
@@ -155,7 +153,7 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
       asset: text(params, 'asset'),
       worstCase: text(params, 'worstCase'),
       source: t(TEST_CHAIN_IDS.has(chainId) ? 'fundsSourceTestChain' : 'fundsSourceChain', { chainId, block }),
-      asOf: Number.isNaN(asOf.getTime()) ? text(params, 'asOf') : localeDateTime(asOf),
+      asOf: Number.isNaN(asOf.getTime()) ? text(params, 'asOf') : stamp(asOf),
     });
   }
   if (code === 'agents.funds_unread') {
@@ -164,6 +162,21 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
     return t('fundsWalletUnread', { address, why: t(why) });
   }
   return null;
+}
+
+function partnerFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
+  if (code !== 'agents.funds_insufficient' || params.available === undefined) return null;
+  const asOf = text(params, 'asOf');
+  const at = new Date(asOf);
+  const words = {
+    label: text(params, 'label') || t('fundsPartnerUnnamed'),
+    available: text(params, 'available'),
+    asset: text(params, 'asset'),
+    worstCase: text(params, 'worstCase'),
+  };
+  return asOf
+    ? t('fundsPartnerInsufficient', { ...words, asOf: Number.isNaN(at.getTime()) ? asOf : stamp(at) })
+    : t('fundsPartnerInsufficientUndated', words);
 }
 
 export function Refusal({
@@ -201,14 +214,16 @@ export function Refusal({
               ? t(key)
               : t('code_other');
   const named =
-    wallet !== null
-      ? {
-          title: String(params.address),
-          'data-wallet': String(params.address),
-          ...(params.block === undefined ? {} : { 'data-block': String(params.block), 'data-as-of': String(params.asOf ?? '') }),
-          ...(params.reason === undefined ? {} : { 'data-reason': String(params.reason) }),
-        }
-      : {};
+    wallet !== null && params.method === 'partner'
+      ? { 'data-method': 'partner', ...(params.asOf === undefined ? {} : { 'data-as-of': String(params.asOf) }) }
+      : wallet !== null
+        ? {
+            title: String(params.address),
+            'data-wallet': String(params.address),
+            ...(params.block === undefined ? {} : { 'data-block': String(params.block), 'data-as-of': String(params.asOf ?? '') }),
+            ...(params.reason === undefined ? {} : { 'data-reason': String(params.reason) }),
+          }
+        : {};
   return inline ? (
     <span {...named}>
       {words} <code lang="zxx">{code}</code>
@@ -435,20 +450,20 @@ function fieldsOf(fields: Readonly<Record<string, string>>): string {
     .join('; ');
 }
 
-function ProtectionCheck({ agent }: { agent: OwnAgent }) {
+export function ProtectionCheck({ agent }: { agent: OwnAgent }) {
   const { t } = agentBuilderCopy.useCopy();
   return (
     <Panel title={t('checkTitle')} role="region" aria-label={t('checkTitle')}>
       {agent.findings.length ? (
         <ul>
           {agent.findings.map((finding) => (
-            <li key={finding.code}>
+            <li key={finding.code} data-code={finding.code}>
               {finding.code === 'agents.spend.cap_unset'
                 ? t('finding_cap')
                 : finding.code === 'agents.own.name_unset'
                   ? t('finding_name')
                   : t('code_other')}{' '}
-              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')} <code lang="zxx">{finding.code}</code>
+              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')}
             </li>
           ))}
         </ul>
@@ -481,10 +496,10 @@ const PAGES = [
 ] as const;
 type Page = (typeof PAGES)[number];
 
-export function OwnAgentPage({ id }: { id: string }) {
+export function OwnAgentPage({ id, initial = 'Build' }: { id: string; initial?: Page }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
-  const [page, setPage] = useState<Page>('Build');
+  const [page, setPage] = useState<Page>(initial);
   const [focusRun, setFocusRun] = useState<string | null>(null);
   const session = useState<string | null>(null);
   const [usageRuns, setUsageRuns] = useState(0);
@@ -506,13 +521,14 @@ export function OwnAgentPage({ id }: { id: string }) {
         const agent = latest?.id === fetched.id ? latest : fetched;
         return (
           <div className="lt-stack">
-            <SectionTabs<Page>
+            <AgentPageTabs<Page>
               items={PAGES.map((item) => ({ value: item, label: t(`page_${item}`) }))}
               value={page}
               onChange={setPage}
               label={t('pagesLabel')}
             />
             <AgentStatus id={agent.id} />
+            <AgentTrading agent={agent} />
             <p className="lt-muted" data-testid="agent-version">
               {t(agent.state === 'published' ? 'versionPublished' : 'versionDraft', { version: String(agent.version) })}
             </p>
@@ -591,10 +607,11 @@ function AgentStatus({ id }: { id: string }) {
   const { t } = agentBuilderCopy.useCopy();
   const loaded = useResource((signal) => api.call(AGENTS_OWN_STATUS, { id }, { signal }), `own-status:${id}`);
   if (loaded.resource.status !== 'ready') return null;
-  const off = loaded.resource.data.status !== 'active';
+  const status = loaded.resource.data.status;
+  const off = status !== 'active' && status !== 'paused';
   return (
     <section aria-label={t('agentStatusTitle')}>
-      <p data-testid="agent-status">{t(off ? 'status_disabled' : 'status_active')}</p>
+      <p data-testid="agent-status">{t(off ? 'status_disabled' : status === 'paused' ? 'status_paused' : 'status_active')}</p>
       {off ? (
         <>
           <p className="lt-muted">{t('disabledNote')}</p>
@@ -1056,7 +1073,9 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
               <tbody>
                 {backgroundRows.map((run) => (
                   <tr key={`background:${run.id}`} data-background-run={run.id}>
-                    <td>{localeDateTime(new Date(run.startedAt))}</td>
+                    <td>
+                      <Stamp at={run.startedAt} />
+                    </td>
                     <td>
                       {run.state === 'running'
                         ? t('bg_running', { done: String(run.stepsDone), total: String(run.stepsTotal) })
@@ -1066,7 +1085,9 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
                             ? t('bg_stopped_quarantined')
                             : run.stopCode === 'agents.agent.disabled_by_kind'
                               ? t('bg_stopped_kind')
-                              : t('bg_stopped_other')}
+                              : run.stopCode === 'agents.agent.paused'
+                                ? t('bg_stopped_paused')
+                                : t('bg_stopped_other')}
                     </td>
                     <td>{run.stopCode ? <code lang="zxx">{run.stopCode}</code> : null}</td>
                     <td data-testid="run-cost">{run.cost}</td>
@@ -1074,7 +1095,9 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
                 ))}
                 {rows.map((row) => (
                   <tr key={row.status === 'waiting' ? row.requestId : `${row.sessionId}:${row.sequence}`}>
-                    <td>{localeDateTime(new Date(row.occurredAt))}</td>
+                    <td>
+                      <Stamp at={row.occurredAt} />
+                    </td>
                     <td>{t(`run_${row.status}`)}</td>
                     <td>
                       {row.status === 'waiting' ? (
@@ -1120,7 +1143,9 @@ function Usage({ agent }: { agent: OwnAgent }) {
                 <tbody>
                   {rows.map((row) => (
                     <tr key={`${row.sessionId}:${row.windowId}`}>
-                      <td>{localeDateTime(new Date(row.openedAt))}</td>
+                      <td>
+                        <Stamp at={row.openedAt} />
+                      </td>
                       <td>
                         <code lang="zxx">{row.sessionId}</code>
                       </td>
@@ -1473,146 +1498,4 @@ export function useOwnAgentTitle(id: string): string {
   const name = renamed ?? (loaded.resource.status === 'ready' ? loaded.resource.data.name : null);
   if (name === null) return t('ownAgent');
   return name || t('untitled');
-}
-
-function MadeAgentOpen({ agent, children }: { agent: OwnAgent; children?: ReactNode }) {
-  const api = useApi();
-  const { t } = agentBuilderCopy.useCopy();
-  const loaded = useResource((signal) => api.call(AGENTS_OWN_STATUS, { id: agent.id }, { signal }), `own-status:${agent.id}`);
-  const [opened, setOpened] = useState<string | null>(null);
-  const [refused, setRefused] = useState<Failed | null>(null);
-  const [busy, setBusy] = useState(false);
-  const off = loaded.resource.status === 'ready' ? loaded.resource.data.status !== 'active' : null;
-  async function open() {
-    setBusy(true);
-    setRefused(null);
-    const res = await api.call(AGENTS_OWN_SESSION_OPEN, { id: agent.id });
-    setBusy(false);
-    if (!res.ok) return setRefused(res);
-    setOpened(res.data.sessionId);
-  }
-  return (
-    <>
-      <td>
-        <Read resource={loaded.resource} retry={loaded.reload}>
-          {(view) => <span data-testid="agent-status">{t(view.status === 'active' ? 'status_active' : 'status_disabled')}</span>}
-        </Read>
-      </td>
-      <td>
-        <Button tone="secondary" disabled={off !== false || busy} onClick={() => void open()}>
-          {t('openSession')}
-        </Button>
-        {opened ? (
-          <p role="status">
-            {t('sessionOpen')}{' '}
-            <a className="lt-link" href={`/agents/${agent.id}`}>
-              <code lang="zxx">{opened}</code>
-            </a>
-          </p>
-        ) : null}
-        {refused ? <Answer failed={refused} /> : null}
-        {children}
-      </td>
-    </>
-  );
-}
-
-export function MadeAgents() {
-  const api = useApi();
-  const { t } = agentBuilderCopy.useCopy();
-  const [reads, setReads] = useState(0);
-  const mine = useResource((signal) => api.call(AGENTS_OWN_LIST, { limit: 50 }, { signal }), `own-agents:${reads}`);
-  const shared = useResource((signal) => api.call(AGENTS_OWN_SHARED_WITH_ME, { limit: 50 }, { signal }), 'own-agents-shared');
-  const [deleting, setDeleting] = useState<OwnAgent | null>(null);
-  const [refused, setRefused] = useState<Failed | null>(null);
-  const [deleted, setDeleted] = useState(false);
-  const [busy, setBusy] = useState(false);
-  async function remove(agent: OwnAgent) {
-    setBusy(true);
-    setRefused(null);
-    const res = await callAs(
-      api,
-      AGENTS_OWN_DELETE,
-      { id: agent.id, confirm: OWN_AGENT_DELETE_CONFIRMATION },
-      ownAgentDeletedSchema.refine((row) => row.id === agent.id),
-    );
-    setBusy(false);
-    setDeleting(null);
-    if (!res.ok) return setRefused(res);
-    setDeleted(true);
-    setReads((n) => n + 1);
-  }
-  return (
-    <>
-      <Panel title={t('madeTitle')}>
-        <a className="lt-button lt-button-secondary" href="/agents/new">
-          {t('newAgent')}
-        </a>
-        <Read resource={mine.resource} retry={mine.reload} empty={t('madeEmpty')}>
-          {(rows) => (
-            <DataTable label={t('madeTitle')} headers={[t('madeName'), t('madeVersion'), t('madeStatus'), t('madeActions')]}>
-              {rows.map((row) => (
-                <tr key={row.id}>
-                  <td>
-                    <a className="lt-link" href={`/agents/${row.id}`}>
-                      {row.name || t('untitled')}
-                    </a>
-                  </td>
-                  <td>{t(row.state === 'published' ? 'versionPublished' : 'versionDraft', { version: String(row.version) })}</td>
-                  <MadeAgentOpen agent={row}>
-                    {row.state === 'draft' && row.version === 1 ? (
-                      <Button
-                        tone="quiet"
-                        disabled={busy}
-                        onClick={() => {
-                          setRefused(null);
-                          setDeleted(false);
-                          setDeleting(row);
-                        }}
-                      >
-                        {t('deleteDraft')}
-                      </Button>
-                    ) : null}
-                  </MadeAgentOpen>
-                </tr>
-              ))}
-            </DataTable>
-          )}
-        </Read>
-        {deleting ? (
-          <div role="alertdialog" aria-label={t('deleteTitle')} className="lt-stack">
-            <strong>{t('deleteTitle')}</strong>
-            <p>{t('deleteBody', { name: deleting.name || t('untitled') })}</p>
-            <div className="lt-actions">
-              <Button tone="primary" disabled={busy} onClick={() => void remove(deleting)}>
-                {t('deleteConfirm')}
-              </Button>
-              <Button tone="quiet" disabled={busy} onClick={() => setDeleting(null)}>
-                {t('deleteCancel')}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-        {refused ? <Answer failed={refused} /> : null}
-        {deleted ? <p role="status">{t('deleted')}</p> : null}
-      </Panel>
-      <Panel title={t('sharedTitle')} role="region" aria-label={t('sharedTitle')}>
-        <Read resource={shared.resource} retry={shared.reload} empty={t('sharedEmpty')}>
-          {(rows) => (
-            <DataTable label={t('sharedTitle')} headers={[t('madeName'), t('madeVersion'), t('sharedOwner')]}>
-              {rows.map((row) => (
-                <tr key={row.id}>
-                  <td>{row.name || t('untitled')}</td>
-                  <td>{t(row.state === 'published' ? 'versionPublished' : 'versionDraft', { version: String(row.version) })}</td>
-                  <td>
-                    <code lang="zxx">{row.ownerId}</code>
-                  </td>
-                </tr>
-              ))}
-            </DataTable>
-          )}
-        </Read>
-      </Panel>
-    </>
-  );
 }

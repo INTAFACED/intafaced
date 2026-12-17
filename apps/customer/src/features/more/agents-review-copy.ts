@@ -49,7 +49,7 @@ const en = {
   formatJson: 'JSON',
   export: 'Export',
   exporting: 'Exporting…',
-  exported: 'Exported {count} rows.',
+  exported: { one: 'Exported {count} row.', other: 'Exported {count} rows.' },
   exportFailed: 'The export did not finish, so no file was saved. Try again.',
   exportNote:
     'The export reads the whole log from the service with the same outcome filter, not only the rows loaded here. JSON is one object per line.',

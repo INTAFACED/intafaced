@@ -1,4 +1,3 @@
-// volt-room: /trade/orders
 import { useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, DateInput } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';

@@ -11,7 +11,7 @@ const FETCH_MS = 3_000;
 export function createAgentKeyReader(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): AgentKeyReader {
   const target = `${baseUrl.replace(/\/+$/, '')}${AGENT_KEY_READ_PATH}`;
@@ -52,7 +52,7 @@ export interface AgentKeyCallReader {
 export function createAgentKeyCallReader(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): AgentKeyCallReader {
   const target = `${baseUrl.replace(/\/+$/, '')}${AGENT_KEY_CALLS_PATH}`;

@@ -53,14 +53,6 @@ export const TOKEN_READ_GAS = 100_000n;
 export class ProtocolChain {
   readonly client: PublicClient;
 
-  /**
-   * The launch factory, with absence spelled exactly one way.
-   *
-   * `env.ts` defaults it to the zero address on purpose — a loud zero rather
-   * than a plausible-looking address — and an omitted config field means the
-   * same thing. Collapsing both here means every caller below has one check to
-   * make instead of two.
-   */
   readonly tokenFactory: Address;
 
   constructor(readonly config: ChainConfig) {

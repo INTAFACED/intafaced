@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 import { keccak256, toHex, type TypedDataDefinition } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -16,6 +16,14 @@ import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
 import { CARD_FUNDING_OFF, RecurringBuys, RecurringError, convertOrderKey, recurringAgentKey, slotOrderKey } from './recurring-buys.js';
 import { recurringTrpcError } from './router.js';
 import { InMemoryRecurringStore } from './store.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-11111111c516';
@@ -26,7 +34,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'full',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const BUILDER = '0x00000000000000000000000000000000000000b4';
 const REGION = 'DE';
@@ -167,11 +175,11 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
       walletConnection: connection,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     } as never);
     store = new InMemoryRecurringStore();
     notices = [];
-    clock = new Date();
+    clock = new Date(TEST_NOW_MS);
     freeze = new MemoryFreezeRead();
     recurring = new RecurringBuys({
       door,
@@ -364,6 +372,47 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect(resumed.slots).toHaveLength(2);
     expect(notices).toHaveLength(1);
     expect((await nextDay(made.ruleId)).slots.at(-1)?.outcome).toBe('bought');
+  });
+
+  // Catches: a paused rule still buying on the tick, or a resumed one buying the dates it missed late, so a person who paused is charged anyway; the tick reads status by a list and no type ties pause to it.
+  it('pauses: no buy on the dates it misses; resumes on the next date still ahead, never late; ends from paused (#15209)', async () => {
+    await approveBuilder();
+    const made = await sign(await create());
+    expect(made.slots).toHaveLength(1);
+    const paused = await recurring.pause(person, made.ruleId);
+    expect(paused.status).toBe('paused');
+    expect((await recurring.pause(person, made.ruleId)).status).toBe('paused');
+    store.age(made.ruleId, 3 * DAY);
+    await recurring.tickAll();
+    await recurring.tickAll();
+    const still = await recurring.get(person, made.ruleId);
+    expect(still.status).toBe('paused');
+    expect(still.slots).toHaveLength(1);
+    expect(await free('USDC')).toBe(a('90'));
+    const resumed = await recurring.resume(person, made.ruleId);
+    expect(resumed.status).toBe('active');
+    expect(new Date(resumed.nextRunAt!).getTime()).toBe(clock.getTime() + DAY);
+    await recurring.tickAll();
+    expect((await recurring.get(person, made.ruleId)).slots).toHaveLength(1);
+    expect(await free('USDC')).toBe(a('90'));
+    expect((await recurring.resume(person, made.ruleId)).status).toBe('active');
+    const next = await nextDay(made.ruleId);
+    expect(next.slots.map((s) => s.outcome)).toEqual(['bought', 'bought']);
+    expect(await free('USDC')).toBe(a('80'));
+    await recurring.pause(person, made.ruleId);
+    expect((await recurring.terminate(person, made.ruleId)).status).toBe('terminated');
+    expect((await refused(recurring.resume(person, made.ruleId))).code).toBe('trade.recurring_ended');
+    expect((await refused(recurring.pause(person, made.ruleId))).code).toBe('trade.recurring_ended');
+  });
+
+  // Catches: a rule still waiting for its wallet permission moved to paused or active by a stray resume, skipping the signature that lets it trade.
+  it('refuses to pause a rule still waiting for its permission, and resuming one that never paused', async () => {
+    await approveBuilder();
+    const waiting = await create();
+    expect(waiting.status).toBe('signing');
+    expect((await refused(recurring.pause(person, waiting.ruleId))).code).toBe('trade.recurring_not_running');
+    expect((await refused(recurring.resume(person, waiting.ruleId))).code).toBe('trade.recurring_not_paused');
+    expect((await recurring.get(person, waiting.ruleId)).status).toBe('signing');
   });
 
   it('with max investment blank never closes itself; set, a slot past it completes the rule and buys nothing', async () => {

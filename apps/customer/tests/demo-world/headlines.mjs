@@ -2,7 +2,11 @@ const TEST_FEED = { name: 'TEST feed', url: 'https://example.com/test-feed' };
 
 const AGES_MS = [48 * 60_000, 3 * 3_600_000, 2 * 86_400_000];
 
-const TAILS = [', a TEST line long enough to run past two lines of the panel', ', a TEST line that runs onto a second line', ''];
+const TAILS = [
+  ', a TEST line long enough to run past two lines of the panel',
+  ', a TEST line that runs onto a second line',
+  ', a third TEST line that runs onto a second line',
+];
 
 const ok = (data) => ({ status: 200, json: { result: { data } } });
 

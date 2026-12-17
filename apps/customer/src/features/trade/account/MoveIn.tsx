@@ -100,7 +100,7 @@ export function MoveIn({
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
   const [refusal, setRefusal] = useState<{ body: string; code?: string } | null>(null);
-  const kept = useRef<{ moveId: string; amount: string; walletSignature: string; stepUpApprovalId: string | null } | null>(null);
+  const kept = useRef<{ moveId: string; amount: string; walletSignature: string; stepUpApprovalId: string } | null>(null);
   const inFlight = useRef(false);
   const sentHere = useRef(new Map<string, string>());
   const busy =
@@ -233,7 +233,7 @@ export function MoveIn({
       if (tx) await record(move, tx);
     });
 
-  const send = async (stepUpApprovalId: string | null) => {
+  const send = async (stepUpApprovalId: string) => {
     if (stage.at !== 'review') return;
     const { moveId, amount: sent } = stage;
     setRefusal(null);
@@ -261,7 +261,7 @@ export function MoveIn({
       amount: sent,
       wallet: owner,
       walletSignature: signed.signature,
-      ...(stepUpApprovalId ? { stepUpApprovalId } : {}),
+      stepUpApprovalId,
     });
     if (!moved.ok) {
       setStage({ at: 'idle' });
@@ -282,7 +282,7 @@ export function MoveIn({
       amount: first.amount,
       wallet: owner,
       walletSignature: first.walletSignature,
-      ...(first.stepUpApprovalId ? { stepUpApprovalId: first.stepUpApprovalId } : {}),
+      stepUpApprovalId: first.stepUpApprovalId,
     });
     if (!moved.ok) return refuseWith(moved);
     const tx = moved.data.depositTx;
@@ -333,7 +333,6 @@ export function MoveIn({
               codeHint: t('moveStepUpCodeHint'),
               codeShort: t('moveStepUpCodeShort'),
               noFactor: t('moveStepUpNoFactor'),
-              sendWithout: t('moveStepUpSendWithout'),
             }}
             disabled={busy}
             onApproved={(id) => void send(id)}

@@ -1,13 +1,39 @@
 import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
+import { z } from 'zod';
 import type { EventBus, SECURITY_FACTOR_CHANGES } from '@intafaced/events';
 
 export type FactorChange = (typeof SECURITY_FACTOR_CHANGES)[number];
 
-export async function queueFactorChangedNotice(
+const EndedRow = z.object({ id: z.string() });
+
+export type SignInsAfterChange =
+  | { readonly endAllBut: string | null }
+  | {
+      readonly endNone:
+        | 'another_factor_already_guards'
+        | 'owner_proved_the_factor'
+        | 'owner_changed_ways_in'
+        | 'no_way_in_changed'
+        | 'no_sign_in_named'
+        | 'caller_ends_them';
+    };
+
+export function endOtherSignIns(actor: { readonly sessionId?: string | undefined }): SignInsAfterChange {
+  return actor.sessionId ? { endAllBut: actor.sessionId } : { endNone: 'no_sign_in_named' };
+}
+
+export async function recordFactorChange(
   tx: Sql | TransactionSql,
-  input: { userId: string; change: FactorChange; now: Date; mail?: boolean; trustedDeviceId?: string },
-): Promise<string> {
+  input: {
+    userId: string;
+    change: FactorChange;
+    signIns: SignInsAfterChange;
+    now: Date;
+    mail?: boolean;
+    trustedDeviceId?: string;
+  },
+): Promise<{ noticeKey: string; ended: string[] }> {
   const [user] = await tx<Array<{ email: string | null; email_verified_at: Date | null }>>`
     SELECT email, email_verified_at FROM users WHERE id = ${input.userId} FOR UPDATE
   `;
@@ -30,7 +56,15 @@ export async function queueFactorChangedNotice(
       ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
     `;
   }
-  return key;
+  if ('endNone' in input.signIns) return { noticeKey: key, ended: [] };
+  const ended = EndedRow.array().parse(
+    await tx`
+      UPDATE sessions SET revoked = true
+      WHERE user_id = ${input.userId} AND revoked = false AND id IS DISTINCT FROM ${input.signIns.endAllBut}::uuid
+      RETURNING id
+    `,
+  );
+  return { noticeKey: key, ended: ended.map((row) => row.id) };
 }
 
 export interface SecurityFactorRelayDeps {

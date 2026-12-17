@@ -20,7 +20,7 @@ const DISCOUNT_READ_MS = 2_000;
 export function createIfcDiscountSource(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): IfcDiscountSource {
   const url = baseUrl.replace(/\/$/, '');
   const authHeaders = serviceCallSigner({ service: 'svc-trade', audience: 'svc-token', legacySecret: internalSecret, s2s });

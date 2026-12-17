@@ -130,7 +130,7 @@ export interface ServiceCallSignerOptions {
   service: ServiceName;
   audience: ServiceName;
   legacySecret: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }
 
 export interface ServiceCallRequest {
@@ -161,5 +161,30 @@ export function serviceCallSigner(
       },
       { legacySecret: options.s2s.mode === 'keypair' ? undefined : options.legacySecret },
     );
+  };
+}
+
+export interface SignedJsonPosterOptions extends ServiceCallSignerOptions {
+  baseUrl: string;
+  path: string;
+  timeoutMs?: number;
+  allowStatus?: readonly number[];
+  errorLabel: string;
+}
+
+export function createSignedJsonPoster(options: SignedJsonPosterOptions): (payload: Record<string, unknown>) => Promise<void> {
+  const url = `${options.baseUrl.replace(/\/$/, '')}${options.path}`;
+  const sign = serviceCallSigner(options);
+  const timeoutMs = options.timeoutMs ?? 2_000;
+  const allow = options.allowStatus ?? [];
+  return async (payload) => {
+    const body = JSON.stringify(payload);
+    const headers = {
+      'content-type': 'application/json',
+      ...sign(body, { method: 'POST', url: new URL(url), contentType: 'application/json' }),
+    };
+    const response = await fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(timeoutMs) });
+    if (response.ok || allow.includes(response.status)) return;
+    throw new Error(`${options.errorLabel} (${response.status})`);
   };
 }

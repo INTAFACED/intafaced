@@ -1,4 +1,3 @@
-// volt-room: /quant/shared
 import { QUANT_TEAM_SHARED } from '@intafaced/contracts/quant-team-procedures';
 import { Button } from '@intafaced/ui/lit';
 import { useRef, useState } from 'react';

@@ -127,7 +127,7 @@ export class SqlVenueFollowStore implements VenueFollowStore {
   }
 }
 
-export function parseVenueLeaderFillId(id: string): { owner: string; at: Date; venueFillId: string } | null {
+function parseVenueLeaderFillId(id: string): { owner: string; at: Date; venueFillId: string } | null {
   const m = /^venue:(0x[0-9a-f]{40}):(\d{1,15}):(.+)$/.exec(id.trim());
   if (!m) return null;
   return { owner: m[1]!, at: new Date(Number(m[2])), venueFillId: m[3]! };
@@ -136,7 +136,7 @@ export function parseVenueLeaderFillId(id: string): { owner: string; at: Date; v
 export const isVenueLeaderFillId = (id: string) => parseVenueLeaderFillId(id) !== null;
 
 export const venueMirrorKey = (followId: string, clientOrderId: string) => `copy-mirror:${followId}:${clientOrderId}`;
-export const venueFlattenKey = (followId: string, leaderFillId: string) => `copy.flatten:${followId}:${leaderFillId}`;
+const venueFlattenKey = (followId: string, leaderFillId: string) => `copy.flatten:${followId}:${leaderFillId}`;
 
 function closesOf(rows: readonly StoredVenueAction[], prefix: string): StoredVenueAction[] {
   return rows.filter((r) => r.businessKey === prefix || r.businessKey.startsWith(`${prefix}:`) || r.businessKey.startsWith(`${prefix}#`));

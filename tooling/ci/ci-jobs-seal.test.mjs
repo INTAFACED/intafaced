@@ -12,7 +12,9 @@ import {
   MONEY_JOB,
   MONEY_PATHS,
   MONEY_WORKFLOW_PATH,
+  MODEL_PATHS,
   MODEL_WORKFLOW_PATH,
+  touchesModel,
   RULE_MARGIN_MS,
   RULE_PATHS,
   LINT_PATHS,
@@ -27,8 +29,13 @@ import {
   RERAN,
   GATES_WAIT_POLLS,
   awaitGatesRerun,
+  MERGED_JOB,
+  MERGED_STEP,
+  RECORD_PATH,
+  mergedVerdict,
   judgeWaitingOnGates,
   RERUN_ROUNDS,
+  reran,
   rerunStaleGates,
   gateScripts,
   mainRuleScripts,
@@ -155,6 +162,13 @@ test('planted: a full-suite change whose own ci.yml ran one shard fails; the who
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider.slice(1), 'Rust']), files: full }).ok, false, 'a wider matrix one short');
   const narrower = Array.from({ length: 8 }, (_, i) => `Tests (${i + 1}/8)`);
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...narrower, 'Rust']), files: full }).ok, false, 'never a narrower one');
+  const tShards = ['1/4', '2/4', '3/4', '4/4'].map((s) => `Tooling tests (${s})`);
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all, ...tShards, 'Rust']), files: full }).ok, true, 'all 4 tooling shards pass');
+  assert.equal(
+    judgeCiJobs({ run: run(1), jobs: green([...all, ...tShards.slice(1), 'Rust']), files: full }).ok,
+    false,
+    'missing tooling shard fails',
+  );
 });
 
 test('planted: a change that reaches Rust fails without a green Rust job; Rust files alone need no test shard', () => {
@@ -274,6 +288,25 @@ test('project-state#2962: a run that could not check is judge down, no verdict: 
   assert.match(v.lines[0], /^judge down: .*could not check/);
   const both = [xstep('Judge down', 'success'), xstep('Verdict', 'failure')];
   assert.equal(modelVerdict({ runs: [xrun(5)], jobs: xjob('failure', both), sha: SHA }).down, undefined);
+  assert.equal(
+    modelVerdict({ runs: [], jobs: [], files: ['apps/customer/src/app/Home.tsx'], sha: SHA }).ok,
+    true,
+    'non-modelled paths owe no run',
+  );
+  assert.equal(
+    modelVerdict({ runs: [], jobs: [], files: ['services/svc-pay/src/index.ts'], sha: SHA }).ok,
+    false,
+    'modelled paths still fail closed',
+  );
+  assert.equal(modelVerdict({ runs: [], jobs: [], files: ['docs/stray.tla'], sha: SHA }).ok, false, 'any .tla file owes a run');
+  assert.equal(touchesModel([MODEL_WORKFLOW_PATH]), true);
+  assert.equal(touchesModel(['apps/customer/src/app/Home.tsx']), false);
+  const modelYml = readFileSync(MODEL_WORKFLOW_PATH, 'utf8');
+  const modelLists = [...modelYml.matchAll(/\n {4}paths:\n((?: {6}- [^\n]+\n)+)/g)].map((m) =>
+    [...m[1].matchAll(/- '?([^'\n]+)'?\n/g)].map((x) => x[1]),
+  );
+  assert.equal(modelLists.length, 2, 'one list under pull_request and one under push');
+  for (const l of modelLists) assert.deepEqual(l, MODEL_PATHS);
 });
 
 test('project-state#3326: main changing a rule after CI took its rules fails and says to merge main and push', () => {
@@ -896,4 +929,111 @@ test('the beta lane, planted look failure: #9920 run with its Look gate red pass
   assert.equal(judgeCiJobs({ run: PR_9920.run, jobs: gatesRed, files: PR_9920.files, betaPull: true }).ok, false);
   const green = judgeCiJobs({ run: PR_9920.run, jobs: lookGreen(PR_9920.jobs), files: PR_9920.files, betaPull: true });
   assert.deepEqual([green.ok, green.lines.some((l) => /advisory/.test(l))], [true, false]);
+});
+
+// Catches: #15336, #15357: a change tested at 12:26 merged at 13:03 beside one that merged at 12:53, and main went red.
+test('main changed the app after the change was tested: the seal re-runs the merged job once, waits for it, and lets main move on', async () => {
+  const ci = run(7, { created_at: '2026-12-12T12:26:39Z' });
+  const at = (id, started_at, steps = []) => ({ ...job(id, MERGED_JOB), started_at, steps });
+  const idle = at(100, '2026-12-12T12:27:00Z', [{ name: MERGED_STEP, conclusion: 'skipped' }]);
+  const looked = at(200, '2026-12-12T12:56:00Z', [{ name: MERGED_STEP, conclusion: 'success' }]);
+  const commit = (date) => ({ path: 'apps/customer/', sha: 'b'.repeat(40), date, title: 'the app shell (#15134)' });
+  const files = ['apps/customer/src/features/more/Agents.tsx'];
+  const verdict = (jobs, changes, over = {}) =>
+    mergedVerdict({ run: ci, jobs, files, changes, now: Date.parse('2026-12-12T13:03:00Z'), ...over });
+  const shell = [commit('2026-12-12T12:53:00Z')];
+
+  const stale = verdict([idle], shell);
+  assert.equal(stale.ok, false);
+  assert.match(stale.lines[0], /the app shell \(#15134\).*gh run rerun 7 --job 100/);
+  const pass = { ok: true, lines: [] };
+  const step = staleRulesRerun({ ci: pass, money: pass, model: pass, rules: pass, merged: stale });
+  assert.equal(step.jobId, 100);
+  assert.equal(
+    staleRulesRerun({ ci: { ok: false }, money: pass, model: pass, rules: pass, merged: stale }),
+    null,
+    'a red run is not re-run',
+  );
+
+  const later = [...shell, commit('2026-12-12T13:01:00Z')];
+  assert.equal(verdict([idle, looked], later).ok, true, 'main may move on for 30 minutes after it');
+  assert.equal(
+    verdict(
+      [idle, looked],
+      [...later, { path: RECORD_PATH, sha: 'c'.repeat(40), date: '2026-12-12T13:01:00Z', title: 're-record (#15134)' }],
+      {
+        files: ['apps/customer/render-record/agents.html'],
+      },
+    ).ok,
+    false,
+    'crossing render-record PRs bypass the 30-minute freshness window (project-state#4834)',
+  );
+  assert.equal(verdict([idle, looked], later, { now: Date.parse('2026-12-12T13:40:00Z') }).ok, false);
+  assert.equal(verdict([idle], []).ok, true);
+  assert.equal(verdict([idle], shell, { files: ['services/svc-pay/src/a.ts'] }).ok, true);
+  assert.equal(verdict([], shell).ok, true, 'a run from before the job existed');
+
+  const asked = [];
+  const pages = [
+    [looked, { ...job(201, 'CI time', null, 'queued') }],
+    [looked, job(201, 'CI time'), job(202, 'Start the seal', null, 'in_progress')],
+  ];
+  const got = await awaitGatesRerun({
+    repo: 'o/r',
+    step,
+    get: async (p) => (asked.push(p), { jobs: pages.shift(), total_count: 1 }),
+    sleep: async (ms) => assert.equal(ms, step.pollMs),
+  });
+  assert.equal(got.done, true);
+  assert.equal(asked.length, 2, 'it waits for every job the re-run starts, not for the one that starts the seal');
+});
+
+// Catches: #15457, #15479, #15502: #15504 made three jobs stale and the app moved too; the seal re-ran three, then went red.
+test('project-state#2548: one commit on main makes four jobs stale: the seal re-runs each in turn and passes', async () => {
+  const ci = run(49023281474, { created_at: '2026-12-12T20:36:41Z' });
+  const rules = {
+    atStart: ['tooling/ci/test-diff-guard.mjs', 'tooling/ci/bug-test-base.mjs'],
+    inTree: ['tooling/ci/gates.mjs'],
+    readBy: { 'tooling/ci/test-diff-guard.mjs': 'Rules from main', 'tooling/ci/bug-test-base.mjs': 'Bug test on the base' },
+  };
+  const commit = (path, date) => ({ path, sha: 'd'.repeat(40), date, title: 'one GitHub client (#15504)' });
+  const changes = [...rules.inTree, ...rules.atStart].map((p) => commit(p, '2026-12-12T20:43:43Z'));
+  const app = [commit('apps/customer/', '2026-12-12T21:06:21Z')];
+  const steps = [FRESH_MAIN_STEP, MERGED_STEP].map((name) => ({ name, conclusion: 'success' }));
+  const names = ['Doctrine gates', 'Rules from main', 'Bug test on the base', MERGED_JOB];
+  const jobs = names.map((name, i) => ({
+    ...job(i + 1, name),
+    started_at: '2026-12-12T20:36:46Z',
+    steps: name === MERGED_JOB ? [] : steps,
+  }));
+  const pass = { ok: true, lines: [] };
+  const calls = [];
+  const v = await judgeWaitingOnGates({
+    judge: async () => ({
+      ci: pass,
+      money: pass,
+      model: pass,
+      rules: rulesVerdict({ run: ci, jobs, changes, rules }),
+      merged: mergedVerdict({ run: ci, jobs, files: ['apps/customer/src/a.tsx'], changes: app, now: Date.parse('2026-12-12T21:20:00Z') }),
+    }),
+    rerun: async (step) => {
+      const name = step.name ?? 'Doctrine gates';
+      calls.push(name);
+      jobs.push({ ...job(100 + calls.length, name), started_at: '2026-12-12T21:10:00Z', steps });
+      return `${reran(step.name)} ${step.jobId} of CI run ${step.runId}`;
+    },
+    wait: async () => ({ done: true, line: 'ended' }),
+    log: () => {},
+  });
+  assert.deepEqual(calls, names);
+  assert.equal(v.rules.ok && v.merged.ok, true, [...v.rules.lines, ...v.merged.lines].join('\n'));
+});
+
+// Catches: the job or its step renamed in ci.yml alone, so the seal finds neither and every change passes unlooked.
+test('the merged job is in ci.yml under the names the seal reads, and Start the seal waits for it', () => {
+  const ci = readFileSync(CI_WORKFLOW_PATH, 'utf8');
+  const merged = ci.split('\n  merged:\n')[1].split(/\n {2}[a-z][\w-]*:\n/)[0];
+  assert.match(merged, new RegExp('^ {4}name: ' + MERGED_JOB + '$', 'm'));
+  assert.match(merged, new RegExp('^ {6}- name: ' + MERGED_STEP + '$', 'm'));
+  assert.match(ci.split('\n  seal-start:\n')[1].split('runs-on')[0], /\bmerged\b/);
 });

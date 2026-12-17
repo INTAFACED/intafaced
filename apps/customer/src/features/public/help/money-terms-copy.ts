@@ -12,7 +12,10 @@ export const moneyTermsCopy = defineCopy('help-money-terms', {
   depositFee: 'Fee',
   depositFeeLine: 'The network fee your wallet shows before you send. The venue publishes no deposit fee, and INTAFACED takes none.',
   depositTime: 'Time',
-  confirmations: 'Credited once the network confirms it {count} times',
+  confirmations: {
+    one: 'Credited once the network confirms it {count} time',
+    other: 'Credited once the network confirms it {count} times',
+  },
   withdrawFee: 'The venue’s fee',
   networkFee: 'Network fee',
   withdrawTime: 'Time',

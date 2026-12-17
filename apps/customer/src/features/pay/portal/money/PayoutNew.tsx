@@ -1,5 +1,3 @@
-// volt-room: /pay/payouts/new
-// volt-room: portal:payout-new
 import { useState } from 'react';
 import { Select } from '@intafaced/ui/lit';
 import { useResource } from '../../../../shared/resource';

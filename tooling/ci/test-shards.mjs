@@ -11,17 +11,25 @@ export function readSeconds(root = ROOT) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).seconds : {};
 }
 
-export const PIECE_SECONDS = 150;
+export const PIECE_SECONDS = 70;
 
-export const WHOLE_SHARD_SECONDS = Math.round(PIECE_SECONDS * 1.5);
+export const SERVICE_PIECE_SECONDS = 34;
 
-export function splitOf(seconds, limit = PIECE_SECONDS) {
+export const WHOLE_SHARD_SECONDS = 69;
+
+export const NO_SERVICES = new Set(['@intafaced/customer', '@intafaced/admin']);
+
+export function splitOf(seconds, limit = PIECE_SECONDS, serviceLimit = limit, free = NO_SERVICES) {
   const out = {};
-  for (const [name, s] of Object.entries(seconds)) if (s > limit) out[name] = Math.ceil(s / limit);
+  for (const [name, s] of Object.entries(seconds)) {
+    if (s <= limit) continue;
+    const cap = free.has(name) ? limit : Math.min(limit, serviceLimit);
+    out[name] = Math.ceil(s / cap);
+  }
   return out;
 }
 
-export const SPLIT = splitOf(readSeconds());
+export const SPLIT = splitOf(readSeconds(), PIECE_SECONDS, SERVICE_PIECE_SECONDS);
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);
 
@@ -34,6 +42,10 @@ function countTestFiles(dir) {
   }
   return n;
 }
+
+export const JAVA_PACKAGES = new Set(['@intafaced/sbe-codec']);
+
+export const JAVA_MIN_SECONDS = 45;
 
 export function testPackages(root = process.cwd(), seconds = readSeconds(root)) {
   const found = [];
@@ -54,12 +66,24 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
         1,
         measured.reduce((n, p) => n + p.files, 0),
       ) || 1;
-  return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? Math.round(p.files * perFile) }));
+  return found.map((p) => {
+    const raw = seconds[p.name] ?? Math.round(p.files * perFile);
+    return { name: p.name, weight: JAVA_PACKAGES.has(p.name) ? Math.max(raw, JAVA_MIN_SECONDS) : raw };
+  });
 }
 
-export const NO_SERVICES = new Set(['@intafaced/customer']);
-
 export const needsServices = (shard, free = NO_SERVICES) => shard.names.some((name) => !free.has(name));
+
+export const EVM_PACKAGES = new Set([
+  '@intafaced/svc-protocol',
+  '@intafaced/svc-indexer',
+  '@intafaced/svc-pay',
+  '@intafaced/svc-campaigns',
+]);
+
+export const needsEvm = (shard, evm = EVM_PACKAGES) => shard.names.some((name) => evm.has(name));
+
+export const needsJava = (shard, java = JAVA_PACKAGES) => shard.names.some((name) => java.has(name));
 
 export function plan(packages, count) {
   const shards = Array.from({ length: count }, () => ({ weight: 0, names: [] }));

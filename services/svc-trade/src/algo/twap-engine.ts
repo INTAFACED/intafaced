@@ -16,7 +16,7 @@ import { awaitingTrigger, POV_BASES, type PovBasis } from './types.js';
 
 export const CANCEL_INCOMPLETE_HALT = 'cancel_incomplete';
 
-export const TRIGGER_EXPIRED_HALT = 'trigger_expired';
+const TRIGGER_EXPIRED_HALT = 'trigger_expired';
 
 export const CHASE_MAX_DISTANCE_HALT = 'chase_max_distance';
 
@@ -109,7 +109,7 @@ function projectTwapEndsAt(fromMs: number, remainingSlices: number, sliceInterva
   return new Date(fromMs + remainingSlices * sliceIntervalMs);
 }
 
-export function triggerReached(parent: Pick<TwapParent, 'triggerPrice' | 'triggerAbove'>, mark: Amount): boolean {
+function triggerReached(parent: Pick<TwapParent, 'triggerPrice' | 'triggerAbove'>, mark: Amount): boolean {
   if (parent.triggerPrice == null) return true;
   return parent.triggerAbove ? mark >= parent.triggerPrice : mark <= parent.triggerPrice;
 }

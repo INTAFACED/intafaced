@@ -46,7 +46,7 @@ export const PERP_DESK = FEATURESETS['perp-desk'];
 const STUDIES_AT = 'perp-desk';
 
 export type DeskChartMenu = 'drawings' | 'studies' | 'compare';
-export const MENU_WIDTH_REM: Record<DeskChartMenu, number> = { drawings: 12.428571429, studies: 25.142857143, compare: 25.142857143 };
+export const MENU_WIDTH_REM: Record<DeskChartMenu, number> = { drawings: 10.875, studies: 22, compare: 22 };
 const FOUND_MAX = 8;
 
 type Applied =
@@ -241,6 +241,8 @@ export function DeskChartTools({
             {PERP_DESK.templates ? (
               <div className="pdc-fly-more" hidden={!managing}>
                 <TemplatesMenu
+                  symbol={symbol}
+                  limits={limits}
                   current={() => ({
                     studies: studies?.store ?? deskStudies(readStudies(studiesKey)),
                     style: mode,

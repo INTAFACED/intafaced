@@ -687,11 +687,7 @@ fn limit_of(body: &Value) -> Option<i64> {
     if !whole || !(1.0..=500.0).contains(&n) {
         return None;
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number from 1 to 500"
-    )]
-    Some(n as i64)
+    service_kit::json::whole(n)
 }
 
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {

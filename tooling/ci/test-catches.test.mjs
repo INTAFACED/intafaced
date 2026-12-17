@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  casesAdded,
   casesInAnnotations,
   casesOf,
   failedInAnnotations,
@@ -10,7 +9,10 @@ import {
   freed,
   newest,
   renamesOf,
-  testsAdded,
+  testPatches,
+  casesFixed,
+  isFixSubject,
+  renamedNow,
 } from './test-catches.mjs';
 
 test('annotations: a held vitest failure counts, an excused one does not', () => {
@@ -44,31 +46,45 @@ test('logs: a TAP not ok names its file by its location', () => {
   assert.deepEqual(failedInLog(log), ['tooling/truth/forecast.test.mjs']);
 });
 
-test('regression: a fix adds a test file or a test case, not a changed line', () => {
-  const patch = [
-    'diff --git a/a/x.test.ts b/a/x.test.ts',
-    '--- a/a/x.test.ts',
-    '+++ b/a/x.test.ts',
-    '@@ -1 +1 @@',
-    '-const a = 1',
-    '+const a = 2',
+// Catches: a fix commit's test edit read under the wrong file or lines (a renamed path, a deleted line counted as none),
+// so the list names the wrong cases as that fix's regression tests and the case cut deletes the real ones.
+test('a fix commit names each test file it created or changed, by its line ranges on the new side', () => {
+  const log = [
+    '\0' + 'a'.repeat(40) + ' 2026-12-01T00:00:00Z fix(pay): refuse a doubled post (#12)',
     'diff --git a/a/y.test.ts b/a/y.test.ts',
     '--- a/a/y.test.ts',
     '+++ b/a/y.test.ts',
     '@@ -9,0 +10,3 @@',
     "+  it('refuses a doubled post', () => {",
+    '@@ -20,2 +22,0 @@',
     'diff --git a/a/z.test.ts b/a/z.test.ts',
     'new file mode 100644',
     '--- /dev/null',
     '+++ b/a/z.test.ts',
     '@@ -0,0 +1 @@',
-    '+import x from "y";',
     'diff --git a/a/w.ts b/a/w.ts',
     '--- a/a/w.ts',
     '+++ b/a/w.ts',
-    "+  it('not a test file', () => {",
+    '@@ -1 +1 @@',
   ].join('\n');
-  assert.deepEqual(testsAdded(patch).sort(), ['a/y.test.ts', 'a/z.test.ts']);
+  const p = testPatches(log);
+  assert.deepEqual(
+    p.map((x) => [x.file, x.created, x.ranges, x.pr]),
+    [
+      [
+        'a/y.test.ts',
+        false,
+        [
+          [10, 12],
+          [22, 23],
+        ],
+        12,
+      ],
+      ['a/z.test.ts', true, [[1, 1]], 12],
+    ],
+  );
+  assert.equal(isFixSubject('fix(pay): refuse a doubled post (#12)'), true);
+  assert.equal(isFixSubject('test(purge): 90-day rule cut (#13)'), false);
 });
 
 test('newest catch per file wins', () => {
@@ -119,23 +135,43 @@ test("cases from annotations: the case after the file in vitest's title; a file 
 });
 
 // Catches: a regression case lost because a fix's added title is misread from its patch (quotes, .each, template titles), so check 8 would pass a cut that deleted it
-test('cases a fix adds: each plain title; a created file, or a title built at run time, is whole', () => {
-  const patch = [
-    'diff --git a/a/y.test.ts b/a/y.test.ts',
-    '+++ b/a/y.test.ts',
-    "+  it('refuses a doubled post', () => {",
-    '+  test("keeps the \\"first\\" one", async () => {',
-    "+  it.each([1, 2])('pays %s', (n) => {",
-    'diff --git a/a/z.test.ts b/a/z.test.ts',
-    'new file mode 100644',
-    "+  it('anything', () => {",
-    'diff --git a/a/t.test.ts b/a/t.test.ts',
-    '+  it(`pays ${n}`, () => {',
+// Catches: a fix that changed a case's assertions, or only setup a case needs, read as naming no case, so the case
+// cut deletes the regression test the fix wrote (the old regex read only an added `it(` line).
+test('cases a fix changed: each case its lines touch; setup lines alone or a title built at run time keep the file whole', () => {
+  const src = [
+    "import { a } from './a';",
+    "vi.mock('./b');",
+    "describe('pay', () => {",
+    "  it('refuses a doubled post', () => {",
+    '    expect(a()).toBe(1);',
+    '  });',
+    "  it('keeps the first', () => {",
+    '    expect(2).toBe(2);',
+    '  });',
+    '  it(`pays ${a}`, () => {});',
+    '});',
   ].join('\n');
-  const c = casesAdded(patch);
-  assert.deepEqual([...c.get('a/y.test.ts')], ['refuses a doubled post', 'keeps the "first" one', 'pays %s']);
-  assert.equal(c.get('a/z.test.ts'), null);
-  assert.equal(c.get('a/t.test.ts'), null);
+  assert.deepEqual(
+    [
+      ...casesFixed('x.test.ts', src, [
+        [1, 2],
+        [5, 5],
+      ]),
+    ],
+    ['pay > refuses a doubled post'],
+  );
+  assert.deepEqual(
+    [
+      ...casesFixed('x.test.ts', src, [
+        [3, 3],
+        [8, 8],
+      ]),
+    ],
+    ['pay > keeps the first'],
+  );
+  assert.equal(casesFixed('x.test.ts', src, [[3, 3]]), null);
+  assert.equal(casesFixed('x.test.ts', src, [[10, 10]]), null);
+  assert.equal(casesFixed('x.test.ts', src, [[1, 2]]).size, 0);
 });
 
 // Catches: a file with one catch naming no case listed with only another catch's cases, so its unnamed catching cases could be cut
@@ -202,4 +238,25 @@ test('cases from annotations: a run at the annotation cap keeps every file whole
   const c = casesInAnnotations(ann);
   assert.equal(c.get('services/svc-pay/src/a.test.ts'), null);
   assert.deepEqual([...casesInAnnotations(ann.slice(0, 9)).get('services/svc-pay/src/a.test.ts')].length, 9);
+});
+
+// Catches: a catch recorded under a file's old path replaced by a newer catch under its new path, so its catching
+// cases drop off the list (customer's screens/ move: cost.test.ts #10707, ticket-summary.test.ts #14643; CI review of
+// intafaced#15200's first head).
+test('a catch under a name the file had before a rename joins its catches under the new name: one naming no case keeps it whole', () => {
+  const now = renamedNow([
+    ['src/screens/buy/cost.test.ts', 'src/features/buy/cost.test.ts'],
+    ['src/features/buy/cost.test.ts', 'src/features/trade/cost.test.ts'],
+  ]);
+  const found = [
+    { file: 'src/screens/buy/cost.test.ts', cases: null },
+    { file: 'src/features/trade/cost.test.ts', cases: new Set(['spreadOf > is the ask less the bid']) },
+    { file: 'src/screens/buy/fee.test.ts', cases: new Set(['a']) },
+    { file: 'src/features/buy/cost.test.ts', cases: new Set(['b']) },
+  ].map((c) => ({ ...c, file: now(c.file) }));
+  assert.deepEqual(casesOf(found), { 'src/screens/buy/fee.test.ts': ['a'] });
+  assert.deepEqual(casesOf(found.slice(1)), {
+    'src/features/trade/cost.test.ts': ['b', 'spreadOf > is the ask less the bid'],
+    'src/screens/buy/fee.test.ts': ['a'],
+  });
 });

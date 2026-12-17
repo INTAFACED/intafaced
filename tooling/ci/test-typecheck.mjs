@@ -4,17 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 
 const PINNED = {
-  'packages/contracts': [
-    [
-      1,
-      "src/contracts.test.ts | TS2741 | Property 'service' is missing in type '{ principal: null; region: string; requestId: string; }' but required in type 'Context'.",
-    ],
-    [
-      1,
-      "src/contracts.test.ts | TS2741 | Property 'service' is missing in type '{ principal: Principal; region: string; requestId: string; }' but required in type 'Context'.",
-    ],
-    [3, "src/raw-body.test.ts | TS2339 | Property 'bytes' does not exist on type 'ServiceRawBody'."],
-  ],
+  'packages/contracts': [[3, "src/raw-body.test.ts | TS2339 | Property 'bytes' does not exist on type 'ServiceRawBody'."]],
 
   'packages/db': [[1, "src/db.test.ts | TS2339 | Property 'dbCredentials' does not exist on type 'Config'."]],
 

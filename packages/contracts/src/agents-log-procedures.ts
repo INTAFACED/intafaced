@@ -3,7 +3,7 @@ import { defineProcedure } from './procedure.js';
 import { actionLogCountSchema, actionLogExportPageSchema } from './agents-review.js';
 import { actionOutput, outcome } from './agents-call-schemas.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_LOG_MINE = defineProcedure({
   ...base,
@@ -11,7 +11,6 @@ export const AGENTS_LOG_MINE = defineProcedure({
   kind: 'query',
   path: 'log.mine',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z
     .object({ limit: z.number().int().min(1).max(500).optional(), outcome: z.enum(['executed', 'refused', 'failed']).optional() })
     .optional(),
@@ -28,7 +27,6 @@ export const AGENTS_LOG_COUNT = defineProcedure({
   kind: 'query',
   path: 'log.count',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({ outcome: outcome.optional() }).strict(),
   output: actionLogCountSchema,
   samples: [
@@ -43,7 +41,6 @@ export const AGENTS_LOG_EXPORT = defineProcedure({
   kind: 'query',
   path: 'log.export',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z
     .object({
       outcome: outcome.optional(),

@@ -1,5 +1,5 @@
-import { classifyRefusal, partialWindowStart, dec, decOrNull, fractionDigits, ratio, roundScaled, sub, times, toFixedString } from './deps';
-import type { Candle, Decimal, Loadable, MarketRow, TickerRow } from './deps';
+import { add, classifyRefusal, partialWindowStart, dec, decOrNull, ratio, roundScaled, str, sub, times, toFixedString } from './deps';
+import type { Candle, Decimal, Holding, Loadable, MarketRow, TickerRow } from './deps';
 
 export type Direction = 'up' | 'down' | 'flat';
 
@@ -12,7 +12,7 @@ export interface Move {
 }
 
 export function moveSince(candles: readonly Candle[], price: Decimal | null): Move | null {
-  const base = candles[0]?.o;
+  const base = candles[0]?.filled ? undefined : candles[0]?.o;
   const from = dec(base);
   const to = dec(price);
   if (base === undefined || from === null || to === null) return null;
@@ -41,34 +41,19 @@ export function tickerMove(ticker: TickerRow | null): Move | null {
   };
 }
 
-export function heroPrice(price: Decimal | null, tickSize: Decimal | null): { value: string | null; decimals: number } {
-  const parsed = dec(price);
-  const decimals = fractionDigits(tickSize) ?? 2;
-  if (parsed === null) return { value: null, decimals };
-  return { value: toFixedString(roundScaled(parsed, decimals), decimals), decimals };
-}
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-export interface Extreme {
-  index: number;
-  price: Decimal;
-}
-
-export function highLow(candles: readonly Candle[]): { high: Extreme; low: Extreme } | null {
-  let high: { index: number; value: bigint } | null = null;
-  let low: { index: number; value: bigint } | null = null;
-  candles.forEach((candle, index) => {
-    const value = dec(candle.c);
-    if (value === null) return;
-    if (!high || value > high.value) high = { index, value };
-    if (!low || value < low.value) low = { index, value };
-  });
-  const top = high as { index: number; value: bigint } | null;
-  const bottom = low as { index: number; value: bigint } | null;
-  if (!top || !bottom || top.value === bottom.value) return null;
-  return {
-    high: { index: top.index, price: candles[top.index]!.c },
-    low: { index: bottom.index, price: candles[bottom.index]!.c },
-  };
+export function dayHighLow(candles: readonly Candle[], nowMs: number): { high: Decimal; low: Decimal } | null {
+  let high: { at: bigint; text: Decimal } | null = null;
+  let low: { at: bigint; text: Decimal } | null = null;
+  for (const candle of candles) {
+    if (candle.t < nowMs - DAY_MS || candle.filled) continue;
+    const h = dec(candle.h);
+    const l = dec(candle.l);
+    if (h !== null && (high === null || h > high.at)) high = { at: h, text: candle.h };
+    if (l !== null && (low === null || l < low.at)) low = { at: l, text: candle.l };
+  }
+  return high && low ? { high: high.text, low: low.text } : null;
 }
 
 export function startsLate(candles: readonly Candle[], stepMs: number, spanMs: number, nowMs: number): boolean {
@@ -105,7 +90,10 @@ export function coinMarkets(
   if (stable) return { spot: [], perpetual: null };
   const own = spot.filter((m) => m.orderable && m.base === asset);
   return {
-    spot: COIN_QUOTES.flatMap((q) => own.filter((m) => m.quote === q).slice(0, 1)),
+    spot: COIN_QUOTES.flatMap((q) => {
+      const first = own.find((m) => m.quote === q);
+      return first ? [first] : [];
+    }),
     perpetual: perpetuals.find((m) => m.orderable && m.base === asset) ?? null,
   };
 }
@@ -126,6 +114,33 @@ export function pickMarket(
   if (spot) return { market: spot, priced, quote };
   const perpetual = markets.perpetual && pricedOf(markets.perpetual) ? markets.perpetual : null;
   return { market: perpetual, priced, quote };
+}
+
+export interface VenueHeld {
+  total: Decimal;
+  free: Decimal;
+}
+
+export function heldEverywhere(asset: string, ledger: Holding | null, venue: VenueHeld | null, priceUsd: Decimal | null): Holding | null {
+  const total = dec(venue?.total ?? null);
+  const free = dec(venue?.free ?? null);
+  if (total === null || free === null || total <= 0n) return ledger;
+  const sum = (own: Decimal | undefined, extra: bigint) => str(add(dec(own ?? null) ?? 0n, extra));
+  const price = ledger?.priceUsd ?? priceUsd;
+  const all = add(dec(ledger?.total ?? null) ?? 0n, total);
+  const priced = dec(price ?? null);
+  return {
+    asset,
+    class: 'crypto',
+    total: str(all),
+    available: sum(ledger?.available, free),
+    inOrders: sum(ledger?.inOrders, sub(total, free)),
+    usdValue: priced === null ? null : str(times(all, priced)),
+    usdChange24h: null,
+    share: null,
+    priceSymbol: ledger?.priceSymbol ?? null,
+    priceUsd: price ?? null,
+  };
 }
 
 export interface Position {

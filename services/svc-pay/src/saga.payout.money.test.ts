@@ -74,17 +74,15 @@ function payoutScenario(name: string, refused: boolean): MoneyDoorScenario {
         merchantId: merchant.id,
         window: 'saga-payout',
         assetId: 'USDT',
-        from: new Date(Date.now() - 24 * 3600_000),
-        to: new Date(Date.now() + 24 * 3600_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       settlementId = settlement.id;
       merchantId = merchant.id;
     },
     run: (fetchImpl) =>
       overHarness(fetchImpl, async () => {
-        const pay = payServiceOver(pg.database(), createLedgerClient('http://ledger.test', SAGA_SECRET), rails.registry);
-        // A refused attempt is finished (`failed`, one reverse booked). Calling again opens the NEXT attempt on purpose,
-        // so only an unfinished payout is resumed, the way a retry after a lost reply or a crash would.
+        const pay = payServiceOver(pg.database(), createLedgerClient('http://ledger.test', SAGA_SECRET, undefined), rails.registry);
         if (refused && (await pay.getSettlement(settlementId)).status === 'failed') return undefined;
         try {
           return await pay.payoutSettlement({ settlementId, railId: 'crypto-native', destination: DEST });

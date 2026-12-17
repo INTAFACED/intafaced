@@ -1,5 +1,3 @@
-// volt-room: /chain/blocks/:height
-// volt-room: /chain/tx/:hash
 import { useMemo, useState, type ReactNode } from 'react';
 import { navigate } from '../../../app/location';
 import { useApi } from '../../session';
@@ -26,17 +24,17 @@ import {
   type ExplorerTxsPage,
 } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
-import { localeDateTime, localeTime } from '@intafaced/i18n/display';
+import { clockTime, stamp } from '../../../shared/time';
 
 export { BlockerNote, NoteRow, refusalWords, short } from './parts';
 
 function useExplorer() {
-  const { language } = usePreferences();
-  const { t, renderedLocale } = explorerCopy.forLocale(language);
+  const { language, timeZone } = usePreferences();
+  const { t } = explorerCopy.forLocale(language);
   const transport = useApi();
   const api = useMemo(() => createExplorerApi(transport), [transport]);
-  const when = (date: Date) => localeDateTime(date, { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
-  const clock = (date: Date) => localeTime(date, { timeStyle: 'short' }, renderedLocale);
+  const when = (date: Date) => stamp(date, timeZone);
+  const clock = (date: Date) => clockTime(date, timeZone);
   return { t, api, transport, when, clock };
 }
 

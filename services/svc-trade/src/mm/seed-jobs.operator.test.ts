@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { tradeLedgerOver } from '../ledger-client.js';
 import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import type { EngineCancelResult, EngineDepth, EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import { startMmSeedJobs, type MmSeedJobsDeps, type OperatorSeedTarget } from './seed-jobs.js';
 import { AcceptedMmMid } from './accepted-mid.js';
-import { MM_MATCHING_ACCOUNT_ID } from './seed-market.js';
+import { MM_MATCHING_ACCOUNT_ID, type SeedOrders } from './seed-market.js';
 import { READY_MARKET_LIFECYCLE, READY_MARKET_NOW, readyMarket } from '../spot/testing.js';
 
 class Book implements Pick<MatchingClient, 'submit' | 'depth' | 'cancel'> {
@@ -55,6 +55,9 @@ class Book implements Pick<MatchingClient, 'submit' | 'depth' | 'cancel'> {
 
 const results_has_not_configured = (n: number) => n >= 3;
 
+const nothing = async () => undefined;
+const SEED_ORDERS: SeedOrders = { record: nothing, held: nothing, refused: nothing, cancelled: nothing };
+
 const ROW: OperatorSeedTarget = {
   marketId: 'btc-usdt',
   baseAsset: 'BTC',
@@ -71,32 +74,38 @@ async function funded(): Promise<MemoryLedger & RecipePoster> {
   return ledger;
 }
 
-function ticks(
+async function ticks(
   deps: Partial<MmSeedJobsDeps> & Pick<MmSeedJobsDeps, 'ledger' | 'matching' | 'operatorConfigs'>,
   done: (n: number) => boolean,
 ) {
   const results: Array<{ marketId: string; result: unknown }> = [];
-  return new Promise<typeof results>((resolve, reject) => {
-    const h = startMmSeedJobs({
-      midSource: () => AcceptedMmMid.venue('5000'),
-      marketFor: () => readyMarket('btc-usdt'),
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      now: READY_MARKET_NOW,
-      config: { enabled: false, intervalMs: 15, halfSpreadBps: null, stepBps: null, levels: 1, qtyPerLevel: '1', targets: [] },
-      ...deps,
-      onResult: (marketId, result) => {
-        results.push({ marketId, result });
-        if (done(results.length)) {
-          h.stop();
-          resolve(results);
-        }
-      },
-    });
-    setTimeout(() => {
-      h.stop();
-      reject(new Error(`tick timeout after ${results.length} results: ${JSON.stringify(results)}`));
-    }, 3000);
+  const intervalMs = deps.config?.intervalMs ?? 15;
+  vi.useFakeTimers();
+  const h = startMmSeedJobs({
+    midSource: () => AcceptedMmMid.venue('5000'),
+    marketFor: () => readyMarket('btc-usdt'),
+    marketLifecycle: READY_MARKET_LIFECYCLE,
+    now: READY_MARKET_NOW,
+    orders: SEED_ORDERS,
+    config: { enabled: false, intervalMs, halfSpreadBps: null, stepBps: null, levels: 1, qtyPerLevel: '1', targets: [] },
+    ...deps,
+    onResult: (marketId, result) => {
+      results.push({ marketId, result });
+      if (done(results.length)) h.stop();
+    },
   });
+  try {
+    for (let step = 0; step < 200 && !done(results.length); step += 1) {
+      await vi.advanceTimersByTimeAsync(intervalMs);
+    }
+    if (!done(results.length)) {
+      throw new Error(`tick timeout after ${results.length} results: ${JSON.stringify(results)}`);
+    }
+    return results;
+  } finally {
+    h.stop();
+    vi.useRealTimers();
+  }
 }
 
 describe('seed job from the operator configuration (J-cex-spot-20 #5)', () => {
@@ -255,16 +264,23 @@ describe('seed job from the operator configuration (J-cex-spot-20 #5)', () => {
 
   it('with no rows and the environment off, nothing is scheduled to place (default off)', async () => {
     const matching = new Book();
+    const ledger = await funded();
+    vi.useFakeTimers();
     const h = startMmSeedJobs({
-      ledger: await funded(),
+      ledger,
+      orders: SEED_ORDERS,
       matching,
       midSource: () => AcceptedMmMid.configured('100'),
       marketFor: () => readyMarket('btc-usdt'),
       operatorConfigs: async () => [],
       config: { enabled: false, intervalMs: 10, halfSpreadBps: null, stepBps: null, levels: 1, qtyPerLevel: '1', targets: [] },
     });
-    await new Promise((r) => setTimeout(r, 80));
-    h.stop();
+    try {
+      await vi.advanceTimersByTimeAsync(80);
+    } finally {
+      h.stop();
+      vi.useRealTimers();
+    }
     expect(matching.submitted).toHaveLength(0);
   });
 });

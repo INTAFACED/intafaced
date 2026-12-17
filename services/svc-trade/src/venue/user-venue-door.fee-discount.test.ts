@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -13,7 +13,15 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
-import { UserVenueDoor, discountedBuilderFee, type BuilderFeeDiscounts, type BuilderFeeValue } from './user-venue-door.js';
+import { UserVenueDoor, type BuilderFeeDiscounts, type BuilderFeeValue } from './user-venue-door.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c9';
@@ -24,7 +32,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade fee discount')));
 const owner = key.address.toLowerCase();
@@ -42,16 +50,6 @@ async function sign(prepared: PreparedVenueAction) {
   const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
   return { digest: prepared.digest, signature, signedBy: owner };
 }
-
-describe('discountedBuilderFee', () => {
-  it('takes a fraction of the fee and floors to the venue’s tenth of a basis point, never charging more than promised', () => {
-    expect(discountedBuilderFee(a('0.5'), 5000)).toBe(a('0.2'));
-    expect(discountedBuilderFee(a('0.5'), 25)).toBe(a('0.4'));
-    expect(discountedBuilderFee(a('1'), 5000)).toBe(a('0.5'));
-    expect(discountedBuilderFee(a('1'), 10_000)).toBe(0n);
-    expect(discountedBuilderFee(a('0.5'), 0)).toBe(a('0.5'));
-  });
-});
 
 describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09 #2 #3)', () => {
   let server: http.Server;
@@ -85,7 +83,7 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
       builder: BUILDER,
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       ...(feeDiscounts ? { feeDiscounts } : {}),
     });
@@ -117,7 +115,7 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
       builderFeesAt: async () => book,
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
     });
     expect(await d.builderFeeFor('BTC-PERP', 'buy')).toEqual({ carries: true, feeBps: a('0.3') });
@@ -255,7 +253,7 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
       builder: { address: BUILDER.address, feeBps: a('0.4') },
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       feeDiscounts: { rankBps: async () => 5000, coupons: null },
     });

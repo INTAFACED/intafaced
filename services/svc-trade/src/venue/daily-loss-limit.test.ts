@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -15,6 +15,15 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
 import { DailyLossGuard, LOOSENING_WAIT_MS, VenueDailyLossLimits, changed, inForce, loosens } from './daily-loss-limit.js';
 import { InMemoryDailyLossLimitStore, type DailyLossRecord } from './daily-loss-limit-store.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111d1';
@@ -126,12 +135,12 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
   let d: UserVenueDoor;
   let limits: VenueDailyLossLimits;
   const DAY1 = Date.parse('2026-11-27T01:00:00Z');
-  let offset = DAY1 - Date.now();
+  let offset = DAY1 - TEST_NOW_MS;
   let held: number | null = null;
-  const now = () => new Date(held ?? Date.now() + offset);
+  const now = () => new Date(held ?? TEST_NOW_MS + offset);
   const at = (t: number) => {
     held = null;
-    offset = t - Date.now();
+    offset = t - TEST_NOW_MS;
   };
   const hold = (t: number) => {
     held = t;
@@ -425,5 +434,12 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
         warnedAt: expect.any(Date),
       },
     ]);
+
+    const replayed = await advisoryDoor.prepare(principal, { owner, signer, intent: earlyAdvisory });
+    expect(replayed).toMatchObject({ reused: true, signed: true });
+    expect(replayed.warnings).toBeUndefined();
+    expect(await advisoryStore.warned(key)).toHaveLength(1);
+    const replayedBuy = await blockingDoor.prepare(principal, { owner, signer, intent: buy });
+    expect(replayedBuy).toMatchObject({ reused: true, signed: true });
   });
 });

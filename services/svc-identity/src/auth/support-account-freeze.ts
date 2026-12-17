@@ -81,10 +81,7 @@ function result(userId: string, row: { id: string; recorded_at: Date }, changed:
   };
 }
 
-export async function supportAccountFreezeRecords(
-  sql: Sql,
-  input: { userId: string; ticketId: string },
-): Promise<SupportAccountFreezeRecords> {
+async function supportAccountFreezeRecords(sql: Sql, input: { userId: string; ticketId: string }): Promise<SupportAccountFreezeRecords> {
   const rows = AuditRow.array().parse(
     await sql`SELECT id, ticket_id, operator_id, reason, restriction_set, recorded_at FROM support_account_freezes
       WHERE user_id = ${input.userId.toLowerCase()} AND ticket_id = ${input.ticketId}

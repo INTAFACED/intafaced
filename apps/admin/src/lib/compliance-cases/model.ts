@@ -1,6 +1,6 @@
 import type { ComplianceCase, ComplianceCaseStatus, ComplianceInboxFilter, ComplianceReviewLevel } from '@intafaced/contracts';
 
-export const REVIEW_LEVELS = ['green', 'yellow', 'red'] as const;
+const REVIEW_LEVELS = ['green', 'yellow', 'red'] as const;
 export const ENTITY_TYPES = ['user', 'business', 'account', 'transfer'] as const;
 
 export const REVIEW_LABEL: Readonly<Record<ComplianceReviewLevel | 'unset', string>> = {

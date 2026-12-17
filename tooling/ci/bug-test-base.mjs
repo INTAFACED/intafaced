@@ -311,8 +311,7 @@ export function buildFilter(name, isApp) {
   return `${name}${isApp ? '^' : ''}...`;
 }
 
-function runVitestPackage(pkg, files, out) {
-  const results = [];
+function runVitestPackage(pkg, files, out, { verifyCleanPass = false } = {}) {
   const isApp = relative(ROOT, pkg.dir).startsWith('apps/');
   const name = pkg.json.name;
   if (name && pkg.dir !== ROOT) {
@@ -321,28 +320,36 @@ function runVitestPackage(pkg, files, out) {
   }
   const tsconfig = ['tsconfig.test.json', 'tsconfig.json'].find((c) => existsSync(join(pkg.dir, c)));
   const configs = vitestConfigs(pkg.json.scripts?.test);
-  for (const file of files) {
-    const rel = relative(pkg.dir, join(ROOT, file));
-    if (tsconfig && /\.[cm]?tsx?$/.test(file)) {
-      const probe = join(pkg.dir, 'tsconfig.bug-test-base.json');
-      writeFileSync(probe, JSON.stringify({ extends: `./${tsconfig}`, compilerOptions: { noEmit: true }, include: [], files: [rel] }));
-      try {
-        const tsc = run(
-          'node',
-          [join(ROOT, 'tooling/scripts/tsc.mjs'), '-p', 'tsconfig.bug-test-base.json', '--noEmit', '--pretty', 'false'],
-          pkg.dir,
-        );
-        const problems = importProblems(tsc.output, rel, readFileSync(join(ROOT, file), 'utf8'));
-        if (problems.length) {
-          results.push({ file, state: 'not-loaded', why: problems.join('; ') });
-          continue;
-        }
-      } finally {
-        rmSync(probe, { force: true });
+  const byFile = new Map();
+  const relOf = (file) => relative(pkg.dir, join(ROOT, file));
+  const tsFiles = tsconfig ? files.filter((file) => /\.[cm]?tsx?$/.test(file)) : [];
+  if (tsFiles.length) {
+    const probe = join(pkg.dir, 'tsconfig.bug-test-base.json');
+    writeFileSync(
+      probe,
+      JSON.stringify({ extends: `./${tsconfig}`, compilerOptions: { noEmit: true }, include: [], files: tsFiles.map(relOf) }),
+    );
+    try {
+      const tsc = run(
+        'node',
+        [join(ROOT, 'tooling/scripts/tsc.mjs'), '-p', 'tsconfig.bug-test-base.json', '--noEmit', '--pretty', 'false'],
+        pkg.dir,
+      );
+      for (const file of tsFiles) {
+        const problems = importProblems(tsc.output, relOf(file), readFileSync(join(ROOT, file), 'utf8'));
+        if (problems.length) byFile.set(file, { file, state: 'not-loaded', why: problems.join('; ') });
       }
+    } finally {
+      rmSync(probe, { force: true });
     }
+  }
+  const runnable = files.filter((file) => !byFile.has(file));
+  if (runnable.length) {
+    const runnableRels = runnable.map(relOf);
+    const pkgKey = (relative(ROOT, pkg.dir) || 'root').replaceAll('/', '_');
+    const batchKey = runnable.length === 1 ? runnable[0].replaceAll('/', '_') : `${pkgKey}_batch_${runnable.length}`;
     const runs = configs.map((config, i) => {
-      const report = join(out, `${file.replaceAll('/', '_')}.${i}.json`);
+      const report = join(out, `${batchKey}.${i}.json`);
       const r = run(
         'pnpm',
         [
@@ -353,15 +360,41 @@ function runVitestPackage(pkg, files, out) {
           '--passWithNoTests',
           '--reporter=json',
           `--outputFile=${report}`,
-          rel,
+          ...runnableRels,
         ],
         pkg.dir,
       );
       return { report: readJson(report), status: r.status };
     });
-    results.push({ file, ...judgeVitestRuns(join(ROOT, file), runs), statuses: runs.map((x) => x.status) });
+    for (const file of runnable) {
+      const abs = join(ROOT, file);
+      let fileRuns = runs;
+      const initial = judgeVitestRuns(abs, runs);
+      if (verifyCleanPass && runnable.length > 1 && initial.state === 'passes' && runs.some((x) => x.status !== 0)) {
+        fileRuns = configs.map((config, i) => {
+          if (runs[i].status === 0) return runs[i];
+          const report = join(out, `${file.replaceAll('/', '_')}.solo.${i}.json`);
+          const r = run(
+            'pnpm',
+            [
+              'exec',
+              'vitest',
+              'run',
+              ...(config ? ['--config', config] : []),
+              '--passWithNoTests',
+              '--reporter=json',
+              `--outputFile=${report}`,
+              relOf(file),
+            ],
+            pkg.dir,
+          );
+          return { report: readJson(report), status: r.status };
+        });
+      }
+      byFile.set(file, { file, ...judgeVitestRuns(abs, fileRuns), statuses: fileRuns.map((x) => x.status) });
+    }
   }
-  return results;
+  return files.map((file) => byFile.get(file));
 }
 
 function runNode(file, out) {
@@ -410,15 +443,28 @@ export async function bugOf(candidates, read, warn) {
   return (await bugsOf(candidates, read, warn))[0] ?? '';
 }
 
+const NO_EVM_OR_JAVA = /^(?:apps\/|packages\/(?:ui|i18n|design-tokens|contracts|types|utils|shared)\/|docs\/)/;
+
+export function infraNeeds(changedFiles) {
+  const files = (changedFiles ?? []).filter(Boolean);
+  if (!files.length) return { evm: true, java: true };
+  if (files.every((f) => NO_EVM_OR_JAVA.test(f))) return { evm: false, java: false };
+  return { evm: true, java: true };
+}
+
 export const BUG_SLOTS = 5;
 
-export function whichOutputs(bugs) {
+export function whichOutputs(bugs, infra = null) {
   if (bugs.length > BUG_SLOTS)
     return {
       refusal: `this pull request fixes ${bugs.length} bugs (${bugs.map((b) => `#${b}`).join(', ')}), and the Bug test on the base judges at most ${BUG_SLOTS} in one pull request: split it, or add a judging step to ci.yml's bug-test job and raise BUG_SLOTS in tooling/ci/bug-test-base.mjs`,
     };
   const lines = [`issue=${bugs[0] ?? ''}`];
   for (let k = 2; k <= BUG_SLOTS; k++) lines.push(`issue_${k}=${bugs[k - 1] ?? ''}`);
+  if (infra) {
+    lines.push(`evm=${Boolean(infra.evm)}`);
+    lines.push(`java=${Boolean(infra.java)}`);
+  }
   return { lines };
 }
 
@@ -430,7 +476,7 @@ async function which() {
   const named = bugCandidates({ body: pr.body, headRef: pr.head?.ref });
   let linked = [];
   try {
-    const res = await githubFetch('https://api.github.com/graphql', {
+    const res = await githubFetch('/graphql', {
       method: 'POST',
       headers,
       body: JSON.stringify({ query: linkQuery(repo, pr.number, named) }),
@@ -442,10 +488,17 @@ async function which() {
   } catch (e) {
     console.log(`::warning::could not read the issues GitHub links to this pull request (${e.message}); its body and branch decide`);
   }
-  const bugs = await bugsOf([...new Set([...named, ...linked])], (n) =>
-    githubFetch(`https://api.github.com/repos/${repo}/issues/${n}`, { headers }),
-  );
-  const out = whichOutputs(bugs);
+  const bugs = await bugsOf([...new Set([...named, ...linked])], (n) => githubFetch(`/repos/${repo}/issues/${n}`, { headers }));
+  let infra = { evm: true, java: true };
+  if (bugs.length) {
+    try {
+      const files = git(['diff', '--name-only', '--no-renames', 'HEAD^1', 'HEAD']).split('\n').filter(Boolean);
+      infra = infraNeeds(files);
+    } catch {
+      infra = { evm: true, java: true };
+    }
+  }
+  const out = whichOutputs(bugs, infra);
   if (out.refusal) {
     console.log(`::error::${out.refusal}`);
     process.exitCode = 1;
@@ -514,7 +567,7 @@ async function merged(prNumber, issueNumber) {
   const main = process.env.DEFAULT_BRANCH || 'main';
   const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
   const get = async (path) => {
-    const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, { headers });
+    const res = await githubFetch(`/repos/${repo}/${path}`, { headers });
     if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
     return res.json();
   };
@@ -532,7 +585,7 @@ async function merged(prNumber, issueNumber) {
   const closed = (await all(`issues/${issueNumber}/events`)).filter((e) => e.event === 'closed').at(-1);
   let link = {};
   try {
-    const res = await githubFetch('https://api.github.com/graphql', {
+    const res = await githubFetch('/graphql', {
       method: 'POST',
       headers,
       body: JSON.stringify({ query: closerQuery(repo, issueNumber) }),
@@ -587,7 +640,7 @@ async function foundSetup(prNumber, issueNumber, named) {
   const main = process.env.DEFAULT_BRANCH || 'main';
   const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
   const get = async (path) => {
-    const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, { headers });
+    const res = await githubFetch(`/repos/${repo}/${path}`, { headers });
     if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
     return res.json();
   };
@@ -805,7 +858,7 @@ export function linkTestLibs(files, root = ROOT, pkgDir = (f) => packageOf(f).di
   return made;
 }
 
-function runChecks(files, out) {
+function runChecks(files, out, opts) {
   const results = [];
   const vitest = new Map();
   for (const file of files) {
@@ -815,7 +868,7 @@ function runChecks(files, out) {
     else if (kind === 'vitest') vitest.set(pkg.dir, { pkg, files: [...(vitest.get(pkg.dir)?.files ?? []), file] });
     else results.push({ file, state: 'gap', why: kind?.gap ?? 'not a test this job runs' });
   }
-  for (const { pkg, files: f } of vitest.values()) results.push(...runVitestPackage(pkg, f, out));
+  for (const { pkg, files: f } of vitest.values()) results.push(...runVitestPackage(pkg, f, out, opts));
   return results;
 }
 
@@ -825,10 +878,11 @@ function foundCheck(issue, found, files) {
   const head = git(['rev-parse', 'HEAD']).trim();
   const sha = git(['rev-parse', `${found}^{commit}`]).trim();
   const texts = new Map(files.map((f) => [f, git(['show', `${head}:${f}`])]));
+  const reporter = readFileSync(REPORTER);
   const dirs = [];
   const fresh = () => {
     const out = mkdtempSync(join(tmpdir(), 'bug-test-found-'));
-    copyFileSync(REPORTER, join(out, 'reporter.mjs'));
+    writeFileSync(join(out, 'reporter.mjs'), reporter);
     dirs.push(out);
     return out;
   };
@@ -858,7 +912,9 @@ function foundCheck(issue, found, files) {
     }
     git(['checkout', '-q', '--detach', head]);
     clean();
-    after = installs() ? runChecks(files, fresh()) : files.map((file) => ({ file, state: 'not-loaded', why: 'main does not install' }));
+    after = installs()
+      ? runChecks(files, fresh(), { verifyCleanPass: true })
+      : files.map((file) => ({ file, state: 'not-loaded', why: 'main does not install' }));
   } finally {
     if (git(['rev-parse', 'HEAD']).trim() !== head) git(['checkout', '-q', '--force', '--detach', head]);
     for (const d of dirs) rmSync(d, { recursive: true, force: true });

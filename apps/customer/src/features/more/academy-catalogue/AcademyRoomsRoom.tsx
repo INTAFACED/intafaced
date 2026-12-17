@@ -1,4 +1,3 @@
-// volt-room: /academy/rooms
 import { t as copyText } from '../copy';
 import { AcademyCourseMessagesLink } from '../AcademyCourseMessages';
 import { AcademyDiscussionCourses } from '../AcademyDiscussion';

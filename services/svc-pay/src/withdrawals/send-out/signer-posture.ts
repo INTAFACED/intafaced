@@ -1,8 +1,8 @@
 import { RAIL_POSTURE_ENFORCED_ENVS } from '../../rails/posture.js';
 
-export const PAY_TEST_WITHDRAW_SIGNER_NETWORKS_ENV = 'PAY_TEST_WITHDRAW_SIGNER_NETWORKS';
+const PAY_TEST_WITHDRAW_SIGNER_NETWORKS_ENV = 'PAY_TEST_WITHDRAW_SIGNER_NETWORKS';
 
-export const SIGNED_SEND_RAIL = 'crypto-native';
+const SIGNED_SEND_RAIL = 'crypto-native';
 
 const TEST_SIGNER_ENVS: readonly string[] = ['dev', 'test'];
 

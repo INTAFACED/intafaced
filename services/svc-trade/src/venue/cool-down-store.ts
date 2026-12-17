@@ -21,7 +21,6 @@ export interface CoolDownRecord extends CoolDownKey {
   readonly updatedAt: Date;
 }
 
-/** An opening order placed inside the person's cool-down set to warn, with the losing close that started it. */
 export interface CoolDownWarnedOrder {
   readonly venueClientOrderId: string;
   readonly minutes: number;
@@ -35,29 +34,6 @@ export interface CoolDownStore {
   update(key: CoolDownKey, fn: (current: CoolDownRecord | null) => CoolDownRecord): Promise<CoolDownRecord>;
   noteWarned(key: CoolDownKey, orders: readonly CoolDownWarnedOrder[]): Promise<void>;
   warned(key: CoolDownKey): Promise<readonly CoolDownWarnedOrder[]>;
-}
-
-const id = (k: CoolDownKey) => `${k.userId}\n${k.venueId}\n${k.owner}`;
-
-export class InMemoryCoolDownStore implements CoolDownStore {
-  readonly rows = new Map<string, CoolDownRecord>();
-  readonly warnings = new Map<string, Map<string, CoolDownWarnedOrder>>();
-  async get(key: CoolDownKey) {
-    return this.rows.get(id(key)) ?? null;
-  }
-  async update(key: CoolDownKey, fn: (current: CoolDownRecord | null) => CoolDownRecord) {
-    const next = fn(this.rows.get(id(key)) ?? null);
-    this.rows.set(id(key), next);
-    return next;
-  }
-  async noteWarned(key: CoolDownKey, orders: readonly CoolDownWarnedOrder[]) {
-    let mine = this.warnings.get(id(key));
-    if (!mine) this.warnings.set(id(key), (mine = new Map()));
-    for (const o of orders) if (!mine.has(o.venueClientOrderId)) mine.set(o.venueClientOrderId, o);
-  }
-  async warned(key: CoolDownKey) {
-    return [...(this.warnings.get(id(key))?.values() ?? [])];
-  }
 }
 
 const Mode = z.enum(['advisory', 'blocking']);
@@ -170,20 +146,18 @@ export class SqlCoolDownStore implements CoolDownStore {
   }
 }
 
-/** The TEST age door's `cool-down` subject: a waiting loosening of the owner's cool-down, made `ms` older. */
+const inlineSchema1 = z.object({ pending_effective_at: z.date() }).array();
+
 export function ageCoolDown(sql: Sql) {
   return async (owner: string, ms: number) => {
-    const rows = z
-      .object({ pending_effective_at: z.date() })
-      .array()
-      .parse(
-        await sql`
+    const rows = inlineSchema1.parse(
+      await sql`
           UPDATE trade.user_venue_cool_downs
           SET pending_effective_at = pending_effective_at - make_interval(secs => ${ms / 1000}),
               updated_at = updated_at - make_interval(secs => ${ms / 1000})
           WHERE owner = ${owner.toLowerCase()} AND pending
           RETURNING pending_effective_at`,
-      );
+    );
     const row = rows[0];
     return row ? { pendingEffectiveAt: row.pending_effective_at.toISOString() } : null;
   };

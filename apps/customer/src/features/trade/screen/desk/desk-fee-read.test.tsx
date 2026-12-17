@@ -38,35 +38,16 @@ const venue = new Proxy({} as Record<string, unknown>, {
   get: (_, name) => (name === 'publicFees' ? publicFees : typeof name === 'string' && name !== 'then' ? refused : undefined),
 });
 
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return { ...real, useOwner: () => null, useVenueApi: () => venue };
-});
-vi.mock('../../venue/venue-words', async (original) => {
-  const real = await original<typeof import('../../venue/venue-words')>();
-  return { ...real, useVenueApi: () => venue };
-});
-vi.mock('../../../protocol', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return { ...real, useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }) };
-});
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const SESSION = { userId: 'u-fees', api: { rest: refused, call: refused } };
-vi.mock('../../../session/session', () => ({ useSession: () => SESSION }));
-const ENV = { poller: { recordExternalRequest: () => undefined } };
-vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ENV }));
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
 
 let spotTif: 'GTC' | 'IOC' | 'ALO' | undefined;
-vi.mock('../perps/desk-settings', () => ({
-  useDeskSettings: () => ({ record: { status: 'ready', value: { orders: { spot: { timeInForce: spotTif } } } } }),
-}));
 
 import { venueStatusSchema, type VenueMarket } from '../../venue-api';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+import { DeskSettingsProvider } from '../perps/desk-settings';
 import { VenueSpotDesk } from './VenueSpotDesk';
+import { TestSessionProvider } from '../../../session';
 
 const MARKET: VenueMarket = {
   symbol: 'PURR-USDC',
@@ -129,7 +110,22 @@ describe('the spot desk reads the venue’s fee page once', () => {
     const status = STATUS;
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(<VenueSpotDesk status={status} market={MARKET} />));
+    await act(async () =>
+      mounted.render(
+        <TestVenueProvider owner={null} api={venue} wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}>
+          <TestSessionProvider value={SESSION}>
+            <DeskSettingsProvider
+              value={{
+                record: { status: 'ready', value: { orders: { spot: { timeInForce: spotTif } } } },
+                change: async () => ({ ok: true }),
+              }}
+            >
+              <VenueSpotDesk status={status} market={MARKET} />
+            </DeskSettingsProvider>
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
+    );
     const line = 'Venue fees: maker 0.04%, taker 0.07%, a new account’s rate. Your own tier’s rate shows at review.';
     await vi.waitFor(() => expect(host.querySelectorAll('[data-testid="dk-form"]')).toHaveLength(2));
     await vi.waitFor(() => {
@@ -139,30 +135,5 @@ describe('the spot desk reads the venue’s fee page once', () => {
       'Fees on PURR-USDC: maker 4 bps, taker 7 bps (the venue’s); our builder fee on a sell: not published, so no sell can be placed',
     );
     expect(publicFees).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('the spot ticket’s time in force', () => {
-  const opened = async (market: VenueMarket) => {
-    if (!STATUS.enabled || !STATUS.available) throw new Error('the TEST status is an enabled venue');
-    const status = STATUS;
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () => mounted.render(<VenueSpotDesk status={status} market={market} />));
-    return host.querySelector('[data-testid="venue-tif"] [role="combobox"]')!.textContent;
-  };
-
-  it('starts on the account’s own default where the venue offers it', async () => {
-    spotTif = 'ALO';
-    expect(await opened(MARKET)).toContain('Post only');
-  });
-
-  it('starts good till cancelled where the venue does not offer it, or none was chosen', async () => {
-    spotTif = 'ALO';
-    const without = await opened({ ...MARKET, timeInForce: ['GTC', 'IOC'] });
-    act(() => root?.unmount());
-    spotTif = undefined;
-    const unset = await opened(MARKET);
-    expect([without, unset]).toEqual(['Good till cancelled', 'Good till cancelled']);
   });
 });

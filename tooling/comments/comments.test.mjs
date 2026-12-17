@@ -32,7 +32,6 @@ test('the keep-list: directives, suppressions, licences, links and outside const
     'directive',
     null,
   ]);
-  // A run of line comments is one comment: a doctest keeps its body, a kept line keeps its sentence.
   const doc = [
     '/// A count is not money:',
     '///',
@@ -99,4 +98,5 @@ test('every path on the command line is cut, the first one too, with or without 
   assert.deepEqual(pathsOf(['a.mjs', 'b.mjs']), ['a.mjs', 'b.mjs']);
   assert.deepEqual(pathsOf(['a.mjs', '--write', '--family', 'js,rust', 'b.rs']), ['a.mjs', 'b.rs']);
   assert.deepEqual(pathsOf(['--list', 'out.jsonl', 'a.mjs', '--family', 'js']), ['a.mjs']);
+  assert.throws(() => pathsOf(['--write', '--list', 'out.jsonl']), /name the paths/);
 });

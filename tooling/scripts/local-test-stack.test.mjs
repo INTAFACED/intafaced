@@ -886,7 +886,6 @@ console.log('local-test-stack: 6 refusal checks passed');
   console.log('local-test-stack: matching ledger hold wiring check passed');
 }
 
-// stack starts or is listed as intentionally absent with a reason. `plan` changes nothing.
 const repo = resolve(here, '..', '..');
 const planHome = mkdtempSync(join(tmpdir(), 'local-test-stack-plan-'));
 try {
@@ -1634,23 +1633,23 @@ console.log('local-test-stack: customer folder override checks passed');
 
 {
   const { bannerSiteDecision } = await import('./local-test-stack.mjs');
-  const { BANNER_TEXT } = await import('../../apps/customer/deployment/test-banner.mjs');
-  const page = (banner) => `<html><body><div>${banner}</div></body></html>`;
-  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_TEXT) }), 'ready');
+  const { BANNER_HTML } = await import('../../apps/customer/deployment/test-banner.mjs');
+  const page = (banner) => `<html><body>${banner}</body></html>`;
+  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_HTML) }), 'ready');
   assert.equal(
     bannerSiteDecision({ owned: true, status: 200, text: page('LOCAL TEST STACK — TEST PRICES · TEST FUNDS · not real money') }),
     'restart',
     'a page with an older banner restarts its process',
   );
-  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_TEXT) }, 'A NEWER BANNER'), 'restart');
+  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_HTML) }, 'A NEWER BANNER'), 'restart');
   assert.equal(bannerSiteDecision({ owned: true, status: 0, text: '' }), 'start');
-  assert.equal(bannerSiteDecision({ owned: false, status: 200, text: page(BANNER_TEXT) }), 'start');
+  assert.equal(bannerSiteDecision({ owned: false, status: 200, text: page(BANNER_HTML) }), 'start');
   const { bannerSiteReady, startCustomer, startInvitation, startApex } = await import('./local-test-stack.mjs');
   const { STACK_PORTS } = await import('./local-test-facts.mjs');
   const rec = { pid: 4242 };
   for (const [banner, kept] of [
     ['LOCAL TEST STACK — TEST PRICES · TEST FUNDS · not real money', false],
-    [BANNER_TEXT, true],
+    [BANNER_HTML, true],
   ]) {
     const stops = [];
     const answer = await bannerSiteReady('apex', rec, 'http://apex.test/', STACK_PORTS.apex, {
@@ -2267,7 +2266,7 @@ console.log('local-test-stack: customer folder override checks passed');
 }
 
 {
-  const { settledHealth } = await import('./local-test-stack.mjs');
+  const { settledHealth, natsHealthRow } = await import('./local-test-stack.mjs');
   const clock = () => {
     let t = 0;
     return { now: () => t, pause: async (ms) => void (t += ms) };
@@ -2299,6 +2298,22 @@ console.log('local-test-stack: customer folder override checks passed');
     source,
     /settledHealth\(\(\) => httpGet\(`\$\{urlOf\(n\)\}\/health`, 2500\), \{ alive: \(\) => ownedAlive\(procs\[n\]\) \}\)/,
     'the table reads each service through it',
+  );
+  c = clock();
+  r = reads(0, 0, 200);
+  const natsRead = () => settledHealth(r.read, { alive: () => true, ...c });
+  assert.equal(
+    (await natsHealthRow({ procs: { nats: { pid: 9 } }, read: natsRead }))[3],
+    'ok',
+    'a running nats that answers late is ok (#15199: one slow read refused a beta main)',
+  );
+  r = reads(0);
+  const goneRead = () => settledHealth(r.read, { alive: () => false, ...clock() });
+  assert.equal((await natsHealthRow({ procs: {}, read: goneRead }))[3], 'DOWN', 'a gone nats is DOWN');
+  assert.match(
+    source,
+    /settledHealth\(\(\) => httpGet\(`http:\/\/\$\{HOST\}:\$\{PORTS\.natsMonitor\}\/healthz`, 2000\), \{ alive: \(\) => ownedAlive\(procs\.nats\) \}\)/,
+    'the table reads nats through it',
   );
   console.log('local-test-stack: the health table waits for a running service that answers late, never for a gone one');
 }
@@ -2624,19 +2639,18 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/confirm-email') return at('features/public/ConfirmEmail.tsx');
     if (routePath === '/login') return at('features/public/AuthForm.tsx');
     if (routePath === '/findPwd' || routePath === '/completePasswordReset') return at('features/public/PasswordRecovery.tsx');
-    if (routePath === '/help' || routePath === '/helpdetail') return at('features/public/PublicHelp.tsx');
+    if (routePath === '/help') return at('features/public/help/HelpHome.tsx');
+    if (routePath === '/helpdetail') return at('features/public/PublicHelp.tsx');
     if (routePath === '/help/official-channels') return at('features/public/help/OfficialChannelsRoom.tsx');
     if (routePath === '/help/mule-policy') return at('features/public/help/MulePolicyRoom.tsx');
     if (routePath === '/developers' || routePath.startsWith('/developers/')) return at('features/developers/DevelopersRoutes.tsx');
-    if (routePath === '/status') return at('features/public/status-room/StatusRoom.tsx');
-    if (routePath === '/notice') return at('features/public/notices/NoticeRoom.tsx');
+    if (routePath === '/status' || routePath === '/notice') return at('features/public/status-room/StatusRoom.tsx');
     if (routePath === '/fees') return at('features/public/FeesPage.tsx');
     if (routePath === '/fees/my-tier') return at('features/public/MyTierPage.tsx');
     if (routePath === '/support/guest/request') return at('features/more/guest-request/GuestRequestRoom.tsx');
     if (routePath === '/support/guest/verify') return at('features/more/GuestVerify.tsx');
     if (routePath === '/support' || routePath.startsWith('/support/')) return at('features/more/Support.tsx');
     if (routePath === '/uc/account') return at('features/account/Account.tsx');
-    if (routePath === '/account/investing') return at('features/account/overview/AccountOverview.tsx');
     if (routePath === '/uc/safe') return at('features/account/Security.tsx');
     if (routePath === '/uc/safe/api-keys') return at('features/account/ApiKeys.tsx');
     if (routePath === '/uc/safe/api-keys/new') return at('features/account/ApiKeyCreate.tsx');
@@ -2651,7 +2665,6 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/wallet/embedded') return at('features/protocol/embedded-wallet/EmbeddedWalletRoom.tsx');
     if (routePath === '/wallet/send') return at('features/protocol/wallet/SendRoom.tsx');
     if (routePath === '/wallet/venue') return at('features/protocol/venue-wallet/VenueWalletRoom.tsx');
-    if (routePath === '/uc/assets') return at('features/money/SupportedAssets.tsx');
     if (routePath === '/bank/spaces') return at('features/money/spaces/SpacesRoom.tsx');
     if (routePath === '/bank/cards') return at('features/money/cards-room/CardsRoom.tsx');
     if (routePath === '/bank/ramps/new') return at('features/money/add-money/AddMoneyRoom.tsx');

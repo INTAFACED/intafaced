@@ -6,7 +6,8 @@ import { roomCopy } from './copy';
 import { Badge, EmptyState, KeyValue, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { RefusalNote } from './parts';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 const MISSION_TITLE = {
   apply: 'Apply to lead',
@@ -74,6 +75,7 @@ export function LeadAccount({ api }: { api: RoomApi }) {
 }
 
 function LeadTrades({ api }: { api: RoomApi }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const trades = useLive((signal) => api.leadTrades(signal), 'copy-lead-trades', 10_000);
   const copiers = useLive((signal) => api.leadCopiers(signal), 'copy-lead-copiers', 15_000);
@@ -94,12 +96,12 @@ function LeadTrades({ api }: { api: RoomApi }) {
     { id: 'amount', header: t('Amount'), numeric: true, value: (r) => r.amount, cell: (r) => displayAmount(r.amount) },
     { id: 'filled', header: t('Filled'), numeric: true, value: (r) => r.filled, cell: (r) => displayAmount(r.filled) },
     { id: 'status', header: t('Status'), value: (r) => r.status },
-    { id: 'at', header: t('Time'), value: (r) => localeDateTime(new Date(r.at)) },
+    { id: 'at', header: t('Time'), value: (r) => stamp(r.at, timeZone) },
   ];
   const copierColumns: TableColumn<LeadCopier>[] = [
     { id: 'follow', header: t('Copier'), value: (r) => `Copy ${r.followRef}` },
     { id: 'status', header: t('Status'), value: (r) => copierStatus(r.status) },
-    { id: 'since', header: t('Since'), value: (r) => localeDateTime(new Date(r.since)) },
+    { id: 'since', header: t('Since'), value: (r) => stamp(r.since, timeZone) },
   ];
   const copierStatus = (s: LeadCopier['status']) =>
     s === 'Active'

@@ -67,7 +67,7 @@ export interface WithdrawAdvanceReport {
   readonly nextCursor: WithdrawAdvanceCursor | null;
 }
 
-export async function runWithdrawAdvancePass(
+async function runWithdrawAdvancePass(
   sql: Sql,
   money: Pick<UserMoneyService, 'advanceWithdrawal'>,
   input: { batchLimit: number; after?: WithdrawAdvanceCursor | null; heldForMs?: number },

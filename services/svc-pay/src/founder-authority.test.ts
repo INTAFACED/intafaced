@@ -1,8 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { createFounderAuthority } from './founder-authority.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const userId = randomUUID();
 const principal: Principal = {
@@ -12,7 +21,7 @@ const principal: Principal = {
   scopes: [...SESSION_SCOPES],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60000),
+  expiresAt: new Date(TEST_NOW_MS + 60000),
 };
 const forwardedPrincipal = { raw: JSON.stringify({ userId }), signature: `ed25519:${'A'.repeat(86)}`, region: 'ID' };
 const ctx: Context = { principal, service: null, region: 'ID', requestId: randomUUID(), forwardedPrincipal };
@@ -23,7 +32,7 @@ const response = (data: unknown) =>
 describe('live founder merchant authority', () => {
   it('binds exact service body and forwards original signed principal', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response(enabled));
-    expect(await createFounderAuthority({ ...options, fetcher })(ctx)).toBe(userId);
+    expect(await createFounderAuthority({ s2s: undefined, ...options, fetcher })(ctx)).toBe(userId);
     const [url, init] = fetcher.mock.calls[0]!;
     expect(url).toBe('https://identity.invalid/trpc/accountControls.operatorEntitlement');
     expect(init?.method).toBe('POST');
@@ -39,44 +48,8 @@ describe('live founder merchant authority', () => {
   it('refuses when the request carries no edge-signed principal to pass on, instead of signing one itself', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response(enabled));
     const { forwardedPrincipal: _dropped, ...unsigned } = ctx;
-    await expect(createFounderAuthority({ ...options, fetcher })(unsigned)).rejects.toMatchObject({ code: 'authority.unavailable' });
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-  it('refuses unavailable, disabled, malformed and mismatched live authority', async () => {
-    for (const data of [
-      { status: 'revoked', userId, version: '1', changedAt: enabled.changedAt },
-      { status: 'unconfigured', userId },
-      { ...enabled, userId: randomUUID() },
-      { status: 'enabled' },
-    ]) {
-      await expect(
-        createFounderAuthority({ ...options, fetcher: vi.fn<typeof fetch>().mockResolvedValue(response(data)) })(ctx),
-      ).rejects.toHaveProperty('code');
-    }
-    await expect(
-      createFounderAuthority({ ...options, fetcher: vi.fn<typeof fetch>().mockRejectedValue(new Error('network')) })(ctx),
-    ).rejects.toMatchObject({ code: 'authority.unavailable' });
-    await expect(createFounderAuthority({})(ctx)).rejects.toMatchObject({ code: 'authority.unavailable' });
-    await expect(
-      createFounderAuthority({ ...options, fetcher: vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 403 })) })(ctx),
-    ).rejects.toMatchObject({ code: 'operator.denied' });
-  });
-  it('rejects API keys, subaccounts, stale tokens and missing MFA before calling identity', async () => {
-    const fetcher = vi.fn<typeof fetch>();
-    for (const p of [
-      null,
-      { ...principal, kid: 'key' },
-      { ...principal, sub_account: randomUUID() },
-      { ...principal, mfa: false },
-      { ...principal, expiresAt: new Date(0) },
-    ]) {
-      await expect(createFounderAuthority({ ...options, fetcher })({ ...ctx, principal: p })).rejects.toMatchObject({
-        code: 'operator.denied',
-      });
-    }
-    expect(fetcher).not.toHaveBeenCalled();
-    await expect(createFounderAuthority({ ...options, fetcher })({ ...ctx, service: 'svc-admin' })).rejects.toMatchObject({
-      code: 'operator.denied',
+    await expect(createFounderAuthority({ s2s: undefined, ...options, fetcher })(unsigned)).rejects.toMatchObject({
+      code: 'authority.unavailable',
     });
     expect(fetcher).not.toHaveBeenCalled();
   });

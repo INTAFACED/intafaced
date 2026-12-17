@@ -1,12 +1,25 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { amountText, scaled, typeKey, type PadKey } from '../amount.js';
 import { ChipGroup } from './chip-group.js';
+import { Seg } from './controls.js';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
 import { Row, Rows } from './row.js';
-import { Tag } from './status-word.js';
 
-/** A sheet over the screen: from the foot on a phone, centred on a laptop. Its key is the lime one. */
+let sheetsOpen = 0;
+
+function useSheetMarkOnRoot() {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    sheetsOpen += 1;
+    root.dataset.appSheet = 'open';
+    return () => {
+      sheetsOpen -= 1;
+      if (sheetsOpen === 0) delete root.dataset.appSheet;
+    };
+  }, []);
+}
+
 export function Sheet({
   title,
   onClose,
@@ -14,6 +27,9 @@ export function Sheet({
   children,
   foot,
   test = true,
+  wide = false,
+  testId,
+  closeLabel = 'Close',
 }: {
   title: string;
   onClose: () => void;
@@ -21,19 +37,30 @@ export function Sheet({
   children: ReactNode;
   foot?: ReactNode;
   test?: boolean;
+  wide?: boolean;
+  testId?: string;
+  closeLabel?: string;
 }) {
   const head = useId();
+  useSheetMarkOnRoot();
+  useEscapeCloses(onClose);
   return (
     <>
-      <div className="app-veil" aria-hidden="true" onClick={onClose} />
-      <section className="app-sheet" role="dialog" aria-modal="true" aria-labelledby={head}>
+      <div className="app-veil" data-layer="sheet" aria-hidden="true" onClick={onClose} />
+      <section
+        className={wide ? 'app-sheet app-sheet--wide' : 'app-sheet'}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={head}
+        data-testid={testId}
+        data-test-mode={test ? 'true' : undefined}
+      >
         <div className="app-sheet__grab" aria-hidden="true" />
         <div className="app-sheet__head">
           <h2 className="app-head" id={head}>
             {title}
           </h2>
-          {test && <Tag test>TEST</Tag>}
-          <button type="button" className="app-iconkey" aria-label="Close" onClick={onClose}>
+          <button type="button" className="app-iconkey" aria-label={closeLabel} onClick={onClose}>
             <Icon name="close" />
           </button>
         </div>
@@ -45,44 +72,71 @@ export function Sheet({
   );
 }
 
-export type Place = { name: string; sub: string; icon: IconName; available?: string };
+const openSheetsOldestFirst: { current: () => void }[] = [];
+
+function useEscapeCloses(onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const mine = close;
+    openSheetsOldestFirst.push(mine);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || openSheetsOldestFirst.at(-1) !== mine) return;
+      event.preventDefault();
+      mine.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      openSheetsOldestFirst.splice(openSheetsOldestFirst.indexOf(mine), 1);
+    };
+  }, []);
+}
+
+export type Place = { name: string; sub: string; icon: IconName; available?: string; masked?: boolean };
 export type Line = { label: string; value: ReactNode };
+
+const shown = (p: Place, d: number) => (p.available === undefined ? undefined : p.masked ? '••••' : amountText(p.available, d));
 
 const PAD: readonly PadKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
 
-/** A route box: From and To, then the lines of the move, each 40 high. */
 export function RouteBox({
   from,
   to,
   lines,
   currency,
   decimals,
+  onFrom,
+  onTo,
 }: {
   from: Place;
   to: Place;
   lines: readonly Line[];
   currency: string;
   decimals: number;
+  onFrom?: () => void;
+  onTo?: () => void;
 }) {
   return (
     <div className="app-box">
       <div className="app-route">
         <Rows label="Route">
-          {[['From', from] as const, ['To', to] as const].map(([k, p]) => (
+          {[['From', from, onFrom] as const, ['To', to, onTo] as const].map(([k, p, pick]) => (
             <li key={k}>
               <Row
+                onPress={pick}
+                chevron={pick !== undefined}
                 lead={<Icon name={p.icon} small />}
                 name={p.name}
                 sub={k}
-                value={p.available === undefined ? undefined : `${amountText(p.available, decimals)} ${currency}`}
-                note={p.available === undefined ? p.sub : 'available'}
-                size="one"
+                value={shown(p, decimals)}
+                note={p.available === undefined ? p.sub : currency}
               />
             </li>
           ))}
         </Rows>
       </div>
-      <Lines lines={lines} />
+      {lines.length > 0 && <Lines lines={lines} />}
     </div>
   );
 }
@@ -100,13 +154,100 @@ export function Lines({ lines }: { lines: readonly Line[] }) {
   );
 }
 
+function useTypedKeys(press: (key: PadKey) => void) {
+  const latest = useRef(press);
+  latest.current = press;
+  useEffect(() => {
+    const typedKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
+      const pressed = event.key === 'Backspace' ? 'back' : event.key === ',' ? '.' : event.key;
+      const key = PAD.find((k) => k === pressed);
+      if (key === undefined) return;
+      event.preventDefault();
+      latest.current(key);
+    };
+    window.addEventListener('keydown', typedKey);
+    return () => window.removeEventListener('keydown', typedKey);
+  }, []);
+}
+
 export type MoveKind<Id extends string> = { id: Id; label: string };
 
-/**
- * Move money: one sheet, four kinds of move as a segmented control, the amount typed at 56 on a keypad, the route
- * and its lines, and the one full-width lime key that names the move and amount. A move of 0, or more than is there,
- * shows no key. Pressing it hands the move to `onGo`; this part moves no money.
- */
+export function moveCanGo(typed: string, from: Place, decimals = 2): boolean {
+  const amount = typed.endsWith('.') ? typed.slice(0, -1) : typed;
+  const units = scaled(amount, decimals);
+  const over = from.available !== undefined && units > scaled(from.available, decimals);
+  return units > 0n && !over;
+}
+
+export function MoveMoneyForm({
+  typed,
+  onType,
+  quick,
+  from,
+  to,
+  lines,
+  currency,
+  decimals = 2,
+  onFrom,
+  onTo,
+  note,
+  extra,
+}: {
+  typed: string;
+  onType: (next: string) => void;
+  quick?: readonly string[];
+  from: Place;
+  to: Place;
+  lines: readonly Line[];
+  currency: string;
+  decimals?: number;
+  onFrom?: () => void;
+  onTo?: () => void;
+  note?: (available: string, over: boolean) => string;
+  extra?: ReactNode;
+}) {
+  const amount = typed.endsWith('.') ? typed.slice(0, -1) : typed;
+  const units = scaled(amount, decimals);
+  const over = from.available !== undefined && units > scaled(from.available, decimals);
+  useTypedKeys((key) => onType(typeKey(typed, key, decimals)));
+  return (
+    <>
+      <div className="app-entry" data-over={over || undefined}>
+        <div className="app-entry__amount app-num" aria-label="Amount" aria-live="polite">
+          <span data-typed="">{typed}</span>
+          <span className="app-entry__caret app-only-laptop" aria-hidden="true" />
+          <span className="app-entry__cur">{currency}</span>
+        </div>
+        {from.available !== undefined && (
+          <span className="app-entry__note">
+            {note ? note(shown(from, decimals) ?? '', over) : `${shown(from, decimals)} ${currency} available`}
+          </span>
+        )}
+        {quick && quick.length > 0 && (
+          <ChipGroup
+            quick
+            label="Quick amounts"
+            options={quick.map((q) => ({ id: q, label: q }))}
+            chosen={null}
+            onChoose={(q) => onType(q)}
+          />
+        )}
+      </div>
+      <RouteBox from={from} to={to} lines={lines} currency={currency} decimals={decimals} onFrom={onFrom} onTo={onTo} />
+      {extra}
+      <div className="app-pad" role="group" aria-label="Keypad">
+        {PAD.map((k) => (
+          <button key={k} type="button" aria-label={k === 'back' ? 'Delete' : k} onClick={() => onType(typeKey(typed, k, decimals))}>
+            {k === 'back' ? '⌫' : k}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function MoveMoney<Id extends string>({
   kinds,
   kind,
@@ -122,6 +263,10 @@ export function MoveMoney<Id extends string>({
   goLabel,
   onGo,
   onClose,
+  onFrom,
+  onTo,
+  note,
+  extra,
 }: {
   kinds: readonly MoveKind<Id>[];
   kind: Id;
@@ -137,23 +282,17 @@ export function MoveMoney<Id extends string>({
   goLabel: string;
   onGo: () => void;
   onClose: () => void;
+  onFrom?: () => void;
+  onTo?: () => void;
+  note?: (available: string, over: boolean) => string;
+  extra?: ReactNode;
 }) {
-  const amount = typed.endsWith('.') ? typed.slice(0, -1) : typed;
-  const units = scaled(amount, decimals);
-  const canGo = units > 0n && (from.available === undefined || units <= scaled(from.available, decimals));
+  const canGo = moveCanGo(typed, from, decimals);
   return (
     <Sheet
       title="Move money"
       onClose={onClose}
-      tabs={
-        <div className="app-seg" role="tablist" aria-label="Kind of move">
-          {kinds.map((k) => (
-            <button key={k.id} type="button" role="tab" aria-selected={k.id === kind} onClick={() => onKind(k.id)}>
-              {k.label}
-            </button>
-          ))}
-        </div>
-      }
+      tabs={<Seg options={kinds} chosen={kind} onChoose={onKind} label="Kind of move" />}
       foot={
         canGo ? (
           <Key variant="lime" wide="money-last-step" onClick={onGo}>
@@ -162,42 +301,24 @@ export function MoveMoney<Id extends string>({
         ) : undefined
       }
     >
-      <div className="app-entry">
-        <div className="app-entry__amount app-num" aria-label="Amount" aria-live="polite">
-          <span data-typed="">{typed}</span>
-          <span className="app-entry__cur">{currency}</span>
-        </div>
-        {from.available !== undefined && (
-          <span className="app-entry__note">
-            {amountText(from.available, decimals)} {currency} available
-          </span>
-        )}
-      </div>
-      {quick && quick.length > 0 && (
-        <ChipGroup
-          quick
-          label="Quick amounts"
-          options={quick.map((q) => ({ id: q, label: q }))}
-          chosen={null}
-          onChoose={(q) => onType(q)}
-        />
-      )}
-      <RouteBox from={from} to={to} lines={lines} currency={currency} decimals={decimals} />
-      <div className="app-pad" role="group" aria-label="Keypad">
-        {PAD.map((k) => (
-          <button key={k} type="button" aria-label={k === 'back' ? 'Delete' : k} onClick={() => onType(typeKey(typed, k, decimals))}>
-            {k === 'back' ? '⌫' : k}
-          </button>
-        ))}
-      </div>
+      <MoveMoneyForm
+        typed={typed}
+        onType={onType}
+        quick={quick}
+        from={from}
+        to={to}
+        lines={lines}
+        currency={currency}
+        decimals={decimals}
+        onFrom={onFrom}
+        onTo={onTo}
+        note={note}
+        extra={extra}
+      />
     </Sheet>
   );
 }
 
-/**
- * Every move ends on a receipt: what happened, its status and time, lines at 40, and one key back: grey and
- * full width, since nothing is left to press.
- */
 export function Receipt({
   title,
   status,
@@ -205,6 +326,8 @@ export function Receipt({
   backLabel,
   onBack,
   onClose,
+  hero,
+  after,
 }: {
   title: string;
   status: ReactNode;
@@ -212,6 +335,8 @@ export function Receipt({
   backLabel: string;
   onBack: () => void;
   onClose: () => void;
+  hero?: ReactNode;
+  after?: ReactNode;
 }) {
   return (
     <Sheet
@@ -228,11 +353,13 @@ export function Receipt({
           <Icon name="check" />
         </span>
         <h3 className="app-title">{title}</h3>
+        {hero}
         {status}
       </div>
       <div className="app-box">
         <Lines lines={lines} />
       </div>
+      {after}
     </Sheet>
   );
 }

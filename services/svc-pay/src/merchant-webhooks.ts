@@ -20,6 +20,7 @@ import {
   type WebhookResolver,
 } from './webhook-url-guard.js';
 import { MERCHANT_WEBHOOK_EVENT_TYPES } from '@intafaced/contracts/pay-merchant-ops-procedures';
+import type { TaggedSql } from './tagged-sql.js';
 
 export type MerchantWebhookEventType = (typeof MERCHANT_WEBHOOK_EVENT_TYPES)[number];
 
@@ -136,14 +137,14 @@ export const WEBHOOK_CLAIM_LEASE_MS = 60_000;
 
 const WEBHOOK_GONE_REASON = 'receiver_gone';
 
-export function eventIdFor(type: MerchantWebhookEventType, payment: PaymentView): string {
+function eventIdFor(type: MerchantWebhookEventType, payment: PaymentView): string {
   if (type === 'payment.refunded') {
     return `${type}:${payment.id}:${formatAmount(payment.refundedAmount)}`;
   }
   return `${type}:${payment.id}`;
 }
 
-export function paymentStateBody(payment: PaymentView): Record<string, unknown> {
+function paymentStateBody(payment: PaymentView): Record<string, unknown> {
   return {
     id: payment.id,
     merchantId: payment.merchantId,
@@ -457,10 +458,7 @@ function publicDelivery(d: MemDelivery): MerchantWebhookDelivery {
   return { ...rest };
 }
 
-export type WebhookSql = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (strings: TemplateStringsArray, ...values: any[]): Promise<readonly any[]>;
-};
+export type WebhookSql = TaggedSql;
 
 export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
   constructor(private readonly sql: WebhookSql) {}

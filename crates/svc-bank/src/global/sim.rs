@@ -10,7 +10,7 @@ use super::ports::{
     BicHit, Corridor, FxQuote, GlobalPorts, Live, Payout, PayoutAnswer, PayoutLookup,
     SWIFT_CHARGES, StandInPayout, TravelRuleDecision,
 };
-use super::rules::{compact_upper, is_decimal};
+use super::rules::{compact_upper, is_decimal, trimmed};
 
 pub const GLOBAL_SIM_RAIL: &str = "global-sim";
 
@@ -59,10 +59,6 @@ fn string(v: &Json) -> Option<&str> {
     }
 }
 
-fn units(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-
 fn caps(s: &str, lo: usize, hi: usize, digits: bool) -> bool {
     (lo..=hi).contains(&s.len())
         && s.bytes()
@@ -75,11 +71,6 @@ fn test_label(s: &str) -> bool {
             .next()
             .is_none_or(|b| !(b.is_ascii_alphanumeric() || b == b'_'))
     })
-}
-
-fn trimmed(v: &Json, min: usize, max: usize) -> Option<String> {
-    let t = js_trim(string(v)?);
-    (units(t) >= min && units(t) <= max).then(|| t.to_owned())
 }
 
 fn int(v: &Json, min: f64, max: f64) -> Option<i64> {

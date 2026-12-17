@@ -1,4 +1,3 @@
-// volt-room: /launch/requirements
 import { Tag, Text } from '@intafaced/ui/lit';
 import { ReadingTemplate, Tabs } from '@intafaced/ui/lit/templates';
 import { launchCopy } from '../launch-copy';

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
-import { BUDGET_TITLE, ghResetWait, waitLine } from './api-budget.mjs';
+import { ghResetWait, pause, runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { BETA_SCREENS } from '../scripts/journey-screens.mjs';
 
@@ -532,8 +532,8 @@ export function judgeOwn({
     : [];
   const headAdded = new Set(headAddedEntries.map((e) => e.step));
   const none = { states: {}, files: {}, tests: {} };
-  const byMoney = new Map();
-  const asMoney = judge({
+  const byBaseline = new Map();
+  const asBaseline = judge({
     newest: { ...none, states: Object.fromEntries([...failing].map((k) => [k, 'failed'])) },
     named: none,
     baseline,
@@ -542,13 +542,14 @@ export function judgeOwn({
     headMoney,
     headBaseline: headMoney ? (headBaseline ?? baseline) : null,
   });
-  for (const r of asMoney.red) if (r.money || r.mismatch || moneyAt(r.step)) byMoney.set(r.step, r);
+  for (const r of asBaseline.red) if (baseline != null || r.money || r.mismatch || moneyAt(r.step)) byBaseline.set(r.step, r);
   for (const step of [...failing].sort(byStep)) {
-    const m = byMoney.get(step);
+    const m = byBaseline.get(step);
     const mark = m?.mismatch ? { mismatch: true } : {};
+    const mMoney = Boolean(m && (m.money || m.mismatch || moneyAt(step)));
     if (steps.has(step) && !(headAdded.has(step) && !m))
-      no(step, `proven on main, failing in this run${m ? `; ${m.why}` : ''}`, moneyAt(step) || Boolean(m), mark);
-    else if (m) no(step, m.why, true, mark);
+      no(step, `proven on main, failing in this run${mMoney ? `; ${m.why}` : ''}`, moneyAt(step) || mMoney, mark);
+    else if (m) no(step, m.why, mMoney, mark);
   }
   for (const e of headAddedEntries) {
     const s = states[e.step];
@@ -579,7 +580,7 @@ export function judgeOwn({
     red,
     setAside: [],
     flaky: [],
-    moneyByHead: asMoney.moneyByHead,
+    moneyByHead: asBaseline.moneyByHead,
     retired,
     offBeta: hiddenRed,
   };
@@ -759,24 +760,7 @@ const arg = (name) => {
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
-const ghApi = (path) =>
-  budgetRetry(() => {
-    countCall();
-    return JSON.parse(
-      execFileSync('gh', ['api', '-H', 'Accept: application/vnd.github+json', path], { encoding: 'utf8', maxBuffer: 64 * 2 ** 20 }),
-    );
-  });
-export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = console.log } = {}) {
-  try {
-    return call();
-  } catch (e) {
-    const w = waitFor(`${e?.stderr ?? ''}\n${e?.message ?? ''}`);
-    if (!w) throw e;
-    log(`::notice title=${BUDGET_TITLE}::${waitLine(w.ms, w.reset)}`);
-    wait(w.ms);
-    return call();
-  }
-}
+const ghApi = (path) => JSON.parse(runGh(['api', '-H', 'Accept: application/vnd.github+json', path]));
 /**
  * External: Every item of a GitHub list, pages of 100. `most`: the most items GitHub serves for this list. Once that many are read,
  * the next page is empty by GitHub's own rule, so it is not asked for (intafaced#13394).
@@ -813,18 +797,11 @@ export function lastLine(stderr) {
       .pop() ?? ''
   );
 }
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 export function ghDownload(args, { run = execFileSync, wait = pause, tries = 3, pauses = [5_000, 15_000], waitFor = ghResetWait } = {}) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return budgetRetry(
-        () => {
-          countCall();
-          countCall();
-          return run('gh', args, { stdio: ['ignore', 'ignore', 'pipe'] });
-        },
-        { wait, waitFor },
-      );
+      countCall();
+      return runGh(args, { exec: run, retry: { wait, waitFor }, stdio: ['ignore', 'ignore', 'pipe'] });
     } catch (e) {
       if (missingArtifact(e.stderr) || refusedDownload(e.stderr) || attempt >= tries) {
         const said = lastLine(e.stderr);
@@ -1189,7 +1166,7 @@ function main() {
     own ? "### Verdict on this run's own report, against the proven list" : '### Verdict against the list of steps not built yet',
     '',
     own
-      ? `Off main, so judged on this run alone (project-state #4385): red only for a step in \`${PROVEN_PATH}\` that fails, is skipped or is missing here, or a money step that fails and the baseline doesn't list as unbuilt. Main's runs are not read; main's full run after the merge judges every step.${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`
+      ? `Off main, so judged on this run alone (project-state #4385, #4915): red for a step in \`${PROVEN_PATH}\` that fails, is skipped or is missing here, or any built step that fails and \`${BASELINE_PATH}\` does not excuse. Main's runs are not read; main's full run after the merge judges every step.${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`
       : `Baseline: run ${baseline.run?.number} (\`${BASELINE_PATH}\`).${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`,
     ...(skipped.length
       ? [
@@ -1209,7 +1186,7 @@ function main() {
       ? verdict.red.map((r) => `- ${r.step}${r.money ? ' (money)' : ''}: ${r.why}`)
       : [
           own
-            ? 'No proven step and no money step fails here, so this run is green.'
+            ? 'No proven step and no built step outside the baseline fails here, so this run is green.'
             : 'Every failing step is on the list by its rules, so this run is green.',
         ]),
     '',

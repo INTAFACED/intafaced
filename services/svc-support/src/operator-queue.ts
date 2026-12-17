@@ -2,7 +2,7 @@ import type { SupportTicket, SupportTicketStatus } from '@intafaced/contracts';
 import { queueTimingHonesty, type QueueTimingHonesty } from './sla-honesty.js';
 import type { ResponseDue } from './response-targets.js';
 
-export const CATEGORY_WEIGHT: Readonly<Record<string, number>> = {
+const CATEGORY_WEIGHT: Readonly<Record<string, number>> = {
   account: 40,
   trading: 30,
   deposit_withdraw: 70,
@@ -53,7 +53,7 @@ export function assertOperatorQueueLimit(limit: number | undefined): number {
   return Math.min(QUEUE_LIST_LIMIT_MAX, n);
 }
 
-export const RECOVERY_LINK_WEIGHT = 80;
+const RECOVERY_LINK_WEIGHT = 80;
 
 export function ticketQueueScore(ticket: SupportTicket, now: Date, recovery: ReadonlySet<string>): number {
   const createdMs = Date.parse(ticket.createdAt);

@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { authoredRefusal, type ApiResult } from '../../../../shared/api';
 import type { VenueStatus } from '../../venue-api';
 
@@ -15,20 +16,18 @@ const session = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../../session', () => ({ useSession: () => session }));
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
 vi.mock('../perps', () => ({ default: () => <div data-testid="perp-desk" /> }));
-vi.mock('./data', async (original) => {
-  const real = await original<typeof import('./data')>();
-  const loading = () => ({ status: 'loading' });
-  const mocked: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(real)) mocked[name] = typeof value === 'function' && name.startsWith('use') ? loading : value;
-  return { ...mocked, useFuturesRefresh: () => () => undefined, useRefreshRiskStops: () => () => undefined };
-});
-vi.mock('../desk/data', () => ({ useBalances: () => ({ status: 'loading' }) }));
-vi.mock('../desk/hooks', () => ({ useNow: () => 0 }));
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 
 import FuturesScreen from './index';
+import { TestSessionProvider } from '../../../session';
 
 const VENUE_UP: VenueStatus = {
   enabled: true,
@@ -46,6 +45,7 @@ let root: Root;
 const flush = () => act(async () => void (await Promise.resolve()));
 
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   vi.useFakeTimers();
   host = document.createElement('div');
   document.body.append(host);
@@ -56,6 +56,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setDefaultPoller(null);
   vi.useRealTimers();
 });
 
@@ -64,7 +65,13 @@ describe('/trade/futures while the venue status read keeps failing (#13000)', ()
     const transient: ApiResult<VenueStatus> = authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503);
     venueStatus.mockResolvedValue(transient);
 
-    act(() => root.render(<FuturesScreen path="/trade/futures" search="" params={{}} />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <FuturesScreen path="/trade/futures" search="" params={{}} />
+        </TestSessionProvider>,
+      ),
+    );
     await flush();
 
     for (let elapsed = 0; elapsed < 150_000; elapsed += 1_000) {

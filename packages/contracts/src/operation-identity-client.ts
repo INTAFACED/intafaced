@@ -1,4 +1,5 @@
-import { serviceAuthHeadersForBody } from './service-auth.js';
+import { serviceCallSigner, type ServiceAuthMode } from './service-auth-http.js';
+import type { ServiceSigner } from './service-keys.js';
 import {
   identityOperationDecisionInputSchema,
   identityOperationDecisionSchema,
@@ -42,6 +43,7 @@ export function createIdentityOperationDecisionClient(options: {
   owner: 'svc-trade' | 'svc-pay';
   identityUrl?: string;
   secret?: string;
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetcher?: typeof fetch;
 }): IdentityOperationDecisionPort {
   const unavailable: IdentityOperationDecision = { status: 'unavailable', code: 'authority.unavailable' };
@@ -51,9 +53,12 @@ export function createIdentityOperationDecisionClient(options: {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/operationAdmission.decide`;
   } catch {}
+  const secret = options.secret ?? '';
+  const keyed = options.s2s?.mode === 'keypair';
+  const sign = serviceCallSigner({ service: options.owner, audience: 'svc-identity', legacySecret: secret, s2s: options.s2s });
   return {
     async decide(raw) {
-      if (endpoint === null || !options.secret || options.secret.length < 32) return unavailable;
+      if (endpoint === null || (!keyed && secret.length < 32)) return unavailable;
       const parsed = identityOperationDecisionInputSchema.safeParse(normalizeIdentityOperationInput(raw));
       if (!parsed.success || parsed.data.intent.operation.service !== options.owner) return unavailable;
       const input = parsed.data,
@@ -76,7 +81,7 @@ export function createIdentityOperationDecisionClient(options: {
             headers: {
               'content-type': 'application/json',
               'cache-control': 'no-store',
-              ...serviceAuthHeadersForBody(options.owner, options.secret!, body),
+              ...sign(body, { method: 'POST', url: new URL(endpoint), contentType: 'application/json' }),
             },
             body,
           };

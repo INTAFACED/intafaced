@@ -27,11 +27,11 @@ Post `builderFeeEarn` once per fill on an order our door signed; both sides of o
 
 ## Events
 
-Publishes `intafaced.identity.xp.earned`. Consumes `intafaced.matching.order.filled` (`trade-fills`) and `intafaced.matching.order.cancelled` (`trade-cancels`), both idempotent. A cancel arriving before its fill refuses `trade.cancel_ahead_of_fill` and is redelivered; after `POST_IN_FLIGHT_BOUND_SECONDS` a person's cancel moves the order to `recovery_required` with its hold.
+Publishes `intafaced.identity.xp.earned`. Consumes `intafaced.matching.order.filled` (`trade-fills`) and `intafaced.matching.order.cancelled` (`trade-cancels`), both idempotent. A cancel arriving before its fill refuses `trade.cancel_ahead_of_fill` and is redelivered, and if the fill never settles the cancel is abandoned with the hold kept, never released while a fill is owed; after `POST_IN_FLIGHT_BOUND_SECONDS` a person's cancel moves the order to `recovery_required` with its hold.
 
 ## Ledger
 
-Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId>`, `trade.fill:<fillId>`, `order.release:<orderId>:0`. Reuse one `clientOrderId` per intent on retries, or a retry can double-hold. Buy hold rounds up, fills and fee discounts round down. Market buy: blank cap refuses `trade.slippage_cap_unset`, never invent 200. Fee discount is snapshotted at placement; `tierProgram` is the owner's, and unappliable rules must be `null`. `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`. Buying against the house maker refuses `trade.buyback_house_maker`.
+Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId>`, `trade.fill:<fillId>`, `order.release:<orderId>:0`. Reuse one `clientOrderId` per intent on retries, or a retry can double-hold. Buy hold rounds up, fills and fee discounts round down. Market buy: blank cap refuses `trade.slippage_cap_unset`, never invent 200. Fee discount is snapshotted at placement and refused if the perk table is unreadable; the fill path never calls identity, so a fill settles while it is down; `tierProgram` is the owner's, and unappliable rules must be `null`. `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`. Buying against the house maker refuses `trade.buyback_house_maker`. The buyback IOC buy is svc-token's only and runs on engine account `house:buyback`, distinct from `house:market-maker` so self-trade prevention does not pull the house maker's orders.
 
 ## Operations
 
@@ -42,6 +42,7 @@ Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId
 - Copy: `TRADE_COPY_FEE_SHARE_LAW` is 1000 bps (D26-P0-02); blank `TRADE_COPY_JURISDICTION_LAW` refuses, never seed region codes (D26-P0-15, 2026-08-15 ADR).
 - Founder restrictions need migration `0048_account_controls.sql`; `IDENTITY_ADMISSION_SECRET` must match identity's `IDENTITY_TRADE_ADMISSION_SECRET` and differ from every other key.
 - Standing-instruction convert stays OFF until svc-identity decides the `standing_instruction` authority.
+- Notices from a person's own accounts: the venue balance watch publishes `intafaced.trade.venue_order.filled` once per fill of their own venue order (spot or perpetual; not for fills already there at its first read), and the wallet watch publishes `intafaced.trade.wallet_arrival.confirmed` once per token transfer into the wallet that signs for their venue account. The wallet watch needs all four `TRADE_WALLET_WATCH_*` owner values (RPC URL, chain id, `ASSET:0xtoken:decimals` list, confirmations); all blank logs `trade.wallet_watch_unset` and watches nothing, some blank refuses boot. It starts at the chain head it first reads, so a transfer from before then, or while the service was down, sends no notice. It reads only; it holds no funds and posts nothing.
 - Posting freeze: 400 `posting_frozen` before the engine, 503 `trade.settlement_pending` after (read the order before resending).
 - `TRADE_LOCAL_TEST_TAPE_RETIME=on` outside `APP_ENV` `dev`/`test` stops startup.
 - A key-signed call that fails is never retried against the shared secret (`crates/svc-ledger/CALLER-BINDING.md`).

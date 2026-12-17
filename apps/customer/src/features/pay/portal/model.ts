@@ -1,11 +1,12 @@
 import { parseAmount } from '../../../shared/money';
+import { utcDay } from '../../../shared/time';
 import type { Freshness, HaltScope, HaltStatus, PaymentEvent, Series, Snapshot } from './schemas';
 
 export const STALE_AFTER_SECONDS = 300;
 
 export const DAY_MS = 86_400_000;
 
-export const utcDay = (d: Date) => d.toISOString().slice(0, 10);
+export { utcDay };
 
 export const addDays = (day: string, n: number) => utcDay(new Date(Date.parse(`${day}T00:00:00.000Z`) + n * DAY_MS));
 
@@ -72,7 +73,6 @@ export type Steps = {
   liveWaiting: boolean;
 };
 
-/** The service refuses a name over 120 characters or holding a control or invisible formatting character (not U+200D); say so before sending. Same class as the service and database. */
 const BAD_NAME = /[\p{Cc}\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066-\u2069\ufeff]/u;
 
 export const nameProblem = (value: string) => [...value.trim()].length > 120 || BAD_NAME.test(value.trim());
@@ -110,20 +110,9 @@ export const readLimit = (raw: string): number => {
   return (LIST_LIMITS as readonly number[]).includes(n) ? n : DEFAULT_LIMIT;
 };
 
-export const sortKeys = ['newest', 'oldest', 'largest', 'smallest'] as const;
+const sortKeys = ['newest', 'oldest', 'largest', 'smallest'] as const;
 
 export type SortKey = (typeof sortKeys)[number];
-
-export const matchesSearch = (fields: ReadonlyArray<string | null | undefined>, q: string): boolean => {
-  const needle = q.trim().toLowerCase();
-  return needle === '' || fields.some((f) => (f ?? '').toLowerCase().includes(needle));
-};
-
-export const compareAmounts = (a: string, b: string) => {
-  const x = parseAmount(a);
-  const y = parseAmount(b);
-  return x === y ? 0 : x < y ? -1 : 1;
-};
 
 export const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 

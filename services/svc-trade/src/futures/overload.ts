@@ -1,33 +1,39 @@
-import { TradeError, type TradeErrorCode } from '../spot/types.js';
+import type { TradingOperationKind } from '../controls/trading-controls.js';
+import { TradeError } from '../spot/types.js';
+import type { WithinLimits } from './pretrade-limits.js';
 
 export const SYSTEM_OVERLOAD = 'trade.system_overload' as const;
 
-function orderDoorOverloaded(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.TRADE_ORDER_OVERLOAD === 'true';
+class DoorAsked {
+  protected readonly asked = true;
 }
+export type OpenDoor = DoorAsked;
 
-function admitUnderOverload(input: {
-  readonly overloaded: boolean;
-  readonly reduceOnly?: boolean;
-  readonly closePosition?: boolean;
-}): { readonly ok: true } | { readonly ok: false; readonly code: typeof SYSTEM_OVERLOAD; readonly reason: string } {
-  if (!input.overloaded) return { ok: true };
-  if (input.reduceOnly === true || input.closePosition === true) return { ok: true };
-  return {
-    ok: false,
-    code: SYSTEM_OVERLOAD,
-    reason: 'the order door is overloaded — new risk is refused; a reduce-only or close-position order is still accepted',
-  };
-}
-
-export function assertAdmittedUnderOverload(
-  input: { readonly reduceOnly?: boolean; readonly closePosition?: boolean },
+export function openOrderDoor(
+  order: { readonly reduceOnly?: boolean; readonly closePosition?: boolean },
+  Refused: new (message: string, code: typeof SYSTEM_OVERLOAD) => Error = TradeError,
   env: NodeJS.ProcessEnv = process.env,
-): void {
-  const decision = admitUnderOverload({
-    overloaded: orderDoorOverloaded(env),
-    reduceOnly: input.reduceOnly,
-    closePosition: input.closePosition,
-  });
-  if (!decision.ok) throw new TradeError(decision.reason, decision.code as TradeErrorCode);
+): OpenDoor {
+  if (env.TRADE_ORDER_OVERLOAD === 'true' && order.reduceOnly !== true && order.closePosition !== true) {
+    throw new Refused(
+      'the order door is overloaded — new risk is refused; a reduce-only or close-position order is still accepted',
+      SYSTEM_OVERLOAD,
+    );
+  }
+  return new DoorAsked();
+}
+
+export type RiskChecks =
+  | { readonly door: OpenDoor; readonly limits: WithinLimits | 'seeded' }
+  | 'reduces'
+  | 'replays_stored_admission'
+  | 'not_an_order_on_our_book';
+
+export interface RiskPass {
+  readonly kind: TradingOperationKind;
+  readonly checks: RiskChecks;
+}
+
+export function riskPass(kind: TradingOperationKind, checks: RiskChecks): RiskPass {
+  return { kind, checks };
 }

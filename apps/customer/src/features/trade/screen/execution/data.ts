@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useHeldBy } from '../../../../shared/held';
 import { z } from 'zod';
 import { EXECUTION_SPINE } from '@intafaced/contracts/execution-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
@@ -65,9 +66,8 @@ export function useAlgoIds(userId: string | null): { ids: string[]; list: Loadab
   const stored = useStoredIds('algo', userId);
   const listed = usePrivateRead('exec-algo-list', (signal) => room.algoList(signal), ROOM_INTERVALS.progress);
   const fromService = listed.status === 'ready' ? listed.data.rows.map((r) => r.id) : [];
-  const key = [...stored, '|', ...fromService].join(',');
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ids = useMemo(() => [...fromService, ...stored.filter((id) => !fromService.includes(id))], [key]);
+  const merged = [...fromService, ...stored.filter((id) => !fromService.includes(id))];
+  const ids = useHeldBy(merged, merged.join(','));
   return { ids, list: listed };
 }
 

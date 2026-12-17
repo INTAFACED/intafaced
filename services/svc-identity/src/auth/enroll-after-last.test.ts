@@ -23,6 +23,7 @@ function persistSql(initialCreds: unknown[]) {
   const written: unknown[] = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?');
+    if (text.includes('account_self_freezes')) return [];
     if (text.includes('SELECT')) return [{ email: 'a@b.c', handle: 'h', webauthn_creds: creds }];
     written.push(values);
     const payload = values.find((v) => Array.isArray(v));
@@ -74,7 +75,7 @@ function memChallenges(seed?: { challenge: string; userId: string }): ChallengeS
         challenge: e.challenge,
         userId: e.userId,
         kind: e.kind as 'registration',
-        expiresAt: Date.now() + 60_000,
+        expiresAt: Date.parse('2099-01-01T00:00:00.000Z'),
       };
     },
   };

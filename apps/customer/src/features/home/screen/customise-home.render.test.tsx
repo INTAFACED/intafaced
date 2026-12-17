@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HOME_TILES_NAMESPACE, type HomeTilesValue } from '@intafaced/contracts/home-tiles-preferences';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 import type { ApiResult } from '../../../shared/api';
+import { TestSessionProvider } from '../../session';
 
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
 function deferred<T>(): Deferred<T> {
@@ -21,23 +22,17 @@ type PendingCall = {
   reply: Deferred<ApiResult<unknown>>;
 };
 
-const sessionState = vi.hoisted(() => ({
+const sessionState = {
   userId: 'user-home-ia-03',
   calls: [] as PendingCall[],
-}));
-
-vi.mock('../../session', () => ({
-  useSession: () => ({
-    userId: sessionState.userId,
-    api: {
-      call: (record: unknown, input: unknown) => {
-        const reply = deferred<ApiResult<unknown>>();
-        sessionState.calls.push({ record, input, reply });
-        return reply.promise;
-      },
-    },
-  }),
-}));
+};
+const sessionApi = {
+  call: (record: unknown, input: unknown) => {
+    const reply = deferred<ApiResult<unknown>>();
+    sessionState.calls.push({ record, input, reply });
+    return reply.promise;
+  },
+};
 
 import { CustomiseHome } from './CustomiseHome';
 import { useHomeLayout, type HomeLayout } from './tiles-data';
@@ -51,13 +46,19 @@ let latestHome: HomeLayout | null = null;
 function Harness() {
   const home = useHomeLayout();
   latestHome = home;
-  return <CustomiseHome home={home} mode="pro" />;
+  return <CustomiseHome home={home} />;
 }
 
 async function mount() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<Harness />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: sessionState.userId, api: sessionApi }}>
+        <Harness />
+      </TestSessionProvider>,
+    ),
+  );
 }
 
 async function openDialog() {

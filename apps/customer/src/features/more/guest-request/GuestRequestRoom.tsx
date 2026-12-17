@@ -1,4 +1,3 @@
-// volt-room: /support/guest/request
 import { useRef, useState, type FormEvent } from 'react';
 import { SUPPORT_GUEST_REPLY } from '@intafaced/contracts/support-guest-reply-procedures';
 import { SUPPORT_GUEST_THREAD } from '@intafaced/contracts/support-guest-thread-procedures';

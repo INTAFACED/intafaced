@@ -51,12 +51,11 @@ const TO = 'USDT';
 const CLIENT_ORDER_ID_MAX = 36;
 const TERMINAL = new Set(['filled', 'partially_filled', 'failed', 'reversed', 'expired']);
 const OPEN_AT_VENUE = new Set<VenueOrder['status']>(['pending', 'open', 'partially_filled']);
-export const CONVERSION_ABSENT_FLOOR_MS = 15 * 60 * 1000;
+const CONVERSION_ABSENT_FLOOR_MS = 15 * 60 * 1000;
 const ABSENT_LOOK_GAP_MS = 5 * 60 * 1000;
 /** External: Binance accepts an order only inside recvWindow of the request. */
-export const CONVERSION_VENUE_WINDOW_LEAD_MS = 60 * 1000;
-export const CONVERSION_VENUE_WINDOW_TAIL_MS = 10 * 60 * 1000;
-export { CONVERSION_LATE_FILL_TICK_MS as CONVERSION_LATE_FILL_RECHECK_MS } from './late-fill-schedule.js';
+const CONVERSION_VENUE_WINDOW_LEAD_MS = 60 * 1000;
+const CONVERSION_VENUE_WINDOW_TAIL_MS = 10 * 60 * 1000;
 const LATE_FILL_AUDIT = 'pay.conversion_late_fill';
 const LATE_FILL_BOOKED = 'pay.conversion_late_fill_booked';
 const LATE_FILL_SHORTFALL = 'pay.conversion_late_fill_shortfall';
@@ -1366,8 +1365,8 @@ export class ConversionService {
     if (order.remaining > 0n && OPEN_AT_VENUE.has(order.status)) {
       try {
         finalOrder = await this.deps.venue.cancelOrder(row.symbol, row.client_order_id);
-      } catch {
-        throw new ConversionError('pay.conversion_venue_unknown', 'SERVICE_UNAVAILABLE');
+      } catch (cause) {
+        throw new ConversionError('pay.conversion_venue_unknown', 'SERVICE_UNAVAILABLE', { cause });
       }
     }
     if (finalOrder.filled <= 0n) {

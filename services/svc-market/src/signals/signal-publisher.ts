@@ -423,7 +423,7 @@ const TRACK_RECORD_TIMEOUT_MS = 5_000;
 export function createTrackRecordClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): TrackRecordSource {
   const url = baseUrl.replace(/\/$/, '');
   const sign = serviceCallSigner({ service: 'svc-market', audience: 'svc-trade', legacySecret: internalSecret, s2s });

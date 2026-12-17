@@ -45,14 +45,14 @@ function refundScenario(name: string, afterSettlement: boolean): MoneyDoorScenar
           merchantId: merchant.id,
           window: 'saga-refund',
           assetId: 'USDT',
-          from: new Date(Date.now() - 24 * 3600_000),
-          to: new Date(Date.now() + 24 * 3600_000),
+          from: new Date(0),
+          to: new Date('2099-01-01T00:00:00Z'),
         });
       }
     },
     run: (fetchImpl) =>
       overHarness(fetchImpl, async () => {
-        const pay = payServiceOver(pg.database(), createLedgerClient('http://ledger.test', SAGA_SECRET), rails.registry);
+        const pay = payServiceOver(pg.database(), createLedgerClient('http://ledger.test', SAGA_SECRET, undefined), rails.registry);
         return pay.refund(PAYMENT_ID, amt('4'), { refundId: REFUND_ID });
       }),
     async invariant() {

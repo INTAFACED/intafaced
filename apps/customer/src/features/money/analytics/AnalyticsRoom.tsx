@@ -1,4 +1,3 @@
-// volt-room: /bank/analytics
 import { useMemo, useState } from 'react';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import { Bars, FirstState, MonitorTemplate } from '@intafaced/ui/lit/templates';

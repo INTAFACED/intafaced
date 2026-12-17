@@ -62,7 +62,7 @@ function isLedgerText(raw: unknown): raw is string | null | undefined {
   return raw === null || raw === undefined || typeof raw === 'string';
 }
 
-export function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult | OmsMmpUnsupportedRefuse {
+function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
   if (!isLedgerText(body.mqq)) {
@@ -99,7 +99,7 @@ export function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult
   return postBothSidesMmpQuote(mill);
 }
 
-export function handleOmsMmpHedgeDoor(body: OmsMmpHedgeDoorBody): OmsMmpHedgeResult | OmsMmpUnsupportedRefuse {
+function handleOmsMmpHedgeDoor(body: OmsMmpHedgeDoorBody): OmsMmpHedgeResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
   if (!isLedgerText(body.hedgeSize)) {

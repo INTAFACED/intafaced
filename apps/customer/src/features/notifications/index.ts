@@ -15,8 +15,9 @@ export {
   type PriceAlert,
   updatePriceAlert,
 } from './screen/notify-api';
-export { NotificationRow } from './screen/NotificationRow';
+export { NotificationCard } from './screen/NotificationCard';
 export { isOff } from './screen/use-triggers';
 export { type AlertMarket, useAlertMarkets, useAlerts } from './screen/use-alerts';
 export { type InboxState, useInboxView } from './screen/use-notifications';
 export { useCategoryPrefs } from './screen/use-category-prefs';
+export { SettingsWays } from './screen/SettingsWays';

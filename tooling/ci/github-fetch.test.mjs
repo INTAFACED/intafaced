@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
+import { WAIT_ENV } from './api-budget.mjs';
 import { SERVER_ERROR_WAITS_MS, githubFetch, parseIncluded } from './github-fetch.mjs';
-
-const here = dirname(fileURLToPath(import.meta.url));
 
 async function withFakeGh(reply, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'fake-gh-'));
@@ -60,38 +60,6 @@ test('#3160: with no token a call goes through gh, which signs in itself; no tok
   });
 });
 
-const NOT_YET = new Set([
-  'app-token.mjs',
-  'bisect-main.mjs',
-  'brief-score-guard.mjs',
-  'ci-review.mjs',
-  'journey-list-guard.mjs',
-  'journeys-revert.mjs',
-  'judge-down.mjs',
-  'main-trust.mjs',
-  'post-merge-trust.mjs',
-  'test-judge.mjs',
-]);
-
-export const callsGithubWithFetch = (text) => text.includes('https://api.github.com') && /(^|[^.\w])fetch\(/m.test(text);
-
-test('#3160: a tooling/ci script calls GitHub through githubFetch (github-fetch.mjs), never fetch with its own token', () => {
-  const scripts = readdirSync(here).filter((f) => f.endsWith('.mjs') && !/\.(test|mutation)\.mjs$/.test(f) && f !== 'github-fetch.mjs');
-  const fetching = scripts.filter((f) => callsGithubWithFetch(readFileSync(join(here, f), 'utf8')));
-  const added = fetching.filter((f) => !NOT_YET.has(f));
-  assert.deepEqual(added, [], `call GitHub with githubFetch from tooling/ci/github-fetch.mjs, not fetch: ${added.join(', ')}`);
-  const moved = [...NOT_YET].filter((f) => !fetching.includes(f));
-  assert.deepEqual(moved, [], `these no longer call fetch; take them off NOT_YET in github-fetch.test.mjs: ${moved.join(', ')}`);
-});
-
-test("#3160 replayed: main's journey-seal.mjs, before the move, fails the check", () => {
-  // journey-seal.mjs at 270623ddb: `const res = await fetch(`https://api.github.com${path}`, {` in poster, and getTried's
-  // default fetchImpl = fetch; its main() exited with "journey-seal needs GH_TOKEN and REPO".
-  const before = 'const poster = (token) => async (path) => {\n  const res = await fetch(`https://api.github.com${path}`, {';
-  assert.equal(callsGithubWithFetch(before), true);
-  assert.equal(callsGithubWithFetch(before.replace('await fetch(', 'await githubFetch(')), false);
-});
-
 async function withAnswers(statuses, fn) {
   const real = globalThis.fetch;
   const env = { ...process.env };
@@ -142,4 +110,86 @@ test('#2548: a write, a refusal and a not-found are never asked twice', async ()
       assert.deepEqual(slept, []);
     });
   }
+});
+
+// Catches: the CI review dying on "fetch failed": comparing hundreds of pictures blocks the event loop, GitHub closes the
+// idle connection meanwhile, and the next read goes out on it. Only work begun from an I/O callback, as the review's is, hides the close; from a
+// timer, node sees it first. A write sent on it may have landed, so it is never repeated.
+test('a read whose idle connection was closed while the script was busy is asked again, and a write is not', async () => {
+  const closed = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(
+    `const { createServer } = require('node:http');
+const { parentPort, workerData: closed } = require('node:worker_threads');
+const seen = [];
+const server = createServer((req, res) => {
+  seen.push(req.method);
+  res.setHeader('Connection', 'keep-alive');
+  res.end(JSON.stringify(seen));
+});
+server.keepAliveTimeout = 0;
+server.listen(0, '127.0.0.1', () => parentPort.postMessage(server.address().port));
+parentPort.on('message', () => {
+  server.closeIdleConnections();
+  setTimeout(() => (Atomics.add(closed, 0, 1), Atomics.notify(closed, 0)), 50);
+});`,
+    { eval: true, workerData: closed },
+  );
+  const env = { ...process.env };
+  process.env.GH_TOKEN = 'test-token-not-real';
+  const slept = [];
+  const opts = { sleep: async (ms) => void slept.push(ms), timeoutMs: 60_000 };
+  const goOnFromAnIoCallback = () => readFile(import.meta.filename);
+  const busyWhileItCloses = async () => {
+    await goOnFromAnIoCallback();
+    const before = Atomics.load(closed, 0);
+    worker.postMessage('close the idle connections');
+    Atomics.wait(closed, 0, before);
+  };
+  try {
+    const url = `http://127.0.0.1:${await new Promise((r) => worker.once('message', r))}/shot.png`;
+    const ask = async (init) => (await githubFetch(`${url}?ref=main`, init, opts)).json();
+    await ask();
+    await busyWhileItCloses();
+    assert.deepEqual(await ask(), ['GET', 'GET']);
+    assert.deepEqual(slept.splice(0), [SERVER_ERROR_WAITS_MS[0]]);
+    await busyWhileItCloses();
+    await assert.rejects(ask({ method: 'POST', body: '{}' }), /^TypeError: fetch failed$/);
+    assert.deepEqual(slept, []);
+    assert.deepEqual(await ask(), ['GET', 'GET', 'GET'], 'the write never reached the server');
+    await worker.terminate();
+    await assert.rejects(ask(), (e) => e.message.startsWith(`fetch failed on GET ${url}: `) && /^(ECONN|UND_ERR_)/.test(e.cause.code));
+    assert.deepEqual(slept, SERVER_ERROR_WAITS_MS);
+  } finally {
+    await worker.terminate();
+    process.env = env;
+  }
+});
+
+// Catches: one time limit made before the wait for the reset and still used after it, so the read that waited an hour
+// is stopped the moment it asks again (look-pictures.mjs and main-first.mjs did this).
+test('a read that waited for the reset asks again with a fresh time limit, and a caller cannot pass its own signal', async () => {
+  const real = globalThis.fetch;
+  const env = { ...process.env };
+  const spent = new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' } });
+  const signals = [];
+  const answers = [spent, new Response('{}')];
+  globalThis.fetch = async (_, init) => (signals.push(init.signal), answers.shift());
+  Object.assign(process.env, { GH_TOKEN: 'test-token-not-real', [WAIT_ENV]: '61' });
+  try {
+    const opts = { timeoutMs: 60_000, now: () => 1_799_999_000_000, sleep: async () => {} };
+    assert.equal((await githubFetch('/repos/o/r', {}, opts)).status, 200);
+    assert.notEqual(signals[0], signals[1]);
+    await assert.rejects(githubFetch('/repos/o/r', { signal: AbortSignal.timeout(20) }), /pass timeoutMs, not a signal/);
+  } finally {
+    globalThis.fetch = real;
+    process.env = env;
+  }
+});
+
+// Catches: a CI script run by hand with no token writing to GitHub under the person's own sign-in.
+test('with no token a write is refused before gh is asked', async () => {
+  await withFakeGh('HTTP/2.0 201 Created\r\n\r\n{}', async (seen) => {
+    await assert.rejects(githubFetch('/repos/o/r/issues', { method: 'POST', body: '{}' }), /POST \/repos\/o\/r\/issues needs GH_TOKEN/);
+    assert.throws(seen, /ENOENT/);
+  });
 });

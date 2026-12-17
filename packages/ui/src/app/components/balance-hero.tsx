@@ -1,12 +1,35 @@
 import type { ReactNode } from 'react';
 import { Amount } from './figure.js';
-import { Icon } from './icon.js';
+import { Icon, type IconName } from './icon.js';
 import type { Trend } from './row.js';
 
-/**
- * The one hero figure of a screen: 40, regular, its cents a step down. The eye key hides every figure on the
- * screen, the chart's shape too (it tells the balance).
- */
+export function IconKey({
+  icon,
+  label,
+  pressed,
+  off = false,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  pressed?: boolean;
+  off?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="app-iconkey"
+      aria-label={label}
+      aria-pressed={pressed}
+      aria-disabled={off || undefined}
+      onClick={off ? undefined : onPress}
+    >
+      <Icon name={icon} small />
+    </button>
+  );
+}
+
 export function BalanceHero({
   label,
   value,

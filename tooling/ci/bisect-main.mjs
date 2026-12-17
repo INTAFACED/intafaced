@@ -3,10 +3,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { countCall } from './api-count.mjs';
+import { githubFetch } from './github-fetch.mjs';
 
 export const SHA = /^[0-9a-f]{40}$/;
-const TEST_PATH = /^(apps|services|packages|tooling)\/[\w.-]+\/[\w./@-]+\.(test|spec)\.[cm]?[jt]sx?$/;
+const TEST_PATH = /^(apps|services|packages|tooling)\/[\w.-]+\/[\w./@-]+\.(test|spec|compare)\.[cm]?[jt]sx?$/;
+const COMPARE_PATH = /\.compare\.tsx$/;
 export const BROWSER_CHECK = /^(?:apps\/customer\/src|packages\/ui\/app-screens)\/[\w./@-]+\.playwright\.config\.mjs$/;
 export const MAIN_RED_TITLE = 'Main is red';
 export const MONEY_RED_TITLE = 'Broken on main: Customer Money browser checks';
@@ -14,6 +15,10 @@ export const redIssueTitle = (tests) => (tests.some((t) => BROWSER_CHECK.test(t)
 export const MAX_COMMITS = 200;
 export const JOB_PROBES = {
   'Doctrine gates': ['pnpm', 'gates'],
+  'Tooling tests (1/4)': ['node', 'tooling/scripts/tooling-tests.mjs', '--shard', '1/4'],
+  'Tooling tests (2/4)': ['node', 'tooling/scripts/tooling-tests.mjs', '--shard', '2/4'],
+  'Tooling tests (3/4)': ['node', 'tooling/scripts/tooling-tests.mjs', '--shard', '3/4'],
+  'Tooling tests (4/4)': ['node', 'tooling/scripts/tooling-tests.mjs', '--shard', '4/4'],
   'Typecheck & build': ['sh', '-c', 'pnpm build && pnpm typecheck'],
 };
 export const RED_LABELS = { untraced: 'main-unknown-red', traced: 'regression' };
@@ -138,17 +143,23 @@ function failsHere(allTests, jobs = []) {
   for (const [dir, files] of byPkg) {
     const name = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name;
     if (sh('pnpm', ['exec', 'turbo', 'run', 'build', `--filter=${name}^...`]).status !== 0) return true;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      const r = sh('pnpm', ['--filter', name, 'exec', 'vitest', 'run', ...files]);
-      if (r.status === 0) break;
-      if (attempt === 2) return true;
+    const groups = [
+      { files: files.filter((f) => !COMPARE_PATH.test(f)), extra: [] },
+      { files: files.filter((f) => COMPARE_PATH.test(f)), extra: ['--config', 'vitest.render.config.ts'] },
+    ].filter((g) => g.files.length);
+    for (const g of groups) {
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const r = sh('pnpm', ['--filter', name, 'exec', 'vitest', 'run', ...g.extra, ...g.files]);
+        if (r.status === 0) break;
+        if (attempt === 2) return true;
+      }
     }
   }
   return false;
 }
 
 async function gh(method, path, body) {
-  const res = await fetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(path, {
     method,
     headers: {
       authorization: `Bearer ${process.env.GH_TOKEN}`,
@@ -158,7 +169,6 @@ async function gh(method, path, body) {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  countCall(res);
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on ${method} ${path}: stopping, not retrying`);
   const text = await res.text();
   return { status: res.status, json: text ? JSON.parse(text) : null };

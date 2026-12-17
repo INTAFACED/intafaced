@@ -1,7 +1,7 @@
 import type { RailProbeResult } from './rail-adapter.js';
 
-export const RAIL_PROBE_INTERVAL_MS = 10_000;
-export const RAIL_PROBE_MAX_INTERVAL_MS = 60_000;
+const RAIL_PROBE_INTERVAL_MS = 10_000;
+const RAIL_PROBE_MAX_INTERVAL_MS = 60_000;
 
 export interface ProbeableRail {
   readonly id: string;

@@ -1,42 +1,23 @@
 import { useMemo, useState } from 'react';
-import { Button, RefusalBox, Segmented } from '@intafaced/ui/lit';
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { ChipGroup, Fail, Key, Skel } from '@intafaced/ui/app';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import { useSession } from '../../session';
 import { usePolled } from '../../protocol';
 import { createVenueAccountApi } from '../../protocol';
 import { useVenueApi } from '../../trade';
-import { usePreferences } from '../../../shared/preferences';
 import { moneyCopy } from './copy';
-import { dec, fmtAmount } from './deps';
+import { num } from './deps';
 import { CHANGE_RANGES, type ChangeRangeKey } from './holdings-change-source';
-import { Shown } from './money-parts';
+import { ChangeTable } from './HoldingsChange';
 import { READ_EVERY_MS } from './standing-data';
-import { dollars } from './StandingTotal';
-import { stamp } from '../../../shared/time';
 import { venueHoldingsChange, type VenueHoldingsChange } from './where-holdings-change';
 import { whereCopy } from './where-it-sits-copy';
 
 type WhereT = ReturnType<typeof whereCopy.useCopy>['t'];
 
-function signedAmount(change: string, asset: string): string {
-  return `${(dec(change) ?? 0n) > 0n ? '+' : ''}${fmtAmount(change)} ${asset}`;
-}
-
-export function WhereHoldingsChange({
-  owner,
-  prices,
-  hidden,
-  t,
-}: {
-  owner: string;
-  prices: ValuationPrices | null;
-  hidden: boolean;
-  t: WhereT;
-}) {
+export function WhereHoldingsChange({ owner, prices, t }: { owner: string; prices: ValuationPrices | null; t: WhereT }) {
   const copy = moneyCopy.useCopy();
   const { t: mt } = copy;
-  const { timeZone } = usePreferences();
   const { api } = useSession();
   const venue = useVenueApi();
   const venueAccount = useMemo(() => createVenueAccountApi(api), [api]);
@@ -58,6 +39,7 @@ export function WhereHoldingsChange({
       if (!balances.ok) return balances;
       if (!markets.ok) return markets;
       if (!fills.ok) return fills;
+      if (!vaultsRes.ok && !/not_offered/.test(vaultsRes.code ?? '')) return vaultsRes;
 
       let arrivals;
       if (arrivalsRes.ok) {
@@ -103,118 +85,51 @@ export function WhereHoldingsChange({
 
   let body;
   if (!read.data && !read.failure) {
-    body = <Skeleton shape="rows" count={2} />;
-  } else if (read.failure && !read.data) {
+    body = <Skel rows={2} />;
+  } else if (read.failure) {
     if (read.failure.code === 'venue.arrivals_not_offered') {
       body = (
-        <p data-testid="money-note" className="lt-hint" data-refused="venue.arrivals_not_offered">
+        <p data-testid="money-note" className="app-pline" data-refused="venue.arrivals_not_offered">
           {t('Holdings change credits unavailable')}
         </p>
       );
     } else {
       body = (
-        <div data-testid="money-state" data-slot="state-block" data-kind="error" className="lt-stack">
-          <RefusalBox refusal={{ variant: 'unreachable', title: mt('Change unreadable'), body: '' }} />
-          <div className="lt-actions">
-            <Button tone="secondary" onClick={read.reload}>
-              {mt('Try again')}
-            </Button>
-          </div>
+        <div data-testid="money-state" data-slot="state-block" data-kind="error">
+          <Fail
+            name={mt('Change unreadable')}
+            action={
+              <Key variant="grey" onClick={read.reload}>
+                {mt('Try again')}
+              </Key>
+            }
+          />
         </div>
       );
     }
   } else if (!read.data || read.data.rows.length === 0) {
     body = (
-      <p data-testid="money-note" className="lt-hint">
+      <p data-testid="money-note" className="app-pline">
         {mt('Change nothing held')}
       </p>
     );
   } else {
-    const data = read.data;
-    body = (
-      <table
-        data-testid="money-table"
-        className="lt-table"
-        aria-label={mt('Holdings change table', { from: stamp(data.from, timeZone), to: stamp(data.to, timeZone) })}
-      >
-        <thead>
-          <tr>
-            <th scope="col">{mt('Coin')}</th>
-            <th scope="col" data-align="end">
-              {mt('Change then')}
-            </th>
-            <th scope="col" data-align="end">
-              {mt('Change now')}
-            </th>
-            <th scope="col" data-align="end">
-              {mt('Change amount')}
-            </th>
-            <th scope="col" data-align="end">
-              {mt('Change value then')}
-            </th>
-            <th scope="col" data-align="end">
-              {mt('Change value now')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.rows.map((row) => {
-            const none = (dec(row.startAmount) ?? 0n) === 0n;
-            return (
-              <tr
-                key={row.assetId}
-                data-change-asset={row.assetId}
-                data-start={row.startAmount}
-                data-end={row.endAmount}
-                data-change={row.change}
-              >
-                <th scope="row">{row.assetId}</th>
-                <td data-align="end" data-label={mt('Change then')}>
-                  {none ? (
-                    mt('No holding yet')
-                  ) : (
-                    <Shown slot="amount" text={`${fmtAmount(row.startAmount)} ${row.assetId}`} hidden={hidden} />
-                  )}
-                </td>
-                <td data-align="end" data-label={mt('Change now')}>
-                  <Shown slot="amount" text={`${fmtAmount(row.endAmount)} ${row.assetId}`} hidden={hidden} />
-                </td>
-                <td data-align="end" data-label={mt('Change amount')}>
-                  <Shown slot="amount" text={signedAmount(row.change, row.assetId)} hidden={hidden} />
-                </td>
-                <td data-align="end" data-label={mt('Change value then')}>
-                  {none ? (
-                    '—'
-                  ) : row.startValueUsd === null ? (
-                    mt('Not priced')
-                  ) : (
-                    <Shown slot="amount" text={dollars(row.startValueUsd)} hidden={hidden} />
-                  )}
-                </td>
-                <td data-align="end" data-label={mt('Change value now')}>
-                  {row.endValueUsd === null ? mt('Not priced') : <Shown slot="amount" text={dollars(row.endValueUsd)} hidden={hidden} />}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    );
+    body = <ChangeTable data={read.data} hidden={false} copy={copy} value={num.money} />;
   }
 
   return (
-    <section data-testid="money-card" data-venue-holdings-change="" className="lt-stack" aria-label={mt('Holdings change')}>
-      <header data-testid="money-card__head" className="lt-title-row">
-        <h2>{mt('Holdings change')}</h2>
+    <section data-testid="money-card" data-venue-holdings-change="" aria-label={mt('Holdings change')}>
+      <header data-testid="money-card__head">
+        <h3 className="app-head">{mt('Holdings change')}</h3>
       </header>
-      <Segmented
+      <ChipGroup
         label={mt('Change range')}
-        value={key}
-        onChange={setKey}
-        options={CHANGE_RANGES.map((range) => ({ value: range.key, label: mt(range.label) }))}
+        chosen={key}
+        onChoose={setKey}
+        options={CHANGE_RANGES.map((range) => ({ id: range.key, label: mt(range.label) }))}
       />
-      {body}
-      <p data-testid="money-note" className="lt-hint">
+      <div className="app-sourcetab">{body}</div>
+      <p data-testid="money-note" className="app-pline">
         {t('Holdings change rule')}
       </p>
     </section>

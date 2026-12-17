@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -29,6 +29,20 @@ import { followResultFigure, QUOTE_ASSET_UNSET, TRADE_MARK_UNAVAILABLE, type Fol
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { InMemoryVenueFollowStore, VenueCopy, type VenueMirrorRow } from './venue-copy.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+let testNowMs = TEST_NOW_MS;
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(testNowMs);
+});
+beforeEach(() => {
+  testNowMs += 60_000;
+  vi.setSystemTime(testNowMs);
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
+
 const a = parseAmount;
 const LEADER = '11111111-1111-4111-8111-11111111bb01';
 const FOLLOWER = '11111111-1111-4111-8111-11111111bb02';
@@ -41,7 +55,7 @@ const principal = (userId: string) =>
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date(testNowMs + 600_000),
   }) as Principal;
 
 const leaderKey = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue copy result leader')));
@@ -151,7 +165,7 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
       slippageCapBps: null,
       closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     accountStore = new InMemoryAgentAccountStore();
     accounts = new AgentAccounts({
@@ -160,7 +174,7 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
       stepUp,
       values: VALUES,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     orders = new AgentOrders({
       door,
@@ -170,7 +184,7 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
       stepUp,
       values: VALUES,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     copyStore = new MemoryCopyFollowStore();
     const mirrorsByFollow = new Map<string, VenueMirrorRow[]>();
@@ -220,7 +234,7 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
             symbol: input.symbol ?? input.marketId ?? '',
             side: input.side,
             qty: input.qty,
-            placedAt: new Date(),
+            placedAt: new Date(testNowMs),
           });
           mirrorsByFollow.set(input.followId, list);
         }

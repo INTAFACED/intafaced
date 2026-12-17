@@ -3,43 +3,36 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { OwnAgent } from '@intafaced/contracts/agents-own';
+import { TestSessionProvider } from '../session';
+import { OwnAgentPage } from './AgentBuilder';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let answers: Record<string, unknown>;
 const reads: Record<string, number> = {};
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../session/session', () => {
-  const answer = async (_service: string, procedure: string) => {
-    reads[procedure] = (reads[procedure] ?? 0) + 1;
-    return answers[procedure] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
-  };
-  const api = {
-    query: answer,
-    mutate: answer,
-    call(
-      this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
-      record: { kind: string; module: string; path: string; output: unknown },
-      input?: unknown,
-      opts?: unknown,
-    ) {
-      return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
-        record.module,
-        record.path,
-        input,
-        record.output,
-        opts,
-      ]);
-    },
-  };
-  return { useApi: () => api, useSession: () => ({ userId: 'u-test' }) };
-});
-
-const { OwnAgentPage } = await import('./AgentBuilder');
+const answer = async (_service: string, procedure: string) => {
+  reads[procedure] = (reads[procedure] ?? 0) + 1;
+  return answers[procedure] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
+};
+const api = {
+  query: answer,
+  mutate: answer,
+  call(
+    this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
+    record: { kind: string; module: string; path: string; output: unknown },
+    input?: unknown,
+    opts?: unknown,
+  ) {
+    return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
+      record.module,
+      record.path,
+      input,
+      record.output,
+      opts,
+    ]);
+  },
+};
 
 const AGENT: OwnAgent = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -80,13 +73,19 @@ describe('the Runs panel while a background run is going (#7533)', () => {
       const host = document.createElement('div');
       document.body.append(host);
       const root = createRoot(host);
-      await act(async () => root.render(<OwnAgentPage id={AGENT.id} />));
+      await act(async () =>
+        root.render(
+          <TestSessionProvider value={{ userId: 'u-test', api }}>
+            <OwnAgentPage id={AGENT.id} />
+          </TestSessionProvider>,
+        ),
+      );
       await act(async () => vi.advanceTimersByTimeAsync(0));
       const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"], button')].find((el) => el.textContent === 'Runs');
       expect(tab).toBeDefined();
       await act(async () => tab!.click());
       await act(async () => vi.advanceTimersByTimeAsync(0));
-      expect(row(host)).toContain('Running in the background (TEST): step 29 of 6000');
+      expect(row(host)).toContain('Running in the background: step 29 of 6000');
 
       answers['own.backgroundRuns'] = { ok: true, data: [stopped] };
       await act(async () => vi.advanceTimersByTimeAsync(3000));

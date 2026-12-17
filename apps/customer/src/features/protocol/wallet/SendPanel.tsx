@@ -16,7 +16,6 @@ import {
   lastFour,
   nativeCurrency,
   readDestination,
-  receiptFee,
   sameAddress,
   toBaseUnits,
   toHexValue,
@@ -76,18 +75,10 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
   const feeFor = useRef<string | null>(null);
 
   const readFee = async (hash: string) => {
-    const mined = await waitMined(
-      (h) => wallet.read('eth_getTransactionReceipt', [h]),
-      hash,
-      FEE_WAIT_MS,
-      () => feeFor.current !== hash,
-    );
+    const mined = await waitMined(wallet.receipt, hash, FEE_WAIT_MS, () => feeFor.current !== hash);
     if (feeFor.current !== hash) return;
     let fee: SentFee = { kind: 'unknown' };
-    if (mined.status !== 'timeout') {
-      const units = receiptFee(await wallet.read('eth_getTransactionReceipt', [hash]).catch(() => null));
-      if (units !== null) fee = { kind: 'known', units };
-    }
+    if (mined.status !== 'timeout' && mined.fee !== null) fee = { kind: 'known', units: mined.fee };
     setOutcome((now) => (now.kind === 'sent' && now.hash === hash ? { ...now, fee } : now));
   };
 

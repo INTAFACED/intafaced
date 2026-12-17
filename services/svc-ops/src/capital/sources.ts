@@ -24,7 +24,7 @@ export function createCapitalSources(options: {
   ledgerUrl?: string;
   bankUrl?: string;
   secret?: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetcher?: typeof fetch;
 }): CapitalSources {
   const credentialed = Boolean(options.secret && options.secret.length >= 32) || options.s2s?.mode === 'keypair';

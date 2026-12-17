@@ -52,7 +52,7 @@ export function PartnerHolds() {
   return <HeldView data={data} />;
 }
 
-export function HeldView({ data }: { data: Extract<Holds, { held: true }> }) {
+function HeldView({ data }: { data: Extract<Holds, { held: true }> }) {
   const { t } = partnerHoldsCopy.useCopy();
   const partner = data.label;
   return (

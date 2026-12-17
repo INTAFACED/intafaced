@@ -540,9 +540,7 @@ pub fn notices_body(body: &Value) -> Option<i64> {
     for (k, v) in fields {
         match (k.as_str(), v) {
             ("limit", Value::Number(n)) if n.fract() == 0.0 && (1.0..=1000.0).contains(n) => {
-                #[allow(clippy::cast_possible_truncation, reason = "a whole number 1 to 1000")]
-                let whole = *n as i64;
-                limit = Some(whole);
+                limit = Some(service_kit::json::whole(*n)?);
             }
             _ => return None,
         }
@@ -580,19 +578,8 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             ]))
         }),
         "setReminder" => principal_user(ctx).and_then(|user| {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "whole numbers the schema checked"
-            )]
-            let lead = input.get("leadHours").as_number().map(|n| n as i64);
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "a whole number the schema checked"
-            )]
-            let expected = input
-                .get("expectedRevision")
-                .as_number()
-                .map_or(0, |n| n as i64);
+            let lead = input.get("leadHours").as_whole();
+            let expected = input.get("expectedRevision").as_whole().unwrap_or(0);
             set_reminder_rule(
                 d,
                 &SetReminder {

@@ -17,7 +17,7 @@ import { tokenAmount, tokenLabel, toBaseUnits, toHexValue } from './transfer';
 import { transfersCopy } from './transfers-copy';
 import { usePolled } from './use-polled';
 import { useWallet, waitMined } from './WalletProvider';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 
 export const CLAIM_ESCROW_CALLS = parseAbi([
   'function approve(address spender, uint256 amount) returns (bool)',
@@ -37,9 +37,9 @@ export function linkAmount(link: Pick<ProtocolClaimLink, 'amount' | 'token'>, ra
 type Created = { url: string; amount: string; token: string; minutes: number };
 
 export function ClaimLinksPanel() {
-  const { language } = usePreferences();
+  const { language, timeZone } = usePreferences();
   const { t: tw } = walletCopy.forLocale(language);
-  const { t, renderedLocale } = transfersCopy.forLocale(language);
+  const { t } = transfersCopy.forLocale(language);
   const wallet = useWallet();
   const transport = useApi();
   const api = useMemo(() => createProtocolApi(transport), [transport]);
@@ -61,7 +61,7 @@ export function ClaimLinksPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const [gate, setGate] = useState<{ needed: Extract<SigningGate, { kind: 'needed' }>; resume: () => void } | null>(null);
 
-  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
+  const when = (seconds: number) => stamp(seconds * 1000, timeZone);
   const bounds = config.resource.status === 'ready' ? config.resource.data : null;
   const minMinutes = bounds ? Math.ceil(bounds.minExpirySeconds / 60) : null;
   const maxMinutes = bounds ? Math.floor(bounds.maxExpirySeconds / 60) : null;
@@ -129,7 +129,7 @@ export function ClaimLinksPanel() {
         return setProblem(result.sent.length > 0 ? `${failed} ${t('linksAllowanceLeft', { amount: amount.trim(), token: name })}` : failed);
       }
       for (const hash of result.hashes) recordSent(APP_CHAIN_ID, address, { hash, sentAt: Date.now(), kind: 'other', label: name });
-      const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hashes.at(-1)!, 120_000);
+      const mined = await waitMined(wallet.receipt, result.hashes.at(-1)!, 120_000);
       const held = mined.status === 'success' ? await api.claimLinkGet(id) : null;
       setBusy(false);
       links.reload();
@@ -167,7 +167,7 @@ export function ClaimLinksPanel() {
         return;
       }
       recordSent(APP_CHAIN_ID, address, { hash: result.hash, sentAt: Date.now(), kind: 'other', label: t('linksClawBack') });
-      const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hash, 120_000);
+      const mined = await waitMined(wallet.receipt, result.hash, 120_000);
       if (mined.status === 'success') setNotice(t('linksClawedBack'));
       else setProblem(t('linksFailed', { message: mined.status === 'reverted' ? tw('seqReverted') : tw('seqNotMined') }));
       links.reload();
@@ -257,7 +257,7 @@ export function ClaimLinksPanel() {
           {list.length === 0 ? (
             <tr>
               <td colSpan={headers.length}>
-                <EmptyState title={t('linksNone')} />
+                <EmptyState title={links.data || !address ? t('linksNone') : links.failure ? t('linksUnread') : t('linksReading')} />
               </td>
             </tr>
           ) : (

@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 export function readyTestAdmission(): TradingAdmissionPort {
   const parents = new Map<string, { payload: unknown; admission: CommittedOperationAdmission; grantId: string }>();
   return {
-    async admit(principal, kind, businessId, payload) {
+    async admit(principal, { kind }, businessId, payload) {
       const admission: CommittedOperationAdmission = {
         operation: { service: 'svc-trade', kind, userId: principal.userId },
         businessId,
@@ -32,8 +32,8 @@ export function readyTestAdmission(): TradingAdmissionPort {
         parents.set(principal.userId + ':' + businessId, { payload, admission, grantId: admission.admissionId });
       return admission;
     },
-    async admitStanding(userId, _instructionId, businessId, payload) {
-      return this.admit(principalFor(userId), 'order.place', businessId, payload);
+    async admitStanding(userId, _instructionId, pass, businessId, payload) {
+      return this.admit(principalFor(userId), pass, businessId, payload);
     },
     async original(userId, businessId) {
       return parents.get(userId + ':' + businessId) ?? null;

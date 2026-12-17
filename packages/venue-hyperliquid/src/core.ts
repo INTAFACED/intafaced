@@ -1,6 +1,7 @@
 import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueReadsHeldError,
+  VENUE_CANDLE_INTERVALS,
   VenueRefusalError,
   refuseTestVenueOutsideTest,
   type AsOf,
@@ -28,6 +29,13 @@ export const PERP_COLLATERAL_ASSET = 'USDC-PERP';
 
 export const PERP_QUOTE = 'USDC';
 export const WITHDRAW_DECIMALS = 6;
+/**
+ * External: Hyperliquid docs (exchange endpoint, "Initiate a withdrawal request"): "There is a $1 fee for withdrawing" and
+ * "withdrawals take approximately 5 minutes to finalize". The fee comes out of what arrives: 10 asked paid 9 (intafaced#15457).
+ */
+export const WITHDRAWAL_FEE = parseAmount('1');
+export const WITHDRAWAL_ARRIVAL_SECONDS = 300;
+export const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 export const BPS_PER_X = 10_000;
 
 const MARKETS_TTL_MS = 5 * 60_000;
@@ -62,7 +70,7 @@ const ORDER_ACTIONS: ReadonlySet<string> = new Set([
   'twapCancel',
 ]);
 export const FILLS_GRID_MS = 3_600_000;
-export const READ_HOLD_MS = 10_000;
+const READ_HOLD_MS = 10_000;
 const READ_HOLD_MAX_MS = 60_000;
 const parseJson = (text: string): Json => JSON.parse(text);
 const PER_ITEM_READS = new Set(['recentTrades', 'historicalOrders', 'userFills', 'userFillsByTime', 'fundingHistory', 'userFunding']);
@@ -73,6 +81,22 @@ function readWeight(type: string, answer: Json | undefined): number {
   const items = Array.isArray(answer) ? answer.length : 0;
   if (type === 'candleSnapshot') return base + Math.floor(items / 60);
   return PER_ITEM_READS.has(type) ? base + Math.floor(items / 20) : base;
+}
+// External: Hyperliquid answers at most 5,000 candles to one candleSnapshot and weighs it 20 plus 1 per 60 answered.
+const CANDLES_PER_SNAPSHOT = 5_000;
+const candleStepsMs: Readonly<Record<string, number>> = Object.fromEntries(
+  Object.entries(VENUE_CANDLE_INTERVALS).map(([interval, seconds]) => [interval, seconds * 1000]),
+);
+function askedWeight(body: Record<string, Json>): number {
+  const type = String(body.type);
+  const req = body.req;
+  if (type !== 'candleSnapshot' || req === null || req === undefined || typeof req !== 'object' || Array.isArray(req))
+    return baseWeight(type);
+  const { interval, startTime, endTime } = req;
+  const stepMs = typeof interval === 'string' ? candleStepsMs[interval] : undefined;
+  if (stepMs === undefined || typeof startTime !== 'number' || typeof endTime !== 'number' || endTime < startTime) return baseWeight(type);
+  const bars = Math.min(CANDLES_PER_SNAPSHOT, Math.ceil((endTime - startTime + 1) / stepMs));
+  return baseWeight(type) + Math.floor(bars / 60);
 }
 export interface VenueWeightMinute {
   readonly minute: string;
@@ -281,7 +305,7 @@ export abstract class HyperliquidCore {
     this.baseUrl = assertTestnetUrl(options.baseUrl ?? HL_TESTNET_API_URL);
     this.venue = {
       id: HL_TESTNET_VENUE_ID,
-      displayName: 'TEST venue (testnet)',
+      displayName: 'Hyperliquid testnet',
       kind: 'external-dex',
       sequencedDepth: false,
       proofLevel: 'partner-sandbox',
@@ -290,6 +314,7 @@ export abstract class HyperliquidCore {
       tradesSignedBy: 'session_key',
       // External: Hyperliquid's "Nonces and API wallets": a master account keeps one unnamed agent and up to three named ones; a fourth name is refused.
       namedAgentsOnMain: 3,
+      agentValidityMaxMs: AGENT_EXPIRY_MAX_MS,
       cancelsPerAction: HL_CANCELS_PER_ACTION,
       scheduledCancel: { minLeadMs: HL_SCHEDULED_CANCEL.minLeadMs, firesPerDay: HL_SCHEDULED_CANCEL.firesPerDay },
       ordersPerAction: HL_ORDERS_PER_ACTION,
@@ -297,6 +322,7 @@ export abstract class HyperliquidCore {
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       subAccountTransferAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,
+      withdrawalDecimals: WITHDRAW_DECIMALS,
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
@@ -510,7 +536,7 @@ export abstract class HyperliquidCore {
     let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
     if (this.weightBudget !== null) {
       const lane = this.laneOf();
-      counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, baseWeight(type));
+      counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, askedWeight(body));
       if (!counted.ok) {
         const { reason, retryInMs } = counted.refusal;
         const words =
@@ -694,8 +720,11 @@ export abstract class HyperliquidCore {
     try {
       dexs = arr(await this.info({ type: 'perpDexs' }), 'perpDexs');
     } catch (error) {
-      this.warn(`venue listing: the perp DEXs ${this.perpDexs.join(', ')} are left out: ${messageOf(error)}`);
-      return [];
+      const kept = this.perpDexs.flatMap((name) => this.lastReadOfDex(name));
+      this.warn(
+        `venue listing: the perp DEXs ${this.perpDexs.join(', ')} are ${kept.length > 0 ? 'kept as last read' : 'left out'}: ${messageOf(error)}`,
+      );
+      return kept;
     }
     const out: (HlMarket & { canonical: boolean })[] = [];
     for (const name of this.perpDexs) {
@@ -707,10 +736,17 @@ export abstract class HyperliquidCore {
       try {
         out.push(...(await this.readDex({ name, index, dex: obj(dexs[index], 'perpDexs[]'), tokens })));
       } catch (error) {
-        this.warn(`venue listing: the perp DEX ${name} is left out: ${messageOf(error)}`);
+        const kept = this.lastReadOfDex(name);
+        this.warn(`venue listing: the perp DEX ${name} is ${kept.length > 0 ? 'kept as last read' : 'left out'}: ${messageOf(error)}`);
+        out.push(...kept);
       }
     }
     return out;
+  }
+
+  private lastReadOfDex(name: string): (HlMarket & { canonical: boolean })[] {
+    const last = this.marketsCache?.index.bySymbol.values() ?? [];
+    return [...last].filter((m) => m.dex?.name === name).map((m) => ({ ...m, canonical: true }));
   }
 
   private async readDex({

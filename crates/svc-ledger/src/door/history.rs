@@ -103,8 +103,9 @@ impl LedgerDoor {
             kind: required(input, "kind"),
             purpose: text(input, "purpose"),
             asset_id: text(input, "assetId"),
-            #[allow(clippy::cast_possible_truncation, reason = "an integer from 1 to 200")]
-            limit: number(input, "limit").map_or(50, |n| n as i64),
+            limit: number(input, "limit")
+                .and_then(service_kit::json::whole)
+                .unwrap_or(50),
             cursor: text(input, "cursor"),
         };
         let page = history::history_page(&self.cfg.store, &page_input)?;
@@ -132,11 +133,9 @@ impl LedgerDoor {
     }
 
     fn holdings_history(&self, input: &Value) -> Result<Json, Failure> {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "one of 60, 300, 3600, 14400, 86400"
-        )]
-        let bucket_seconds = number(input, "bucketSeconds").map_or(0, |n| n as i64);
+        let bucket_seconds = number(input, "bucketSeconds")
+            .and_then(service_kit::json::whole)
+            .unwrap_or(0);
         let from = history::holdings_window(
             v8_date_parse(&required(input, "from")),
             bucket_seconds,

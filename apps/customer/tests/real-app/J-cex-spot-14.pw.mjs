@@ -21,7 +21,7 @@ import {
   venueWrites,
   walletDoorAct,
 } from './venue.mjs';
-import { utcMinuteOf } from './clock.mjs';
+import { shownDay, utcMinuteOf } from './clock.mjs';
 import { configureStatusPage, statusDefinition, statusRead } from './status-page.mjs';
 
 // J-cex-spot-14, in the running app (docs/roadmap/journeys.json): a pro trader knows whether a market is open, limited,
@@ -229,7 +229,7 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
   const more = page.getByRole('button', { name: /^Show \d+ more markets?$/ });
   const pair = (x) => new RegExp(`^${x.base}/${x.quote}$`);
   const rowOf = (x) => grid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: pair(x) }) });
-  const action = (row) => row.getByRole('button', { name: /^(Trade|Buy) / });
+  const action = (row) => row.getByRole('button', { name: /^(Trade|Buy) / }).or(row.getByRole('link', { name: /^(Trade|Buy) / }));
   await expect(
     grid
       .getByRole('row')
@@ -245,11 +245,7 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
   await expect(rowOf(mine.upcoming).getByTestId('mkt-listing')).toHaveText('Upcoming', { timeout: UNBUILT_MS });
   await expect(action(rowOf(mine.upcoming))).toBeDisabled();
 
-  const leaves = (iso) =>
-    page.evaluate(
-      (at) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(Date.parse(at)),
-      iso,
-    );
+  const leaves = (iso) => shownDay(page, iso);
   const downRow = rowOf(mine.delisting);
   await expect(downRow.getByTestId('mkt-listing')).toContainText('Delisting');
   await expect(downRow.getByTestId('mkt-listing')).toContainText(
@@ -272,6 +268,7 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
     const button = action(row);
     await expect(button, name).toHaveCount(1);
     const trades = tradeable(m);
+    await expect(button, name).toHaveRole(trades ? 'link' : 'button');
     await expect(button, `${name} ${trades ? 'trades' : 'is not a tradeable row'}`).toBeEnabled({ enabled: trades });
     await expect
       .poll(() => button.getAttribute('href'), { message: `${name}'s link` })
@@ -314,7 +311,7 @@ test(`${J} #2 /status shows each market's trading mode and the platform status, 
       `TEST journey ${J} #2: definition put back`,
     );
   await page.goto('/status');
-  await expect(page.getByRole('heading', { name: 'Platform status', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Status', exact: true })).toBeVisible();
 
   const drawnStatus = async () => {
     const overall = await page.getByTestId('status-overall').getAttribute('data-state');
@@ -814,19 +811,18 @@ test(`${J} #7 a market inside its opening window or the higher-risk zone shows a
   await walletDoorAct(client, key, { intent: { kind: 'cancel_order', symbol: windowed.symbol, clientOrderKey: winKey } });
   expect(toUnits((await venueBalance(owner, 'USDC')).locked)).toBe(lockedBeforeWin);
 
-  // 2) Higher-risk zone market with order cap (opened from /trade in Pro layout in the same browser session)
+  // 2) Higher-risk zone market with order cap (opened from /trade in the same browser session)
   const zoneRecord = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === zoned.symbol);
   expect(zoneRecord).toMatchObject({ zone: 'higher_risk', zoneOrderCap: '100' });
 
   await page.goto('/trade');
-  await page.getByRole('button', { name: 'Pro', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search markets', exact: true }).fill(zoned.base);
   const zoneRow = page
     .getByRole('grid', { name: 'Markets', exact: true })
     .getByRole('row')
     .filter({ hasText: `${zoned.base}/${zoned.quote}` });
   const writesZone = venueWrites(page);
-  await zoneRow.getByRole('button', { name: /^Trade / }).click();
+  await zoneRow.getByRole('link', { name: `Buy ${zoned.base}`, exact: true }).click();
   await expect(page.getByTestId('dk-zone')).toContainText('Higher-risk zone', { timeout: UNBUILT_MS });
   await expect(page.getByTestId('dk-zone')).toContainText(`Limit orders only, up to 100 ${zoned.quote} an order`);
   await expect(page.locator('[role=tab]', { hasText: /^Market$/ })).toHaveCount(0);
@@ -1423,6 +1419,9 @@ test(`${J} #11 the retail price improvement layer reads "Not available: priority
   await openVenueDesk(page, who, `/trade/spot/${mine.open.symbol}`, walletKey);
   await expect(page.getByTestId('dk-ticker')).toContainText('Retail price improvement');
   await expect(page.getByTestId('dk-ticker')).toContainText('Not available: priority class not specified');
+  await expect(
+    page.getByTestId('dk-ticker').getByText('Retail price improvement: Not available: priority class not specified', { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   await stepPicture();
 
   // An order requesting RPI is refused with trade.rpi_unavailable before any venue call or lock.

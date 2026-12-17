@@ -1,5 +1,3 @@
-// volt-room: /pay/merchant
-// volt-room: portal:dashboard
 import { useMemo, useState, type ReactNode } from 'react';
 import { Meter, SectionTabs } from '@intafaced/ui/lit/templates';
 import { LayoutDashboard } from './DashboardHome';

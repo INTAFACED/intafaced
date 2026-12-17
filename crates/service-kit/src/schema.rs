@@ -87,6 +87,13 @@ impl Value {
         }
     }
 
+    pub fn as_whole(&self) -> Option<i64> {
+        match self {
+            Value::Number(n) => crate::json::whole(*n),
+            _ => None,
+        }
+    }
+
     pub fn truthy(&self) -> bool {
         match self {
             Value::Undefined | Value::Null => false,

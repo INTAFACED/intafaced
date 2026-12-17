@@ -82,7 +82,7 @@ function assertRealAlertPrice(targetPrice: string | null | undefined): string {
   return targetPrice;
 }
 
-export const NOTIFY_ALERTS_LIST_LIMIT_UNSET = 'notify.alerts_list_limit_unset' as const;
+const NOTIFY_ALERTS_LIST_LIMIT_UNSET = 'notify.alerts_list_limit_unset' as const;
 
 export class NotifyAlertsListLimitUnsetError extends Error {
   readonly code = NOTIFY_ALERTS_LIST_LIMIT_UNSET;

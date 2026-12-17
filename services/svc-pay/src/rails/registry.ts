@@ -1,6 +1,6 @@
 import { isLive, isUsable, supports, type RailAdapter, type RailCapability } from './rail-adapter.js';
 
-export class UnknownRailError extends Error {
+class UnknownRailError extends Error {
   readonly code = 'pay.rail_unknown';
   constructor(railId: string, known: readonly string[]) {
     super(`No rail adapter "${railId}". Registered: ${known.join(', ') || '(none)'}`);
@@ -8,7 +8,7 @@ export class UnknownRailError extends Error {
   }
 }
 
-export class RailCapabilityError extends Error {
+class RailCapabilityError extends Error {
   readonly code = 'pay.rail_capability';
   constructor(railId: string, capability: RailCapability) {
     super(`Rail "${railId}" does not support ${capability}`);

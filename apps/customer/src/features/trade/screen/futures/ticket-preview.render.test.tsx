@@ -5,10 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const world = vi.hoisted(() => ({
+const world = {
   markets: [] as unknown[],
   owner: null as string | null,
   wallets: [] as { info: { uuid: string; name: string } }[],
@@ -18,81 +29,10 @@ const world = vi.hoisted(() => ({
   run: vi.fn(),
   leverageChange: null as unknown,
   leverageSet: null as unknown,
-}));
-
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => ({ status: 'empty' }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
-    if (key.startsWith('best:'))
-      return {
-        data: { asOf: '2026-11-27T00:00:00Z', value: { symbol: 'BTC-PERP', bid: '62600', ask: '62620' }, slippageCapBps: { known: false } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    if (key.startsWith('lev:') && world.leverageSet)
-      return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageSet }, failure: null, reload: vi.fn() };
-    if (key.startsWith('levchg:') && world.leverageChange)
-      return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
-
-vi.mock('../../../protocol', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return {
-    ...real,
-    useWallet: () =>
-      world.wrongNetwork
-        ? {
-            status: 'connected',
-            address: '0x1111111111111111111111111111111111111111',
-            chainId: 84532,
-            guard: { ok: false, code: 'chain_mismatch', configured: 421614, observed: 84532 },
-            wallets: world.wallets,
-            connect: world.connect,
-            switchNetwork: world.switchNetwork,
-            problem: null,
-          }
-        : { status: 'disconnected', address: null, wallets: world.wallets, connect: world.connect, problem: null },
-  };
-});
-
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => world.owner,
-    useVenueAccount: () => ({
-      balances: { data: null, failure: null, reload: vi.fn() },
-      positions: { data: null, failure: null, reload: vi.fn() },
-      openOrders: { data: null, failure: null, reload: vi.fn() },
-      fills: { data: null, failure: null, reload: vi.fn() },
-    }),
-    useVenueActions: () => ({ run: world.run, resend: vi.fn() }),
-    useVenueApi: () => ({}),
-  };
-});
-
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
+  builder: null as VenueUp['builder'],
+};
+const EMPTY_READ = { data: null, failure: null, reload: vi.fn() };
 const quietApi = { call: () => new Promise(() => {}) };
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: quietApi, userId: 'u1' }) }));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
 vi.mock('../desk/VenueMarketData', () => ({ VenueMarketPanel: () => null }));
 
 const STATUS: VenueUp = {
@@ -145,6 +85,7 @@ beforeEach(() => {
   world.run.mockReset();
   world.leverageChange = null;
   world.leverageSet = null;
+  world.builder = null;
 });
 
 afterEach(() => {
@@ -160,7 +101,57 @@ function render() {
   root = createRoot(host);
   const mounted = root;
   act(() =>
-    mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+    mounted.render(
+      <TestVenueProvider
+        owner={world.owner}
+        wallet={
+          world.wrongNetwork
+            ? {
+                status: 'connected',
+                address: '0x1111111111111111111111111111111111111111',
+                chainId: 84532,
+                guard: { ok: false, code: 'chain_mismatch', configured: 421614, observed: 84532 },
+                wallets: world.wallets,
+                connect: world.connect,
+                switchNetwork: world.switchNetwork,
+                problem: null,
+              }
+            : { status: 'disconnected', address: null, wallets: world.wallets, connect: world.connect, problem: null }
+        }
+        risk
+        resource
+        actions={{ run: world.run, resend: vi.fn() }}
+        api={{}}
+        account={{ balances: EMPTY_READ, positions: EMPTY_READ, openOrders: EMPTY_READ, fills: EMPTY_READ }}
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets')
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
+          if (key.startsWith('best:'))
+            return {
+              data: {
+                asOf: '2026-11-27T00:00:00Z',
+                value: { symbol: 'BTC-PERP', bid: '62600', ask: '62620' },
+                slippageCapBps: { known: false },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key.startsWith('lev:') && world.leverageSet)
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageSet }, failure: null, reload: vi.fn() };
+          if (key.startsWith('levchg:') && world.leverageChange)
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: quietApi, userId: 'u1' }}>
+          <VenueFuturesDesk
+            mode={{ mode: 'on', status: { ...STATUS, builder: world.builder }, reload: vi.fn() }}
+            symbol="BTC-PERP"
+            frame={flatFrame}
+          />
+        </TestSessionProvider>
+      </TestVenueProvider>,
+    ),
   );
 }
 
@@ -179,24 +170,72 @@ function renderFramed() {
   const mounted = root;
   act(() =>
     mounted.render(
-      <VenueFuturesDesk
-        mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-        symbol="BTC-PERP"
-        frame={(parts) => (
-          <>
-            {parts.ticket}
-            <button
-              type="button"
-              data-testid="ladder-ask"
-              onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
-            />
-            <button type="button" data-testid="ladder-short" onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })} />
-            <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
-            <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
-            <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
-          </>
-        )}
-      />,
+      <TestVenueProvider
+        owner={world.owner}
+        wallet={
+          world.wrongNetwork
+            ? {
+                status: 'connected',
+                address: '0x1111111111111111111111111111111111111111',
+                chainId: 84532,
+                guard: { ok: false, code: 'chain_mismatch', configured: 421614, observed: 84532 },
+                wallets: world.wallets,
+                connect: world.connect,
+                switchNetwork: world.switchNetwork,
+                problem: null,
+              }
+            : { status: 'disconnected', address: null, wallets: world.wallets, connect: world.connect, problem: null }
+        }
+        risk
+        resource
+        actions={{ run: world.run, resend: vi.fn() }}
+        api={{}}
+        account={{ balances: EMPTY_READ, positions: EMPTY_READ, openOrders: EMPTY_READ, fills: EMPTY_READ }}
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets')
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
+          if (key.startsWith('best:'))
+            return {
+              data: {
+                asOf: '2026-11-27T00:00:00Z',
+                value: { symbol: 'BTC-PERP', bid: '62600', ask: '62620' },
+                slippageCapBps: { known: false },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key.startsWith('lev:') && world.leverageSet)
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageSet }, failure: null, reload: vi.fn() };
+          if (key.startsWith('levchg:') && world.leverageChange)
+            return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: quietApi, userId: 'u1' }}>
+          <VenueFuturesDesk
+            mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+            symbol="BTC-PERP"
+            frame={(parts) => (
+              <>
+                {parts.ticket}
+                <button
+                  type="button"
+                  data-testid="ladder-ask"
+                  onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
+                />
+                <button
+                  type="button"
+                  data-testid="ladder-short"
+                  onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })}
+                />
+                <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
+                <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
+                <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
+              </>
+            )}
+          />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 }
@@ -212,7 +251,7 @@ describe('the ladder feeds the order form before any wallet (#12311)', () => {
     expect(previewInput('Price')?.value).toBe('60010');
     const summary = host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
     expect(summary).toContain('360.06');
-    expect(summary).toContain('0.054009');
+    expect(summary).toContain('Venue fee, as maker 0.015%0.0541 USDC');
   });
 
   it('a picked price cleared from its field is a market order again, at the best ask', () => {
@@ -280,7 +319,7 @@ describe('the futures order form before any wallet or session', () => {
     expect(summary).toContain('626.2');
     expect(summary).toContain('Margin at 5x');
     expect(summary).toContain('125.24');
-    expect(summary).toContain('0.28179');
+    expect(summary).toContain('0.2818 USDC');
     expect(form!.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('0.045%');
     expect(form!.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('0.015%');
     const actions = form!.querySelectorAll('[data-testid="venue-ticket-preview-go"]');
@@ -337,7 +376,7 @@ describe('the futures order form before any wallet or session', () => {
     expect(form.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('by your fee tier on the venue');
     const summary = form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
     expect(summary).toContain('626.2');
-    expect(summary).toMatch(/Opening fee\s*At review/);
+    expect(summary).toMatch(/Venue fee\s*At review/);
   });
 });
 
@@ -445,11 +484,84 @@ describe('J-derivatives-01 #6: the leverage in force is one number, in the ticke
   });
 });
 
+describe('issue 15813: leverage set at the head of the ticket, its margin before it is signed, a stop past liquidation flagged', () => {
+  const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+  const field = (selector: string) => ticket().querySelector<HTMLInputElement>(selector)!;
+  const typeIn = (input: HTMLInputElement, value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  const order = () => {
+    typeIn(field('input[data-testid="perps-ticket-size"], [data-testid="perps-ticket-size"] input'), '0.01');
+    typeIn(field('input[data-testid="perps-ticket-price"], [data-testid="perps-ticket-price"] input'), '62600');
+  };
+  const summary = () => ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
+
+  // Catches: the leverage setting moving back below the wallet and session blocks; the other leverage tests find it anywhere on the desk.
+  it('the leverage box and margin mode sit in the order ticket, before the wallet', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
+    render();
+    const margin = host.querySelector<HTMLElement>('[data-testid="venue-margin"]');
+    expect(margin).not.toBeNull();
+    expect(ticket().contains(margin)).toBe(true);
+    expect(
+      margin!.compareDocumentPosition(host.querySelector('[data-testid="venue-wallet"]')!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(margin!.querySelector('input[aria-label="Leverage (times)"]')).not.toBeNull();
+    expect(margin!.querySelectorAll('input[type="radio"]').length).toBe(2);
+  });
+
+  // Catches: the cost block quoting the signed 20x while 5x is typed, or the venue's silence on a difference shown where no position is held; no other test types a leverage and reads the ticket's figures.
+  it('a typed 5x, not yet signed, prices the margin at 5x and says it waits for the signature', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
+    render();
+    order();
+    expect(summary()).toContain('Margin at 20x');
+    typeIn(host.querySelector<HTMLInputElement>('[data-testid="venue-margin"] input[aria-label="Leverage (times)"]')!, '5');
+    expect(summary()).toContain('Margin at 5x, once you sign it');
+    expect(summary()).not.toContain('Margin at 20x');
+    expect(summary()).toContain('125.2');
+    expect(ticket().querySelector('[data-line="no-difference"]')).toBeNull();
+    expect(world.run).not.toHaveBeenCalled();
+  });
+
+  // Catches: a first order with no leverage set and none typed priced at the box's suggested 10x, holding Review on a margin shortfall the venue never states (J-wallet-22 #4).
+  it('with no leverage set and none typed, the ticket prices no margin', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageSet = null;
+    render();
+    order();
+    expect(summary()).not.toContain('Margin at');
+  });
+
+  // Catches: a stop that can never trigger, past the estimated liquidation price, going unflagged until the venue liquidates; the exit checks only compare the stop with the entry and the mark.
+  it('a long’s stop loss at or below the estimated liquidation price is flagged before Review', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.markets = [{ ...BTC, maintenanceMarginRate: { known: true, value: '0.02' } }];
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'isolated' };
+    render();
+    order();
+    const stop = field('input[aria-label="Stop loss (optional)"]');
+    typeIn(stop, '1000');
+    const flag = ticket().querySelector('[data-testid="venue-stop-past-liquidation"]');
+    expect(flag?.getAttribute('role')).toBe('alert');
+    expect(flag?.textContent).toMatch(
+      /^Your stop loss at 1,?000 is at or below the estimated liquidation price, .+: the venue would liquidate this long before the stop triggers\.$/,
+    );
+    typeIn(stop, '62000');
+    expect(ticket().querySelector('[data-testid="venue-stop-past-liquidation"]')).toBeNull();
+    expect(world.run).not.toHaveBeenCalled();
+  });
+});
+
 describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () => {
   const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
   const summary = () => ticket().querySelector<HTMLElement>('[data-testid="venue-ticket-summary"]');
   const fundingLine = () => ticket().querySelector<HTMLElement>('[data-testid="venue-ticket-funding"]');
-  const at = new Date(Date.now() + 30 * 60_000 + 30_000).toISOString();
+  const at = new Date(TEST_NOW_MS + 30 * 60_000 + 30_000).toISOString();
   const order = () => {
     for (const [id, value] of [
       ['perps-ticket-size', '0.01'],
@@ -484,5 +596,47 @@ describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () 
     order();
     expect(fundingLine()).toBeNull();
     expect(summary()?.textContent).toContain('Fundingnot published by this venue');
+  });
+});
+
+describe('J-derivatives-01 #6, issue 15534: the ticket shows the venue’s fee and our builder fee apart', () => {
+  const BUILDER = { address: '0x2222222222222222222222222222222222222222', feeBps: '0.5' };
+  const rows = (within: Element) =>
+    [...within.querySelectorAll('[data-slot="key-value-row"]')].map((r) => [
+      r.querySelector('dt')!.textContent,
+      r.querySelector('dd')!.textContent,
+    ]);
+
+  // Catches: the preview ticket drawing one opening fee again, so a trader can't check the venue's and our builder fee against the Fees page; the copy is plain strings, so types and lint pass it.
+  it('before any wallet: a typed size shows two lines, each a rate and USDC to four decimals, summing to the Fees page’s 0.050%', () => {
+    world.builder = BUILDER;
+    render();
+    type('Size (BTC)', '0.01');
+    const lines = rows(host.querySelector('[data-testid="venue-ticket-preview-summary"]')!);
+    expect(lines).toContainEqual(['Venue fee, as taker 0.045%', '0.2818 USDC']);
+    expect(lines).toContainEqual(['Our builder fee 0.005%', '0.0314 USDC']);
+    expect(lines.map(([label]) => label)).not.toContain('Opening fee, as taker');
+  });
+
+  // Catches: the wallet ticket drawing its own fee line instead of the split one the preview draws; two separate tickets, and nothing ties their rows together.
+  it('with a wallet: a size typed at the ask takes, and the ticket names both fees', () => {
+    world.builder = BUILDER;
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
+    render();
+    const ticket = host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+    for (const [id, value] of [
+      ['perps-ticket-size', '0.01'],
+      ['perps-ticket-price', '62620'],
+    ]) {
+      const field = ticket.querySelector<HTMLInputElement>(`input[data-testid="${id}"], [data-testid="${id}"] input`)!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    const lines = rows(ticket.querySelector('[data-testid="venue-ticket-summary"]')!);
+    expect(lines).toContainEqual(['Venue fee, as taker 0.045%', '0.2818 USDC']);
+    expect(lines).toContainEqual(['Our builder fee 0.005%', '0.0314 USDC']);
   });
 });

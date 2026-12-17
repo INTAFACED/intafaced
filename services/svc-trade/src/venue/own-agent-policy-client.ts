@@ -5,7 +5,7 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 export type OwnAgentPolicyAnswer = { readonly allowed: true } | { readonly allowed: false; readonly code: string };
 
 export interface OwnAgentPolicy {
-  check(userId: string, agentId: string, action: 'place_order', account: `sub:${string}`): Promise<OwnAgentPolicyAnswer | null>;
+  check(userId: string, agentId: string, action: 'place_order', account: 'main' | `sub:${string}`): Promise<OwnAgentPolicyAnswer | null>;
 }
 
 const OWN_AGENT_POLICY_PATH = '/trpc/own.policy.forService';
@@ -15,7 +15,7 @@ const CODE_RE = /^agents\.[a-z_.]+$/;
 export function createOwnAgentPolicy(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): OwnAgentPolicy {
   const target = `${baseUrl.replace(/\/+$/, '')}${OWN_AGENT_POLICY_PATH}`;
@@ -60,7 +60,7 @@ export function createOwnAgentPolicy(
 export class FixedOwnAgentPolicy implements OwnAgentPolicy {
   readonly calls: Array<{ userId: string; agentId: string; account: string }> = [];
   constructor(public answer: OwnAgentPolicyAnswer | null = { allowed: true }) {}
-  async check(userId: string, agentId: string, _action: 'place_order', account: `sub:${string}`) {
+  async check(userId: string, agentId: string, _action: 'place_order', account: 'main' | `sub:${string}`) {
     this.calls.push({ userId, agentId, account });
     return this.answer;
   }

@@ -56,7 +56,7 @@ function unavailable(): SupportError {
 export function createIdentityAccountFreezeClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): IdentityAccountFreeze | null {
   if (!baseUrl || !identitySecretSet(internalSecret)) return null;
   const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-identity', legacySecret: internalSecret, s2s });

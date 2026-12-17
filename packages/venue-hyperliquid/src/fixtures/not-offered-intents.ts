@@ -1,3 +1,4 @@
+import { subAccountTransferAssetOf } from '@intafaced/venue-contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { VenueIntent } from '@intafaced/venue-contracts';
 import type { NOT_OFFERED } from '../not-offered.js';
@@ -15,7 +16,7 @@ const INTENTS = {
     kind: 'sub_account_transfer',
     subAccount: SUB,
     direction: 'into_sub_account',
-    asset: 'USDC',
+    asset: subAccountTransferAssetOf({}, 'USDC'),
     amount: a('1'),
     moveKey: 'move:owner:1',
   },

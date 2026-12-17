@@ -13,6 +13,8 @@ import type {
 } from '@intafaced/contracts';
 import type { Part } from '@/lib/part';
 import type { SupportChartsLookup } from '@intafaced/contracts/support-charts-lookup';
+import type { SupportAccountFreezeRecord } from '@intafaced/contracts/support-account-freeze';
+import type { TicketLinkKind } from './model';
 import type { BulkPolicyView } from './bulk';
 import type { SupportRatingSummary } from './ratings';
 import type { QueueQuery } from './queue-query';
@@ -101,10 +103,25 @@ export interface SupportKbView {
   readonly articles: Part<readonly SupportKbArticle[]>;
 }
 
+export interface SupportTicketLinkView {
+  readonly ticketId: string;
+  readonly kind: TicketLinkKind;
+  readonly recordId: string;
+  readonly recoveryRequired: boolean;
+  readonly linkedBy: string;
+  readonly linkedAt: string;
+}
+
 export interface SupportCustomerView {
   readonly asOf: string;
   readonly account: Part<SupportAccountGrounding>;
   readonly orders: Part<readonly string[]>;
+  readonly links: Part<readonly SupportTicketLinkView[]>;
+}
+
+export interface SupportAccountFreezesView {
+  readonly asOf: string;
+  readonly freezes: Part<readonly SupportAccountFreezeRecord[]>;
 }
 
 export interface SupportChartsLookupView {

@@ -1,35 +1,47 @@
 import { renderToString } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
-const reads = vi.hoisted(() => ({ alerts: { status: 'loading' } as unknown, triggers: { status: 'loading' } as unknown }));
-vi.mock('./use-alerts', () => ({
-  useAlerts: () => ({ state: reads.alerts, reload: () => undefined }),
-  useAlertMarkets: () => ({
-    status: 'ready',
-    markets: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
-    tradable: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
-  }),
-}));
-vi.mock('./use-triggers', () => ({ useTriggers: () => ({ state: reads.triggers, reload: () => undefined }) }));
-vi.mock('../../session/session', async (original) => {
-  const real = await original<typeof import('../../session')>();
-  return { ...real, useSession: () => ({ ...real.useSession(), mode: 'Personal', userId: 'u1' }) };
-});
-
-import { SessionProvider } from '../../session';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { TestResourceProvider, type ResourceOverride } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
 import AlertsPage from './AlertsPage';
 import type { PriceAlert } from './notify-api';
 
+const reads = { alerts: { status: 'loading' } as unknown, triggers: { status: 'loading' } as unknown };
+const LISTED_MARKETS = [
+  { id: 'm1', symbol: 'BTC/USDT', base: 'BTC', quote: 'USDT', spot: true, paper: false, orderable: true, precision: { price: '0.01' } },
+];
+const sessionApi = { rest: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
+const resourceOverride: ResourceOverride = ((_load: unknown, key: string) => {
+  const reload = () => undefined;
+  if (key.startsWith('notify-alert-markets:')) return { resource: { status: 'ready', data: LISTED_MARKETS }, reload };
+  if (key.startsWith('notify-alerts:')) {
+    const a = reads.alerts as { status: string; items?: PriceAlert[]; evaluation?: unknown };
+    return {
+      resource: a.status === 'ready' ? { status: 'ready', data: { items: a.items, evaluation: a.evaluation } } : { status: 'loading' },
+      reload,
+    };
+  }
+  if (key.startsWith('notify-alert-triggers:')) {
+    const t = reads.triggers as { status: string; page?: unknown };
+    if (t.status === 'off')
+      return {
+        resource: {
+          status: 'failed',
+          failure: { ok: false, reason: 'not_mounted', code: 'notify.alert_trigger_log_retention_unset', message: 'off' },
+        },
+        reload,
+      };
+    return { resource: t.status === 'ready' ? { status: 'ready', data: t.page } : { status: 'loading' }, reload };
+  }
+  return { resource: { status: 'loading' }, reload };
+}) as ResourceOverride;
+
 const render = () =>
   renderToString(
-    <SessionProvider>
-      <AlertsPage />
-    </SessionProvider>,
+    <TestSessionProvider value={{ mode: 'Personal', userId: 'u1', api: sessionApi }}>
+      <TestResourceProvider value={resourceOverride}>
+        <AlertsPage />
+      </TestResourceProvider>
+    </TestSessionProvider>,
   );
 const alert = (patch: Partial<PriceAlert> = {}): PriceAlert => ({
   id: '11111111-1111-4111-8111-111111111111',

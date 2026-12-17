@@ -161,33 +161,21 @@ export class HttpPrivateBookPort implements PrivateBookPort {
   }
 
   async listOpenOrders(input: { accessToken: string; userId: string }): Promise<readonly PrivateOrderUpdate[]> {
-    const body = await this.#get('/api/v1/orders/open', input.accessToken);
-    if (body === null) return [];
-    try {
-      return parseOpenOrderList(body, input.userId);
-    } catch {
-      return [];
-    }
+    return parseOpenOrderList(await this.#get('/api/v1/orders/open', input.accessToken), input.userId);
   }
 
   async listOpenPositions(input: { accessToken: string; userId: string }): Promise<readonly PrivatePositionUpdate[]> {
-    const body = await this.#get('/api/v1/positions', input.accessToken);
-    if (body === null) return [];
-    try {
-      return parseOpenPositionList(body, input.userId);
-    } catch {
-      return [];
-    }
+    return parseOpenPositionList(await this.#get('/api/v1/positions', input.accessToken), input.userId);
   }
 
   async readOpenPositions(input: { accessToken: string; userId: string }): Promise<readonly unknown[]> {
-    const body = await this.#getStrict('/api/v1/positions', input.accessToken);
+    const body = await this.#get('/api/v1/positions', input.accessToken);
     if (!Array.isArray(body)) throw new PrivateBookError('open positions body is not an array');
     for (const row of body) parseOpenPosition(row, input.userId);
     return body;
   }
 
-  async #getStrict(path: string, accessToken: string): Promise<unknown> {
+  async #get(path: string, accessToken: string): Promise<unknown> {
     let response: Response;
     try {
       response = await this.#fetch(`${this.#baseUrl}${path}`, {
@@ -195,31 +183,13 @@ export class HttpPrivateBookPort implements PrivateBookPort {
         signal: AbortSignal.timeout(this.#timeoutMs),
       });
     } catch (err) {
-      throw new PrivateBookError(err instanceof Error ? err.message : 'open positions read failed');
+      throw new PrivateBookError(err instanceof Error ? err.message : `${path} read failed`);
     }
-    if (!response.ok) throw new PrivateBookError(`open positions read failed: HTTP ${response.status}`);
+    if (!response.ok) throw new PrivateBookError(`${path} read failed: HTTP ${response.status}`);
     try {
       return await response.json();
     } catch {
-      throw new PrivateBookError('open positions body is not JSON');
-    }
-  }
-
-  async #get(path: string, accessToken: string): Promise<unknown | null> {
-    let response: Response;
-    try {
-      response = await this.#fetch(`${this.#baseUrl}${path}`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        signal: AbortSignal.timeout(this.#timeoutMs),
-      });
-    } catch {
-      return null;
-    }
-    if (!response.ok) return null;
-    try {
-      return await response.json();
-    } catch {
-      return null;
+      throw new PrivateBookError(`${path} body is not JSON`);
     }
   }
 }

@@ -6,7 +6,7 @@ import { displayAmount, formatAmount, parseAmount } from '../../../../shared/mon
 import { usePreferences } from '../../../../shared/preferences';
 import { StepUpConfirm } from '../../../money';
 import { withdrawStepUpCopy } from '../../../money';
-import { useWallet } from '../../../protocol';
+import { depositCoin, useWallet } from '../../../protocol';
 import { WalletAccountLink } from '../../../protocol';
 import { isHiddenPath } from './deps';
 import { useBalance } from '../futures/desk-view';
@@ -24,6 +24,7 @@ import {
 import {
   Known,
   OutcomeLine,
+  ReadProblem,
   TestMark,
   VENUE_POLL_MS,
   useOwner,
@@ -33,7 +34,6 @@ import {
   type ActionResult,
 } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
-import { zoneName } from './time';
 import { spotVenueCopy } from './venue-copy';
 import { useSupportedAssets } from '../../../money';
 import {
@@ -47,7 +47,7 @@ import {
   type ListedPlaces,
 } from './venue-desk';
 import { DeskSessionLine } from '../../venue/VenueSession';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
 
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
 
@@ -77,16 +77,7 @@ function ListedRefusal({ listed, asset, action }: { listed: ListedPlaces | 'load
 
 export function useClock(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  return (iso: string) => {
-    try {
-      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
-        new Date(iso),
-      );
-      return timeZone === 'device' ? text : `${text} ${timeZone}`;
-    } catch {
-      return iso;
-    }
-  };
+  return (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
 }
 
 export function flattenSplit(free: string, lot: string): { sell: string; left: string } | null {
@@ -264,7 +255,7 @@ export function DepositDialog({ route, test, onClose }: { route: DepositRoute | 
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState<{ good: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const asset = route?.asset ?? '';
+  const asset = route ? depositCoin(route) : '';
   const listed = useListed(asset, 'deposit', route?.tokenDecimals ?? 0);
   const places = route && listed !== 'loading' && listed.ok ? depositPlaces(route, listed.places) : null;
   const fromList = listed !== 'loading' && listed.ok && listed.from === 'list';
@@ -343,14 +334,12 @@ export function DepositDialog({ route, test, onClose }: { route: DepositRoute | 
 
 export function WithdrawDialog({
   owner,
-  asset,
-  test,
+  status,
   onClose,
   onSigned,
 }: {
   owner: string;
-  asset: string;
-  test: boolean;
+  status: VenueUp;
   onClose: () => void;
   onSigned: (nonce: string) => void;
 }) {
@@ -365,8 +354,12 @@ export function WithdrawDialog({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const listed = useListed(asset, 'withdraw', WITHDRAW_UNLISTED_PLACES);
-  const places = listed !== 'loading' && listed.ok ? listed.places : null;
+  const venue = useVenueApi();
+  const summary = useVenueRead((signal) => venue.accountSummary(owner, signal), `withdraw-from:${owner}`, VENUE_POLL_MS);
+  const asset = summary.data?.value.asset ?? null;
+  const coin = asset ? depositCoin({ asset }) : '';
+  const listed = useListed(coin, 'withdraw', WITHDRAW_UNLISTED_PLACES);
+  const places = asset && listed !== 'loading' && listed.ok ? listed.places : null;
   const fromList = listed !== 'loading' && listed.ok && listed.from === 'list';
   const withdrawalKey = keys.withdraw(owner, draft.current);
   let canonical: string | null = null;
@@ -381,12 +374,12 @@ export function WithdrawDialog({
     if (places === null) return;
     const next = withdrawStep(amount, null, places);
     if (next.step === 'refuse' || !canonical)
-      return setProblem(amount.trim() === '' ? t('Withdraw amount bad') : t('Withdraw places bad', { asset, count: String(places) }));
+      return setProblem(amount.trim() === '' ? t('Withdraw amount bad') : t('Withdraw places bad', { asset: coin, count: String(places) }));
     setStepUp(true);
   }
 
-  async function signed(stepUpApprovalId: string | null) {
-    if (places === null) return;
+  async function signed(stepUpApprovalId: string) {
+    if (places === null || asset === null) return;
     const next = withdrawStep(amount, { id: stepUpApprovalId }, places);
     if (next.step !== 'sign' || !canonical) return;
     setStepUp(false);
@@ -408,9 +401,10 @@ export function WithdrawDialog({
     <>
       <Sheet open title={t('Withdraw title')} onClose={onClose} closeLabel={closeLabel}>
         <div className="lt-stack" data-testid="venue-withdraw">
-          <TestMark test={test} />
+          <TestMark test={status.test} />
+          <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
           <Field
-            label={t('Withdraw amount', { asset })}
+            label={t('Withdraw amount', { asset: coin })}
             name="venue-withdraw-amount"
             inputMode="decimal"
             value={amount}
@@ -435,7 +429,7 @@ export function WithdrawDialog({
               </div>
             </dl>
           ) : null}
-          <ListedRefusal listed={listed} asset={asset} action="withdraw" />
+          {asset ? <ListedRefusal listed={listed} asset={coin} action="withdraw" /> : null}
           {problem ? (
             <p className="lt-note lt-note-bad" role="alert">
               {problem}
@@ -448,7 +442,7 @@ export function WithdrawDialog({
           </Button>
         </div>
       </Sheet>
-      {stepUp && canonical ? (
+      {stepUp && canonical && asset ? (
         <Sheet open title={s('title')} onClose={() => setStepUp(false)} closeLabel={closeLabel}>
           <StepUpConfirm
             request={() => ({
@@ -464,7 +458,6 @@ export function WithdrawDialog({
               codeHint: v('Authenticator hint'),
               codeShort: v('Enter six'),
               noFactor: v('No factor'),
-              sendWithout: v('Send without'),
             }}
             disabled={busy}
             onApproved={(id) => void signed(id)}

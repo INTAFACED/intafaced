@@ -31,6 +31,7 @@ import {
   HL_ORDERS_PER_ACTION,
   PERP_COLLATERAL_ASSET,
   PERP_QUOTE,
+  AGENT_EXPIRY_MAX_MS,
   WITHDRAW_DECIMALS,
   amt,
   arr,
@@ -71,7 +72,6 @@ const MODE_ABSTRACTION: Readonly<Record<VenueAccountMode, HlAbstraction>> = {
 };
 const MODE_READ_BACKS = 3;
 
-const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 /**
  * External: How long after its millisecond nonce the venue may still apply a signed action: Hyperliquid's docs ("Nonces and API
  * wallets") take a nonce only within (T - 2 days, T + 1 day) of the block time T, so bytes signed under nonce n are
@@ -821,11 +821,13 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         if (account.subAccount !== null)
           throw refusal(venueId, 'not_offered', 'a withdrawal from a sub-account is not offered: move the funds to the main account first');
         if (intent.asset !== PERP_COLLATERAL_ASSET) {
-          throw refusal(
-            venueId,
-            'not_offered',
-            `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) can be withdrawn here; move spot funds to the perpetual account first`,
-          );
+          const mode = intent.asset === PERP_QUOTE ? await this.reportedMode(account) : null;
+          if (mode !== 'unified' && mode !== 'portfolio_margin')
+            throw refusal(
+              venueId,
+              'not_offered',
+              `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) can be withdrawn here; move spot funds to the perpetual account first`,
+            );
         }
         if (compare(intent.amount, ZERO) <= 0) throw refusal(venueId, 'venue_rejected', 'a withdrawal must be positive');
         const problem = sizeProblem(intent.amount, WITHDRAW_DECIMALS);

@@ -1,10 +1,10 @@
-import type { BlueprintProfile, CrewRole } from '@intafaced/contracts';
+import type { BlueprintProfile } from '@intafaced/contracts';
 import { deterministicUuid, digest, pick } from '../deterministic.js';
 
-export const CREW_AXES = ['crewRole', 'decisionStyle', 'riskTemperament', 'energyRhythm', 'learningMode'] as const;
+const CREW_AXES = ['crewRole', 'decisionStyle', 'riskTemperament', 'energyRhythm', 'learningMode'] as const;
 export type CrewAxis = (typeof CREW_AXES)[number];
 
-export const AXIS_WEIGHTS: Readonly<Record<CrewAxis, number>> = {
+const AXIS_WEIGHTS: Readonly<Record<CrewAxis, number>> = {
   crewRole: 3,
   decisionStyle: 2,
   riskTemperament: 2,
@@ -122,9 +122,4 @@ export function crewName(crewId: string): string {
 
 export function newCrewId(season: number, founderUserId: string): string {
   return deterministicUuid(`crew:s${season}`, founderUserId);
-}
-
-export function missingRoles(members: readonly MatchableProfile[]): CrewRole[] {
-  const present = new Set(members.map((m) => m.crewRole));
-  return (['anchor', 'scout', 'builder', 'catalyst'] as const).filter((role) => !present.has(role));
 }

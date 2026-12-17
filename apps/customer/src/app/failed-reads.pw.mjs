@@ -21,8 +21,6 @@ async function failEveryRead(page) {
   await page.routeWebSocket(/\/ws(\/|$)/, (ws) => ws.close({ code: 1011, reason: FAILED.code }));
 }
 
-// What still reads as loading after every read failed: "Loading…" words always; a busy mark unless the room also says,
-// visibly, that a read failed or that it is reconnecting.
 function onlyLoading(page) {
   return page.evaluate(
     ({ loading, still, says }) => {

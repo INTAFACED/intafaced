@@ -299,13 +299,13 @@ describe('custody deposit addresses (real Postgres)', () => {
 
     it('refuses a new extra address whose expiry has passed, and still returns a stored one that has since expired', async () => {
       await setting();
-      const past = new Date(Date.now() - 60_000).toISOString();
+      const past = '2020-01-01T00:00:00.000Z';
       expect(await service().address({ userId: ALICE, assetId: 'USDT', networkId: 'ethereum', addressIndex: 1, expiresAt: past })).toEqual({
         state: 'refused',
         code: 'pay.deposit_address_expiry_past',
       });
       expect(await db.sql`SELECT 1 FROM pay.custody_deposit_addresses`).toHaveLength(0);
-      const soon = new Date(Date.now() + 60_000).toISOString();
+      const soon = '2099-01-01T00:00:00.000Z';
       await service().address({ userId: ALICE, assetId: 'USDT', networkId: 'ethereum', addressIndex: 1, expiresAt: soon });
       await db.sql`UPDATE pay.custody_deposit_addresses SET expires_at = now() - interval '1 hour' WHERE address_index = 1`;
       expect(

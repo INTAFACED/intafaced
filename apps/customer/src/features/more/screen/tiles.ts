@@ -17,7 +17,6 @@ import {
   Gift,
   History,
   GraduationCap,
-  LibraryBig,
   Landmark,
   Layers,
   Link2,
@@ -38,7 +37,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { isHiddenPath } from '../../../app/feature-registry';
-import { defaultDeskPair, rooms, type Door, type Room } from '../../../app/navigation';
+import { spotMenuHref, rooms, type Door, type Room } from '../../../app/navigation';
 import { bankPath } from '../../../app/rooms/money';
 import { roomStandingBlockers, type Slug as ProtocolSlug } from '../../protocol';
 import type { moreCopy } from './copy';
@@ -61,7 +60,7 @@ export const TILES: readonly Tile[] = [
   { id: 'markets', href: '/trade', icon: ChartNoAxesColumn, title: 'Markets tile', line: 'Markets line', section: 'Your trading' },
   {
     id: 'spot',
-    href: `/trade/spot/${defaultDeskPair}`,
+    href: spotMenuHref,
     icon: TrendingUp,
     title: 'Spot tile',
     line: 'Spot line',
@@ -69,6 +68,14 @@ export const TILES: readonly Tile[] = [
   },
   { id: 'buy', href: '/trade/buy', icon: ArrowUpFromLine, title: 'Buy tile', line: 'Buy line', section: 'Your trading' },
   { id: 'convert', href: '/trade/convert', icon: Repeat2, title: 'Convert tile', line: 'Convert line', section: 'Your trading' },
+  {
+    id: 'repeat-buy',
+    href: '/coin/BTC?open=repeat-buy',
+    icon: CalendarClock,
+    title: 'Repeat buy tile',
+    line: 'Repeat buy line',
+    section: 'Your trading',
+  },
   { id: 'futures', href: '/trade/futures', icon: CalendarClock, title: 'Futures tile', line: 'Futures line', section: 'Your trading' },
   {
     id: 'trading-account',
@@ -84,7 +91,6 @@ export const TILES: readonly Tile[] = [
   { id: 'positions', href: '/trade/positions', icon: Layers, title: 'Positions tile', line: 'Positions line', section: 'Your trading' },
   { id: 'journal', href: '/trade/journal', icon: BookOpen, title: 'Journal tile', line: 'Journal line', section: 'Your trading' },
   { id: 'risk', href: '/trade/risk/rules', icon: OctagonAlert, title: 'Risk tile', line: 'Risk line', section: 'Your trading' },
-  { id: 'learn', href: '/learn', icon: LibraryBig, title: 'Learn tile', line: 'Learn line', section: 'Learn and build' },
   { id: 'academy', href: '/academy', icon: GraduationCap, title: 'Academy tile', line: 'Academy line', section: 'Learn and build' },
   { id: 'agents', href: '/agents', icon: Bot, title: 'Agents tile', line: 'Agents line', section: 'Learn and build' },
   { id: 'quant', href: '/quant', icon: FlaskConical, title: 'Quant tile', line: 'Quant line', section: 'Learn and build' },
@@ -106,7 +112,7 @@ export const TILES: readonly Tile[] = [
   { id: 'help', href: '/support', icon: CircleHelp, title: 'Help tile', line: 'Help line', section: 'Help' },
   {
     id: 'overview',
-    href: '/account/investing',
+    href: '/money?at=trading',
     icon: ChartPie,
     title: 'Overview tile',
     line: 'Overview line',

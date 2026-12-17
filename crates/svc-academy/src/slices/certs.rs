@@ -75,12 +75,8 @@ fn content_of(input: &Value) -> Content {
     }
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "the input schema admits only whole numbers here"
-)]
 fn whole(input: &Value, key: &str) -> Option<i64> {
-    input.get(key).as_number().map(|n| n as i64)
+    input.get(key).as_whole()
 }
 
 fn progress_json(p: &crate::certs::progress::Report, issue: &Issue) -> Json {

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { viewerToken } from './beta-front.mjs';
-import { liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep } from './beta-testnet.mjs';
+import { giftReports, liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep } from './beta-testnet.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 
@@ -28,12 +28,6 @@ export function invitedOwner(email, tokens) {
 }
 
 export const AGENTS_INVITE_PREFIX = 'zenyoda';
-/**
- * The SHA-256 of each Access email an agents' walk signs in with as a listed person would (#14946): project-state
- * tooling/beta/real-path.mjs WALKER, which comes in through Cloudflare Access and signs up with that email, so its
- * viewer token (beta-front.mjs viewerToken: readable part, then the hash's first 10 hex) has no agents' prefix. Kept as
- * a hash only, as this repo is public. Its walks are the agents' own: never a tester's report, nor a tester seen.
- */
 const AGENTS_ACCESS_EMAIL_SHA256 = Object.freeze(['97b039f8f2b54de85d748a95fd4fc5777c2394b6f7c7c2d9ab5cac5c5e659691']);
 export const agentsInvite = (token) => {
   const t = String(token ?? '');
@@ -75,6 +69,7 @@ export const invitedPaths = (root = path.join(os.homedir(), '.intafaced', 'beta'
   frontEvents: path.join(root, 'front-events.log'),
   answers: path.join(root, 'answers.json'),
   testnet: path.join(root, 'testnet-funded.json'),
+  testnetReported: path.join(root, 'testnet-reported.json'),
 });
 
 const readJson = (file, fallback) => {
@@ -239,6 +234,46 @@ async function pass({ root, checkout }) {
   }
   await keepAtPartner({ gates, tokens, files });
   await sendOnTestnet({ gates, secrets, tokens, files, checkout });
+  await reportGifts({ gates, files });
+}
+
+function giftDoor(ctx) {
+  return async (report) => {
+    const raw = JSON.stringify(report);
+    const res = await fetch(`${ctx.url('protocol')}/internal/test-gift`, {
+      redirect: 'error',
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+      },
+      body: raw,
+      signal: AbortSignal.timeout(30_000),
+    });
+    return res.status === 200 ? null : `${res.status} ${(await res.text()).slice(0, 200)}`;
+  };
+}
+
+export async function reportGifts({ gates, files, door = giftDoor, log = (l) => console.log(l) }) {
+  const reported = readJson(files.testnetReported, {});
+  const due = giftReports(readTestnet(files.testnet), reported);
+  if (due.length === 0) return;
+  let send;
+  try {
+    send = door(await gates.makeContext({ log: () => {} }));
+  } catch (err) {
+    log(`invited: TEST gift state NOT reported to svc-protocol: ${err.message}`);
+    return;
+  }
+  for (const { key, report } of due) {
+    const why = await send(report).catch((err) => err.message);
+    if (why) {
+      log(`invited ${report.userId}: TEST gift state ${report.state} NOT reported to svc-protocol: ${why}`);
+      continue;
+    }
+    reported[key] = { state: report.state, retrying: report.retrying, at: report.at };
+    writePrivate(files.testnetReported, reported);
+  }
 }
 
 async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
@@ -265,7 +300,12 @@ async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
     return testnetAddress({ embedded, connections });
   };
   try {
-    await testnetStep({ file: files.testnet, candidates, deps: { ...liveDeps(), walletOf }, log: (l) => console.log(l) });
+    await testnetStep({
+      file: files.testnet,
+      candidates,
+      deps: { ...liveDeps(), walletOf, userOf: (id) => users.find((u) => u.id === id) },
+      log: (l) => console.log(l),
+    });
   } catch (err) {
     console.log(`invited: testnet TEST USDC step stopped: ${err.message}`);
   }

@@ -2,22 +2,23 @@ import type { ReactNode } from 'react';
 
 export type ArrivalStage = { label: string; state: 'done' | 'now' | 'next' };
 
-/** Money on its way, in three named stages. */
 export function ArrivalCard({
   label,
   title,
   sub,
   stages,
+  inPanel = false,
 }: {
   label: string;
   title: ReactNode;
   sub?: ReactNode;
   stages: readonly [ArrivalStage, ArrivalStage, ArrivalStage];
+  inPanel?: boolean;
 }) {
   return (
-    <section className="app-panel app-arrival" aria-label={label}>
+    <section className={inPanel ? 'app-arrival' : 'app-panel app-arrival'} aria-label={label}>
       <span className="app-arrival__label">{label}</span>
-      <h3 className="app-head">{title}</h3>
+      <h3 className={inPanel ? 'app-fig app-num' : 'app-head'}>{title}</h3>
       {sub !== undefined && <span className="app-arrival__sub">{sub}</span>}
       <ol className="app-track">
         {stages.map((s) => (

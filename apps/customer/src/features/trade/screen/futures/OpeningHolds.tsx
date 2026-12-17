@@ -12,10 +12,11 @@ import {
 import { CooldownConfirm } from '../../risk/CooldownParts';
 import { TradeLimitConfirm } from '../../risk/TradeLimitParts';
 import type { ProjectedVenueTier } from './venue-risk-logic';
-import { VenueTierConfirm } from './VenueTierConfirm';
+import { TierWaits, VenueTierConfirm } from './VenueTierConfirm';
 
 export function useOpeningHolds({
   symbol,
+  venue,
   reduceOnly,
   tier,
   leverageBps,
@@ -24,8 +25,9 @@ export function useOpeningHolds({
   tradeLimit = null,
 }: {
   symbol: string;
+  venue: string;
   reduceOnly: boolean;
-  tier: ProjectedVenueTier | null;
+  tier: ProjectedVenueTier | 'unread' | null;
   leverageBps: number | null;
   dailyLoss: CountedDailyLoss | null;
   coolDown?: CoolDownView | null;
@@ -35,13 +37,14 @@ export function useOpeningHolds({
   const [lossAccepted, setLossAccepted] = useState(false);
   const [coolAccepted, setCoolAccepted] = useState(false);
   const [tradesAccepted, setTradesAccepted] = useState(false);
-  const needsTier = tier?.confirmRequired === true;
+  const needsTier = tier !== null && tier !== 'unread' && tier.confirmRequired;
   const needsLoss = !reduceOnly && advisoryReached(dailyLoss) !== null;
   const coolWarn = reduceOnly ? null : coolDownWarns(coolDown);
   const tradesWarn = reduceOnly ? null : tradeLimitWarns(tradeLimit);
   const ticks = (
     <>
-      {needsTier && tier ? (
+      {tier === 'unread' ? <TierWaits venue={venue} /> : null}
+      {needsTier ? (
         <VenueTierConfirm
           symbol={symbol}
           tier={tier}
@@ -58,6 +61,7 @@ export function useOpeningHolds({
   return {
     ticks,
     waits:
+      tier === 'unread' ||
       (needsTier && !tierAccepted) ||
       (needsLoss && !lossAccepted) ||
       (coolWarn !== null && !coolAccepted) ||

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { unrestored } from './test-delta.mjs';
+import { heldBeyond, unrestored } from './test-delta.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'test-delta.mjs');
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && k !== 'GITHUB_ACTIONS'));
@@ -74,4 +74,50 @@ test('unrestored sets aside each held case once, per file', () => {
     left.map((x) => x.path),
     ['a.test.ts', 'b.test.ts'],
   );
+});
+
+function recut(back) {
+  const dir = mkdtempSync(join(tmpdir(), 'test-delta-'));
+  const git = (...a) => execFileSync('git', a, { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const put = (t) => {
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeFileSync(join(dir, 'src/pay.test.ts'), t);
+  };
+  try {
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.invalid');
+    git('config', 'user.name', 'test');
+    put(CASES);
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '-m', 'main');
+    put("import { it } from 'vitest';\nit('pays once', () => {});\n");
+    git('commit', '-q', '--no-verify', '-am', 'a case cut takes one case');
+    git('checkout', '-q', '-b', 'pr');
+    put(back);
+    git('commit', '-q', '--no-verify', '-am', 'restore');
+    const run = spawnSync(process.execPath, [SCRIPT, 'guard', 'main'], { cwd: dir, env: ENV, encoding: 'utf8' });
+    return { code: run.status, out: `${run.stdout}${run.stderr}` };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Catches: the restore of project-state#4594 (PR #15245) failing the guard for 568 unnamed cases, because a case cut
+// that leaves its file standing was not read as main's own deletion; or the exemption letting a second copy of a case
+// main still holds, or of the one it cut, in unnamed.
+test('a case a cut took from a file that stays comes back unnamed; a copy beyond what main held still fails', () => {
+  const back = recut(CASES);
+  assert.equal(back.code, 0, back.out);
+  assert.match(back.out, /1 case\(s\) come back/);
+  const twice = recut(`${CASES}it('refuses a second send', () => {});\n`);
+  assert.equal(twice.code, 1, twice.out);
+  const kept = recut(`${CASES}it('pays once', () => {});\n`);
+  assert.equal(kept.code, 1, kept.out);
+});
+
+// Catches: heldBeyond counting a case main still holds as one it cut, which would let a pasted copy in unnamed.
+test('heldBeyond gives the copies a recent version held beyond what main holds now', () => {
+  assert.deepEqual(heldBeyond([['a', 'b'], ['a']], ['a']), ['b']);
+  assert.deepEqual(heldBeyond([['a', 'a']], ['a']), ['a']);
+  assert.deepEqual(heldBeyond([['a']], ['a']), []);
 });

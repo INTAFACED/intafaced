@@ -647,17 +647,13 @@ pub fn due_limit(limit: Option<f64>) -> Result<i64, Refusal> {
             "transfers.runDueTransfers batch size is unset. Blank refuses — never 200. Pass a positive integer (200 is allowed if explicit).",
         ));
     };
-    if l.fract() != 0.0 || !(1.0..=10_000.0).contains(&l) {
+    let Some(valid) = service_kit::json::whole(l).filter(|w| (1..=10_000).contains(w)) else {
         return Err(validation(&format!(
             "limit must be an integer 1..10000, got {}",
             Json::Number(l).compact()
         )));
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number up to 10000"
-    )]
-    Ok(l as i64)
+    };
+    Ok(valid)
 }
 
 fn ledger_fail(f: &PostFailure) -> Refusal {
@@ -1664,8 +1660,7 @@ fn update_call(d: &Deps<'_>, principal: &Principal, input: &Value) -> Result<Jso
         amount_of(input, "amount")?,
         &Payee::Space(&s.to_space_id),
     )?;
-    #[allow(clippy::cast_possible_truncation, reason = "the schema's integer")]
-    let revision = input.get("revision").as_number().unwrap_or(0.0) as i64;
+    let revision = input.get("revision").as_whole().unwrap_or(0);
     if step_up::enforced(d) {
         let to = with(d.store, |c| space::find(c, &s.to_space_id))?;
         if to.is_none_or(|t| t.user_id != user) {

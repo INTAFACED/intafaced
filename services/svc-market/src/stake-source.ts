@@ -16,7 +16,7 @@ export interface VendorEntitlement {
 export function createStakeSource(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   timeoutMs: number = STAKE_READ_TIMEOUT_MS,
 ): SlotEntitlementSource {
   const url = baseUrl.replace(/\/$/, '');

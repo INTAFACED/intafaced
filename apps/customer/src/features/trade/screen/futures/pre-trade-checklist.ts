@@ -6,7 +6,7 @@ export interface Checklist {
   readonly items: readonly string[];
 }
 
-export const NO_CHECKLIST: Checklist = { on: false, items: [] };
+const NO_CHECKLIST: Checklist = { on: false, items: [] };
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 

@@ -10,8 +10,6 @@ import {
 } from './api-key-product.js';
 import { hashToken } from './passwords.js';
 
-export { ApiKeyProductError } from './api-key-product.js';
-
 export const requestProductAls = new AsyncLocalStorage<string | undefined>();
 
 export async function bindApiKeyProductScope(

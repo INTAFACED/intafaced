@@ -5,8 +5,9 @@ export class ConversionError extends Error {
   constructor(
     readonly code: `pay.${string}`,
     readonly trpc: 'NOT_FOUND' | 'PRECONDITION_FAILED' | 'FORBIDDEN' | 'SERVICE_UNAVAILABLE' | 'BAD_REQUEST',
+    options?: ErrorOptions,
   ) {
-    super(code);
+    super(code, options);
     this.name = 'ConversionError';
   }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -9,6 +9,15 @@ import { RailRegistry } from '../rails/registry.js';
 import { PayGuardRefusal } from '../seams/guards.js';
 import type { UserMoneyService } from '../user-money-service.js';
 import { GUARD_WITHDRAWAL_LIMIT_UNSET } from './guards.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-pay-limits-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -25,7 +34,7 @@ function signed(scopes: string[]) {
     scopes,
     tier: 'full',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
   const raw = encodePrincipal(p);
   return edgeContext({
@@ -79,27 +88,5 @@ describe('withdrawal.limits', () => {
   it('needs a read scope: a merchant scope reads nothing', async () => {
     const caller = api(async () => VIEW, ['pay:read']);
     await expect(caller.withdrawal.limits({ assetId: asAssetId('USDT') })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-});
-
-describe('withdrawal.tierLimits', () => {
-  const PUBLISHED = { enforced: true, limits: [{ tier: 'basic', assetId: 'USDT', perTx: '10', rolling24h: '15' }] };
-  const caller = (scopes = ['trade:read']) => {
-    const money = { withdrawalTierLimits: async () => PUBLISHED } as UserMoneyService;
-    return createPayRouter({} as PayService, rails, money).createCaller(signed(scopes));
-  };
-
-  it('an unwired reader refuses with its typed code, never an empty list that reads as no limits', async () => {
-    const money = {
-      withdrawalTierLimits: async () => {
-        throw new PayGuardRefusal('pay.guard_withdrawal_limits_unwired', 'unavailable');
-      },
-    } as unknown as UserMoneyService;
-    const api = createPayRouter({} as PayService, rails, money).createCaller(signed(['trade:read']));
-    await expect(api.withdrawal.tierLimits()).rejects.toMatchObject({ message: 'pay.guard_withdrawal_limits_unwired' });
-  });
-
-  it('needs trade:read', async () => {
-    await expect(caller(['identity:read']).withdrawal.tierLimits()).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

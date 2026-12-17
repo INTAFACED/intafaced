@@ -14,7 +14,6 @@ async function pickMarket(page, opener, symbol) {
   await page.keyboard.press('Enter');
 }
 
-// Each refused field is put right by typing; the refusal must go before the form is sent again.
 async function refusalsGoWhenCorrected(form, send, fields) {
   const stuck = [];
   for (const [name, bad, good] of fields) {

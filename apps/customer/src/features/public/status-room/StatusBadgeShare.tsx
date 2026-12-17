@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Field, Select, TextArea } from '@intafaced/ui/lit';
+import { ChooseField, Key, PanelKeys, TextAreaField, TextField } from '@intafaced/ui/app';
 import type { StatusPage } from '../status';
 import { statusCopy } from '../status-copy';
 
@@ -14,7 +14,7 @@ export function StatusBadgeShare({ components }: { components: StatusPage['compo
   const [copied, setCopied] = useState<boolean | 'failed'>(false);
   const origin = typeof location === 'undefined' ? '' : location.origin;
   const image = statusBadgeUrl(origin, componentId);
-  const alt = componentId ? `${components.find((c) => c.id === componentId)?.name ?? componentId} status` : copy.t('title');
+  const alt = componentId ? `${components.find((c) => c.id === componentId)?.name ?? componentId} status` : copy.t('heroLabel');
   const snippet = `<a href="${escapeAttr(`${origin}/status`)}"><img src="${escapeAttr(image)}" alt="${escapeAttr(alt)}"></a>`;
 
   async function copySnippet() {
@@ -27,49 +27,50 @@ export function StatusBadgeShare({ components }: { components: StatusPage['compo
   }
 
   return (
-    <section className="lt-stack" aria-labelledby="status-share" data-testid="status-share">
-      <h2 id="status-share">{copy.t('shareTitle')}</h2>
-      <p className="lt-hint">{copy.t('shareLead')}</p>
-      <Select
-        label={copy.t('shareWhat')}
-        value={componentId ?? ''}
-        onChange={(value) => {
-          setComponentId(value || null);
-          setCopied(false);
-        }}
-        options={[
-          { value: '', label: copy.t('shareWholePage') },
-          ...components.map((component) => ({ value: component.id, label: component.name })),
-        ]}
-      />
-      <p>
-        <img src={image} alt={alt} data-testid="status-share-image" />
-      </p>
-      <Field
-        label={copy.t('shareImageLink')}
-        readOnly
-        value={image}
-        data-testid="status-share-url"
-        onFocus={(event) => event.currentTarget.select()}
-      />
-      <TextArea
-        label={copy.t('shareSnippet')}
-        readOnly
-        rows={3}
-        value={snippet}
-        data-testid="status-share-snippet"
-        onFocus={(event) => event.currentTarget.select()}
-      />
-      <div className="lt-actions">
-        <Button tone="secondary" onClick={() => void copySnippet()}>
-          {copied === true ? copy.t('shareCopied') : copy.t('shareCopy')}
-        </Button>
+    <>
+      <p className="app-pline">{copy.t('shareLead')}</p>
+      <div className="app-fields">
+        <ChooseField
+          label={copy.t('shareWhat')}
+          value={componentId ?? ''}
+          onChange={(value) => {
+            setComponentId(value || null);
+            setCopied(false);
+          }}
+          options={[
+            { value: '', label: copy.t('shareWholePage') },
+            ...components.map((component) => ({ value: component.id, label: component.name })),
+          ]}
+        />
+        <p className="app-pline">
+          <img src={image} alt={alt} data-testid="status-share-image" />
+        </p>
+        <TextField
+          label={copy.t('shareImageLink')}
+          readOnly
+          value={image}
+          data-testid="status-share-url"
+          onFocus={(event) => event.currentTarget.select()}
+        />
+        <TextAreaField
+          label={copy.t('shareSnippet')}
+          readOnly
+          rows={3}
+          value={snippet}
+          data-testid="status-share-snippet"
+          onFocus={(event) => event.currentTarget.select()}
+        />
       </div>
+      <PanelKeys>
+        <Key variant="grey" onClick={() => void copySnippet()}>
+          {copied === true ? copy.t('shareCopied') : copy.t('shareCopy')}
+        </Key>
+      </PanelKeys>
       {copied === 'failed' ? (
-        <p role="alert" data-testid="status-share-copy-failed">
+        <p className="app-pline" role="alert" data-testid="status-share-copy-failed">
           {copy.t('shareCopyFailed')}
         </p>
       ) : null}
-    </section>
+    </>
   );
 }

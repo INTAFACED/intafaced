@@ -251,7 +251,14 @@ async function open(page) {
   await expect(selected(page).getByRole('button', { name: text('reviewFor'), exact: true })).toBeEnabled();
 }
 async function remount(page) {
-  await page.locator('.door-nav a[href="/more"]:visible, .mobile-doors a[href="/more"]:visible').click();
+  await page
+    .locator('main')
+    .first()
+    .evaluate((main) => {
+      const link = main.appendChild(document.createElement('a'));
+      link.href = '/more';
+      link.click();
+    });
   await page.locator('.more-room-link[href="/token"]').click();
   await expect(page).toHaveURL(/\/token$/);
 }

@@ -10,6 +10,7 @@ import { NEEDS_BUILD } from './tooling-tests.mjs';
 import {
   bugTestRefusal,
   formatExtensions,
+  needsToolingTestWalk,
   partOfFile,
   pickRecordings,
   piecesOfRecording,
@@ -82,21 +83,105 @@ test("the registry check is CI's own: it passes on this checkout and fails a pla
 test('the test checks run only on the changes they read, and none without the install', () => {
   assert.deepEqual(ids(['apps/customer/src/features/pay/screen/index.tsx']), [
     'format',
+    'secrets',
     'dead-code',
+    'ceilings',
+    'brand',
+    'look drift',
+    'app values',
     'recorded calls',
     'ui tokens',
     'render record',
+    'volt keep ids',
   ]);
-  assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), ['format', 'dead-code', 'ops-desk catalog']);
-  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'dead-code']);
-  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), []);
-  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'dead-code']);
-  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), ['format', 'dead-code', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'conflict keys',
+    'ops-desk catalog',
+  ]);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'secrets', 'dead-code', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.test.ts']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'test keep bar',
+    'ceilings',
+    'conflict keys',
+    'cross-package reads',
+  ]);
+  assert.deepEqual(ids(['apps/customer/index.html']), ['brand', 'app values', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'conflict keys',
+    'published routes',
+  ]);
+  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'look drift',
+    'volt keep ids',
+  ]);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'look drift',
+    'recorded calls',
+    'render record',
+    'volt keep ids',
+  ]);
   assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
-    [],
+    ['secrets', 'ceilings', 'brand', 'look drift', 'app values', 'volt keep ids'],
   );
+  const wfSecret = plan({
+    changed: ['.github/workflows/ci.yml'],
+    present: ['.github/workflows/ci.yml'],
+    formatExts: [],
+    registries: [],
+    has: all,
+  }).find((c) => c.id === 'secrets');
+  assert.deepEqual(wfSecret.cmd, ['node', 'tooling/ci/secret-scan.mjs', '--files', '.github/workflows/ci.yml']);
+  const scopedClean = spawnSync('node', ['tooling/ci/secret-scan.mjs', '--files', '.github/workflows/ci.yml'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.equal(scopedClean.status, 0, scopedClean.stderr);
+  assert.deepEqual(
+    toolingTestsOf(
+      ['tooling/ci/helper.mjs'],
+      all,
+      {},
+      {
+        toolingTests: ['tooling/ci/other.test.mjs', 'tooling/ci/unrelated.test.mjs'],
+        readSource: (f) => (f === 'tooling/ci/other.test.mjs' ? "import { x } from './helper.mjs';\n" : ''),
+      },
+    ),
+    ['tooling/ci.test.mjs', 'tooling/ci/helper.test.mjs', 'tooling/ci/other.test.mjs'],
+  );
+  const related = plan({
+    changed: ['apps/customer/src/shared/SessionGate.tsx'],
+    present: ['apps/customer/src/shared/SessionGate.tsx'],
+    formatExts: [],
+    registries: [],
+    has: all,
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => ['apps/customer/src/features/trade/Desk.render.test.tsx', 'apps/customer/src/features/home/Home.test.tsx'],
+    readSource: (f) =>
+      f.includes('Desk.render.test.tsx') ? "import { SessionGate } from '../../shared/SessionGate';\n" : "import { x } from './other';\n",
+  }).find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.deepEqual(related.cmd, ['node_modules/.bin/vitest', 'run', 'src/features/trade/Desk.render.test.tsx']);
 });
 
 test('every refusal names its fix command', () => {
@@ -732,8 +817,8 @@ test("a push's changed packages are typechecked and the vitest files beside its 
   assert.ok(!only(['services/svc-x/src/a.pg.test.ts']).some((c) => c.id.startsWith('unit tests')));
   assert.ok(!only(['services/svc-x/src/a.sql.test.ts']).some((c) => c.id.startsWith('unit tests')));
   assert.deepEqual(
-    only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')),
-    [],
+    only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')).map((c) => c.id),
+    ['secrets', 'ceilings', 'conflict keys'],
   );
   assert.ok(
     !only(['services/svc-x/src/a.ts'])
@@ -797,6 +882,9 @@ const DATABASE_REPORTS = {
   plantedAssertion: `${VITEST_HEAD} ❯ src/algo/algo-result.test.ts (12 tests | 1 failed | 10 skipped) 40ms\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n${DATABASE_SUITE}⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/algo/algo-result.test.ts > deriveAlgoResult (no database) > a fill without a fee amount makes feesPaid null\nAssertionError: planted: expected null to be 'fee_not_recorded'\n ❯ src/algo/algo-result.test.ts:88:5\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n Test Files  1 failed (1)\n      Tests  1 failed | 1 passed | 10 skipped (12)\n`,
   loadFailed: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/algo/algo-result.test.ts [ src/algo/algo-result.test.ts ]\nError: Cannot find module './algo-result.js'\n\n Test Files  1 failed (1)\n      Tests  no tests\n`,
   unhandled: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n${DATABASE_SUITE}\n Test Files  1 failed (1)\n\n⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯\nTypeError: x is not a function\n`,
+  setupNoDatabase: `${VITEST_HEAD} ❯ src/wire-replay.test.ts (1 test | 1 skipped) 14ms\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/wire-replay.test.ts [ src/wire-replay.test.ts ]\nError: TEST_DATABASE_URL is required (database name must end with _test)\n ❯ src/wire-replay.test.ts:65:19\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n Test Files  1 failed | 4 passed (5)\n      Tests  36 passed | 1 skipped (37)\n`,
+  setupTypoNearDatabase: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/wire-replay.test.ts [ src/wire-replay.test.ts ]\nReferenceError: seedRows is not defined\n ❯ src/wire-replay.test.ts:64:3\n     62|   await seedRows();\n     63|   const url = process.env.TEST_DATABASE_URL?.trim();\n\n Test Files  1 failed (1)\n      Tests  no tests\n`,
+  setupNoDatabaseAndLoadFailed: `${VITEST_HEAD}⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/wire-replay.test.ts [ src/wire-replay.test.ts ]\nError: TEST_DATABASE_URL is required (database name must end with _test)\n\n FAIL  src/algo/algo-result.test.ts [ src/algo/algo-result.test.ts ]\nError: Cannot find module './algo-result.js'\n\n Test Files  2 failed (2)\n      Tests  no tests\n`,
 };
 
 test('a test check whose only failures are suites that need a missing test database found nothing; a failed test still refuses (#13916)', () => {
@@ -813,6 +901,14 @@ test('a test check whose only failures are suites that need a missing test datab
   );
   assert.deepEqual(databaseSuites(DATABASE_REPORTS.plantedAssertion, reads), { suites: ['src/algo/algo-result.test.ts'], only: false });
   for (const real of ['loadFailed', 'unhandled']) assert.equal(databaseSuites(DATABASE_REPORTS[real], reads).only, false, real);
+  const replay = (f) => f === 'src/wire-replay.test.ts' || reads(f);
+  assert.deepEqual(databaseSuites(DATABASE_REPORTS.setupNoDatabase, replay), { suites: ['src/wire-replay.test.ts'], only: true });
+  assert.equal(databaseSuites(DATABASE_REPORTS.setupNoDatabase, () => false).only, false);
+  assert.equal(databaseSuites(DATABASE_REPORTS.setupTypoNearDatabase, replay).only, false);
+  assert.deepEqual(databaseSuites(DATABASE_REPORTS.setupNoDatabaseAndLoadFailed, replay), {
+    suites: ['src/wire-replay.test.ts'],
+    only: false,
+  });
   assert.equal(databaseSuites(VITEST_REPORTS.hookTimeout, () => true).only, true);
   assert.equal(databaseSuites(VITEST_REPORTS.hookTimeout, () => false).only, false);
   for (const real of Object.keys(VITEST_REPORTS).filter((k) => k !== 'hookTimeout'))
@@ -854,6 +950,207 @@ test('a push changing algo-result.ts with no test database goes on; one with a p
     );
     assert.doesNotMatch(r.out, /would fail the same way:\n\n.*TEST_DATABASE_URL/);
     assert.match(r.out, /planted: expected null/);
+  } finally {
+    planted.done();
+  }
+});
+
+// Catches: route/journey changes or TLA+-covered state-machine edits skipping local Feature Map and formal manifest sync checks before push.
+test('plan schedules feature map and formal manifest sync checks when covered files change', () => {
+  const has = (p) => p === 'tooling/verify/generate-feature-map.mjs' || p === 'tooling/formal/run-tlc.mjs';
+  const mapChecks = plan({
+    changed: ['apps/customer/src/app/rooms/money.ts'],
+    present: ['apps/customer/src/app/rooms/money.ts'],
+    formatExts: [],
+    registries: [],
+    has,
+    base: 'origin/main',
+  });
+  assert.ok(
+    mapChecks.some((c) => c.id === 'feature map'),
+    'expected feature map check on room edit',
+  );
+  const formalChecks = plan({
+    changed: ['services/svc-ws/src/private/hub.ts'],
+    present: ['services/svc-ws/src/private/hub.ts'],
+    formatExts: [],
+    registries: [],
+    has,
+    base: 'origin/main',
+  });
+  assert.ok(
+    formalChecks.some((c) => c.id === 'formal manifest sync'),
+    'expected formal manifest sync check on TLA+-covered edit',
+  );
+});
+
+// Catches: workflow edits skipping local workflow-guard tooling tests (turbo-cache-keys, setup-node-cache, rules-from-main, workflow-writes) and multi-file tooling tests serializing behind one slow suite.
+test('workflow edits run workflow-guard tooling tests with bounded concurrency when multiple tests run', () => {
+  const guards = [
+    'tooling/ci/rules-from-main.test.mjs',
+    'tooling/ci/setup-node-cache.test.mjs',
+    'tooling/ci/turbo-cache-keys.test.mjs',
+    'tooling/ci/workflow-concurrency.test.mjs',
+    'tooling/ci/workflow-group-width.test.mjs',
+    'tooling/ci/workflow-writes.test.mjs',
+  ];
+  const has = (p) => guards.includes(p);
+  assert.deepEqual(toolingTestsOf(['.github/workflows/ci.yml'], has), guards);
+  const dynamicTests = [
+    ...guards,
+    'tooling/ci/journey-touch.test.mjs',
+    'tooling/ci/mention-only.test.mjs',
+    'tooling/ci/browser-action.test.mjs',
+  ];
+  const sources = {
+    'tooling/ci/journey-touch.test.mjs': "const wf = readFileSync('.github/workflows/real-app-journeys.yml', 'utf8');",
+    'tooling/ci/mention-only.test.mjs': "const name = 'real-app-journeys.yml';",
+    'tooling/ci/browser-action.test.mjs': "const a = readFileSync('.github/actions/browser/action.yml', 'utf8');",
+  };
+  const dynamicPicked = toolingTestsOf(
+    ['.github/workflows/real-app-journeys.yml'],
+    (p) => dynamicTests.includes(p),
+    {},
+    {
+      toolingTests: dynamicTests,
+      readSource: (p) => sources[p] ?? '',
+    },
+  );
+  assert.ok(dynamicPicked.includes('tooling/ci/journey-touch.test.mjs'), 'discovers workflow reader test (e.g. #15997)');
+  assert.ok(!dynamicPicked.includes('tooling/ci/mention-only.test.mjs'), 'ignores non-reader string mention');
+  const actionPicked = toolingTestsOf(
+    ['.github/actions/browser/action.yml'],
+    (p) => dynamicTests.includes(p),
+    {},
+    {
+      toolingTests: dynamicTests,
+      readSource: (p) => sources[p] ?? '',
+    },
+  );
+  assert.ok(actionPicked.includes('tooling/ci/browser-action.test.mjs'), 'discovers composite action reader test');
+  const [check] = plan({
+    changed: ['.github/workflows/ci.yml'],
+    present: ['.github/workflows/ci.yml'],
+    formatExts: [],
+    registries: [],
+    has,
+    jobs: 4,
+  });
+  assert.equal(check.id, 'tooling tests');
+  assert.deepEqual(check.cmd.slice(0, 3), ['node', '--test', '--test-concurrency=4']);
+});
+
+// Catches: editing a barrel index.ts failing to trigger unit tests that import its parent directory (e.g. from '../perps') and product edits skipping brand-scan locally.
+test('plan catches barrel index imports in besideTests and schedules brand-scan on product/docs edits', () => {
+  const present = ['apps/customer/src/features/trade/perps/index.ts'];
+  const checks = plan({
+    changed: present,
+    present,
+    formatExts: [],
+    registries: [],
+    has: (p) => p === 'node_modules/.bin/turbo' || p === 'apps/customer/node_modules/.bin/vitest' || p === 'tooling/ci/brand-scan.mjs',
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => ['apps/customer/src/features/trade/Desk.test.tsx'],
+    readSource: () => "import { PerpsDesk } from './perps';\n",
+  });
+  assert.ok(
+    checks.some((c) => c.id === 'brand'),
+    'expected brand-scan check on product edit',
+  );
+  const unit = checks.find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.ok(unit, 'expected customer unit test check');
+  assert.ok(unit.cmd.includes('src/features/trade/Desk.test.tsx'), 'expected barrel-importing test to be included');
+});
+
+// Catches: a heavily-imported file's alphabetical importers starving a second changed file's nearby consumer tests past MAX_RELATED_TESTS (e.g. #15866 WalletProvider starving venue.testkit desk tests), and missing portal copy-lint / CSS kit-vars checks locally (e.g. #15838).
+test('besideTests allocates related tests round-robin per source and directory proximity, and plan schedules portal copy and kit vars', () => {
+  const wpTests = Array.from({ length: 30 }, (_, i) => `apps/customer/src/app/wp-${String(i).padStart(2, '0')}.test.tsx`);
+  const accountTests = Array.from(
+    { length: 20 },
+    (_, i) => `apps/customer/src/features/trade/account/a-${String(i).padStart(2, '0')}.test.tsx`,
+  );
+  const deskTests = [
+    'apps/customer/src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx',
+    'apps/customer/src/features/trade/screen/desk/value-ticket.render.test.tsx',
+  ];
+  const venueTest = 'apps/customer/src/features/trade/venue/venue-local.test.tsx';
+  const present = [
+    'apps/customer/src/features/protocol/wallet/WalletProvider.tsx',
+    'apps/customer/src/features/trade/venue/venue.testkit.tsx',
+  ];
+  const unit = plan({
+    changed: present,
+    present,
+    formatExts: [],
+    registries: [],
+    has: (p) => p === 'node_modules/.bin/turbo' || p === 'apps/customer/node_modules/.bin/vitest',
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => [...wpTests, ...accountTests, ...deskTests, venueTest],
+    readSource: (f) =>
+      f.includes('/wp-')
+        ? "import { WalletProvider } from '../features/protocol/wallet/WalletProvider';\n"
+        : "import { TestVenueProvider } from '../venue/venue.testkit';\n",
+  }).find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.ok(unit, 'expected customer unit test check');
+  assert.ok(unit.cmd.includes('src/features/trade/venue/venue-local.test.tsx'), 'same-directory importer must rank first');
+  assert.ok(
+    unit.cmd.includes('src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx'),
+    'trade/screen/desk importer must not be starved by WalletProvider or trade/account alphabetical importers',
+  );
+  assert.ok(
+    unit.cmd.includes('src/features/trade/screen/desk/value-ticket.render.test.tsx'),
+    'second trade/screen/desk importer must be sampled via directory round-robin',
+  );
+
+  const portalIds = ids(['apps/customer/src/features/pay/portal/copy.ts']);
+  assert.ok(portalIds.includes('portal copy'), 'expected portal copy check on merchant portal edit');
+  assert.ok(
+    !ids(['apps/customer/src/features/pay/screen/index.tsx']).includes('portal copy'),
+    'portal copy must not run on non-portal edit',
+  );
+
+  const cssIds = ids(['packages/ui/src/lit/lit.css']);
+  assert.ok(cssIds.includes('kit vars'), 'expected kit vars check on UI stylesheet edit');
+  assert.ok(!ids(['packages/ui/src/theme/t.ts']).includes('kit vars'), 'kit vars must not run on non-CSS edit');
+});
+
+// Catches: workflow-only pushes skipping workflow-reading tooling/ci/*.test.mjs in main() because toolingTests was only walked for tooling/*.mjs edits, and UI/journey pushes skipping the fast volt-keep-ids guard.
+test('workflow-only pushes walk and execute workflow-reading tooling tests end-to-end, and volt keep ids runs without duplicating tooling tests', () => {
+  assert.equal(needsToolingTestWalk(['.github/workflows/ci-review.yml']), true);
+  assert.equal(needsToolingTestWalk(['.github/actions/browser/action.yml']), true);
+  assert.equal(needsToolingTestWalk(['tooling/ci/x.mjs']), true);
+  assert.equal(needsToolingTestWalk(['docs/readme.md']), false);
+
+  assert.ok(ids(['packages/ui/src/Button.tsx']).includes('volt keep ids'));
+  assert.ok(ids(['tooling/design/volt-keep-ids.json']).includes('volt keep ids'));
+  assert.ok(!ids(['apps/customer/src/app/Foo.test.tsx']).includes('volt keep ids'), 'unit test edit does not run volt keep ids');
+  const ownTool = ids(['tooling/design/volt-keep-ids.mjs']);
+  assert.ok(
+    ownTool.includes('tooling tests') && !ownTool.includes('volt keep ids'),
+    'no duplicate volt-keep-ids run when tooling tests already runs it',
+  );
+
+  const planted = plant('exit 0', {
+    base: {
+      '.github/workflows/ci-review.yml': 'name: CI review\n',
+      'tooling/ci/ci-review-wf-guard.test.mjs': [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { readFileSync } from 'node:fs';",
+        "test('reads ci-review.yml', () => {",
+        "  const wf = readFileSync('.github/workflows/ci-review.yml', 'utf8');",
+        '  assert.match(wf, /keep-me/);',
+        '});',
+        '',
+      ].join('\n'),
+    },
+    change: { '.github/workflows/ci-review.yml': 'name: CI review\n# broken\n' },
+  });
+  try {
+    const r = planted.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ tooling tests failed — push refused/);
+    assert.match(r.out, /ci-review-wf-guard\.test\.mjs/);
   } finally {
     planted.done();
   }

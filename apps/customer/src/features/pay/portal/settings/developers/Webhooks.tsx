@@ -1,5 +1,3 @@
-// volt-room: /pay/developer/webhooks
-// volt-room: portal:developer-webhooks
 import { useState } from 'react';
 import { DateTime } from '../../ui/DateTime';
 import { useUrlParam } from '../../hooks';
@@ -197,7 +195,7 @@ function AddEndpoint({
           {t('capUnset')}
         </p>
       )}
-      {typeof cap === 'number' && <p className="lt-hint">{t('capShown', { n: cap })}</p>}
+      {typeof cap === 'number' && <p className="lt-hint">{t(cap === 1 ? 'capShownOne' : 'capShown', { count: cap })}</p>}
       <div data-testid="form-stack">
         <Field
           label={t('urlLabel')}

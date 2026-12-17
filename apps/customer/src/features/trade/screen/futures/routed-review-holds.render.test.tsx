@@ -6,6 +6,9 @@ import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { chooseType, ticketField } from './ticket.test-util';
+import { TestSessionProvider } from '../../../session';
+import type { DailyLossView } from '../../risk/daily-loss-source';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,71 +28,8 @@ const { ASOF, mockState, preview, bestPrices, routePreview, run, createProtectio
 }));
 
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
+const emptyRead = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => (loss.view === null ? { status: 'empty' } : { status: 'ready', data: loss.view }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list')
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
-      return {
-        data: {
-          asOf: ASOF,
-          value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
-          slippageCapBps: { known: true, value: '50' },
-        },
-        failure: null,
-        reload: vi.fn(),
-      };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
-
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  const empty = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => '0x1111111111111111111111111111111111111111',
-    useVenueAccount: () => ({ balances: empty, positions: empty, openOrders: empty, fills: empty, reload: vi.fn() }),
-    useVenueActions: () => ({ run, resend: vi.fn() }),
-    useVenueApi: () => ({
-      preview,
-      bestPrices,
-      routePreview,
-      createProtection,
-      protectionAgent: async () => ({ ok: true, data: { approved: true } }),
-      markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
-    }),
-  };
-});
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', async (original) => ({
-  ...(await original<typeof import('./VenueRoutes')>()),
-  VenueRoutes: () => null,
-  PrimaryLeverageRoutes: () => null,
-}));
 vi.mock('./VenueProtect', async (original) => ({
   ...(await original<typeof import('./VenueProtect')>()),
   useExitSigner: () => () => ({ signer: { role: 'agent', address: '0x2222222222222222222222222222222222222222' } }),
@@ -211,7 +151,52 @@ afterEach(() => {
 function render(status: VenueUp = STATUS) {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />));
+  act(() =>
+    mounted.render(
+      <TestVenueProvider
+        owner="0x1111111111111111111111111111111111111111"
+        resource
+        wallet={{}}
+        risk={{
+          dailyLoss: loss.view === null ? { status: 'empty' } : { status: 'ready', data: loss.view as DailyLossView, asOf: 0 },
+        }}
+        account={{ balances: emptyRead, positions: emptyRead, openOrders: emptyRead, fills: emptyRead }}
+        actions={{ run, resend: vi.fn() }}
+        api={{
+          preview,
+          bestPrices,
+          routePreview,
+          createProtection,
+          protectionAgent: async () => ({ ok: true, data: { approved: true } }),
+          markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
+        }}
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list')
+            return {
+              data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
+            return {
+              data: {
+                asOf: ASOF,
+                value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
+                slippageCapBps: { known: true, value: '50' },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
+    ),
+  );
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
@@ -279,7 +264,10 @@ describe('the routed review waits for the daily loss limit like the single and s
   it('a tier the routed preview names without a leverage still shows its tick, so Confirm is never held with nothing to press', async () => {
     const tiered = route('hyperliquid', 'TEST Venue');
     const riskTier = { current: 1, projected: 2, maxLeverageBps: 50000, maintenanceRate: '0.02', confirmRequired: true };
-    tiered.chosen.preview = { ...tiered.chosen.preview, value: { ...PREVIEW.value, perpetual: { riskTier } } } as never;
+    tiered.chosen.preview = {
+      ...tiered.chosen.preview,
+      value: { ...PREVIEW.value, perpetual: { ...PREVIEW.value.perpetual, riskTier } },
+    } as never;
     routePreview.mockResolvedValue({ ok: true, data: tiered });
     run.mockResolvedValue(RESTING);
     render();
@@ -345,8 +333,8 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     const sheet = routedReview()!;
     expect(row(sheet, 'side')?.textContent).toBe('Long');
     expect(row(sheet, 'limit-price')?.textContent).toBe('58,000 USDC');
-    expect(row(sheet, 'stop_loss')?.textContent).toBe('56000 USDC, attached to this order once you confirm it');
-    expect(row(sheet, 'take_profit')?.textContent).toBe('95000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'stop_loss')?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'take_profit')?.textContent).toBe('95,000 USDC, attached to this order once you confirm it');
   });
 
   it('Confirm attaches each exit the review named to the routed order, once', async () => {
@@ -376,7 +364,7 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     const sheet = routedReview()!;
     expect(row(sheet, 'stop_loss')?.dataset.sent).toBe('no');
     expect(row(sheet, 'stop_loss')?.textContent).toBe(
-      '56000 USDC: not sent, a stop loss or take profit is not set on TEST Other Venue from this ticket',
+      '56,000 USDC: not sent, a stop loss or take profit is not set on TEST Other Venue from this ticket',
     );
     await press(button(sheet, 'Open long'));
     await act(async () => {});
@@ -401,5 +389,43 @@ describe('the routed review keeps the order key off the screen (#14084)', () => 
     expect(line.textContent).toBe('Held under one order id: a retry can’t place it twice');
     await press(button(sheet, 'Open long'));
     expect(run.mock.calls[0]![0].clientOrderKey).toBe(key);
+  });
+});
+
+describe('a routed perp review shows what the trade commits, from the venue’s figures (#15909)', () => {
+  // Catches: a routed perp review that shows only the router's notional-plus-fees as the cost (300 USDC on a 60 USDC 5x trade) and drops the venue's margin and liquidation price; types allow both since the router cost and the venue preview are separate fields.
+  it('names the initial margin, the liquidation price and the total to commit (margin and fees), and never calls the position value the cost', async () => {
+    render();
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    const sheet = routedReview()!;
+    expect(row(sheet, 'initial-margin')?.textContent).toBe('5.8');
+    expect(row(sheet, 'liquidation')).not.toBeNull();
+    expect(row(sheet, 'total')?.textContent).toBe('5.858 USDC');
+    const value = row(sheet, 'route-total')!;
+    expect(value.textContent).toBe('580.058 USDC');
+    expect(value.previousElementSibling?.textContent).toBe('Position value with fees');
+    expect(sheet.textContent).not.toContain('Expected total cost');
+  });
+});
+
+describe('a risk-sized order stays on the venue its size and stop were worked out for (#15907)', () => {
+  // Catches: a risk-sized order routed to a venue where its stop is not sent, opening a position sized for a stop that never rests (unbounded loss); nothing in types or the router knows a size depends on its stop.
+  it('Review skips the venue route and opens the ticket venue’s own review, with the stop attached to the order', async () => {
+    render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
+    await limitLong();
+    await press(button(ticket(), 'More order options'));
+    await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
+    const label = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!;
+    type(host.querySelector<HTMLInputElement>(`#${label.htmlFor}`)!, '50');
+    type(ticketField('Stop loss (optional)'), '56000');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[role="alert"]')?.textContent ?? null).toBeNull();
+    expect(routePreview).not.toHaveBeenCalled();
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(routedReview()).toBeNull();
+    const stop = document.querySelector<HTMLElement>('[data-line="stop_loss"]');
+    expect(stop?.dataset.sent).toBe('yes');
+    expect(stop?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
   });
 });

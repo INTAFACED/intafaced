@@ -254,11 +254,7 @@ pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<
         "testPartner.openCompliance" => {
             let p = on(w)?;
             let id = format!("{user}:{}", text(input, "id"));
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "the schema holds dueDays to an integer in 1..=365"
-            )]
-            let due_days = input.get("dueDays").as_number().unwrap_or(0.0) as i64;
+            let due_days = input.get("dueDays").as_whole().unwrap_or(0);
             let mut state = p.lock();
             let (label, id, due_at) = if text(input, "kind") == "request" {
                 let r = state.compliance.open_request(user, &id, due_days, now)?;

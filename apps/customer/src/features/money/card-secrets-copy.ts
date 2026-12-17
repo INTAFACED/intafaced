@@ -1,9 +1,9 @@
 import { defineCopy } from '../../shared/i18n';
 
 const en = {
-  testDetails: 'TEST card details from a stand-in card partner. They pay nowhere.',
-  testPin: 'TEST PIN kept by a stand-in card partner.',
-  testWallet: 'TEST wallet tokens from a stand-in card partner. No phone wallet holds this card.',
+  testDetails: 'Sample card details from a stand-in card partner. They pay nowhere.',
+  testPin: 'Sample PIN kept by a stand-in card partner.',
+  testWallet: 'Sample wallet tokens from a stand-in card partner. No phone wallet holds this card.',
   pan: 'Card number',
   expiry: 'Expires',
   cvv: 'Security code',
@@ -17,8 +17,7 @@ const en = {
   code: 'Authenticator code',
   codeHint: 'The 6-digit code from your authenticator app.',
   codeShort: 'Enter the 6 digits from your authenticator app.',
-  noFactor: 'This account has no authenticator app or passkey, so it cannot confirm this.',
-  sendWithout: 'Try without confirming',
+  noFactor: 'This account has no authenticator app or passkey, so it cannot confirm this. Add one in Security first.',
   pinField: 'New PIN (4 to 12 digits)',
   pinSubmit: 'Set this PIN',
   pinDigits: 'A PIN is 4 to 12 digits.',
@@ -34,9 +33,9 @@ const en = {
 } as const;
 
 const es = {
-  testDetails: 'Datos de tarjeta TEST de un socio de tarjetas sustituto. No sirven para pagar en ningún sitio.',
-  testPin: 'PIN TEST guardado por un socio de tarjetas sustituto.',
-  testWallet: 'Tokens de billetera TEST de un socio de tarjetas sustituto. Ninguna billetera del móvil tiene esta tarjeta.',
+  testDetails: 'Datos de tarjeta de ejemplo de un socio de tarjetas sustituto. No sirven para pagar en ningún sitio.',
+  testPin: 'PIN de ejemplo guardado por un socio de tarjetas sustituto.',
+  testWallet: 'Tokens de billetera de ejemplo de un socio de tarjetas sustituto. Ninguna billetera del móvil tiene esta tarjeta.',
   pan: 'Número de tarjeta',
   expiry: 'Caduca',
   cvv: 'Código de seguridad',
@@ -50,8 +49,7 @@ const es = {
   code: 'Código del autenticador',
   codeHint: 'El código de 6 dígitos de tu app de autenticación.',
   codeShort: 'Escribe los 6 dígitos de tu app de autenticación.',
-  noFactor: 'Esta cuenta no tiene app de autenticación ni llave de acceso, así que no puede confirmarlo.',
-  sendWithout: 'Intentar sin confirmar',
+  noFactor: 'Esta cuenta no tiene app de autenticación ni llave de acceso, así que no puede confirmarlo. Añade una en Seguridad primero.',
   pinField: 'PIN nuevo (de 4 a 12 dígitos)',
   pinSubmit: 'Poner este PIN',
   pinDigits: 'Un PIN tiene de 4 a 12 dígitos.',
@@ -68,9 +66,9 @@ const es = {
 } satisfies Record<keyof typeof en, string>;
 
 const fr = {
-  testDetails: 'Données de carte de TEST d’un partenaire carte de substitution. Elles ne paient nulle part.',
-  testPin: 'Code PIN de TEST gardé par un partenaire carte de substitution.',
-  testWallet: 'Jetons de portefeuille de TEST d’un partenaire carte de substitution. Aucun portefeuille mobile ne contient cette carte.',
+  testDetails: 'Données de carte d’exemple d’un partenaire carte de substitution. Elles ne paient nulle part.',
+  testPin: 'Code PIN d’exemple gardé par un partenaire carte de substitution.',
+  testWallet: 'Jetons de portefeuille d’exemple d’un partenaire carte de substitution. Aucun portefeuille mobile ne contient cette carte.',
   pan: 'Numéro de carte',
   expiry: 'Expire',
   cvv: 'Code de sécurité',
@@ -84,8 +82,8 @@ const fr = {
   code: 'Code d’authentification',
   codeHint: 'Le code à 6 chiffres de votre application d’authentification.',
   codeShort: 'Saisissez les 6 chiffres de votre application d’authentification.',
-  noFactor: 'Ce compte n’a ni application d’authentification ni clé d’accès, il ne peut donc pas confirmer.',
-  sendWithout: 'Essayer sans confirmer',
+  noFactor:
+    'Ce compte n’a ni application d’authentification ni clé d’accès, il ne peut donc pas confirmer. Ajoutez-en une dans Sécurité d’abord.',
   pinField: 'Nouveau code PIN (4 à 12 chiffres)',
   pinSubmit: 'Définir ce code PIN',
   pinDigits: 'Un code PIN compte de 4 à 12 chiffres.',

@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import { onboardingDraftFieldsSchema, onboardingDraftSchema, onboardingDraftSaveInputSchema } from '@intafaced/contracts/pay-call-schemas';
+import { onboardingDraftFieldsSchema, onboardingDraftSchema } from '@intafaced/contracts/pay-call-schemas';
 
 export type OnboardingDraftFields = z.infer<typeof onboardingDraftFieldsSchema>;
 
@@ -40,4 +40,3 @@ export class OnboardingDraftStore {
     await this.sql`DELETE FROM pay.merchant_onboarding_drafts WHERE user_id = ${userId}`;
   }
 }
-export { onboardingDraftFieldsSchema, onboardingDraftSaveInputSchema };

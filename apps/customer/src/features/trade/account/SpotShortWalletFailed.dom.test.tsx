@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountModeState } from './AccountMode';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const run = vi.fn();
@@ -15,15 +16,6 @@ const accountMode = vi.fn(async () => ({
     value: { mode: 'standard' as const, spot: usdc('0'), perps: usdc('100'), actions: null },
   },
 }));
-vi.mock('../venue/VenueKit', async (actual) => ({
-  ...(await actual<typeof import('../venue/VenueKit')>()),
-  useVenueApi: () => ({ accountMode }),
-  useVenueActions: () => ({ run, resend }),
-}));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { SpotShortOffer, AccountModePanel } = await import('./AccountMode');
 
@@ -61,7 +53,13 @@ const settle = () =>
     for (let i = 0; i < 50; i += 1) await Promise.resolve();
   });
 const offer = () =>
-  act(async () => root.render(<SpotShortOffer owner={OWNER} venueName="TEST venue" mode={standard} lock="46.023" onLanded={() => {}} />));
+  act(async () =>
+    root.render(
+      <TestVenueProvider api={{ accountMode }} actions={{ run, resend }}>
+        <SpotShortOffer owner={OWNER} venueName="TEST venue" mode={standard} lock="46.023" onLanded={() => {}} />
+      </TestVenueProvider>,
+    ),
+  );
 const keyOf = (call: unknown[]) => (call[0] as { moveKey: string }).moveKey;
 
 describe('a perps-to-spot move the wallet never signed', () => {
@@ -131,7 +129,11 @@ describe('a perps-to-spot move whose answer was lost', () => {
 describe('the trading account’s move whose answer was lost', () => {
   const panel = () =>
     act(async () =>
-      root.render(<AccountModePanel owner={OWNER} venue={{ id: 'test', name: 'TEST venue' }} balances={null} onChanged={() => {}} />),
+      root.render(
+        <TestVenueProvider api={{ accountMode }} actions={{ run, resend }}>
+          <AccountModePanel owner={OWNER} venue={{ id: 'test', name: 'TEST venue' }} balances={null} onChanged={() => {}} />
+        </TestVenueProvider>,
+      ),
     );
   const enter = async (value: string) => {
     const input = (q('mode-move-amount')!.querySelector('input') ?? q('mode-move-amount')) as HTMLInputElement;

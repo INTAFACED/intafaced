@@ -12,7 +12,7 @@ function unwrap(body: unknown): unknown {
 export function identityApprovalBook(
   identityUrl: string | undefined,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): ApprovalBook {
   const url = identityUrl?.trim() ?? '';
   const authHeaders = serviceCallSigner({ service: 'svc-trade', audience: 'svc-identity', legacySecret: internalSecret, s2s });

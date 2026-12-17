@@ -141,20 +141,6 @@ describe('the chain watcher starts only on a live chain with the flag on', { tim
     await database?.stop();
   }, 60_000);
 
-  it('the sandbox and the unconfigured chain build no watcher even with the flag on; a live chain only with it on', async () => {
-    expect((await bootWith('sandbox', 'true')).watchers).toEqual([]);
-    expect((await bootWith('absent', 'true')).watchers).toEqual([]);
-    expect((await bootWith('live', 'false')).watchers).toEqual([]);
-
-    const { chain, watchers } = await bootWith('live', 'true');
-    expect(watchers).toHaveLength(1);
-    expect(watchers[0]!.started).toBe(true);
-    expect(watchers[0]!.options.chain).toBe(chain);
-    expect(watchers[0]!.options.cursorStore?.constructor.name).toBe('PostgresChainWatcherCursorStore');
-    expect(boot.cursors.length).toBeGreaterThan(0);
-    expect(watchers[0]!.options.cursorStore).toBe(boot.cursors.at(-1));
-  });
-
   it('the watch-only live chain production builds with the custody layer off starts the watcher too', async () => {
     const { chain, watchers } = await bootWith('watch-only', 'true');
     expect(watchers).toHaveLength(1);

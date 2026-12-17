@@ -196,7 +196,7 @@ export type WebhookAttempt = {
   readonly durationMs: number;
 };
 
-export function causeOfStatus(status: number): WebhookCause {
+function causeOfStatus(status: number): WebhookCause {
   if (status >= 200 && status < 300) return 'ok';
   if (status >= 300 && status < 400) return 'redirect';
   if (status === 504) return 'gateway_timeout';

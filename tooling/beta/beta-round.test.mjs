@@ -30,17 +30,17 @@ import {
   venueReadied,
 } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
-import { frontApp, holdOf } from './beta-front.mjs';
+import { frontApp, holdOf, holdPage } from './beta-front.mjs';
 import { readKernelStart } from '../scripts/local-test-state.mjs';
 
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_TRADE_DEVELOPER_HOSTS=off LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE=off LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS=off LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
-const PASS = { ok: true, lines: ['ok   the Customer page carries the TEST banner ("TEST FUNDS")'] };
+const PASS = { ok: true, lines: ['ok   the Customer page carries the TEST banner ("data-money-mode="test"")'] };
 
 function home() {
   const dir = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-round-')));
@@ -79,7 +79,7 @@ function fakes(
   const seen = [];
   const look = (step) => {
     const s = fs.existsSync(paths.status) ? readStatus(paths) : null;
-    seen.push({ step, state: s?.state ?? null, shown: holdOf(s) ?? 'app' });
+    seen.push({ step, state: s?.state ?? null, shown: holdOf(s) ?? 'app', phase: s?.phase ?? null, took: s?.took ?? null });
   };
   const io = {
     paidCeiling,
@@ -189,6 +189,46 @@ test('an update round: status reads updating, and the front shows its updating p
   assert.equal(holdOf(readStatus(paths)), null, 'the app is shown once it is up');
 });
 
+// Catches: the hold page showing a made-up step or duration when beta-host stops writing phase or took, or writes
+// them at the wrong point of the round; only the round's own fakes see the status between steps.
+test("an update's hold page reads the box: building until the stack launches, then going live, and the next update says how long this one took (#15411)", async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const first = fakes(paths, { readyAfter: 3 });
+  const end = await round(paths, first.io);
+  assert.deepEqual(
+    first.seen.map((s) => `${s.step}:${s.phase}`),
+    [
+      'checkout:building',
+      'install:building',
+      'launch:going-live',
+      'check:going-live',
+      'readied:going-live',
+      'readied:going-live',
+      'readied:going-live',
+      'readied:going-live',
+      'readied:going-live',
+    ],
+  );
+  assert.ok(
+    first.seen.every((s) => s.took === null),
+    'no update has been timed before this one',
+  );
+  const page = holdPage('updating', { state: 'updating', phase: 'building', since: '2026-11-23T09:00:00Z' });
+  assert.match(page, /<dt>Usually takes<\/dt><dd>Not timed yet<\/dd>/);
+  assert.match(page, /<li class="now" aria-current="step">Built<\/li><li class="todo">Going live<\/li>/);
+  assert.match(page, /<dt>Started<\/dt><dd><time datetime="2026-11-23T09:00:00.000Z" data-local>09:00 UTC<\/time><\/dd>/);
+  assert.equal(end.state, 'up');
+  assert.equal(end.took, 40, 'from the updating status being written to the stack readied, on the fake clock');
+
+  const second = fakes(paths, { head: NEW, target: THIRD, proven: { sha: THIRD, run: 2, why: 'run 2' }, readyAfter: 0 });
+  await round(paths, second.io);
+  assert.equal(second.seen[0].took, 40, "the next update's status carries the last one's time");
+  const live = holdPage('updating', { state: 'updating', phase: 'going-live', since: '2026-11-23T10:00:00Z', took: 40 });
+  assert.match(live, /<dt>Usually takes<\/dt><dd>About a minute<\/dd>/);
+  assert.match(live, /<li class="done">Built<\/li><li class="now" aria-current="step">Going live<\/li>/);
+});
+
 test('a stack that never readies is down after the wait, never up, and the front keeps it closed', async () => {
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
@@ -257,7 +297,9 @@ async function withFront(fn) {
     if (req.url.startsWith('/api/')) return res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
     res
       .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-      .end('<html><head><title>app</title></head><body>TEST FUNDS</body></html>');
+      .end(
+        '<html><head><title>app</title></head><body><div id="local-test-stack-banner" hidden aria-hidden="true" data-money-mode="test"></div></body></html>',
+      );
   });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   const front = frontApp({ upstream: app.address().port, dir, statusFile, cacheMs: 0 });

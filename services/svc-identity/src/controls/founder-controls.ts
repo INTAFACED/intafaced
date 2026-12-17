@@ -224,7 +224,7 @@ function storageError(error: unknown): FounderControlError {
     : new FounderControlError('identity.controls_unavailable', 'Founder control storage is unavailable');
 }
 
-export function tradingRestrictPayloadHash(input: {
+function tradingRestrictPayloadHash(input: {
   readonly userId: string;
   readonly action: 'restrict' | 'restore';
   readonly reason: string;

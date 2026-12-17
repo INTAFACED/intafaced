@@ -9,6 +9,7 @@ import { PayDetails, PayTime } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import type { ContractEscrowOffer, Offer, Trade } from '../schemas';
 import { contractEscrowCopy } from './contract-escrow-copy';
+import { contractFigure } from './contract-escrow-units';
 import { attachWhenLocked, DEAL_MINED_TIMEOUT_MS, pendingLocks, type PendingLock } from './contract-escrow-lock';
 
 export type EscrowChoice = { kind: 'ledger' } | { kind: 'contract'; buyerWallet: string };
@@ -162,6 +163,14 @@ function ContractEscrowInner({
   const escrowAddress = offer.resource.status === 'ready' ? (offer.resource.data.network?.escrow ?? null) : null;
   const chainDeal: ProtocolEscrowDeal | null = deal.resource.status === 'ready' ? deal.resource.data : null;
   const connected = wallet.status === 'connected' && wallet.guard?.ok ? wallet.address : null;
+  const figure = (units: string) => contractFigure(units, trade);
+  const heldText = (units: string) => {
+    const amount = figure(units);
+    return amount === null ? t('dealHeldUnits', { units }) : t('dealHeldValue', { amount, asset: trade.asset });
+  };
+  const lockAfterVoid = seller && trade.status === 'cancelled' && trade.resolution === 'voided' && !dealId && pendingLock !== null;
+  const lockedAfterCancel = trade.status === 'cancelled' && chainDeal?.state === 'locked';
+  const approveAmount = figure(terms.units);
 
   const failed = (result: SequenceResult): string | null =>
     result.status === 'sent' ? null : result.status === 'rejected' ? 'rejected in the wallet' : result.message;
@@ -194,11 +203,9 @@ function ContractEscrowInner({
     }
   };
 
-  const readReceipt = (hash: string) => wallet.read('eth_getTransactionReceipt', [hash]);
-
   const attachLock = async (lock: PendingLock) => {
     const outcome = await attachWhenLocked({
-      readReceipt,
+      readReceipt: wallet.receipt,
       lockHash: lock.lockHash,
       attach: () => pay.attachContractDeal(trade.id, lock.dealId),
     });
@@ -217,7 +224,10 @@ function ContractEscrowInner({
   const fund = () =>
     act(async () => {
       const opened = await send(t('fundSteps'), [
-        { label: t('fundApprove', { amount: terms.units }), input: { action: 'approve', token: terms.token, amount: terms.units } },
+        {
+          label: approveAmount === null ? t('fundApproveUnits', { units: terms.units }) : t('fundApprove', { amount: approveAmount }),
+          input: { action: 'approve', token: terms.token, amount: terms.units },
+        },
         {
           label: t('fundOpen'),
           input: {
@@ -234,13 +244,11 @@ function ContractEscrowInner({
       const why = failed(opened);
       if (why || opened.status !== 'sent') return why;
       const openHash = opened.hashes[opened.hashes.length - 1]!;
-      const opening = await waitMined(readReceipt, openHash, DEAL_MINED_TIMEOUT_MS);
+      const opening = await waitMined(wallet.receipt, openHash, DEAL_MINED_TIMEOUT_MS);
       if (opening.status === 'reverted') return { notice: t('openReverted') };
       if (opening.status === 'timeout') return { notice: t('openPending') };
-      type Receipt = { logs?: Array<{ address: string; topics: string[]; data: string }> };
-      const receipt = (await readReceipt(openHash)) as Receipt | null;
       let newDeal: string | null = null;
-      for (const log of receipt?.logs ?? []) {
+      for (const log of opening.logs) {
         if (escrowAddress && log.address.toLowerCase() !== escrowAddress.toLowerCase()) continue;
         try {
           const decoded = decodeEventLog({ abi: DEAL_OPENED, topics: log.topics as [`0x${string}`], data: log.data as `0x${string}` });
@@ -267,7 +275,7 @@ function ContractEscrowInner({
       if (typeof sent === 'string') return sent;
       const why = failed(sent);
       if (why || sent.status !== 'sent') return why;
-      const mined = await waitMined(readReceipt, sent.hashes[0]!, DEAL_MINED_TIMEOUT_MS);
+      const mined = await waitMined(wallet.receipt, sent.hashes[0]!, DEAL_MINED_TIMEOUT_MS);
       if (mined.status === 'reverted') return { notice: t('callReverted', { step: label }) };
       if (mined.status === 'timeout') return { notice: t('callPending', { step: label }) };
       return sync();
@@ -304,7 +312,7 @@ function ContractEscrowInner({
             ? ([[t('dealState'), <span data-testid="order-deal-state">{stateText}</span>]] as [string, React.ReactNode][])
             : []),
           ...(chainDeal
-            ? ([[t('dealHeld'), <span data-testid="order-deal-held">{chainDeal.held}</span>]] as [string, React.ReactNode][])
+            ? ([[t('dealHeld'), <span data-testid="order-deal-held">{heldText(chainDeal.held)}</span>]] as [string, React.ReactNode][])
             : []),
           [t('ledgerHeld'), <span data-testid="order-ledger-held">{t('ledgerHeldNone')}</span>],
           [t('disputeWindow'), t('disputeWindowValue', { seconds: String(terms.disputeWindowSeconds) })],
@@ -318,7 +326,12 @@ function ContractEscrowInner({
           {t('sellerPaid')}
         </p>
       ) : null}
-      {(seller || buyer) && !['released', 'cancelled'].includes(trade.status) ? (
+      {lockedAfterCancel ? (
+        <p role="alert" data-testid="order-contract-stranded">
+          {t(seller ? 'strandedSeller' : 'strandedBuyer', { dealId: dealId! })}
+        </p>
+      ) : null}
+      {((seller || buyer) && !['released', 'cancelled'].includes(trade.status)) || (seller && lockedAfterCancel) || lockAfterVoid ? (
         wallet.status === 'connected' && wallet.guard && !wallet.guard.ok ? (
           <div className="lt-stack" data-testid="order-contract-network">
             <p role="alert">
@@ -346,7 +359,7 @@ function ContractEscrowInner({
           <p role="alert">{t('wrongWallet', { address: shortAddress(wrongWallet) })}</p>
         ) : (
           <div className="lt-actions" data-testid="order-contract-actions">
-            {seller && trade.status === 'created' && !dealId && pendingLock ? (
+            {seller && (trade.status === 'created' || lockAfterVoid) && !dealId && pendingLock ? (
               <Button tone="primary" disabled={busy} onClick={() => void act(() => attachLock(pendingLock))}>
                 {busy ? t('busy') : t('attachLock', { dealId: pendingLock.dealId })}
               </Button>
@@ -360,7 +373,7 @@ function ContractEscrowInner({
                 {t('release')}
               </Button>
             ) : null}
-            {seller && trade.status === 'escrowed' && chainDeal?.state === 'locked' ? (
+            {seller && (trade.status === 'escrowed' || trade.status === 'cancelled') && chainDeal?.state === 'locked' ? (
               <Button tone="secondary" disabled={busy} onClick={() => void onDeal('refund', t('refundStep', { dealId: dealId! }))}>
                 {t('refund')}
               </Button>

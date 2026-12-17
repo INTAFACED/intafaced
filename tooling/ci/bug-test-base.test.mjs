@@ -132,11 +132,24 @@ test('every candidate that is a bug, in order; one that cannot be read is a bug 
 
 test("--which names each bug in its own judging step's slot, and refuses more bugs than ci.yml has steps", () => {
   assert.deepEqual(whichOutputs(['14294', '12', '7']).lines, ['issue=14294', 'issue_2=12', 'issue_3=7', 'issue_4=', 'issue_5=']);
+  assert.deepEqual(whichOutputs(['14294'], { evm: false, java: false }).lines, [
+    'issue=14294',
+    'issue_2=',
+    'issue_3=',
+    'issue_4=',
+    'issue_5=',
+    'evm=false',
+    'java=false',
+  ]);
   assert.deepEqual(whichOutputs([]).lines, ['issue=', 'issue_2=', 'issue_3=', 'issue_4=', 'issue_5=']);
   assert.equal(whichOutputs(['1', '2', '3', '4', '5']).refusal, undefined);
   const six = whichOutputs(['1', '2', '3', '4', '5', '6']);
   assert.equal(six.lines, undefined);
   assert.match(six.refusal, /fixes 6 bugs \(#1, #2, #3, #4, #5, #6\).*at most 5.*split it/);
+  assert.deepEqual(script.infraNeeds(['apps/customer/src/a.tsx', 'packages/ui/src/b.ts', 'docs/x.md']), { evm: false, java: false });
+  assert.deepEqual(script.infraNeeds(['services/svc-trade/src/a.ts']), { evm: true, java: true });
+  assert.deepEqual(script.infraNeeds(['packages/sbe-codec/src/a.ts']), { evm: true, java: true });
+  assert.deepEqual(script.infraNeeds([]), { evm: true, java: true });
 });
 
 test("GitHub's closing links: the pull request's own, then those of a pull request it names (#12479's shape)", async () => {
@@ -312,9 +325,6 @@ test('node:test: an assertion counts; a file that fails to load, a thrown error 
   assert.deepEqual(judgeNode(f, [thrown, suite]), { state: 'other-error', why: 't: TypeError: no' });
   assert.equal(judgeNode(f, [{ passed: true, name: 's', file: f, skipped: true, error: null }]).state, 'no-tests');
   assert.equal(judgeNode(f, [{ passed: true, name: 'p', file: f, skipped: false, error: null }]).state, 'passes');
-  // A node:test fast-check property is caught only by its assertion: never judged other-error though its assertion
-  // failed (every root-tooling class, project-state#4693), or counted though it failed by a TypeError, an import error
-  // or a false return; no type sees the reporter's JSON.
   const property = (cause) => ({
     passed: false,
     name: 'p',
@@ -370,9 +380,6 @@ test("node:test, through the reporter: a failed assert.equal whose actual holds 
       cause: null,
     });
     assert.equal(judgeNode(file, lines).state, 'caught');
-    // Through the reporter: catches the reporter dropping fast-check's cause or its "Got" line, in either of
-    // fast-check's two report forms, and the notice losing the words project-state's tooling/board/property.mjs counts;
-    // only a real node --test run shows them.
     {
       const fc = JSON.stringify(import.meta.resolve('fast-check'));
       const header = ["import test from 'node:test';", "import assert from 'node:assert/strict';", `import fc from ${fc};`];
@@ -1109,6 +1116,81 @@ test("vitest: each config's report is held to its own config's run; one config's
   assert.equal(judgeVitestRuns(file, [{ report: null, status: 0 }]).state, 'no-tests');
 });
 
+// Catches: runVitestPackage regressing to serial per-file tsc/vitest invocations or conflating one file's import error or failure with another file's verdict when batching.
+test('vitest batching: multiple files in one package run one tsc probe and one vitest invocation per config while isolating verdicts', () => {
+  const r = repo();
+  const bin = mkdtempSync(join(tmpdir(), 'bug-test-batch-bin-'));
+  const log = join(bin, 'calls.log');
+  try {
+    writeFileSync(
+      join(bin, 'pnpm'),
+      [
+        '#!/bin/sh',
+        `echo "$*" >> "${log}"`,
+        'if [ "$1" = "turbo" ]; then exit 0; fi',
+        'out=""',
+        'files=""',
+        'while [ $# -gt 0 ]; do',
+        '  case "$1" in',
+        '    --outputFile=*) out="${1#--outputFile=}" ;;',
+        '    *.test.ts) files="$files $1" ;;',
+        '  esac',
+        '  shift',
+        'done',
+        "node -e '",
+        'const fs = require("fs"), path = require("path");',
+        'const out = process.argv[1], files = process.argv.slice(2);',
+        'const testResults = files.map(f => {',
+        '  const abs = path.resolve(f);',
+        '  if (f.includes("catch")) return { name: abs, status: "failed", message: "", assertionResults: [{ fullName: "c", status: "failed", failureMessages: ["AssertionError: expected 1 to be 2\\n  at x"] }] };',
+        '  return { name: abs, status: "passed", message: "", assertionResults: [{ fullName: "p", status: "passed", failureMessages: [] }] };',
+        '});',
+        'fs.writeFileSync(out, JSON.stringify({ testResults }));',
+        'process.exit(testResults.some(t => t.status === "failed") ? 1 : 0);',
+        '\' "$out" $files',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    r.commit(
+      {
+        'apps/demo/package.json': JSON.stringify({ name: '@demo/app', scripts: { test: 'vitest run' } }),
+        'apps/demo/tsconfig.json': JSON.stringify({ compilerOptions: { noEmit: true } }),
+        'tooling/scripts/tsc.mjs': `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(log)}, 'tsc\\n');\nconsole.log("src/missing.test.ts(1,10): error TS2305: Module './x' has no exported member 'nope'.");\nprocess.exit(1);\n`,
+        'apps/demo/src/x.ts': 'export const x = 1;\n',
+      },
+      'demo vitest package',
+    );
+    r.commit(
+      {
+        'apps/demo/src/x.ts': 'export const x = 2;\n',
+        'apps/demo/src/missing.test.ts': "import { nope } from './x';\nexport const v = nope;\n",
+        'apps/demo/src/catch.test.ts': "import { x } from './x';\nexport const v = x;\n",
+        'apps/demo/src/pass.test.ts': "import { x } from './x';\nexport const v = x;\n",
+      },
+      'fix with three vitest files',
+    );
+    const out = spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1'], {
+      cwd: r.dir,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    });
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    const calls = readFileSync(log, 'utf8').trim().split('\n');
+    assert.equal(calls.filter((l) => l === 'tsc').length, 1, `expected 1 batched tsc call, got: ${calls.join(' | ')}`);
+    const vitestCalls = calls.filter((l) => l.startsWith('exec vitest run'));
+    assert.equal(vitestCalls.length, 1, `expected 1 batched vitest call, got: ${vitestCalls.join(' | ')}`);
+    assert.match(vitestCalls[0], /src\/catch\.test\.ts/);
+    assert.match(vitestCalls[0], /src\/pass\.test\.ts/);
+    assert.doesNotMatch(vitestCalls[0], /src\/missing\.test\.ts/);
+    assert.match(out.stdout, /`apps\/demo\/src\/missing\.test\.ts` does not load on the code before this fix \(TS2305/);
+    assert.match(out.stdout, /::notice::`apps\/demo\/src\/catch\.test\.ts` fails on the code before this fix, by its own check/);
+    assert.match(out.stdout, /::warning::`apps\/demo\/src\/pass\.test\.ts` passes on the code before this fix/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
+
 test("a merged fix's replay judges a comments-only fix as the live job does: the same notice, and no verdict the board reads", () => {
   const r = repo();
   const bin = mkdtempSync(join(tmpdir(), 'bug-test-base-bin-'));
@@ -1293,6 +1375,29 @@ test('a later check replayed on the found commit: shown when it fails there and 
     const both = replay(found);
     assert.equal(both.status, 1, both.stdout);
     assert.match(both.stdout, /::error::.*does not pass on main/);
+    const job = [
+      'ci/bug-test-base.mjs',
+      'ci/bug-test-base-reporter.mjs',
+      'ci/github-fetch.mjs',
+      'ci/api-budget.mjs',
+      'ci/api-count.mjs',
+      'vitest/run-all.mjs',
+    ];
+    r.commit(
+      {
+        ...Object.fromEntries(job.map((p) => [`tooling/${p}`, readFileSync(join(SCRIPT, '..', '..', p), 'utf8')])),
+        [check]: `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 3));\n`,
+      },
+      'the job itself, after the found commit',
+    );
+    const own = spawnSync('node', [join(r.dir, 'tooling/ci/bug-test-base.mjs'), '--issue', '9', '--found-code', found, '--files', check], {
+      cwd: r.dir,
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(own.status, 0, own.stdout + own.stderr);
+    assert.match(own.stdout, /::notice::`lib\/sum-later\.test\.mjs` fails on the code #9 was found on/);
+    assert.equal(r.git('status', '--porcelain'), '');
   } finally {
     rmSync(bin, { recursive: true, force: true });
     r.done();

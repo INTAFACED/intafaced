@@ -1,11 +1,12 @@
 import http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { compare, parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import {
+  subAccountTransferAssetOf,
   VenueRefusalError,
   type PreparedVenueAction,
   type UserVenue,
@@ -24,6 +25,15 @@ import { MemoryFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView } from './halts.js';
 import { InMemoryLiveRunStore, liveFundKey, liveLiquidateKey, liveOrderKey } from './store.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111a7';
 const person = {
@@ -33,7 +43,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade live runs')));
@@ -104,7 +114,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
   let sim: TestVenueSimulator;
   let url: string;
   const main = (): UserVenueAccount => ({ venueId: sim.venue.id, owner, subAccount: null });
-  let clock = Date.now();
+  let clock = TEST_NOW_MS;
   const now = () => new Date(clock);
 
   beforeAll(async () => {
@@ -201,7 +211,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     afterSubmit = null;
     halted.clear();
     haltsDown = false;
-    clock = Date.now();
+    clock = TEST_NOW_MS;
     sim.deposit(main(), 'USDC', a('2000'), `deposit:test:live-run:${k}`);
     const made = await own(main(), { kind: 'create_sub_account', name: `live-${k}`, subAccountKey: `own:live:${k}` });
     sub = { ...main(), subAccount: (made as { venueRef: string }).venueRef };
@@ -209,7 +219,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       kind: 'sub_account_transfer',
       subAccount: sub.subAccount!,
       direction: 'into_sub_account',
-      asset: 'USDC',
+      asset: subAccountTransferAssetOf({}, 'USDC'),
       amount: a('1000'),
       moveKey: `own:live:${k}:fund`,
     });
@@ -825,7 +835,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
               kind: 'sub_account_transfer',
               subAccount: own.subAccount!,
               direction: 'out_of_sub_account',
-              asset: 'USDC',
+              asset: subAccountTransferAssetOf({}, 'USDC'),
               amount: a('1'),
               moveKey: 'algo:fund:trend:out:1',
             },

@@ -1,6 +1,6 @@
 import 'server-only';
 
-export { confirmPhrase, readDeskRequest, requestReason, type DeskRequest, describeRequest, type VendorDecision } from './approval-packet';
+export { confirmPhrase, readDeskRequest, requestReason, type DeskRequest, type VendorDecision } from './approval-packet';
 export { payloadHashFor, proposeInputFor } from './approval-hash';
 export type { ExecuteFn } from './approval-steps';
 export { type ExecuteReply } from '../approval-types';

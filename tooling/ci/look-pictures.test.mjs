@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodePng, encodePng } from './look-gate/png.mjs';
+import * as lookPictures from './look-pictures.mjs';
 import { changedBand, changedRows, lookImages, lookState, pickViews, reachedViews, VIEWPORTS } from './look-pictures.mjs';
 import { diffPaths, streamInput } from './ci-review.mjs';
 import { reachesLook } from './ci-affected.mjs';
@@ -157,16 +158,19 @@ test('the images: a note naming every reached room, then a before and an after b
   );
 });
 
-function rooms(list) {
+function rooms(list, height = 1200, drawn = undefined) {
   const dir = mkdtempSync(join(tmpdir(), 'look-rank-'));
   const art = join(dir, 'look-pr-1');
   const reached = list.map(([route, paint]) => {
-    const room = route.slice(1).replaceAll('/', '-');
+    const room = route
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-/, '');
     mkdirSync(join(art, 'pictures', room), { recursive: true });
     const views = ['phone', 'computer'].map((vp) => {
-      writeFileSync(join(art, 'pictures', room, `${vp}.before.png`), picture(30, 1200));
-      writeFileSync(join(art, 'pictures', room, `${vp}.after.png`), picture(30, 1200, paint[vp]));
-      return { viewport: vp, before: `pictures/${room}/${vp}.before.png`, after: `pictures/${room}/${vp}.after.png` };
+      writeFileSync(join(art, 'pictures', room, `${vp}.before.png`), picture(30, height));
+      writeFileSync(join(art, 'pictures', room, `${vp}.after.png`), picture(30, height, paint[vp]));
+      return { viewport: vp, before: `pictures/${room}/${vp}.before.png`, after: `pictures/${room}/${vp}.after.png`, drawn };
     });
     return { route, room, views };
   });
@@ -232,4 +236,63 @@ test('the stream input carries the note as text and numbers only the pictures', 
   assert.match(c[1].text, /^LOOK PICTURES/);
   assert.match(c[2].text, /^Image 1 of 4: Look picture: \/home at computer/);
   assert.match(c[8].text, /^Image 4 of 4: /);
+});
+
+// Catches: retired HTML drawing comparison re-entering look-pictures.mjs or lookImages losing view ordering, caps, or tall-page slicing (project-state decision PR #4911).
+test('retired drawing comparison stays absent and lookImages enforces view and byte budgets deterministically', () => {
+  assert.equal('drawnImages' in lookPictures, false);
+  assert.equal('DRAWINGS' in lookPictures, false);
+  const paint = { computer: [100, 900], phone: [100, 900] };
+  const dir = rooms([
+    ['/home', paint],
+    ['/coin/BTC', paint],
+    ['/fees', { computer: [100, 250], phone: [100, 250] }],
+    ['/terms', { computer: null, phone: null }],
+  ]);
+  const all = lookImages(dir, { head: HEAD, base: '1111111111111111111111111111111111111111', maxImages: 8, maxBytes: 10_000_000 });
+  assert.equal(all.images.length, 1 + 8, 'four changed views capped by maxImages=8 (4 before/after pairs + note)');
+  assert.match(all.note, /Shown: \/coin\/BTC \(computer\)/);
+  assert.match(all.note, /\/home \(computer\)/);
+  assert.match(all.note, /\/terms \(computer\): the two pictures no longer differ/);
+  assert.match(all.note, /past the 4 views one review is shown/);
+  const tight = lookImages(dir, { head: HEAD, base: '1111111111111111111111111111111111111111', maxImages: 8, maxBytes: 10 });
+  assert.equal(tight.images.length, 0);
+  assert.match(tight.note, /past the call's image bytes/);
+  assert.match(tight.note, /None of them could be shown\./);
+  const tall = rooms([['/fees', { phone: [100, 3200], computer: [100, 900] }]], 3364);
+  const tallGot = lookImages(tall, { head: HEAD, base: '1111111111111111111111111111111111111111', maxImages: 4, maxBytes: 10_000_000 });
+  const phoneImgs = tallGot.images.filter((i) => i.label?.includes('at phone 390 px wide'));
+  assert.equal(phoneImgs.length, 2);
+  assert.match(phoneImgs[0].label, /the change goes on below this band/);
+  assert.match(phoneImgs[1].label, new RegExp(`after this pull request, at head ${HEAD.slice(0, 7)}`));
+});
+
+// Catches: reachedViews dropping deterministic drawn measurements or mis-sorting routes across shards.
+test('reachedViews preserves deterministic drawn measurements and sorts by route and viewport', () => {
+  const measured = { headings: ['Keys'], sizes: ['keys in one row: "A" 13px, "B" 15px'], dates: [] };
+  const dir = rooms(
+    [
+      ['/fees', { phone: [0, 5], computer: [0, 5] }],
+      ['/agents', { phone: [0, 5], computer: [0, 5] }],
+    ],
+    900,
+    measured,
+  );
+  const views = reachedViews(dir);
+  assert.deepEqual(
+    views.map((v) => `${v.route}:${v.viewport}`),
+    ['/agents:computer', '/agents:phone', '/fees:computer', '/fees:phone'],
+  );
+  assert.deepEqual(views[0].drawn, measured);
+  assert.equal(
+    views.every((v) => v.before && v.after && v.error === null),
+    true,
+  );
+  assert.equal(
+    pickViews(
+      views.map((v, i) => ({ ...v, changed: i + 1 })),
+      2,
+    ).length,
+    2,
+  );
 });

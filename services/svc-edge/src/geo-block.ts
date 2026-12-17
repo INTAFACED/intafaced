@@ -14,9 +14,6 @@ export const GEO_BLOCK_SCREENED_CODE = 'edge.geo_screened' as const;
 export const GEO_BLOCK_UNRESOLVED_CODE = 'edge.geo_region_unresolved' as const;
 export const GEO_BLOCK_REGION_UNKNOWN_CODE = 'edge.geo_region_unknown' as const;
 
-export type GeoBlockRefuseCode =
-  typeof GEO_BLOCK_UNSET_CODE | typeof GEO_BLOCK_EMPTY_CODE | typeof GEO_BLOCK_HIT_CODE | typeof GEO_BLOCK_REGION_UNKNOWN_CODE;
-
 export type GeoBlockDecision =
   | {
       readonly allowed: false;
@@ -222,15 +219,6 @@ export function looksLikeGeoClearance(result: GeoBlockDecision | Record<string, 
     return true;
   }
   return false;
-}
-
-export function inventedBlockedTrueList(result: GeoBlockDecision | Record<string, unknown>): boolean {
-  if ('inventedBlockedList' in result && result.inventedBlockedList === true) return true;
-  if (!('blocked' in result)) return false;
-  const blocked = result.blocked;
-  if (blocked === true) return true;
-  if (!Array.isArray(blocked)) return false;
-  return blocked.some((row) => row && typeof row === 'object' && 'blocked' in row && (row as { blocked: unknown }).blocked === true);
 }
 
 export function geoBlockHttpStatus(decision: GeoBlockDecision): number {

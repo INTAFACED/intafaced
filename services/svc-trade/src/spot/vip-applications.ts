@@ -57,7 +57,7 @@ export function parseVipProofKey(raw: string | undefined | null): Buffer | null 
   return buf.length === 32 ? buf : null;
 }
 
-export const proofAad = (applicationId: string, sha256: string): Buffer => Buffer.from(`vip-proof:${applicationId}:${sha256}`);
+const proofAad = (applicationId: string, sha256: string): Buffer => Buffer.from(`vip-proof:${applicationId}:${sha256}`);
 
 function encrypt(key: Buffer, plaintext: Buffer, additional: Buffer): { ciphertext: Buffer; nonce: Buffer } {
   const nonce = randomBytes(12);
@@ -155,7 +155,7 @@ function sameRequest(row: ApplicationRow, input: VipApplicationInput, sha256: st
   );
 }
 
-export function checkProof(
+function checkProof(
   rules: VipApplicationRules | null,
   key: Buffer | null,
   input: VipApplicationInput,

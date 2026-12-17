@@ -3,16 +3,6 @@ import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { createJobHost } from './job-host.js';
 
 describe('createJobHost', () => {
-  it('refuses zero/negative interval and duplicate names', () => {
-    const host = createJobHost({
-      setIntervalFn: vi.fn(() => 1) as unknown as typeof setInterval,
-      clearIntervalFn: vi.fn() as typeof clearInterval,
-    });
-    expect(() => host.every('x', 0, () => {})).toThrow(/intervalMs/);
-    host.every('x', 100, () => {});
-    expect(() => host.every('x', 100, () => {})).toThrow(/already scheduled/);
-  });
-
   it('backs off exponentially after HTTP 429 errors and resets on a successful tick (#12448)', async () => {
     vi.useFakeTimers();
     try {

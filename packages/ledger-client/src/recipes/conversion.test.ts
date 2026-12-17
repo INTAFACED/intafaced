@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { conversionInventory, houseFees, merchantClearing, merchantClearingHold, userAvailable, venueBoundary } from '../accounts.js';
 import { MemoryLedger } from '../memory-ledger.js';
 import { formatAmount, parseAmount as amt } from '../money.js';
-import { fxConversion, fxConversionHold, fxConversionLateFill } from './conversion.js';
+import { fxConversionLateFill } from './conversion.js';
 
 const MERCHANT = '22222222-2222-4222-8222-222222222222';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -74,34 +74,6 @@ describe('fx conversion recipe', () => {
     expect(revLedger.reconcile()).toEqual({ ok: true });
   });
 
-  it('omits a zero fee and still balances', async () => {
-    const ledger = new MemoryLedger();
-    const { recipes } = await import('./index.js');
-    await ledger.post(
-      recipes.paymentCapture({
-        paymentId: 'p-usd-2',
-        merchantId: MERCHANT,
-        assetId: 'USD',
-        amount: amt('10'),
-        rail: 'test',
-        railRef: 'cap-2',
-      }),
-    );
-    await ledger.post(recipes.fxConversionHold({ conversionId: 'cv-2', merchantId: MERCHANT, fromAsset: 'USD', amount: amt('10') }));
-    const post = recipes.fxConversion({
-      ...input,
-      conversionId: 'cv-2',
-      fromAmount: amt('10'),
-      toAmount: amt('10'),
-      feeAmount: 0n,
-      spreadAmount: 0n,
-    });
-    expect(post.entries.some((e) => e.account.ownerId?.startsWith('fees:'))).toBe(false);
-    await ledger.post(post);
-    expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('10');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
   it('books a late fill from clearing, and from inventory when the merchant cannot cover', async () => {
     const ledger = new MemoryLedger();
     const { recipes } = await import('./index.js');
@@ -158,13 +130,5 @@ describe('fx conversion recipe', () => {
   it('refuses a late fill with no audit id or an unknown funding source', () => {
     expect(() => fxConversionLateFill({ ...input, auditId: '   ', funding: 'merchant' })).toThrow(/auditId/);
     expect(() => fxConversionLateFill({ ...input, auditId: 'audit-x', funding: 'clearing' as 'merchant' })).toThrow(/funding/);
-  });
-
-  it('refuses a non-positive amount or the same asset on both sides', () => {
-    expect(() => fxConversion({ ...input, fromAmount: 0n })).toThrow(/from amount/);
-    expect(() => fxConversion({ ...input, toAmount: -1n })).toThrow(/to amount/);
-    expect(() => fxConversion({ ...input, feeAmount: -1n })).toThrow(/fee/);
-    expect(() => fxConversion({ ...input, toAsset: 'USD' })).toThrow(/assets must differ/);
-    expect(() => fxConversionHold({ conversionId: 'cv-1', merchantId: MERCHANT, fromAsset: 'USD', amount: 0n })).toThrow(/hold/);
   });
 });

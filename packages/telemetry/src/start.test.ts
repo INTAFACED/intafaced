@@ -161,11 +161,7 @@ describe('startTelemetry', () => {
 });
 
 describe('the diag failure channel', () => {
-  /**
-   * A capturing logger, because the default one cannot be observed:
-   * `DiagConsoleLogger` saves the original `console` methods at module load,
-   * on purpose, so neither a spy nor a stream capture sees its output.
-   */
+  /** External: OpenTelemetry's `DiagConsoleLogger` saves the original `console` methods at module load, so neither a spy nor a stream capture sees its output. */
   function capturing() {
     const lines: string[] = [];
     const record =

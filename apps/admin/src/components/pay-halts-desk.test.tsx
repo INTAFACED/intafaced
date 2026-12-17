@@ -66,6 +66,13 @@ const base: PayHaltsViewProps = {
 const render = (over: Partial<PayHaltsViewProps> = {}) => renderToStaticMarkup(<PayHaltsDeskView {...base} {...over} />);
 
 describe('the halts and their time', () => {
+  it('lists each halt with who set it and since when, and states the read time', () => {
+    const html = render();
+    expect(html).toContain('As of 03:00:00 UTC');
+    expect(html).toContain('HALTED');
+    expect(html).toContain('rail incident');
+    expect(html).toContain('Paying out');
+  });
   it('does not claim payment intake is running when the halt store is unreadable', () => {
     const html = render({
       read: read({

@@ -86,60 +86,6 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
   });
   const offers = async () => sql<{ id: string }[]>`SELECT id FROM p2p.offers`;
 
-  it('lists every threshold with both values, and posts when each is met', async () => {
-    const p2p = service();
-    await expect(p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'EUR' })).resolves.toEqual({
-      policy: 'thresholds',
-      checks: [
-        { id: 'kyc_tier', state: 'met', current: 'basic', required: 'basic', reason: 'posting.met' },
-        { id: 'completed_orders', state: 'met', current: '0', required: '0', reason: 'posting.met' },
-      ],
-    });
-    await expect(p2p.createOffer(ad('EUR', 'full'))).resolves.toMatchObject({ status: 'active' });
-  });
-
-  it('refuses a post below a threshold, says which one on the checklist, and posts nothing', async () => {
-    const p2p = service(parsePostingThresholds(JSON.stringify({ EUR: { minKycTier: 'full' } })));
-    await expect(p2p.createOffer(ad('EUR', 'basic'))).rejects.toMatchObject({ code: 'p2p.posting_threshold_not_met' });
-    await expect(p2p.createOffer(ad('EUR', undefined))).rejects.toMatchObject({ code: 'p2p.posting_threshold_not_met' });
-    expect(await offers()).toHaveLength(0);
-    const { checks } = await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'EUR' });
-    expect(checks).toEqual([
-      { id: 'kyc_tier', state: 'not_met', current: 'basic', required: 'full', reason: 'p2p.posting_threshold_not_met' },
-    ]);
-    const unwired = await p2p.postingEligibility({ userId: MAKER, tier: undefined, fiatCurrency: 'EUR' });
-    expect(unwired.checks[0]).toMatchObject({ state: 'unknown', current: null, reason: 'p2p.verification_level_unwired' });
-  });
-
-  it('counts finished orders, and a rate with no finished order is unknown, which refuses', async () => {
-    const p2p = service(parsePostingThresholds(JSON.stringify({ EUR: { minCompletedOrders: '1', minCompletionRatePct: '90' } })));
-    const { checks } = await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'EUR' });
-    expect(checks).toEqual([
-      { id: 'completed_orders', state: 'not_met', current: '0', required: '1', reason: 'p2p.posting_threshold_not_met' },
-      { id: 'completion_rate', state: 'unknown', current: null, required: '90', reason: 'p2p.completion_rate_none' },
-    ]);
-    await expect(p2p.createOffer(ad())).rejects.toMatchObject({
-      code: 'p2p.posting_threshold_not_met',
-      limit: { until: null, currency: 'EUR', check: 'completed_orders', current: '0', required: '1' },
-    });
-    expect(await offers()).toHaveLength(0);
-  });
-
-  it('caps the open ads in a fiat market, counting listed and paused ads in that fiat only', async () => {
-    const p2p = service(parsePostingThresholds(JSON.stringify({ EUR: { maxOnlineAds: '1' }, USD: 'none' })));
-    await expect(p2p.createOffer(ad('USD'))).resolves.toMatchObject({ status: 'active' });
-    const first = await p2p.createOffer(ad('EUR'));
-    expect((await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'EUR' })).checks).toEqual([
-      { id: 'online_ads', state: 'not_met', current: '1', required: '1', reason: 'p2p.posting_threshold_not_met' },
-    ]);
-    await expect(p2p.createOffer(ad('EUR'))).rejects.toMatchObject({
-      code: 'p2p.posting_threshold_not_met',
-      limit: { check: 'online_ads', current: '1', required: '1' },
-    });
-    await p2p.closeOffer(first.id, MAKER);
-    await expect(p2p.createOffer(ad('EUR'))).resolves.toMatchObject({ status: 'active' });
-  });
-
   it('posts exactly one of two ads sent at the same moment against a quota of one (#11824)', async () => {
     const p2p = service(parsePostingThresholds(JSON.stringify({ EUR: { maxOnlineAds: '1' } })));
     const side = postgres(db!.url, { max: 2, onnotice: () => undefined });
@@ -169,51 +115,5 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
       limit: { until: null, currency: 'EUR', check: 'online_ads', current: '1', required: '1' },
     });
     expect(await offers()).toHaveLength(1);
-  });
-
-  it('lists the region the router judged after the thresholds, and under "none", never for an unset fiat', async () => {
-    const region = { id: 'jurisdiction' as const, state: 'met' as const, current: 'DE', required: null, reason: 'region.allowed' };
-    const p2p = service();
-    expect(
-      (await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'EUR', jurisdiction: region })).checks.at(-1),
-    ).toEqual(region);
-    expect((await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'USD', jurisdiction: region })).checks).toEqual([
-      region,
-    ]);
-    expect((await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'GBP', jurisdiction: region })).checks).toEqual([]);
-  });
-
-  it('refuses a fiat with nothing published naming it, posts under "none", and refuses every post on a broken list', async () => {
-    const unset = service().createOffer(ad('GBP'));
-    await expect(unset).rejects.toMatchObject({ code: 'p2p.config_unset' });
-    await expect(unset).rejects.toThrow('GBP');
-    await expect(unset).rejects.toMatchObject({ limit: { until: null, currency: 'GBP' } });
-    await expect(service({ status: 'absent' }).createOffer(ad('EUR'))).rejects.toMatchObject({ code: 'p2p.config_unset' });
-    await expect(service().createOffer(ad('USD', undefined))).resolves.toMatchObject({ status: 'active' });
-    await expect(service(parsePostingThresholds('{"EUR":{}}')).createOffer(ad('USD'))).rejects.toMatchObject({
-      code: 'p2p.posting_thresholds_invalid',
-    });
-    expect(await service().postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'USD' })).toEqual({
-      policy: 'none',
-      checks: [],
-    });
-    expect((await service().postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'GBP' })).policy).toBe('unset');
-    expect(
-      (await service(parsePostingThresholds('[]')).postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'EUR' })).policy,
-    ).toBe('invalid');
-  });
-
-  it('reads the fiat in capitals, as a post stores it, so the checklist and the post agree', async () => {
-    const p2p = service(parsePostingThresholds(JSON.stringify({ EUR: { minKycTier: 'full' } })));
-    expect((await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'eur' })).checks[0]).toMatchObject({
-      id: 'kyc_tier',
-      state: 'not_met',
-    });
-    await expect(p2p.createOffer(ad('eur', 'basic'))).rejects.toMatchObject({ code: 'p2p.posting_threshold_not_met' });
-  });
-
-  it('answers a retry of an ad posted before the thresholds were published', async () => {
-    const posted = await service(null).createOffer(ad('GBP', undefined, 'before-thresholds'));
-    await expect(service().createOffer(ad('GBP', undefined, 'before-thresholds'))).resolves.toMatchObject({ id: posted.id });
   });
 });

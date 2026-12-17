@@ -12,7 +12,7 @@ const handleBody = z.object({ userId: z.string(), handle: z.string().min(1) });
 export function createIdentityPublicProfile(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): PublicProfileLookup {
   const base = baseUrl.replace(/\/+$/, '');

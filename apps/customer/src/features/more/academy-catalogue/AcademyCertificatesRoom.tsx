@@ -1,4 +1,3 @@
-// volt-room: /academy/certificates
 import { copy as moreCopy, t as copyText, Text } from '../copy';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';

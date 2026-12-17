@@ -12,11 +12,13 @@ import {
 } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { TradingControlError } from '../../controls/trading-controls.js';
+import { riskPass } from '../../futures/overload.js';
 import { checkMaxOrderNotional, resolveAdmissionLimits } from '../../futures/pretrade-limits.js';
 import { TradeError, type TradeErrorCode } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import type { FirmConvertQuote } from '../../convert/quote.js';
 import { dbNowText } from './holds.js';
+import { offEngineReleaseCall } from './hold-release.js';
 
 export type LimitConvertStatus = 'placing' | 'waiting' | 'triggered' | 'filled' | 'cancelling' | 'cancelled' | 'ended';
 
@@ -68,7 +70,7 @@ interface Row {
   updated_at: Date;
 }
 
-export const LIMIT_CONVERT_LIST_SIZE = 50;
+const LIMIT_CONVERT_LIST_SIZE = 50;
 
 const businessIdOf = (id: string) => `convert-limit:${id}`;
 
@@ -104,7 +106,7 @@ function present(row: Row): LimitConvertWire {
   };
 }
 
-export function rateReached(side: 'buy' | 'sell', target: Amount, inAmount: Amount, outAmount: Amount): boolean {
+function rateReached(side: 'buy' | 'sell', target: Amount, inAmount: Amount, outAmount: Amount): boolean {
   if (side === 'buy') return outAmount > 0n && inAmount * SCALE <= target * outAmount;
   return inAmount > 0n && outAmount * SCALE >= target * inAmount;
 }
@@ -114,7 +116,7 @@ function holdCall(row: Row): PostRecipeCall {
 }
 
 function releaseCall(row: Row): PostRecipeCall {
-  return { recipe: 'orderHoldRelease', input: { ...holdOf(row), sequence: 0 } };
+  return offEngineReleaseCall(holdOf(row));
 }
 
 function holdOf(row: Row) {
@@ -172,7 +174,7 @@ export async function placeLimitConvert(
   if (refusal) throw new TradeError(refusal.message, refusal.code as TradeErrorCode);
 
   const id = limitConvertIdFor(userId, input.clientLimitId);
-  await svc.admitAccountOperation(principal, 'strategy.start', businessIdOf(id), {
+  await svc.admitAccountOperation(principal, riskPass('strategy.start', 'not_an_order_on_our_book'), businessIdOf(id), {
     kind: 'convert.limit',
     symbol: probe.symbol,
     side: input.side,
@@ -361,5 +363,8 @@ async function admitChild(svc: TradeServiceInternal, row: Row, businessId: strin
   const parent = await svc.accountAdmission.original(row.user_id, parentBusinessId);
   if (!parent?.admission || !parent.grantId) throw new TradingControlError('auth.credential_denied');
   const owner = { userId: row.user_id, sub: row.user_id, scopes: [] } as unknown as Principal;
-  return svc.accountAdmission.admit(owner, 'algo.child', businessId, payload, { parentBusinessId, parentGrantId: parent.grantId });
+  return svc.accountAdmission.admit(owner, riskPass('algo.child', 'not_an_order_on_our_book'), businessId, payload, {
+    parentBusinessId,
+    parentGrantId: parent.grantId,
+  });
 }

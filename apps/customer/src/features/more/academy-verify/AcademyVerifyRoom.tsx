@@ -1,4 +1,3 @@
-// volt-room: /academy/certificates/verify/:code
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { t as copyText } from '../copy';
 import { CertificateVerifyPage } from '../AcademyCertificates';

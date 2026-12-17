@@ -4,7 +4,7 @@ import { COACH_REFUSAL_CODES } from './agents-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 import { journalAfterLossSchema } from './trade-journal-procedures.js';
 
-const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
+const base = { service: 'svc-agents', module: 'agents', transport: 'trpc', refusals: {} } as const;
 
 export const AGENTS_COACH_SESSION = defineProcedure({
   ...base,
@@ -12,7 +12,6 @@ export const AGENTS_COACH_SESSION = defineProcedure({
   kind: 'query',
   path: 'coach.session',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents' },
-  refusals: {},
   input: z.object({
     ask: z.string().max(2000).optional(),
     requestedSlug: z.string().min(1).max(128).optional(),
@@ -55,7 +54,6 @@ export const AGENTS_COACH_RUN_SESSION = defineProcedure({
   kind: 'mutation',
   path: 'coach.runSession',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true, check: 'coachRun' },
-  refusals: {},
   input: z.object({
     question: z.string().trim().min(1).max(2000),
     lessonSlug: z
@@ -95,25 +93,23 @@ export const AGENTS_COACH_RUN_SESSION = defineProcedure({
   ],
 });
 
-/** Why the Coach could not read the person's own journal (J-portfolio-19 #7): nothing was run or charged. */
-export const COACH_JOURNAL_REFUSAL_CODES = ['agents.coach_journal_unavailable', 'agents.coach_journal_not_own'] as const;
+export const COACH_JOURNAL_REFUSAL_CODES = [
+  'agents.coach_journal_unavailable',
+  'agents.coach_journal_not_own',
+  'agents.coach_journal_forbidden',
+] as const;
 
 const chargeSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('settled'), billedAmount: z.string() }),
   z.object({ state: z.literal('unpaid'), code: z.string() }),
 ]);
 
-/**
- * The Coach asked from Journal (J-portfolio-19 #7): it reads the person's own journal in svc-trade for the trades they
- * opened after a losing close and answers over them, metered as every Coach run is. It never makes a buy or sell call.
- */
 export const AGENTS_COACH_JOURNAL = defineProcedure({
   ...base,
   name: 'agents.coach.journal',
   kind: 'mutation',
   path: 'coach.journal',
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true, check: 'coachRun' },
-  refusals: {},
   input: z.object({
     question: z.string().trim().min(1).max(2000),
     owner: z.string().min(1).max(64),

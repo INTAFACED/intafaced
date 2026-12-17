@@ -1,7 +1,7 @@
 const FEE_DENOM = 10_000n;
 const MINIMUM_LIQUIDITY = 1_000n;
 
-export function sqrt(y: bigint): bigint {
+function sqrt(y: bigint): bigint {
   if (y < 0n) throw new RangeError('sqrt of a negative');
   if (y < 4n) return y === 0n ? 0n : 1n;
   let z = y;
@@ -59,12 +59,6 @@ export function parseFeeTiers(raw: string | undefined): number[] | null {
   if (!tiers.every((part) => /^(0|[1-9][0-9]{0,3})$/.test(part) && Number(part) <= 1000))
     throw new Error('PROTOCOL_AMM_FEE_TIERS_BPS must be whole bps from 0 to 1000, comma-separated (blank offers only a custom fee)');
   return [...new Set(tiers.map(Number))].sort((a, b) => a - b);
-}
-
-export interface EntryDeposit {
-  shares: bigint;
-  amount0: bigint;
-  amount1: bigint;
 }
 
 export function entryOf(

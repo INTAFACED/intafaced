@@ -45,8 +45,6 @@ test('desk at 1440x900: every tab list moves with the arrow keys, and every menu
   page,
 }) => {
   test.setTimeout(240_000);
-  // The Alerts hub's code arrives late and then takes a second to run, as on a loaded runner: the settle poll below
-  // sees it held for three samples first, then sees the code arrived with nothing drawn from it yet.
   let release = null;
   let heldFor = 0;
   await page.route(/\/DeskAlertsHub-[^/]*\.js$/, async (route) => {
@@ -54,8 +52,6 @@ test('desk at 1440x900: every tab list moves with the arrow keys, and every menu
     await new Promise((go) => (release = go));
     await route.fulfill({ contentType: 'text/javascript', body: `await new Promise((go) => setTimeout(go, 1000));\n${code}` });
   });
-  // A popover drawn from a lazy part is settled only once its code has arrived, something new is drawn from it, and nothing
-  // in it still says Loading: code that has arrived may not be drawn yet.
   const loading = new Set();
   let asked = 0;
   page.on('request', (r) => r.resourceType() === 'script' && loading.add(r) && ++asked);

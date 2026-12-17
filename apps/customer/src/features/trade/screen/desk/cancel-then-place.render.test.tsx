@@ -6,24 +6,28 @@ import { HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
 import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 import { VenueEditOrder } from './VenueOrderChanges';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // External: On the Hyperliquid TEST network a one-action replacement carries no builder fee, so Edit cancels the resting
 
 let readBack: VenueOrder | null = null;
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    useVenueApi: () => ({
-      preview: () =>
-        Promise.resolve({ ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: { lock: { amount: '10.5', asset: 'USDC' } } } }),
-      orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: readBack } }),
-    }),
-  };
-});
+const venueApiProps = {
+  preview: () =>
+    Promise.resolve({ ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: { lock: { amount: '10.5', asset: 'USDC' } } } }),
+  orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: readBack } }),
+};
 
 let order: VenueOrder;
 let market: VenueMarket;
@@ -74,7 +78,7 @@ const definite = (outcome: Record<string, unknown>): ActionResult =>
     reused: false,
     clientOrderId: null,
     nonce: '1',
-    outcome: { definite: true, venueRef: null, asOf: new Date(), ...outcome },
+    outcome: { definite: true, venueRef: null, asOf: new Date(TEST_NOW_MS), ...outcome },
   }) as never;
 const cancelled = definite({ accepted: true, order: null, legs: [{ definite: true, accepted: true }] });
 
@@ -90,7 +94,9 @@ function venueAnswering(...answers: ActionResult[]) {
 async function editPrice(run: RunAction, price: string) {
   await act(async () =>
     root.render(
-      <VenueEditOrder order={order} market={market} status={status} owner={owner} run={run} onDone={() => {}} onClose={() => {}} />,
+      <TestVenueProvider api={venueApiProps}>
+        <VenueEditOrder order={order} market={market} status={status} owner={owner} run={run} onDone={() => {}} onClose={() => {}} />
+      </TestVenueProvider>,
     ),
   );
   await type('Price', price);

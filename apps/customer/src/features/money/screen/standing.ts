@@ -16,7 +16,7 @@ export function collateralPar(asset: string): string | null {
 const DAY_MS = 86_400_000;
 const ONE: Amount = SCALE;
 
-export type PartId = 'wallet' | 'venue' | 'partner';
+export type PartId = 'wallet' | 'venue' | 'partner' | 'moving';
 
 export interface VenueQuote {
   symbol: string;
@@ -74,7 +74,7 @@ export interface SourceRow {
   key?: string;
 }
 
-export type PartRead = { state: 'reading' } | { state: 'unread' } | { state: 'read'; asOf: string; rows: SourceRow[] };
+export type PartRead = { state: 'reading' } | { state: 'unread' } | { state: 'read'; asOf: string; rows: SourceRow[]; missing?: string[] };
 
 export interface PartInput {
   id: PartId;
@@ -96,6 +96,7 @@ export interface ValuedPart {
   state: PartRead['state'];
   asOf: string | null;
   rows: ValuedRow[];
+  missing: string[];
   valueUsd: string | null;
 }
 
@@ -193,19 +194,20 @@ function byMoneyRowValue(a: MoneyRow, b: MoneyRow): number {
 
 export function standing(
   parts: PartInput[],
-  prices: ValuationPrices | null,
+  prices: ValuationPrices | 'reading' | null,
   unit: 'USD' | 'BTC',
-  venueQuotes: VenueMarketQuotes | null = null,
+  venueQuotes: VenueMarketQuotes | 'reading' | null = null,
 ): Standing {
-  const published = prices?.published ? prices : null;
+  const published = prices && prices !== 'reading' && prices.published ? prices : null;
   const priceOf = new Map((published?.prices ?? []).map((row) => [row.asset.toUpperCase(), parseAmount(row.usd)]));
-  const activeQuotes = published ? venueQuotes : null;
+  const awaitingQuotes = prices === 'reading' || venueQuotes === 'reading';
+  const activeQuotes = published && !awaitingQuotes ? venueQuotes : null;
   const unpriced: string[] = [];
   const priced: Amount[] = [];
   const heldByAsset = new Map<string, { asset: string; amount: Amount }>();
   const valued = parts.map((part): ValuedPart => {
     const base = { id: part.id, label: part.label, test: part.test ?? false, state: part.read.state };
-    if (part.read.state !== 'read') return { ...base, asOf: null, rows: [], valueUsd: null };
+    if (part.read.state !== 'read') return { ...base, asOf: null, rows: [], missing: [], valueUsd: null };
     const values: Amount[] = [];
     const rows = part.read.rows
       .filter((row) => !isZero(row.amount))
@@ -228,10 +230,21 @@ export function standing(
         values.push(value);
         return { ...row, priceUsd: formatAmount(resolved.priced.price), valueUsd: formatAmount(value), share: null };
       });
+    if (awaitingQuotes && rows.some((row) => row.valueUsd === null)) {
+      return { ...base, state: 'reading', asOf: part.read.asOf, rows, missing: part.read.missing ?? [], valueUsd: null };
+    }
     priced.push(...values);
-    return { ...base, asOf: part.read.asOf, rows, valueUsd: values.length > 0 ? formatAmount(sum(values)) : null };
+    return {
+      ...base,
+      asOf: part.read.asOf,
+      rows,
+      missing: part.read.missing ?? [],
+      valueUsd: values.length > 0 ? formatAmount(sum(values)) : null,
+    };
   });
-  const total = priced.length > 0 ? sum(priced) : null;
+  const reading = awaitingQuotes || valued.some((part) => part.state === 'reading');
+  const empty = valued.length > 0 && valued.every((part) => part.state === 'read' && part.rows.length === 0 && part.missing.length === 0);
+  const total = reading ? null : empty ? 0n : priced.length > 0 ? sum(priced) : null;
   if (total !== null && total > 0n)
     for (const part of valued)
       for (const row of part.rows)
@@ -248,12 +261,12 @@ export function standing(
           : { total: fixed(roundTo(div(total, btcPrice), SATOSHI), 8) };
 
   let valuation: MoneyView | null = null;
-  if (published) {
+  if (published && !reading) {
     const valuationRows: MoneyRow[] = [];
     const unpricedReasons: Record<string, 'no_market' | 'no_price_yet'> = {};
     let cashTotal: Amount = 0n;
     let cryptoTotal: Amount = 0n;
-    let changeTotal: Amount | null = 0n;
+    let changeTotal: Amount | null = empty ? null : 0n;
     let priorTotal: Amount | null = 0n;
     let windowStart: number | null = null;
     for (const { asset, amount } of heldByAsset.values()) {
@@ -329,15 +342,11 @@ export function standing(
   return {
     parts: valued,
     unread: valued.filter((part) => part.state === 'unread').map((part) => part.id),
-    reading: valued.some((part) => part.state === 'reading'),
-    unpriced,
+    reading,
+    unpriced: awaitingQuotes ? [] : unpriced,
     totalUsd: total === null ? null : fixed(roundTo(total, CENT), 2),
     btc,
     prices: published ? { source: published.source, asOf: published.asOf, test: published.test } : null,
     valuation,
   };
-}
-
-export function shownUsd(value: string): string {
-  return fixed(roundTo(parseAmount(value), CENT), 2);
 }

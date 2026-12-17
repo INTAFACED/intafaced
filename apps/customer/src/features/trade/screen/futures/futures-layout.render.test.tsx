@@ -11,9 +11,12 @@ import { tabsCopy } from './tabs-copy';
 import { positionsCopy } from './positions-copy';
 import { triggersCopy } from './triggers-copy';
 import { futuresRefusal } from './refusals';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const ASOF = '2026-11-24T00:00:00Z';
 const mockState: {
   markets: VenueMarket[];
   gated: VenueGatedContract[];
@@ -23,60 +26,7 @@ const mockState: {
   gated: [],
   owner: '0x1111111111111111111111111111111111111111',
 };
-
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => ({ status: 'empty' }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets')
-      return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list')
-      return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.gated }, failure: null, reload: vi.fn() };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
-
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => mockState.owner,
-    useVenueAccount: () => ({
-      balances: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
-      positions: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
-      openOrders: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
-      fills: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
-    }),
-    useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    useVenueApi: () => ({}),
-  };
-});
-
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-
-vi.mock('../../../session', () => ({
-  useApi: () => ({}),
-  useSession: () => ({ api: {}, userId: null }),
-}));
-
-vi.mock('../../../../shared/resource', () => ({
-  useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }),
-}));
-
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
+const emptyRead = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -147,7 +97,26 @@ afterEach(() => {
 function render(node: React.ReactElement) {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(node));
+  act(() =>
+    mounted.render(
+      <TestVenueProvider
+        owner={mockState.owner}
+        risk
+        resource
+        wallet={{}}
+        account={{ balances: emptyRead, positions: emptyRead, openOrders: emptyRead, fills: emptyRead }}
+        actions={{ run: vi.fn(), resend: vi.fn() }}
+        api={{}}
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list') return { data: { asOf: ASOF, value: mockState.gated }, failure: null, reload: vi.fn() };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>{node}</TestSessionProvider>
+      </TestVenueProvider>,
+    ),
+  );
 }
 
 describe('/trade/futures compact gating layout and plain copy (#6177)', () => {

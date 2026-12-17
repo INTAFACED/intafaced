@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { TaggedSql } from './tagged-sql.js';
 
 export interface RestIdempotencyRecord {
   readonly statusCode: number;
@@ -91,10 +92,7 @@ export class MemoryRestIdempotencyStore implements RestIdempotencyStore {
   }
 }
 
-export type RestIdempotencySql = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (strings: TemplateStringsArray, ...values: any[]): Promise<readonly any[]>;
-};
+export type RestIdempotencySql = TaggedSql;
 
 const STALE_PENDING_MS = 15 * 60 * 1000;
 

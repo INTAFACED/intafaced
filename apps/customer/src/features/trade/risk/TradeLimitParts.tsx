@@ -26,7 +26,6 @@ function capsText(t: T, terms: TradeLimitTerms) {
 const termsText = (t: T, terms: TradeLimitTerms) =>
   t(terms.mode === 'advisory' ? 'termsAdvisory' : 'termsBlocking', { caps: capsText(t, terms) });
 
-/** "Trade limit" on Risk rules (J-derivatives-35 #8): off until set; the hour's and the day's opening orders while on. */
 export function TradeLimitRule({ owner }: { owner: string }) {
   const { t } = tradeLimitCopy.useCopy();
   const view = useTradeLimit(owner);
@@ -136,7 +135,6 @@ function Rule({ owner, view }: { owner: string; view: TradeLimitView }) {
   );
 }
 
-/** A cap as typed: null when left empty, NaN when not a whole number from 1 to 1000. */
 function capOf(raw: string): number | null {
   const v = raw.trim();
   if (v === '') return null;
@@ -221,7 +219,6 @@ function RuleForm({
   );
 }
 
-/** The count, the cap and when it clears, for the cap one more opening order passes. */
 function passed(view: TradeLimitView) {
   const c = view.counted;
   if (!view.active || !c?.reached || !c.clearsAt) return null;
@@ -234,7 +231,6 @@ function passed(view: TradeLimitView) {
   };
 }
 
-/** The review's confirm while a "Warn me" trade limit is reached: the opening order goes only once ticked. */
 export function TradeLimitConfirm({
   view,
   accepted,
@@ -267,7 +263,6 @@ export function TradeLimitConfirm({
   );
 }
 
-/** What the review shows when svc-trade refused an opening order under a "Stop new trades" trade limit. */
 export function TradeLimitRefused({ view, code }: { view: TradeLimitView | null; code: string }) {
   const { t } = tradeLimitCopy.useCopy();
   const when = useWhen();

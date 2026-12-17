@@ -327,7 +327,6 @@ export interface AccountSwitches {
   holdAccountReads: boolean;
   refuseTriggerMoves: string | null;
   refuseClose: { symbol: string; reason: string } | null;
-  /** The most fills one `/fills` answer holds for this account, as a venue that pages them (null: all in one). */
   fillsPage: number | null;
 }
 
@@ -752,7 +751,6 @@ async function route(
       const since = body.since;
       if (!(since instanceof Date)) throw new VenueWireError('since is required (an ISO time)');
       const read = await sim.fills(account(body), since);
-      // A paging venue (TEST switch fillsPage) answers oldest first from since, inclusive, a page at a time.
       const size = switchesOf(sim, account(body).owner)?.fillsPage ?? null;
       if (size === null || read.value.length <= size) return read;
       const value = [...read.value].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime()).slice(0, size);

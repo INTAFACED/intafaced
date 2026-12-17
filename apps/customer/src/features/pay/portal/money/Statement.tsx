@@ -1,5 +1,3 @@
-// volt-room: /pay/money/activity
-// volt-room: portal:money-activity
 import { useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import type { PortalApi } from '../api';

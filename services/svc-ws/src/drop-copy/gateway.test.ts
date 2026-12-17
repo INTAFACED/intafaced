@@ -67,7 +67,7 @@ class Client {
   }
 
   #settle(): void {
-    for (const waiter of [...this.#waiters]) {
+    for (const waiter of this.#waiters.slice()) {
       if (this.frames.length >= waiter.count || this.closed) {
         this.#waiters.splice(this.#waiters.indexOf(waiter), 1);
         waiter.resolve();
@@ -205,7 +205,11 @@ describe('drop-copy WebSocket gateway', () => {
     const before = client.frames.length;
     client.socket.send(JSON.stringify({ type: 'place', marketId: 'btc-usdt', qty: '1', price: '100' }));
     client.socket.send(JSON.stringify({ type: 'cancel', orderId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }));
-    await new Promise((r) => setTimeout(r, 80));
+    await new Promise<void>((resolve, reject) => {
+      client.socket.once('pong', () => resolve());
+      client.socket.once('close', () => reject(new Error('socket closed before pong')));
+      client.socket.ping();
+    });
     expect(client.frames.length).toBe(before);
     expect(client.parsed().some((f) => f.type === 'execution' || f.type === 'ack')).toBe(false);
     expect(client.closed).toBeNull();

@@ -127,6 +127,8 @@ import {
   type EmbeddedWalletRouterDeps,
 } from './embedded-wallet/router.js';
 import { spendPaidSignature } from './embedded-wallet/paid-signatures.js';
+import { unwiredTestGiftStore, type TestGiftStore } from './test-gift/gift.js';
+import { createTestGiftRouter } from './test-gift/router.js';
 import {
   issueChallenge,
   LISTING_CHALLENGE_TTL_UNSET,
@@ -271,8 +273,9 @@ export interface ProtocolRouterDeps {
   addressBook?: Omit<AddressBookDeps, 'chainId'>;
   addressRisk?: Omit<AddressRiskDeps, 'chainId'>;
   compliance?: Omit<ComplianceDeps, 'chainId' | 'now' | 'trustDesk'> & { trustDesk?: ComplianceDeps['trustDesk'] };
-  venueWallet?: Omit<VenueConnectionDeps, 'chainId'>;
+  venueWallet?: Omit<VenueConnectionDeps, 'chainId'> & { chainId?: VenueConnectionDeps['chainId'] };
   embeddedWallet?: EmbeddedWalletRouterDeps;
+  testGifts?: TestGiftStore;
   pqAccount?: () => PqAccountSetting | null;
   pqRelaySends?: RelaySendStore;
 }
@@ -377,13 +380,13 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
   };
 
   const venueWalletDeps: VenueConnectionDeps = {
-    chainId: () => chain.config.chainId,
     ...(deps.venueWallet ?? {
       store: unwiredVenueConnectionStore,
       session: () => null,
       ttlSeconds: () => null,
       sanctions: () => null,
     }),
+    chainId: deps.venueWallet?.chainId ?? (() => chain.config.chainId),
   };
 
   const embeddedWalletDeps = deps.embeddedWallet;
@@ -666,6 +669,7 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
         setting: () => ({ kind: 'unset' }),
       },
     ),
+    testGift: createTestGiftRouter({ store: deps.testGifts ?? unwiredTestGiftStore }),
     pqAccount: createPqAccountRouter({
       chain: () => chain.client,
       chainId: () => chain.config.chainId,
@@ -1034,5 +1038,3 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
     }),
   });
 }
-
-export type ProtocolRouter = ReturnType<typeof createProtocolRouter>;

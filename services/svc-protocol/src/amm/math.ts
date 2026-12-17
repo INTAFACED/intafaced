@@ -1,4 +1,4 @@
-export const FEE_DENOM = 10_000n;
+const FEE_DENOM = 10_000n;
 
 export class AmmMathError extends Error {
   constructor(

@@ -4,21 +4,6 @@ import type { Offer, Reputation, TakeQuote, Trade } from '../schemas';
 export type OrderBucket = 'active' | 'disputed' | 'completed' | 'cancelled';
 export type OrderFilter = OrderBucket | 'all';
 
-export function orderBucket(trade: Pick<Trade, 'status'>): OrderBucket {
-  switch (trade.status) {
-    case 'created':
-    case 'escrowed':
-    case 'fiat_sent':
-      return 'active';
-    case 'disputed':
-      return 'disputed';
-    case 'released':
-      return 'completed';
-    case 'cancelled':
-      return 'cancelled';
-  }
-}
-
 export type StepId = 'created' | 'escrowed' | 'fiat_sent' | 'closed';
 export type StepState = 'done' | 'current' | 'pending' | 'unknown' | 'stopped';
 export type Role = 'buyer' | 'seller' | 'observer';
@@ -36,7 +21,7 @@ export interface EscrowView {
 
 type TradeFacts = Pick<Trade, 'status' | 'resolution' | 'buyerId' | 'sellerId' | 'escrowedAt'> & Partial<Pick<Trade, 'escrowKind'>>;
 
-export function roleIn(trade: Pick<Trade, 'buyerId' | 'sellerId'>, userId: string | null): Role {
+function roleIn(trade: Pick<Trade, 'buyerId' | 'sellerId'>, userId: string | null): Role {
   if (!userId) return 'observer';
   if (trade.buyerId === userId) return 'buyer';
   return trade.sellerId === userId ? 'seller' : 'observer';
@@ -192,8 +177,8 @@ export function feePercent(feeBps: number): string {
   return fraction ? `${whole}.${fraction}` : String(whole);
 }
 
-export function exceedsAvailable(amountText: string, available: string): boolean {
-  const text = amountText.trim();
+export function exceedsAvailable(entered: string, available: string): boolean {
+  const text = entered.trim();
   if (!/^\d+(\.\d{1,18})?$/.test(text)) return false;
   const typed = dec(text);
   const have = dec(available);
@@ -206,11 +191,11 @@ export type TakeRequestCheck =
 
 export function takeRequest(
   offer: Pick<Offer, 'id' | 'status' | 'priceType' | 'price' | 'minAmount' | 'maxAmount' | 'remainingAmount' | 'methods'>,
-  amountText: string,
+  entered: string,
   method: string,
 ): TakeRequestCheck {
   if (offer.status !== 'active') return { ok: false, kind: 'inactive' };
-  const check = checkTake(offer, amountText);
+  const check = checkTake(offer, entered);
   if (check.kind !== 'ok') return { ok: false, kind: check.kind };
   if (!method || !offerMethodIds(offer).includes(method)) return { ok: false, kind: 'noMethod' };
   return { ok: true, request: { offerId: offer.id.toLowerCase(), amount: check.amount, method } };
@@ -476,7 +461,7 @@ export function takeFailureKind(failure: { reason: string; code?: string; status
   return 'generic';
 }
 
-export const tradeMovedFromQuote = (trade: Pick<Trade, 'price' | 'fiatAmount'>, quote: Pick<TakeQuote, 'price' | 'fiatAmount'>): boolean =>
+const tradeMovedFromQuote = (trade: Pick<Trade, 'price' | 'fiatAmount'>, quote: Pick<TakeQuote, 'price' | 'fiatAmount'>): boolean =>
   !same(trade.price, quote.price) || !same(trade.fiatAmount, quote.fiatAmount);
 
 export function placedNotice(input: {

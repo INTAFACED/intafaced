@@ -123,6 +123,7 @@ import { createEnrollPasskeyRouter } from './enroll-passkey-router.js';
 import { createVerifyPasskeyRouter } from './verify-passkey-router.js';
 import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
+import { createSecurityLogRouter } from './security-log-router.js';
 import { createEmbeddedWalletRouter } from './embedded-wallet/router.js';
 import { turnkeyFromSettings } from './embedded-wallet/turnkey.js';
 import { embeddedWalletRouteFor, embeddedWalletRouteFromSettings } from './embedded-wallet/route.js';
@@ -145,6 +146,7 @@ import { createDeathNoticesRouter } from './death-notices-router.js';
 import { listRecoveryEstates, relayDeathNoticeEvents, verifyRecoveryClaim } from './auth/death-notices.js';
 import { relaySelfFreezeEvents } from './auth/self-freeze-events.js';
 import { registerTradingRestrictionRoute } from './auth/trading-restriction-door.js';
+import { registerLiveSignInsRoute } from './auth/live-sign-ins-door.js';
 import { registerSupportAccountFreezeRoutes, relaySupportAccountFreezeEvents } from './auth/support-account-freeze.js';
 import { relayStaffAccountFreezeEvents } from './controls/staff-account-freeze.js';
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
@@ -254,89 +256,105 @@ const sql = postgres(env.DATABASE_URL, {
   onnotice: () => undefined,
 });
 
-await sql`SELECT 1 FROM users LIMIT 1`.catch(() => {
-  throw new Error('identity schema is missing — run migrations before starting svc-identity');
+await sql`SELECT 1 FROM users LIMIT 1`.catch((cause) => {
+  throw new Error('identity schema is missing — run migrations before starting svc-identity', { cause });
 });
-await sql`SELECT consecutive_failures FROM auth_attempts LIMIT 0`.catch(() => {
+await sql`SELECT consecutive_failures FROM auth_attempts LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: auth_attempts (with consecutive_failures) is missing — apply drizzle/0027_auth_attempt_lockouts.sql before starting svc-identity',
+    { cause },
   );
 });
 
-await sql`SELECT hits FROM handle_lookup_budget LIMIT 0`.catch(() => {
+await sql`SELECT hits FROM handle_lookup_budget LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: handle_lookup_budget is missing — apply drizzle/20261113152845_handle_lookup_budget.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT source_hash FROM mail_source_attempts LIMIT 0`.catch(() => {
+await sql`SELECT source_hash FROM mail_source_attempts LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: mail_source_attempts is missing — apply drizzle/20261202045506_mail_source_attempts.sql before starting svc-identity',
+    { cause },
   );
 });
 
-await sql`SELECT hash FROM founder_invites_used LIMIT 0`.catch(() => {
+await sql`SELECT hash FROM founder_invites_used LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: founder_invites_used is missing — apply drizzle/0028_founder_invites_used.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT require_signature FROM api_keys LIMIT 0`.catch(() => {
+await sql`SELECT require_signature FROM api_keys LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: api_keys.require_signature is missing — apply drizzle/0030_api_keys_request_sign.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT code_hash FROM password_reset_proofs LIMIT 0`.catch(() => {
+await sql`SELECT code_hash FROM password_reset_proofs LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: password_reset_proofs is missing — apply drizzle/0031_password_reset_proofs.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT successor_refresh FROM sessions LIMIT 0`.catch(() => {
+await sql`SELECT successor_refresh FROM sessions LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: sessions.successor_refresh is missing — apply drizzle/0032_session_refresh_grace.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT challenge_id FROM customer_step_ups LIMIT 0`.catch(() => {
+await sql`SELECT challenge_id FROM customer_step_ups LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: customer_step_ups is missing — apply drizzle/0033_customer_step_up.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT email_verified_at FROM users LIMIT 0`.catch(() => {
+await sql`SELECT email_verified_at FROM users LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: users.email_verified_at is missing — apply drizzle/0034_email_confirmation.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT consumed_by_service, consumed_by_principal, consumed_request_id FROM action_approvals LIMIT 0`.catch(() => {
+await sql`SELECT consumed_by_service, consumed_by_principal, consumed_request_id FROM action_approvals LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: action_approvals consume provenance is missing — apply drizzle/0038_action_approval_consume_provenance.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT user_id, restricted, version FROM trading_restrictions LIMIT 0`.catch(() => {
+await sql`SELECT user_id, restricted, version FROM trading_restrictions LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: trading_restrictions is missing — apply drizzle/0038_action_approval_consume_provenance.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT reason_code FROM trading_restrictions LIMIT 0`.catch(() => {
+await sql`SELECT reason_code FROM trading_restrictions LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: trading_restrictions.reason_code is missing — apply drizzle/20261030013000_trading_restriction_reason.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT id FROM account_appeals LIMIT 0`.catch(() => {
+await sql`SELECT id FROM account_appeals LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: account_appeals is missing — apply drizzle/20261030140000_account_appeals.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT version FROM profiles LIMIT 0`.catch(() => {
+await sql`SELECT version FROM profiles LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: profiles.version is missing — apply drizzle/0042_profile_version.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT code_hash FROM contact_change_proofs LIMIT 0`.catch(() => {
+await sql`SELECT code_hash FROM contact_change_proofs LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: contact_change_proofs is missing — apply drizzle/0043_contact_change.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT phone FROM user_phones LIMIT 0`.catch(() => {
+await sql`SELECT phone FROM user_phones LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: user_phones is missing — apply drizzle/0043_contact_change.sql before starting svc-identity',
+    { cause },
   );
 });
 
@@ -367,6 +385,7 @@ const accessTokenConfig = authKeyRing.tokenConfig({
   accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
   refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
 });
+const apiKeyCapByTier = parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER);
 const auth = new AuthService(
   sql,
   bus,
@@ -386,6 +405,7 @@ const auth = new AuthService(
   env.REFRESH_REUSE_GRACE_SECONDS,
   env.REFRESH_RECOVERY_SECONDS,
   env.IDENTITY_SUB_ACCOUNT_KINDS,
+  () => apiKeyCapByTier,
 );
 const sessionLimits = parseSessionLimits(env, { accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS });
 auth.setSessionLimits(sessionLimits);
@@ -402,7 +422,7 @@ if (env.PAY_URL) {
       secret: env.INTERNAL_SERVICE_SECRET,
       userId,
       ...(user ? { user } : {}),
-      ...(outS2s ? { s2s: outS2s } : {}),
+      s2s: outS2s,
     });
   });
   auth.usePayStepUpRoleSource(async ({ userId, merchantId }) => {
@@ -411,7 +431,7 @@ if (env.PAY_URL) {
       secret: env.INTERNAL_SERVICE_SECRET,
       userId,
       merchantId,
-      ...(outS2s ? { s2s: outS2s } : {}),
+      s2s: outS2s,
     });
     return {
       refundsCreate: grant.permissions['refunds.create'] === true,
@@ -638,19 +658,22 @@ const securityStepUp = new SecurityStepUp({ sql, approvals: actionApprovals, sec
 const kycCapabilityReasons = parseKycRejectReasons(env.IDENTITY_KYC_CAPABILITY_REASONS, 'IDENTITY_KYC_CAPABILITY_REASONS');
 const selfFreezeLift = new SelfFreezeLift(sql, env.IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS);
 const securityLock = new SecurityLock(sql, env.IDENTITY_SECURITY_LOCK_UNLOCK_WAIT_SECONDS);
-await sql`SELECT frozen FROM sub_accounts LIMIT 0`.catch(() => {
+await sql`SELECT frozen FROM sub_accounts LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: sub_accounts.frozen is missing — apply drizzle/0044_sub_account_frozen.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT id FROM account_security_locks LIMIT 0`.catch(() => {
+await sql`SELECT id FROM account_security_locks LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: account_security_locks is missing — apply drizzle/0072_account_security_locks.sql before starting svc-identity',
+    { cause },
   );
 });
-await sql`SELECT id FROM account_closures LIMIT 0`.catch(() => {
+await sql`SELECT id FROM account_closures LIMIT 0`.catch((cause) => {
   throw new Error(
     'identity schema is out of date: account_closures is missing — apply drizzle/0048_account_closures.sql before starting svc-identity',
+    { cause },
   );
 });
 const profile = new ProfileService(sql);
@@ -719,11 +742,10 @@ const embeddedWalletMaker = turnkeyFromSettings({
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const inlineSchema1 = z.object({ email: z.string().nullable() }).array();
+
 const embeddedWalletRouteOf = async (userId: string) => {
-  const [row] = z
-    .object({ email: z.string().nullable() })
-    .array()
-    .parse(await sql`SELECT email::text AS email FROM users WHERE id = ${userId}`);
+  const [row] = inlineSchema1.parse(await sql`SELECT email::text AS email FROM users WHERE id = ${userId}`);
   return embeddedWalletRouteFor(embeddedWalletRoute, row?.email ?? null);
 };
 export const appRouter = mergeRouters(
@@ -787,7 +809,7 @@ export const appRouter = mergeRouters(
     sql,
     gate: auth,
     kycTier: (userId, executor) => auth.kycTier(userId, executor),
-    capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
+    capByTier: apiKeyCapByTier,
     ratePolicy,
     portfolioKeyCap: parsePortfolioKeyCap(env.IDENTITY_PORTFOLIO_KEYS_MAX),
     developerRoles: parseDeveloperRoles(env.IDENTITY_DEVELOPER_ROLES),
@@ -799,7 +821,7 @@ export const appRouter = mergeRouters(
     leadCheck: httpLeadCheck({
       url: env.IDENTITY_CLOSURE_TRADE_URL,
       secret: closureSecret,
-      ...(outS2s ? { s2s: { signer: outS2s.signer, mode: outS2s.mode } } : {}),
+      s2s: outS2s ? { signer: outS2s.signer, mode: outS2s.mode } : undefined,
     }),
   }),
   createApiRateLimitsRouter(sql, ratePolicy),
@@ -807,7 +829,7 @@ export const appRouter = mergeRouters(
     sql,
     gate: auth,
     kycTier: (userId, executor) => auth.kycTier(userId, executor),
-    capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
+    capByTier: apiKeyCapByTier,
     ratePolicy,
     mayMint: passkeyMintRule(sql),
     sandboxCapByTier: parseSandboxCapByTier(env.IDENTITY_SANDBOXES_MAX_BY_TIER),
@@ -903,6 +925,7 @@ export const appRouter = mergeRouters(
   ),
   createPasskeyManageRouter(sql, securityStepUp, { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT }),
   createFactorStatusRouter(sql),
+  createSecurityLogRouter(sql),
   createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf),
   createSigninMethodsRouter(sql, securityStepUp, { wallet: auth.walletConfig(), social, phone: { sms } }),
   createWorkItemsRouter(sql),
@@ -1154,56 +1177,56 @@ registerRotationRequestRoutes(app, {
   sql,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerServiceMailRoute(app, {
   queue: (input) => auth.queueServiceMail(input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerWalletSignatureVerifyRoute(app, {
   verify: (input) => verifyWalletSignature((userId) => signingAccount(sql, userId), input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerLinkedWalletsRoute(app, {
   read: (userId) => linkedWallets(sql, userId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerSupportDeskLayoutsRoute(app, {
   read: (userId) => deskLayoutsFor(sql, userId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerAgentKeyReadRoute(app, {
   read: (userId, keyId) => readAgentKey(sql, userId, keyId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerAgentKeyCallsRoute(app, {
   read: (userId, keyId, limit) => readAgentKeyCalls(sql, userId, keyId, limit),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerTrustedDeviceReadRoute(app, {
   read: (userId, deviceId) => auth.trustedDeviceState(userId, deviceId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerRecoveryClaimVerifyRoute(app, {
@@ -1211,7 +1234,7 @@ registerRecoveryClaimVerifyRoute(app, {
   estates: (heirUserId) => listRecoveryEstates(sql, heirUserId),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  ...(doorS2s ? { s2s: doorS2s } : {}),
+  s2s: doorS2s,
 });
 
 registerApiKeyOwnershipRoute(app, {
@@ -1304,6 +1327,13 @@ registerSupportWithdrawalFreezeRoute(app, {
 });
 
 registerSupportAccountFreezeRoutes(app, { sql, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+
+registerLiveSignInsRoute(app, {
+  sql,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  s2s: doorS2s,
+});
 
 registerTradingRestrictionRoute(app, {
   sql,

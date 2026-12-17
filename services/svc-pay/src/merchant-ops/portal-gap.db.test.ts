@@ -50,7 +50,7 @@ const principalOf = (userId: string, over: Partial<Principal> = {}): Principal =
     scopes: ['pay:read', 'pay:write', 'pay:payout'],
     mfa: true,
     tier: 'full',
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date('2099-01-01T00:00:00.000Z'),
     ...over,
   }) as Principal;
 
@@ -81,6 +81,7 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
   };
 
   const founderAuthority = createFounderAuthority({
+    s2s: undefined,
     identityUrl: 'https://identity.invalid',
     serviceSecret: 's'.repeat(32),
     fetcher: (async () => new Response('{}', { status: 403 })) as typeof fetch,
@@ -157,7 +158,7 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
         founder_required, maker_user_id, expires_at
       ) VALUES (
         ${merchantA}, ${settlementA}, 'USDT', '9', 'crypto-native', 'crypto', ${ADDRESS}, ${'sha256:' + 'ab'.repeat(32)},
-        false, ${userA}, ${new Date(Date.now() + 86_400_000)}
+        false, ${userA}, ${new Date('2099-01-01T00:00:00.000Z')}
       )`;
     await sql`
       INSERT INTO pay.merchant_kyb_events (merchant_id, from_status, to_status, reason, actor_id, actor_scope)
@@ -411,15 +412,17 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
       dev.merchantOps.webhooks.deliveries.retry({ requestId, deliveryId: delivery }),
       dev.merchantOps.webhooks.deliveries.retry({ requestId, deliveryId: delivery }),
     ]);
-    const deadline = Date.now() + 5_000;
-    for (;;) {
+    let queued = false;
+    for (let i = 0; i < 2_000; i += 1) {
       const waiting = await sql<Array<{ n: number }>>`
         SELECT count(*)::int AS n FROM pg_stat_activity
          WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`;
-      if (Number(waiting[0]?.n ?? 0) >= 2) break;
-      if (Date.now() > deadline) throw new Error('retries did not queue behind the merchant lock');
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      if (Number(waiting[0]?.n ?? 0) >= 2) {
+        queued = true;
+        break;
+      }
     }
+    if (!queued) throw new Error('retries did not queue behind the merchant lock');
     release();
     const results = (await racing) as Array<{ retried: boolean }>;
     await lock;
@@ -596,12 +599,13 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
       wide.merchantOps.webhooks.deliveries.recover({
         requestId: id(),
         endpointId: created.endpoint.id,
-        since: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+        since: '2020-01-01T00:00:00.000Z',
       }),
     );
     expect(tooOld.cause).toBe('pay.webhook_resend_outside_window');
     const requestId = id();
-    const since = new Date(Date.now() - 3_600_000).toISOString();
+    const [row] = await sql<Array<{ since: Date }>>`SELECT now() - interval '1 hour' AS since`;
+    const since = row!.since.toISOString();
     const recovered = await wide.merchantOps.webhooks.deliveries.recover({ requestId, endpointId: created.endpoint.id, since });
     expect(recovered).toEqual({ recovered: true, queued: 2 });
     expect(await wide.merchantOps.webhooks.deliveries.recover({ requestId, endpointId: created.endpoint.id, since })).toEqual({

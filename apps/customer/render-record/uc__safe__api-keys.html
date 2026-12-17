@@ -1,7 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,203 +13,723 @@
 </svg>
 </span>
 </a>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/money" aria-expanded="false">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/more" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-</ul>
+<nav aria-label="Main navigation">
+<a href="/home">Home</a>
+<a href="/trade/futures">Trade</a>
+<a href="/money">Money</a>
+<a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
-<div data-testid="tb-right" class="tb-right">
-<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/uc/safe/api-keys" aria-current="page">Exchange</a>
-<a href="/dex">Web3</a>
-</nav>
-<div class="tb-search ">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
-</path>
-<circle cx="11" cy="11" r="8">
-</circle>
-</svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
-<kbd aria-hidden="true">Ctrl K</kbd>
-</div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
+<span class="app-topbar-l__space">
 </span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search markets and screens</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
 </div>
-</div>
 </header>
-<main id="main" tabindex="-1">
-<div data-testid="acct" class="acct" data-section="security">
-<nav data-testid="acct-nav" class="acct-nav" aria-label="Settings sections">
-<p class="acct-nav__title">Settings</p>
-<ul>
-<li>
-<a href="/uc/account">Account</a>
-</li>
-<li>
-<a href="/uc/safe" aria-current="page">Security</a>
-</li>
-<li>
-<a href="/uc/trading-permissions">Trading permissions</a>
-</li>
-<li>
-<a href="/verification">Verification</a>
-</li>
-<li>
-<a href="/view">Display</a>
-</li>
-</ul>
-</nav>
-<div data-testid="acct-body" class="acct-body">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">API keys</h1>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div data-testid="acct" data-section="security">
 <div lang="en" style="display: contents;">
 <div lang="en">
-<div class="lt-room" data-template="settings" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">API keys</h1>
-<p class="lt-description">Keys let your own programs read your account and trade for you. Each key holds only the permissions you give it.</p>
+<div data-system="app" class="app-shell app-scope" aria-label="API keys">
+<div data-room="api-keys">
+<div class="app-grid">
+<div class="app-c12 app-pagehead app-only-l">
+<h1 class="app-title">API keys</h1>
 </div>
-<div class="lt-room-action">
-<a class="lt-button lt-button-primary" href="/uc/safe/api-keys/new">Create a key</a>
+<div class="app-c8 app-stack app-stack--col">
+<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-cap">
+<div class="app-panel__head">
+<h2 class="app-head" id="api-keys-cap">Keys on this account</h2>
+<button type="button" class="app-key app-key--quiet">Revoke all keys</button>
 </div>
-</header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-settings">
-<section class="lt-region" data-region="sections" aria-label="Settings">
-<div class="lt-sections">
-<section data-testid="security__card" aria-labelledby="api-keys-safety">
-<h2 id="api-keys-safety">Keeping a key safe</h2>
-<ul>
-<li>Make one key for each program, so you can switch one off without stopping the others.</li>
-<li>Give a key only the permissions it needs. A key that only reads cannot trade.</li>
-<li>Keep keys out of source code and shared files. Put them in a secret store or an environment variable.</li>
-<li>Add the IP addresses your program runs from. A copied key then fails from anywhere else.</li>
-<li>For an automated agent, use a key on a sub-account that holds only what the agent may use.</li>
-<li>No key can withdraw or move money off the platform. That needs you, signed in on a device.</li>
+<div id="api-keys-cap-reason" role="status">
+<p class="app-pline app-pline--top">3 of 3 keys in use. Revoked and ended keys do not count.</p> <p class="app-pline">This account holds as many keys as it may. Revoke one to make another.</p>
+</div>
+<div class="app-only-p">
+<ul class="app-rows" aria-label="Keys on this account">
+<li>
+<a class="app-row" href="/uc/safe/api-keys/7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<bdi lang="und">Grid bot</bdi>
+</span>
+<span class="app-row__sub">
+<code lang="und">ifc_7Qd2f3</code>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</span>
+<span class="app-row__note app-num">Read and trade</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row" href="/uc/safe/api-keys/2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<bdi lang="und">Tax export</bdi>
+</span>
+<span class="app-row__sub">
+<code lang="und">ifc_2Mx99b</code>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</span>
+<span class="app-row__note app-num">Read only</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row" href="/uc/safe/api-keys/55555555-5555-4555-8555-555555555555">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<bdi lang="und">My assistant</bdi>
+</span>
+<span class="app-row__sub">
+<code lang="und">ifc_K41p0e</code>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</span>
+<span class="app-row__note app-num">Read and trade</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row" href="/uc/safe/api-keys/4d5e6f7a-8b9c-4d0e-9f2a-3b4c5d6e7f80">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<bdi lang="und">bot-old</bdi>
+</span>
+<span class="app-row__sub">
+<code lang="und">ifc_9Tz0c1</code>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Revoked</span>
+</span>
+<span class="app-row__note app-num">
+<span>Revoked by you: <bdi lang="und">Leaked in a log</bdi>
+</span>
+</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
 </ul>
-<p>
-<a class="lt-link lt-link-alone" href="/developers/permissions">See which endpoints each permission reaches <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</div>
+<div class="app-keys app-only-l">
+<table data-testid="api-keys__table" class="app-table app-keys__table" aria-label="Keys on this account">
+<thead>
+<tr>
+<th scope="col">Name</th>
+<th scope="col">Can do</th>
+<th scope="col">Key</th>
+<th scope="col">Last used</th>
+<th scope="col">Ends</th>
+<th scope="col">State</th>
+<th scope="col">
+<span class="app-sr">Actions</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr data-key-id="7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">
+<th scope="row">
+<span class="app-table__mk">
+<span class="app-row__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
 </span>
+<a class="app-link" href="/uc/safe/api-keys/7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">
+<bdi lang="und">Grid bot</bdi>
 </a>
-</p>
-<p>
-<a class="lt-link lt-link-alone" href="/developers/idempotency">How to retry API orders safely with an Idempotency-Key <span class="lt-arrow lt-arrow-go" aria-hidden="true">
 </span>
+</th>
+<td class="app-keys__wrap">
+<span class="app-keys__line" data-cell="can-do">Read and trade</span>
+<span class="app-sr" data-cell="scopes">
+<bdi lang="und">trade:read, trade:write</bdi>
+</span>
+<span class="app-sr" data-cell="ips">Any address</span>
+</td>
+<td>
+<span class="app-keys__line">
+<code lang="und" class="app-t2">ifc_7Qd2f3</code>
+</span>
+<span class="app-sr" data-cell="mode">Live</span>
+</td>
+<td class="app-t2">
+<time datetime="2026-10-21T10:00:00.000Z" dir="auto">21 Oct</time>
+</td>
+<td class="app-t2">
+<time datetime="2027-01-06T09:00:00.000Z" dir="auto">6 Jan 2027</time>
+</td>
+<td class="app-keys__wrap">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</td>
+<td>
+<span class="app-keys__acts">
+<a class="app-key app-key--quiet" href="/uc/safe/api-keys/7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">Rotate</a>
+<button type="button" class="app-key app-key--quiet">Revoke</button>
+</span>
+</td>
+</tr>
+<tr data-key-id="2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e">
+<th scope="row">
+<span class="app-table__mk">
+<span class="app-row__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<a class="app-link" href="/uc/safe/api-keys/2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e">
+<bdi lang="und">Tax export</bdi>
 </a>
+</span>
+</th>
+<td class="app-keys__wrap">
+<span class="app-keys__line" data-cell="can-do">Read only</span>
+<span class="app-sr" data-cell="scopes">
+<bdi lang="und">trade:read</bdi>
+</span>
+<span class="app-sr" data-cell="ips">Any address</span>
+</td>
+<td>
+<span class="app-keys__line">
+<code lang="und" class="app-t2">ifc_2Mx99b</code>
+</span>
+<span class="app-sr" data-cell="mode">Live</span>
+</td>
+<td class="app-t2">
+<time datetime="2026-10-20T08:00:00.000Z" dir="auto">20 Oct</time>
+</td>
+<td class="app-t2">No end date</td>
+<td class="app-keys__wrap">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</td>
+<td>
+<span class="app-keys__acts">
+<a class="app-key app-key--quiet" href="/uc/safe/api-keys/2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e">Rotate</a>
+<button type="button" class="app-key app-key--quiet">Revoke</button>
+</span>
+</td>
+</tr>
+<tr data-key-id="55555555-5555-4555-8555-555555555555">
+<th scope="row">
+<span class="app-table__mk">
+<span class="app-row__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+</path>
+</svg>
+</span>
+<a class="app-link" href="/uc/safe/api-keys/55555555-5555-4555-8555-555555555555">
+<bdi lang="und">My assistant</bdi>
+</a>
+<span data-testid="api-keys__agent">
+<span class="app-tag">Agent</span>
+</span>
+</span>
+</th>
+<td class="app-keys__wrap">
+<span class="app-keys__line" data-cell="can-do">Read and trade</span>
+<span class="app-sr" data-cell="scopes">
+<bdi lang="und">trade:read, trade:write</bdi>
+</span>
+<span class="app-sr" data-cell="ips">Any address</span>
+</td>
+<td>
+<span class="app-keys__line">
+<code lang="und" class="app-t2">ifc_K41p0e</code>
+</span>
+<span class="app-sr" data-cell="mode">Live</span>
+</td>
+<td class="app-t2">
+<time datetime="2026-10-21T11:46:00.000Z" dir="auto">21 Oct</time>
+</td>
+<td class="app-t2">
+<time datetime="2026-11-08T09:00:00.000Z" dir="auto">8 Nov 2026</time>
+</td>
+<td class="app-keys__wrap">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</td>
+<td>
+<span class="app-keys__acts">
+<a class="app-key app-key--quiet" href="/uc/safe/api-keys/55555555-5555-4555-8555-555555555555">Rotate</a>
+<button type="button" class="app-key app-key--quiet">Revoke</button>
+</span>
+</td>
+</tr>
+<tr data-key-id="4d5e6f7a-8b9c-4d0e-9f2a-3b4c5d6e7f80">
+<th scope="row">
+<span class="app-table__mk">
+<span class="app-row__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<a class="app-link" href="/uc/safe/api-keys/4d5e6f7a-8b9c-4d0e-9f2a-3b4c5d6e7f80">
+<bdi lang="und">bot-old</bdi>
+</a>
+</span>
+</th>
+<td class="app-keys__wrap">
+<span class="app-keys__line" data-cell="can-do">Read and trade</span>
+<span class="app-sr" data-cell="scopes">
+<bdi lang="und">trade:read, trade:write</bdi>
+</span>
+<span class="app-sr" data-cell="ips">Any address</span>
+</td>
+<td>
+<span class="app-keys__line">
+<code lang="und" class="app-t2">ifc_9Tz0c1</code>
+</span>
+<span class="app-sr" data-cell="mode">Live</span>
+</td>
+<td class="app-t2">
+<time datetime="2026-10-01T09:00:00.000Z" dir="auto">1 Oct</time>
+</td>
+<td class="app-t2">No end date</td>
+<td class="app-keys__wrap">
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>
+<span>Revoked by you: <bdi lang="und">Leaked in a log</bdi>
+</span>
+</span>
+</td>
+<td>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section class="app-ledger-list" data-testid="api-keys__usage" aria-labelledby="api-keys-usage">
+<div class="app-panel__head">
+<h2 class="app-head" id="api-keys-usage">Usage</h2>
+<button type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>Refresh</button>
+</div>
+<dl class="app-figs" aria-label="Usage" data-count="3">
+<div>
+<dt>Calls today</dt>
+<dd class="app-num">38</dd>
+</div>
+<div>
+<dt>Limit a minute</dt>
+<dd class="app-num">1,200</dd>
+</div>
+<div>
+<dt>Left this minute</dt>
+<dd class="app-num">1,146</dd>
+</div>
+</dl>
+<p class="app-pline">
+<time datetime="2026-10-21T12:00:00.000Z">As of 12:00 UTC.</time>
 </p>
 </section>
-<div class="lt-stack">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">
-<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
-</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
-</button>
+<section class="app-ledger-list" data-testid="api-keys__call-log" aria-labelledby="api-keys-calls">
+<div class="app-panel__head">
+<h2 class="app-head" id="api-keys-calls">Call log</h2>
+<button type="button" class="app-key app-key--quiet">All calls</button>
 </div>
+<ul class="app-rows" aria-label="The newest calls of your live keys, as the server answered them.">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<bdi lang="und">Grid bot</bdi>
+</span>
+<span class="app-row__sub">
+<code lang="und">POST /api/v1/orders</code>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Done</span>
+</span>
+<span class="app-row__note app-num">
+<time datetime="2026-10-21T11:58:02.000Z">Today, 11:58:02</time>
+</span>
+</span>
 </div>
-<section data-testid="api-version" aria-labelledby="api-version-title">
-<h2 id="api-version-title">API version</h2>
-<p class="lt-hint">Choose the API version your keys use when a program does not request a specific version. If neither is set, API calls are refused instead of switching automatically to a newer version.</p>
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">
-<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
-</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
-</button>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<bdi lang="und">Grid bot</bdi>
+</span>
+<span class="app-row__sub">
+<code lang="und">DELETE /api/v1/orders</code>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Done</span>
+</span>
+<span class="app-row__note app-num">
+<time datetime="2026-10-21T11:58:01.000Z">Today, 11:58:01</time>
+</span>
+</span>
 </div>
-<h3>Available versions</h3>
-<ul data-testid="api-version__versions">
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<bdi lang="und">My assistant</bdi>
+</span>
+<span class="app-row__sub">
+<code lang="und">POST /api/v1/orders</code>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Over limit</span>
+</span>
+<span class="app-row__note app-num">
+<time datetime="2026-10-21T11:57:44.000Z">Today, 11:57:44</time>
+</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<bdi lang="und">Tax export</bdi>
+</span>
+<span class="app-row__sub">
+<code lang="und">GET /api/v1/history</code>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Done</span>
+</span>
+<span class="app-row__note app-num">
+<time datetime="2026-10-20T08:00:00.000Z">Yesterday, 08:00:00</time>
+</span>
+</span>
+</div>
+</li>
+</ul>
+</section>
+</div>
+<div class="app-c4 app-stack app-stack--col">
+<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-safety">
+<div class="app-panel__head">
+<h2 class="app-head" id="api-keys-safety">Keeping a key safe</h2>
+</div>
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">One key for each program</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Read only, unless it must trade</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zm3.5 5.3-2 5-5 2 2-5z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Add the IP addresses it calls from</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Revoke a key you no longer use</span>
+</span>
+</div>
+</li>
+</ul>
+</section>
+<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-apps">
+<div class="app-panel__head">
+<h2 class="app-head" id="api-keys-apps">Connected apps</h2>
+</div>
+<details class="app-keys__choice">
+<summary class="app-row">
+<span class="app-row__main">No connected apps.</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</summary>
+<p class="app-pline">This platform gives no outside app access to an account, so there is none to remove.</p>
+<p class="app-pline">Your own programs use API keys.</p>
+</details>
+</section>
+<section class="app-ledger-list" data-testid="api-keys__limits" aria-labelledby="api-keys-limits">
+<div class="app-panel__head">
+<h2 class="app-head" id="api-keys-limits">Limits</h2>
+</div>
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5V12l3 2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Calls a minute</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">1,200</span>
+</span>
+</div>
+</li>
+</ul>
+<p class="app-pline">
+<time datetime="2026-10-21T12:00:00.000Z">As of 12:00 UTC.</time> <a class="app-link" href="/developers/rate-limits">Ask for more in Developers.</a>
+</p>
+</section>
+<section class="app-ledger-list" data-testid="api-version" aria-labelledby="api-version-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="api-version-title">API version</h2>
+</div>
+<ul class="app-rows">
+<li>
+<details class="app-keys__choice">
+<summary class="app-row">
+<span class="app-row__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Version to use by default</span>
+<span class="app-row__sub">
+<span data-testid="api-version__default">Account default: not set</span>
+</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</summary>
+<div class="app-keys__more">
+<p class="app-pline">Choose the API version your keys use when a program does not request a specific version. If neither is set, API calls are refused instead of switching automatically to a newer version.</p>
+<h3 class="app-subhead app-label app-t2">Available versions</h3>
+<ul class="app-cando" data-testid="api-version__versions">
 <li>
 <code>2026-11-20</code> · newest</li>
 </ul>
-<form class="lt-toolbar">
-<label class="lt-field">
-<span id="_r_3_-label">Version to use by default</span>
-<select aria-labelledby="_r_3_-label">
-<option value="2026-11-20">2026-11-20</option>
-</select>
-</label> <button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Set as default</button>
-</form>
-<h3>Deprecated fields</h3>
-<ul data-testid="api-version__deprecations">
+<h3 class="app-subhead app-label app-t2">Deprecated fields</h3>
+<ul class="app-cando" data-testid="api-version__deprecations">
 <li>
-<code>POST /api/v1/orders stopPx</code> · Use instead: <code>stopPrice</code> · Deprecated in 2026-11-20 · Removal date: removal date not set</li>
+<span>
+<code>POST /api/v1/orders stopPx</code> · Use instead: <code>stopPrice</code> · Deprecated in 2026-11-20 · Removal date: removal date not set</span>
+</li>
 </ul>
-<p class="lt-hint">API responses flag deprecated fields automatically so you know when to update your integration.</p>
-</section>
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">
-<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
-</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
-</button>
+<p class="app-pline">API responses flag deprecated fields automatically so you know when to update your integration.</p>
 </div>
-<section data-testid="security__card" aria-labelledby="api-keys-apps">
-<h2 id="api-keys-apps">Connected apps</h2>
-<p class="lt-hint">No connected apps. This platform gives no outside app access to an account, so there is none to remove. Your own programs use the API keys on this page.</p>
+</details>
+</li>
+<li>
+<a class="app-row" href="/developers/permissions">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Developers</span>
+<span class="app-row__sub">API guide and the permission table</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+</ul>
 </section>
 </div>
-</section>
-<section class="lt-region" data-region="explain" aria-label="What this means">
-<p>A key acts for you inside the permissions it holds and, when you list IP addresses, only from those. Revoking a key stops it at once and cannot be undone; no key can withdraw or move money off the platform.</p>
-</section>
 </div>
 </div>
 </div>
@@ -217,51 +738,29 @@
 </div>
 </div>
 </main>
-<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
-<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
-</path>
-<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/money">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Money</a>
-<a href="/trade">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
-<path d="M5 21v-6">
-</path>
-<path d="M12 21V3">
-</path>
-<path d="M19 21V9">
+<a href="/trade/futures">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>Trade</a>
-<a href="/pay">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
-<rect width="18" height="18" x="3" y="3" rx="2">
-</rect>
-<path d="m16 12-4-4-4 4">
+<a href="/money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M12 16V8">
+</svg>Money</a>
+<a href="/uc/account" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Pay</a>
-<a href="/more">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>More</a>
+</svg>Account</a>
 </nav>
+</div>
 </div>
 <div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>

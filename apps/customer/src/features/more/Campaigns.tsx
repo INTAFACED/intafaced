@@ -1,5 +1,3 @@
-// volt-room: /campaigns
-// volt-room: /campaigns/mine
 import { useState, type ReactNode } from 'react';
 import { Button, Field, Tag, TextArea, Text } from '@intafaced/ui/lit';
 import { OverviewTemplate, RecordListTemplate, SectionTabs } from '@intafaced/ui/lit/templates';

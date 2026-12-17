@@ -1,7 +1,15 @@
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { attachApiKeyRotationRoutes, type ApiKeyRotationClient } from './api-key-rotation-rest.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const KID = '22222222-2222-4222-8222-222222222222';
@@ -28,7 +36,7 @@ function mount(who: Partial<Principal> | null, client?: ApiKeyRotationClient) {
       scopes: ['trade:write'],
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(),
+      expiresAt: new Date(TEST_NOW_MS),
       ...who,
     } as Principal;
   });

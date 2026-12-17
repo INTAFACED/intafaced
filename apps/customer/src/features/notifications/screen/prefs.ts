@@ -1,20 +1,3 @@
-export const CATEGORIES = ['trading', 'p2p', 'account', 'money', 'token', 'agents'] as const;
-export type Category = (typeof CATEGORIES)[number];
-
-const PREFIX_TO_CATEGORY: Readonly<Record<string, Category>> = {
-  trade: 'trading',
-  p2p: 'p2p',
-  identity: 'account',
-  bank: 'money',
-  token: 'token',
-  agents: 'agents',
-};
-
-export function categoryOf(kind: string): Category | null {
-  const prefix = kind.split('.')[0] ?? '';
-  return PREFIX_TO_CATEGORY[prefix] ?? null;
-}
-
 export const OUT_OF_APP = ['email', 'push', 'sms'] as const;
 export type OutOfApp = (typeof OUT_OF_APP)[number];
 export type AnyChannel = 'inapp' | OutOfApp;

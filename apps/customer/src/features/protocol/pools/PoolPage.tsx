@@ -1,4 +1,3 @@
-// volt-room: /dex/pools/:poolId
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';

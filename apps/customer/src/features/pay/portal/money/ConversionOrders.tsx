@@ -1,7 +1,3 @@
-// volt-room: /pay/conversion
-// volt-room: /pay/conversion/:orderId
-// volt-room: portal:conversion
-// volt-room: portal:conversion-order
 import { useMemo } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { useResource } from '../../../../shared/resource';

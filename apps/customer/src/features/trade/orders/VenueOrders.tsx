@@ -5,9 +5,9 @@ import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
+import { stamp } from '../../../shared/time';
 import { Button, DataTable, EmptyState, Failure, Loading, Page } from '../../../shared/ui';
 import { useSession } from '../../session';
-import { zoneName } from '../screen/desk/time';
 import { useVenueMode } from '../use-venue-mode';
 import {
   keys,
@@ -26,6 +26,7 @@ import {
   TestMark,
   VENUE_POLL_MS,
   heldKeys,
+  orderPrice,
   useVenueActions,
   useVenueApi,
   word,
@@ -36,11 +37,11 @@ import { venueCopy } from '../venue/venue-copy';
 import { ProductSwitch } from './FuturesOrdersRoom';
 import { venueOrdersCopy } from './venue-orders-copy';
 import { readVenueParams, type VenueHistoryParams, type VenueOrdersView } from './venue-orders-address';
+import { EmptyFills } from './orders-parts';
 import { ordersCopy } from './orders-copy';
 import { AssistantOrders } from './AssistantOrders';
 import './orders.css';
 import { ButtonLink, DateInput, Field, Segmented } from '@intafaced/ui/lit';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const VENUE_ORIGINS: readonly VenueOrderOrigin[] = ['user', 'stop', 'take_profit', 'liquidation', 'adl'];
@@ -83,23 +84,7 @@ function originWord(t: ReturnType<typeof venueOrdersCopy.useCopy>['t'], origin: 
 
 function useDayTime(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  return (iso: string) => {
-    try {
-      return dateTimeFormatter(
-        {
-          timeZone: zoneName(timeZone),
-          day: 'numeric',
-          month: 'short',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        },
-        'en-GB',
-      ).format(new Date(iso));
-    } catch {
-      return iso;
-    }
-  };
+  return (iso: string) => stamp(iso, timeZone, Date.now(), true);
 }
 
 interface VenueRoomContext {
@@ -220,11 +205,11 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
       setCancelResult(r);
       read.reload();
     };
-    if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }).then(done);
+    if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }, { removesStop: true }).then(done);
     else if (cancelsPerAction >= 1)
       void run(
         { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: id }] },
-        { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`) },
+        { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), removesStop: true },
       ).then(done);
   }
 
@@ -270,7 +255,7 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
                     <td>{o.symbol}</td>
                     <td>{word(v, 'side', o.side)}</td>
                     <td>{word(v, 'type', o.type)}</td>
-                    <td className="lt-num">{displayAmount(o.price)}</td>
+                    <td className="lt-num">{displayAmount(orderPrice(o))}</td>
                     <td className="lt-num">{displayAmount(o.amount)}</td>
                     <td className="lt-num">{displayAmount(o.filled)}</td>
                     <td className="lt-num">{`${displayAmount(o.locked)} ${o.lockedAsset}`}</td>
@@ -477,7 +462,7 @@ function VenueHistory({ path, ctx }: { path: string; ctx: VenueRoomContext }) {
                     <td>{o.symbol}</td>
                     <td>{word(v, 'side', o.side)}</td>
                     <td>{word(v, 'type', o.type)}</td>
-                    <td className="lt-num">{displayAmount(o.price)}</td>
+                    <td className="lt-num">{displayAmount(orderPrice(o))}</td>
                     <td className="lt-num">{displayAmount(o.amount)}</td>
                     <td className="lt-num">{displayAmount(o.filled)}</td>
                     <td data-cell="origin" data-origin={origin}>
@@ -778,7 +763,7 @@ function VenueOrderBody({
       {fills.status === 'failed' ? <Failure result={fills.failure} retry={retry} /> : null}
       {fills.status === 'ready' ? (
         fills.data.length === 0 ? (
-          <p className="lt-muted">{t('noFills')}</p>
+          <EmptyFills filled={o.filled} />
         ) : (
           <ul className="orders-fills">
             {fills.data.map((f) => (

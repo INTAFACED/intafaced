@@ -2,7 +2,7 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 
-export type RecurringStatus = 'signing' | 'active' | 'suspended_insufficient_funds' | 'completed' | 'terminated';
+export type RecurringStatus = 'signing' | 'active' | 'suspended_insufficient_funds' | 'paused' | 'completed' | 'terminated';
 export type RecurringFrequency = 'hourly' | 'daily' | 'weekly';
 export type SlotOutcome = 'pending' | 'bought' | 'skipped_insufficient_funds' | 'skipped_not_permitted';
 export type OrderStatus = 'open' | 'filled' | 'partial' | 'cancelled' | 'refused' | 'skipped_price_range';
@@ -196,7 +196,7 @@ export class InMemoryRecurringStore implements RecurringStore {
   }
 }
 
-const STATUS = z.enum(['signing', 'active', 'suspended_insufficient_funds', 'completed', 'terminated']);
+const STATUS = z.enum(['signing', 'active', 'suspended_insufficient_funds', 'paused', 'completed', 'terminated']);
 const BASKET = z.array(
   z.object({
     symbol: z.string(),
@@ -511,17 +511,16 @@ export class SqlRecurringStore implements RecurringStore {
 
 class TopUpRaced extends Error {}
 
+const inlineSchema1 = z.object({ next_run_at: when }).array();
+
 export function ageRecurringBuy(sql: Sql) {
   return async (id: string, ms: number) => {
-    const [row] = z
-      .object({ next_run_at: when })
-      .array()
-      .parse(
-        await sql`
+    const [row] = inlineSchema1.parse(
+      await sql`
           UPDATE trade.recurring_buy_rules SET next_run_at = next_run_at - make_interval(secs => ${ms / 1000})
           WHERE rule_id = ${id} AND next_run_at IS NOT NULL AND status IN ('active', 'suspended_insufficient_funds')
           RETURNING next_run_at`,
-      );
+    );
     return row ? { nextRunAt: row.next_run_at.toISOString() } : null;
   };
 }

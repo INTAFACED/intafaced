@@ -32,7 +32,7 @@ export function WebhooksRoom() {
   const [made, setMade] = useState<SignalWebhook | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const spot = (markets.data?.value ?? []).filter((m) => m.kind === 'spot');
-  const liveWallet = (connected.data?.connections ?? []).find((c) => c.status === 'live')?.address ?? '';
+  const liveWallet = (connected.data ? connected.data.connections.find((c) => c.status === 'live')?.address : null) ?? '';
   const account = owner || liveWallet;
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
 
@@ -129,6 +129,9 @@ export function WebhooksRoom() {
             onChange={setSymbol}
             options={[{ value: '', label: t('Choose a market') }, ...spot.map((m) => ({ value: m.symbol, label: m.symbol }))]}
           />
+          {markets.status === 'error' ? (
+            <p role="alert">{t('The venue’s markets couldn’t be read. They are read again on their own.')}</p>
+          ) : null}
           <Field
             label={t('Venue account')}
             hint={t('The wallet address that signs your venue orders.')}

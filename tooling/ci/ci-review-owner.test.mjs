@@ -140,7 +140,8 @@ test("with no way to read the owner's record, a diff citing an item gets no verd
   assert.doesNotMatch(readFileSync(join(dir, 'prompt.txt'), 'utf8'), /BEGIN OWNER RECORD/);
 });
 
-test("a finding that repeats the record's private words is withheld; one that repeats only the diff's quote is not", async () => {
+// Catches: a blocking finding shown only as "(finding withheld ...)", so Home (#15330) failed the review twice on faults nobody could read.
+test("a finding that repeats the record's private words loses those words and keeps its file, line and fault; one that repeats only the diff's quote is whole", async () => {
   const dir = tmp();
   const diff = file(BRIEF_PATH, [ENTRY]);
   await writeReviewInputs(dir, {
@@ -161,7 +162,7 @@ test("a finding that repeats the record's private words is withheld; one that re
   const { verdict, findings } = JSON.parse(readFileSync(join(dir, 'verdict.json'), 'utf8'));
   assert.equal(verdict, 'FAIL', 'a withheld finding keeps its blocking');
   assert.equal(findings[0], quoted);
-  assert.equal(findings[1], "(finding withheld: it repeated the owner's record)");
+  assert.equal(findings[1], 'REVIEW.md:20: the item also says "[the owner\'s words, withheld]"');
 });
 
 const ROW =

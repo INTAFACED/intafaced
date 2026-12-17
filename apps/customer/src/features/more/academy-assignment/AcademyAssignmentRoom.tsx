@@ -1,4 +1,3 @@
-// volt-room: /academy/learning/course/:slug/assignment/:itemId
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { t as copyText } from '../copy';
 import { academyLmsCopy as copy } from '../academy-lms-copy';

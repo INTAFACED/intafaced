@@ -193,7 +193,7 @@ import {
   DEFAULT_SERVICES,
 } from './local-test-state.mjs';
 import { lostAccountFiles, pgDurable, pgServerFlags, retireAccountFiles } from './local-test-db-state.mjs';
-import { BANNER_TEXT, withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
+import { BANNER_HTML, withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
 import { profileOff, stackProfile } from './local-stack-profile.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -224,7 +224,6 @@ const P = {
   cspViolations: path.join(STATE, 'csp-violations.jsonl'),
   admin: path.join(REPO, 'apps', 'admin'),
   adminBuildId: path.join(REPO, 'apps', 'admin', '.next', 'BUILD_ID'),
-  // `off` after a `start --no-admin`: the console and its TLS front were left out on purpose, so their rows read off.
   adminWanted: path.join(STATE, 'admin-wanted'),
 };
 
@@ -600,7 +599,6 @@ function markPostgres() {
 }
 
 function asPgUser(cmd, args, options) {
-  // runuser lives in /usr/sbin or /sbin, which baseEnv()'s PATH leaves out on purpose.
   const runuser = PG_OS_USER && ['/usr/sbin/runuser', '/sbin/runuser'].find((f) => fs.existsSync(f));
   if (PG_OS_USER && !runuser) fail(`running as root needs runuser to start Postgres as ${PG_OS_USER}`);
   const r = PG_OS_USER
@@ -1029,6 +1027,10 @@ export function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGI
   );
 }
 
+function activeBackendPkgs() {
+  return BACKEND_PKGS.filter((s) => !profileOff(s.replace(/^svc-/, '')));
+}
+
 function buildPlan(rebuild, act = activeCustomerDist()) {
   const head = gitHead();
   const stamp = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
@@ -1037,7 +1039,7 @@ function buildPlan(rebuild, act = activeCustomerDist()) {
     ? !act.error
     : ownCustomerDistOk(stamp, { indexExists: fs.existsSync(path.join(P.customerDist, 'index.html')) });
   const edits = worktreeEdits(SOURCE_PATHS);
-  const missing = BACKEND_PKGS.filter((s) => !fs.existsSync(distOf(s)));
+  const missing = activeBackendPkgs().filter((s) => !fs.existsSync(distOf(s)));
   const backend = backendDecision({ rebuild, stamp, repo: REPO, head, edits, customerOk, missing });
   return { head, edits, stamp, override, missing, backend, customer: backend === 'full' && !override };
 }
@@ -1138,6 +1140,7 @@ function cargoBin(names) {
 
 function ensureRustBinaries(rebuild) {
   const stale = rustServices()
+    .filter((name) => !profileOff(name))
     .map((name) => ({ name, want: rustBinInputs(name) }))
     .filter(({ name, want }) => {
       const file = rustBinInputsFile(name);
@@ -1206,8 +1209,13 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
       { repo: REPO, head, edits: backendEdits },
       (a, b) => sourceUnchangedSince(a, b, BACKEND_SOURCE_PATHS),
     );
-  say('  build: backend packages and services (a few minutes on a cold tree)…');
-  runPnpm([...BACKEND_PKGS.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend');
+  const backendPkgs = activeBackendPkgs();
+  if (process.env.LOCAL_STACK_BACKEND_PREBUILT === '1' && missing.length === 0) {
+    say(`  build: ${backendPkgs.length} backend service(s) already prebuilt`);
+  } else if (backendPkgs.length) {
+    say(`  build: ${backendPkgs.length} backend service(s) and packages…`);
+    runPnpm([...backendPkgs.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend');
+  }
   if (!override) {
     say('  build: customer app…');
     runPnpm(['--filter', '@intafaced/customer...', 'build'], 'build-customer', {
@@ -1406,7 +1414,6 @@ const EDGE_UPSTREAMS = {
   CAMPAIGNS_URL: 'campaigns',
 };
 
-/** Edge upstreams that are intentionally not started, each with the reason. The Customer app calls none of them except where noted. */
 const EDGE_ABSENT = {
   CONNECT_URL: 'Operator data-lake door; not a customer door.',
 };
@@ -1418,10 +1425,6 @@ const SERVICES = [
   trade,
   pay,
   bank,
-  // ── Services behind the Customer's More door, Notifications, P2P and Trade tools ──
-  // Same wiring as above: commonEnv() (edge principal, internal service secret, screening
-  // pass-through), own schema + role, loopback only. Anything that needs a real outside
-  // provider is left unconnected on purpose; each limit is listed in docs/LOCAL-TEST-STACK.md.
   token,
   p2p,
   academy,
@@ -1892,7 +1895,7 @@ async function pinOpsFounders() {
   await startNodeService(serviceDefs(readJson(P.secrets)).find((d) => d.name === 'ops'));
 }
 
-export function bannerSiteDecision({ owned, status, text }, banner = BANNER_TEXT) {
+export function bannerSiteDecision({ owned, status, text }, banner = BANNER_HTML) {
   if (!owned || status !== 200) return 'start';
   return text.includes(banner) ? 'ready' : 'restart';
 }
@@ -2240,8 +2243,7 @@ async function healthTable({ gateMarket = false } = {}) {
       ? 'ok'
       : 'DOWN',
   ]);
-  const nats = await httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000);
-  rows.push(['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', nats.status === 200 ? 'ok' : 'DOWN']);
+  rows.push(await natsHealthRow({ procs }));
   const chain = testChain();
   for (const n of serviceNames()) rows.push(await serviceHealthRow(n, { procs, chain }));
   if (procs.chain) {
@@ -2279,7 +2281,7 @@ async function healthTable({ gateMarket = false } = {}) {
       'customer',
       PORTS.customer,
       procs.customer?.pid,
-      cust.status === 200 && cust.text.includes(BANNER_TEXT) ? 'ok (banner on)' : `DOWN (${cust.status})`,
+      cust.status === 200 && cust.text.includes(BANNER_HTML) ? 'ok (banner on)' : `DOWN (${cust.status})`,
     ),
   );
   const invitation = await httpGet(`${INVITATION_ORIGIN}/`, 2500);
@@ -2288,7 +2290,7 @@ async function healthTable({ gateMarket = false } = {}) {
       'invitation',
       PORTS.invitation,
       procs.invitation?.pid,
-      invitation.status === 200 && invitation.text.includes(BANNER_TEXT) ? 'ok (banner on)' : `DOWN (${invitation.status})`,
+      invitation.status === 200 && invitation.text.includes(BANNER_HTML) ? 'ok (banner on)' : `DOWN (${invitation.status})`,
     ),
   );
   const apex = await httpGet(`${APEX_ORIGIN}/`, 2500);
@@ -2297,7 +2299,7 @@ async function healthTable({ gateMarket = false } = {}) {
       'apex',
       PORTS.apex,
       procs.apex?.pid,
-      apex.status === 200 && apex.text.includes(BANNER_TEXT) ? 'ok (TEST)' : `DOWN (${apex.status})`,
+      apex.status === 200 && apex.text.includes(BANNER_HTML) ? 'ok (TEST)' : `DOWN (${apex.status})`,
     ),
   );
   const admin = await httpGet(`${ADMIN_ORIGIN}/login`, 4000);
@@ -2319,11 +2321,14 @@ async function healthTable({ gateMarket = false } = {}) {
   return healthAllOk(rows, { gateMarket, marketBad });
 }
 
-/**
- * One service's health row. A halted indexer still answers /health, so its /ready is read too (`halt`) and names the
- * halt. A service the start leaves out on purpose (absentWhy) reads "absent", which doesn't fail the start; DOWN still
- * does. `read` and `halt` are the script's own reads (a test passes its own).
- */
+export async function natsHealthRow({
+  procs,
+  read = () => settledHealth(() => httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000), { alive: () => ownedAlive(procs.nats) }),
+}) {
+  const r = await read();
+  return ['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', r.status === 200 ? 'ok' : 'DOWN'];
+}
+
 export async function serviceHealthRow(
   n,
   {
@@ -2441,7 +2446,7 @@ async function cmdBuild(flags) {
   for (const d of [P.logs, path.join(STATE, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   adoptEnvCustomerDist();
   ensureBuilt(flags.includes('--rebuild'), { admin: !flags.includes('--no-admin') });
-  ensureInvitationBuilt(flags.includes('--rebuild'));
+  if (!profileOff('invitation')) ensureInvitationBuilt(flags.includes('--rebuild'));
   say(`  build: stamp ${P.buildStamp}`);
 }
 
@@ -2732,7 +2737,7 @@ async function cmdStart(flags) {
   const admin = adminWantedBy(flags, only, readText(P.adminWanted)) && on('admin');
   writePrivate(P.adminWanted, `${admin ? 'on' : 'off'}\n`);
   ensureBuilt(flags.includes('--rebuild'), { admin });
-  ensureInvitationBuilt(flags.includes('--rebuild'));
+  if (on('invitation') && (!only || only.includes('invitation'))) ensureInvitationBuilt(flags.includes('--rebuild'));
   ensurePostgres(secrets);
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
   const backendBuild = currentBuild('backendBuild');
@@ -2753,7 +2758,7 @@ async function cmdStart(flags) {
   if (toStart.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
   await startNats();
   ensureStreams();
-  const renewed = !only || only.includes('protocol') ? await startTestChain(secrets) : [];
+  const renewed = on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets) : [];
   const extra = await migrateRenewed({ renewed, toStart, secrets });
   if (extra.includes('support')) {
     if (supportCatalogueOff() && !keepSupportEmptyCatalogue()) await resetSupportEmptyCatalogue(secrets);
@@ -2784,7 +2789,7 @@ async function cmdStart(flags) {
   if (agentsEmpty || agentsEmptyExtra) emptyAgentsCatalogue(secrets);
   try {
     await ensureLocalTestFounders();
-    if (!only || only.includes('ops')) await pinOpsFounders();
+    if (on('ops') && (!only || only.includes('ops'))) await pinOpsFounders();
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }

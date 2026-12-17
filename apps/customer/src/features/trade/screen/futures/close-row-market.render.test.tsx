@@ -6,63 +6,19 @@ import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, mockState, run, bestPrices, preview, createProtection } = vi.hoisted(() => ({
-  ASOF: '2026-12-01T00:00:00Z',
-  mockState: { markets: [], positions: [] } as { markets: unknown[]; positions: unknown[] },
-  run: vi.fn(),
-  bestPrices: vi.fn(),
-  preview: vi.fn(),
-  createProtection: vi.fn(),
-}));
+const ASOF = '2026-12-01T00:00:00Z';
+const mockState: { markets: unknown[]; positions: unknown[] } = { markets: [], positions: [] };
+const run = vi.fn();
+const bestPrices = vi.fn();
+const preview = vi.fn();
+const createProtection = vi.fn();
+const emptyRead = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => ({ status: 'empty' }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list')
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  const empty = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => '0x1111111111111111111111111111111111111111',
-    useVenueAccount: () => ({
-      balances: empty,
-      positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
-      openOrders: empty,
-      fills: empty,
-      reload: vi.fn(),
-    }),
-    useVenueActions: () => ({ run, resend: vi.fn() }),
-    useVenueApi: () => ({ preview, bestPrices, createProtection }),
-    useWhenConnected: () => (call: () => unknown) => call(),
-    useExitSignerChoice: () => () => ({ signer: { role: 'owner', address: '0x1111111111111111111111111111111111111111' } }),
-  };
-});
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', async (original) => {
   const real = await original<typeof import('../../../../shared/resource')>();
   return {
@@ -73,14 +29,6 @@ vi.mock('../../../../shared/resource', async (original) => {
         : { resource: { status: 'loading' }, reload: vi.fn() }) as typeof real.useResource,
   };
 });
-vi.mock('../../../../data/venue-market-states', async (original) => ({
-  ...(await original<typeof import('../../../../data/venue-market-states')>()),
-  useVenueTickers: () => ({ status: 'empty' }),
-}));
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -195,7 +143,35 @@ describe('a position row closes on its own contract while the desk shows another
     root = createRoot(host);
     const mounted = root;
     act(() =>
-      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+      mounted.render(
+        <TestVenueProvider
+          owner="0x1111111111111111111111111111111111111111"
+          risk
+          wallet={{}}
+          account={{
+            balances: emptyRead,
+            positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
+            openOrders: emptyRead,
+            fills: emptyRead,
+          }}
+          actions={{ run, resend: vi.fn() }}
+          api={{ preview, bestPrices, createProtection }}
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
     );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
     expect(row).not.toBeNull();
@@ -224,7 +200,35 @@ describe('a position close is sent only after its review is confirmed', () => {
     root = createRoot(host);
     const mounted = root;
     act(() =>
-      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+      mounted.render(
+        <TestVenueProvider
+          owner="0x1111111111111111111111111111111111111111"
+          risk
+          wallet={{}}
+          account={{
+            balances: emptyRead,
+            positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
+            openOrders: emptyRead,
+            fills: emptyRead,
+          }}
+          actions={{ run, resend: vi.fn() }}
+          api={{ preview, bestPrices, createProtection }}
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
     );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
     await act(async () => {
@@ -266,7 +270,35 @@ describe('a position close is sent only after its review is confirmed', () => {
     root = createRoot(host);
     const mounted = root;
     act(() =>
-      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+      mounted.render(
+        <TestVenueProvider
+          owner="0x1111111111111111111111111111111111111111"
+          risk
+          wallet={{}}
+          account={{
+            balances: emptyRead,
+            positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
+            openOrders: emptyRead,
+            fills: emptyRead,
+          }}
+          actions={{ run, resend: vi.fn() }}
+          api={{ preview, bestPrices, createProtection }}
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
     );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
     await act(async () => {
@@ -299,7 +331,35 @@ describe('the Close key is off, with the reason beside it, unless the percent is
     root = createRoot(host);
     const mounted = root;
     act(() =>
-      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+      mounted.render(
+        <TestVenueProvider
+          owner="0x1111111111111111111111111111111111111111"
+          risk
+          wallet={{}}
+          account={{
+            balances: emptyRead,
+            positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
+            openOrders: emptyRead,
+            fills: emptyRead,
+          }}
+          actions={{ run, resend: vi.fn() }}
+          api={{ preview, bestPrices, createProtection }}
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
     );
     const close = host.querySelector<HTMLElement>(
       '[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"] [data-testid="venue-close"]',
@@ -365,7 +425,35 @@ describe('every open position offers Exit orders and Reverse, whichever contract
     root = createRoot(host);
     const mounted = root;
     act(() =>
-      mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+      mounted.render(
+        <TestVenueProvider
+          owner="0x1111111111111111111111111111111111111111"
+          risk
+          wallet={{}}
+          account={{
+            balances: emptyRead,
+            positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
+            openOrders: emptyRead,
+            fills: emptyRead,
+          }}
+          actions={{ run, resend: vi.fn() }}
+          api={{ preview, bestPrices, createProtection }}
+          read={(_fn: unknown, key: string) => {
+            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+            if (key === 'venue-gated-list')
+              return {
+                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+                failure: null,
+                reload: vi.fn(),
+              };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
     );
   });
 

@@ -17,7 +17,8 @@ export const conditionOf = (row: PriceAlert): AlertCondition => row.condition ??
 
 export type Firing = { key: string; symbol: string; condition: AlertCondition; targetPrice: string; firedAt: string };
 
-export function firingsOf(alerts: readonly PriceAlert[], log: readonly AlertTrigger[]): Firing[] {
+export function firingsOf(alerts: readonly PriceAlert[], read: readonly AlertTrigger[] | null): Firing[] {
+  const log = read ?? [];
   const logged = new Set(log.map((one) => one.alertId));
   return [
     ...log.map((one) => ({ ...one, key: `${one.alertId}:${one.seq ?? 1}`, symbol: one.marketId })),

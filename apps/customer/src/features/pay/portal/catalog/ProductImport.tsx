@@ -1,5 +1,3 @@
-// volt-room: /pay/products/import
-// volt-room: portal:product-import
 import { useState, type ChangeEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import {

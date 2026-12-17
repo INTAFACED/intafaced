@@ -22,6 +22,7 @@ import { registerInternalRealised } from './internal-realised.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
+import { createIdentityLiveSignInsRead } from './live-sign-ins.js';
 import { createIdentityKycGatesRead } from './kyc-gates.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { CoolDownGuard } from './cool-down.js';
@@ -53,6 +54,11 @@ import { SqlVenueSellQuoteStore, VenueSellQuotes } from './venue-sell-quotes.js'
 import { SqlConvertQuoteStore, VenueConverts } from './venue-convert.js';
 
 const SIGNER_RECOVERY_THREADS = 2;
+/**
+ * External: The Hyperliquid connector gives a signed action 10 s before it calls the outcome unknown, and the app gives a request 15 s.
+ * Between the two, so the connector's own answer is heard.
+ */
+const VENUE_SUBMIT_TIMEOUT_MS = 12_000;
 export function wireUserVenue(deps: {
   app: FastifyInstance;
   sql: Sql;
@@ -115,6 +121,11 @@ export function wireUserVenue(deps: {
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: outS2s,
   });
+  const liveSignIns = createIdentityLiveSignInsRead({
+    baseUrl: env.IDENTITY_URL,
+    internalSecret: env.INTERNAL_SERVICE_SECRET,
+    s2s: outS2s,
+  });
   const kycGates = createIdentityKycGatesRead({
     baseUrl: env.IDENTITY_URL,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -136,6 +147,7 @@ export function wireUserVenue(deps: {
           const venue = await HttpUserVenue.connect({
             baseUrl: url,
             timeoutMs: env.TRADE_USER_VENUE_TIMEOUT_MS,
+            submitTimeoutMs: Math.max(env.TRADE_USER_VENUE_TIMEOUT_MS, VENUE_SUBMIT_TIMEOUT_MS),
             onRead: readCallers.onRead,
           });
           testListingSeeds[i]!.connected(venue);
@@ -147,6 +159,7 @@ export function wireUserVenue(deps: {
         coolDown,
         tradeLimit,
         tradingRestriction,
+        liveSignIns,
         kycGates,
         ...(protocolUrl ? { paidSignatures: createPaidSignatureGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) } : {}),
         ...(walletConnection ? { walletConnection } : {}),

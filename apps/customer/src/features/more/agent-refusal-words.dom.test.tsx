@@ -3,42 +3,36 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { TestSessionProvider } from '../session';
+import { AgentRunPage, BackgroundRunStart } from './AgentRun';
+import { AgentsSections } from './Agents';
+import { agentRefusal } from './AgentsCatalogue';
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let answers: Record<string, unknown> = {};
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../session/session', () => {
-  const answer = async (_service: string, procedure: string) =>
-    answers[procedure] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
-  const api = {
-    query: answer,
-    mutate: answer,
-    canWrite: () => true,
-    call(
-      this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
-      record: { kind: string; module: string; path: string; output: unknown },
-      input?: unknown,
-      opts?: unknown,
-    ) {
-      return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
-        record.module,
-        record.path,
-        input,
-        record.output,
-        opts,
-      ]);
-    },
-  };
-  return { useApi: () => api, useSession: () => ({ userId: 'u-test', api }) };
-});
-
-const { AgentRunPage, BackgroundRunStart } = await import('./AgentRun');
-const { AgentsSections } = await import('./Agents');
-const { agentRefusal } = await import('./AgentsCatalogue');
+const answer = async (_service: string, procedure: string) =>
+  answers[procedure] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
+const api = {
+  query: answer,
+  mutate: answer,
+  canWrite: () => true,
+  call(
+    this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
+    record: { kind: string; module: string; path: string; output: unknown },
+    input?: unknown,
+    opts?: unknown,
+  ) {
+    return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
+      record.module,
+      record.path,
+      input,
+      record.output,
+      opts,
+    ]);
+  },
+};
 
 let host: HTMLElement | null = null;
 afterEach(() => {
@@ -51,7 +45,7 @@ async function render(node: React.ReactNode) {
   host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(node));
+  await act(async () => root.render(<TestSessionProvider value={{ userId: 'u-test', api }}>{node}</TestSessionProvider>));
   return host;
 }
 

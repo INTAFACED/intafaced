@@ -176,7 +176,7 @@ const principal = (userId: string, extra: Partial<Principal> = {}): Principal =>
   scopes: ['pay:read', 'pay:write'],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
   ...extra,
 });
 const ctxOf = (p: Principal | null): Context => ({
@@ -241,7 +241,8 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
     trees = new SubMerchantService(sql);
     projector = new MetricsProjector(sql);
     fraudOpen = () => 0;
-    clock = new Date();
+    const [dbNow] = await sql<Array<{ now: Date }>>`SELECT now() AS now`;
+    clock = dbNow!.now;
     metrics = createMetricsRuntime({
       sql,
       pay,
@@ -282,7 +283,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
     return created.id;
   }
   const settle = (merchantId: string, window: string, assetId = 'USDT') =>
-    pay.settleWindow({ merchantId, window, assetId, from: new Date(Date.now() - DAY_MS), to: new Date(Date.now() + DAY_MS) });
+    pay.settleWindow({ merchantId, window, assetId, from: new Date(0), to: new Date('2099-01-01T00:00:00Z') });
 
   async function seedRun() {
     const [a, b, c] = await Promise.all([merchant(), merchant(), merchant()]);
@@ -349,7 +350,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
         }),
       ).rejects.toThrow('rollback');
       expect((await projector.pending()).keys).toBe(0);
-      await rawPayment(m.id, 'USDT', new Date());
+      await rawPayment(m.id, 'USDT', clock);
       expect((await projector.pending()).keys).toBe(1);
     });
 
@@ -390,8 +391,8 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
 
     it('a write that commits while a recompute is running is not lost: its own mark survives', async () => {
       const m = await merchant();
-      const day = dayOf(new Date());
-      await rawPayment(m.id, 'USDT', new Date());
+      const day = dayOf(clock);
+      await rawPayment(m.id, 'USDT', clock);
       let release!: () => void;
       const gate = new Promise<void>((r) => (release = r));
       let inserted!: () => void;
@@ -464,11 +465,11 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
         await tx`DELETE FROM pay.metrics_merchant_day_link`;
         await tx`DELETE FROM pay.metrics_merchant_day_status`;
         await tx`DELETE FROM pay.metrics_merchant_day`;
-        await tx`INSERT INTO pay.metrics_dirty (merchant_id, day, marked_at) VALUES (${m.id}, ${dayOf(new Date())}::date, now() - interval '120 seconds')`;
+        await tx`INSERT INTO pay.metrics_dirty (merchant_id, day, marked_at) VALUES (${m.id}, ${dayOf(clock)}::date, now() - interval '120 seconds')`;
       });
       const snap = await metrics.reader.merchantSnapshot(m.id, { kind: 'preset', preset: 'today' });
       expect(snap.freshness.lagSeconds).toBeGreaterThanOrEqual(119);
-      expect(new Date(snap.freshness.asOf!).getTime()).toBeLessThan(Date.now() - 100_000);
+      expect(new Date(snap.freshness.asOf!).getTime()).toBeLessThan(clock.getTime() - 100_000);
       await projector.drain();
       const fresh = await metrics.reader.merchantSnapshot(m.id, { kind: 'preset', preset: 'today' });
       expect(fresh.freshness.lagSeconds).toBe(0);
@@ -497,7 +498,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
     it('reconcile does not call a key with unprocessed marks a diff; it counts it as pending', async () => {
       const m = await merchant();
       await projector.drain();
-      await rawPayment(m.id, 'USDT', new Date());
+      await rawPayment(m.id, 'USDT', clock);
       const report = await projector.reconcile();
       expect(report.diffs).toEqual([]);
       expect(report.pendingKeys).toBe(1);
@@ -507,7 +508,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       await expect(computeFromSource(sql, [])).resolves.toEqual({ days: [], statuses: [], links: [] });
       const m = await merchant();
       await projector.drain();
-      await rawPayment(m.id, 'USDT', new Date());
+      await rawPayment(m.id, 'USDT', clock);
       const cli = (...args: string[]) =>
         spawnSync(process.execPath, ['--import', 'tsx', join(here, 'rebuild-cli.ts'), ...args], {
           cwd: join(here, '..', '..'),
@@ -604,8 +605,8 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
     it('amounts are exact to the last decimal, even near the column limit, and never pass through a JS number', async () => {
       const m = await merchant();
       const big = '99999999999999999999.999999999999999999';
-      const id = await rawPayment(m.id, 'USDT', new Date(), 'captured');
-      await rawEvent(id, 'captured', big, new Date());
+      const id = await rawPayment(m.id, 'USDT', clock, 'captured');
+      await rawEvent(id, 'captured', big, clock);
       await projector.drain();
       const snap = await metrics.reader.merchantSnapshot(m.id, { kind: 'preset', preset: 'today' });
       expect(snap.captured).toEqual([{ assetCode: 'USDT', amount: big }]);
@@ -731,7 +732,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
           ),
       );
     const mount = (fetcher: typeof fetch = entitled('enabled')) =>
-      createPayNamespaces({ founderAuthority: createFounderAuthority({ ...identity, fetcher }), metrics });
+      createPayNamespaces({ founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }), metrics });
     const today = { kind: 'preset', preset: 'today' } as const;
     type Caller = {
       merchantMetrics: {
@@ -787,10 +788,10 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       const caller = asCaller(principal(ua));
       const snap = await caller.merchantMetrics.snapshot({ merchantId: a.id, window: today });
       expect(snap.captured).toEqual([{ assetCode: 'USDT', amount: '10' }]);
-      const from = `${dayOf(new Date(Date.now() - 3 * DAY_MS))}T00:00:00.000Z`;
-      const to = `${dayOf(new Date(Date.now() + DAY_MS))}T00:00:00.000Z`;
+      const from = `${dayOf(new Date(clock.getTime() - 3 * DAY_MS))}T00:00:00.000Z`;
+      const to = `${dayOf(new Date(clock.getTime() + DAY_MS))}T00:00:00.000Z`;
       const series = await caller.merchantMetrics.series({ merchantId: a.id, from, to, bucket: 'day' });
-      expect(series.points).toEqual([{ day: dayOf(new Date()), assetCode: 'USDT', volume: '10', feeRevenue: '0' }]);
+      expect(series.points).toEqual([{ day: dayOf(clock), assetCode: 'USDT', volume: '10', feeRevenue: '0' }]);
     });
 
     it('M2: the founder merchant list is founder-only and an API key / merchant session cannot reach it', async () => {

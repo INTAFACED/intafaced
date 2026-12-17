@@ -5,7 +5,8 @@ import type { CopyPosition, RoomApi } from './api';
 import { roomCopy } from './copy';
 import type { Follow } from './FollowDetail';
 import { InfoNote, RefusalNote } from './parts';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 type VenueFillRow = NonNullable<CopyPosition['venue']>['fills'][number];
 
@@ -30,7 +31,6 @@ function Source({ rows }: { rows: readonly CopyPosition[] }) {
       {t('Each copy is your own order on {venue}, placed by this follow’s agent permission, as {venue} reports it.', {
         venue: on.venueName,
       })}
-      {on.test ? ' TEST' : ''}
     </InfoNote>
   );
 }
@@ -73,6 +73,7 @@ export function VenueCopiedOrders({ follow, api }: { follow: Follow; api: RoomAp
 }
 
 export function VenueCopiedFills({ follow, api }: { follow: Follow; api: RoomApi }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.followPositions(follow.followId, signal), `venue-fills:${follow.followId}`);
   if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;
@@ -97,7 +98,7 @@ export function VenueCopiedFills({ follow, api }: { follow: Follow; api: RoomApi
       numeric: true,
       cell: (r) => `${displayAmount(r.builderFee)} ${r.feeAsset}`,
     },
-    { id: 'at', header: t('Filled at'), value: (r) => localeDateTime(new Date(r.filledAt)) },
+    { id: 'at', header: t('Filled at'), value: (r) => stamp(r.filledAt, timeZone) },
   ];
   return (
     <>

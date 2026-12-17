@@ -2,37 +2,26 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { VenueMarket } from './venue-api';
+import { venueSubAccountAssetSchema } from '@intafaced/contracts/trade-venue-door';
+import { TestPolledProvider } from '../protocol';
+import { TestVenueProvider } from './venue/venue.testkit';
+import type { VenueMarket, VenueUp } from './venue-api';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOT_OFFERED = { ok: false, code: 'trade.venue.not_offered', message: 'not offered by this venue' } as const;
 const ANSWERED = { asOf: '2026-12-07T10:00:00.000Z', value: [] as never[] };
 
-const reads = vi.hoisted(() => ({ answer: 'refused' as 'refused' | 'answered' }));
+const reads = { answer: 'refused' as 'refused' | 'answered' };
 const readOf = (key: string, answered: unknown) => {
   const named = /^(subs|mm):/.test(key);
   const data = named && reads.answer === 'answered' ? answered : named ? null : ANSWERED;
   return { data, failure: data ? null : NOT_OFFERED, reload: () => undefined, live: false };
 };
 
-vi.mock('./venue/shared-read', async (original) => ({
-  ...(await original<object>()),
-  useVenueRead: (_load: unknown, key: string) =>
-    readOf(key, key.startsWith('mm:') ? { asOf: ANSWERED.asOf, value: { free: '0', locked: '0', total: '0' } } : ANSWERED),
-}));
-vi.mock('../protocol', async (original) => ({
-  ...(await original<object>()),
-  usePolled: (_load: unknown, key: string) => readOf(key, ANSWERED),
-}));
-vi.mock('./venue/venue-words', async (original) => ({
-  ...(await original<object>()),
-  useVenueApi: () => ({}),
-}));
-
-const { SubAccountsPanel } = await import('./venue/SubAccounts');
-const { SubAccounts } = await import('./positions/AllVenuesPositions');
-const { MarketMarginStep } = await import('./screen/futures/VenueFuturesDesk');
+import { SubAccountsPanel } from './venue/SubAccounts';
+import { SubAccounts } from './positions/AllVenuesPositions';
+import { MarketMarginStep } from './screen/futures/VenueFuturesDesk';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -50,10 +39,34 @@ function draw(node: React.ReactNode): HTMLElement {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(node));
+  act(() =>
+    root!.render(
+      <TestPolledProvider value={(_load, key) => readOf(key, ANSWERED) as never}>
+        <TestVenueProvider
+          api={{}}
+          read={(_load: unknown, key: string | null) =>
+            readOf(
+              key ?? '',
+              (key ?? '').startsWith('mm:') ? { asOf: ANSWERED.asOf, value: { free: '0', locked: '0', total: '0' } } : ANSWERED,
+            )
+          }
+        >
+          {node}
+        </TestVenueProvider>
+      </TestPolledProvider>,
+    ),
+  );
   return host;
 }
 
+const STATUS: VenueUp = {
+  enabled: true,
+  available: true,
+  venue: { id: 'hyperliquid-testnet', displayName: 'TEST venue', proofLevel: 'simulator' },
+  test: true,
+  chainId: null,
+  builder: null,
+};
 const run = vi.fn();
 const buttons = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
 const fields = (el: Element) => [...el.querySelectorAll('input')].map((i) => i.getAttribute('aria-label'));
@@ -65,7 +78,7 @@ const MARKET_FIELDS: Pick<VenueMarket, 'symbol' | 'marginAccount'> = {
 const MARKET = MARKET_FIELDS as VenueMarket;
 
 it('the venue room offers no sub-account to open where the venue refuses sub-accounts, and says so', () => {
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test run={run} onMoved={() => undefined} />);
+  const el = draw(<SubAccountsPanel owner="0xowner" status={STATUS} balances={null} run={run} onMoved={() => undefined} />);
   expect(el.querySelector('[data-line="not-published"]')?.textContent).toBe('This venue offers no sub-accounts.');
   expect(buttons(el)).not.toContain('Open sub-account');
   expect(fields(el)).not.toContain('Name for a new sub-account');
@@ -73,7 +86,7 @@ it('the venue room offers no sub-account to open where the venue refuses sub-acc
 
 it('the venue room still offers a sub-account to open where the venue answers its sub-accounts', () => {
   reads.answer = 'answered';
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test run={run} onMoved={() => undefined} />);
+  const el = draw(<SubAccountsPanel owner="0xowner" status={STATUS} balances={null} run={run} onMoved={() => undefined} />);
   expect(buttons(el)).toContain('Open sub-account');
   expect(el.querySelector('[data-line="not-published"]')).toBeNull();
 });
@@ -84,7 +97,7 @@ const VENUE = {
   down: null,
   modes: ['one_way'],
   moves: false,
-  marginAsset: 'USDC-PERP',
+  marginAsset: venueSubAccountAssetSchema.parse('USDC-PERP'),
 } as const;
 
 it('the all-venues positions offer no sub-account to open on a venue that refuses sub-accounts, and say so', () => {

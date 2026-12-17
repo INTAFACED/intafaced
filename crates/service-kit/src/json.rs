@@ -10,7 +10,26 @@ pub enum Json {
     Object(Vec<(String, Json)>),
 }
 
+pub fn whole(n: f64) -> Option<i64> {
+    if n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0 {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a whole number within 2^53, exact in i64"
+        )]
+        Some(n as i64)
+    } else {
+        None
+    }
+}
+
 impl Json {
+    pub fn as_whole(&self) -> Option<i64> {
+        match self {
+            Json::Number(n) => whole(*n),
+            _ => None,
+        }
+    }
+
     pub fn str(s: impl Into<String>) -> Json {
         Json::String(s.into())
     }

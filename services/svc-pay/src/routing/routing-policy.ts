@@ -1,8 +1,6 @@
 import { FORBIDDEN_ROUTING_SCORE_FIELDS } from '../routing-inputs.js';
 
-export const ROUTING_REQUIRED_DIMENSIONS = ['geo', 'method', 'risk'] as const;
-
-export type RoutingPolicySummary = ReturnType<typeof describeRoutingPolicy>;
+const ROUTING_REQUIRED_DIMENSIONS = ['geo', 'method', 'risk'] as const;
 
 export function describeRoutingPolicy() {
   return {

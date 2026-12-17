@@ -93,6 +93,16 @@ export function describe(
     return { title, body, icon: 'ended' };
   }
 
+  if (item.kind === 'trade.venue.deposit') {
+    const amount = text(item.params.amount);
+    const asset = text(item.params.asset);
+    const body =
+      amount !== null && dec(amount) !== null && asset !== null
+        ? t('{amount} {asset} to your trading account', { amount: fmtAmount(amount), asset })
+        : '';
+    return { title: t('Deposit credited'), body, icon: 'bell' };
+  }
+
   if (item.kind === 'identity.kyc.approved') return { title: t('Verification approved'), body: t('Verification body'), icon: 'verified' };
   if (item.kind === 'identity.rank.updated') return { title: t('Rank updated'), body: t('Rank body'), icon: 'rank' };
 
@@ -101,10 +111,6 @@ export function describe(
     body: plain(item.body) ? bodyInZone(item, zone) : '',
     icon: 'bell',
   };
-}
-
-export function carriesFigure(item: Pick<Notification, 'params'>): boolean {
-  return [item.params.amount, item.params.qty].some((value) => dec(text(value)) !== null);
 }
 
 const KIND_LINK: Readonly<Record<string, string>> = {

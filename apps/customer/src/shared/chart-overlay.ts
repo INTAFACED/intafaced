@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChartValue } from './chart-value';
 import { boxColours } from './box-colours';
+import { observeResize } from './outside';
 
 export interface CrosshairPoint {
   point?: { x: number; y: number };
@@ -81,8 +82,7 @@ export function useChartOverlay(
     const contextMenu = latest.current.onContextMenu !== undefined;
     if (crosshair) host.chart.subscribeCrosshairMove(onMove);
     host.chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
-    const resize = new ResizeObserver(redraw);
-    resize.observe(host.element);
+    const stopResize = observeResize(host.element, redraw);
     let scale = scaleAt(host);
     const timer = window.setInterval(() => {
       const now = scaleAt(host);
@@ -94,7 +94,7 @@ export function useChartOverlay(
     return () => {
       if (crosshair) host.chart.unsubscribeCrosshairMove(onMove);
       host.chart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
-      resize.disconnect();
+      stopResize();
       window.clearInterval(timer);
       if (contextMenu) host.element.removeEventListener('contextmenu', onContext);
     };

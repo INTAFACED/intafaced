@@ -155,6 +155,7 @@ fn coach_journal(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunErr
             request_id: text(input, "requestId").unwrap_or_default(),
             question: text(input, "question").unwrap_or_default(),
             owner: text(input, "owner").unwrap_or_default(),
+            forwarded: &ctx.forwarded,
         },
         ctx.now,
     )?;

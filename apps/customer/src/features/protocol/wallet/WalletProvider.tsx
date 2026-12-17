@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '../volt/parts';
+import { useCommandValue } from '../../../shared/command-values';
 import { useIdleTimeout } from '../../../shared/idle';
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
@@ -8,6 +9,7 @@ import { useDiscoveredWallets } from '../../../shared/wallet-discovery';
 import { useWalletEvents } from '../../../shared/wallet-events';
 import { EMBEDDED_WALLET_RDNS } from '../embedded-wallet/embedded-provider';
 import { walletCopy } from './copy';
+import { parseReceipt, type ChainReceipt, type ReadReceipt } from './receipt';
 import {
   APP_CHAIN_ID,
   chainGuard,
@@ -29,14 +31,17 @@ import {
 
 export const RESTORE_TIMEOUT_MS = 5_000;
 const REMEMBER_KEY = 'if.web3.wallet';
+let rememberedInPageForBlockedStorage: string | null = null;
 function remembered(store: Pick<Storage, 'getItem'> | undefined): string | null {
+  if (!store) return rememberedInPageForBlockedStorage;
   try {
-    return store?.getItem(REMEMBER_KEY) ?? null;
+    return store.getItem(REMEMBER_KEY);
   } catch {
-    return null;
+    return rememberedInPageForBlockedStorage;
   }
 }
 function remember(store: Pick<Storage, 'setItem' | 'removeItem'> | undefined, rdns: string | null) {
+  rememberedInPageForBlockedStorage = rdns;
   try {
     if (rdns) store?.setItem(REMEMBER_KEY, rdns);
     else store?.removeItem(REMEMBER_KEY);
@@ -51,14 +56,21 @@ function browserStore(): Storage | undefined {
 }
 
 export type ReadMethod =
-  'eth_getTransactionReceipt' | 'eth_blockNumber' | 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call' | 'eth_getTransactionCount';
+  | 'eth_blockNumber'
+  | 'eth_getBlockByNumber'
+  | 'eth_getBalance'
+  | 'eth_call'
+  | 'eth_getTransactionCount'
+  | 'eth_estimateGas'
+  | 'eth_gasPrice';
 const READ_METHODS: ReadonlySet<string> = new Set<ReadMethod>([
-  'eth_getTransactionReceipt',
   'eth_blockNumber',
   'eth_getBlockByNumber',
   'eth_getBalance',
   'eth_call',
   'eth_getTransactionCount',
+  'eth_estimateGas',
+  'eth_gasPrice',
 ]);
 type TransactionRequest = Extract<SignRequest, { kind: 'transaction' }>;
 export type SequenceStep =
@@ -98,6 +110,7 @@ export interface WalletApi extends WalletState {
   sign(request: SignRequest): Promise<SignResult>;
   call(to: string, data: string): Promise<string | null>;
   read(method: ReadMethod, params: unknown[]): Promise<unknown>;
+  receipt: ReadReceipt;
   sendSequence(sequence: Sequence): Promise<SequenceResult>;
   code(address: string): Promise<string | null>;
   idleMinutes: number | null;
@@ -117,6 +130,7 @@ const empty: WalletApi = {
   switchNetwork: async () => undefined,
   sign: async () => ({ status: 'failed', reason: 'not_connected', message: 'No wallet is connected.' }),
   read: async () => null,
+  receipt: async () => null,
   sendSequence: async () => ({ status: 'failed', step: 0, sent: [], message: 'No wallet is connected.' }),
   call: async () => null,
   code: async () => null,
@@ -124,7 +138,23 @@ const empty: WalletApi = {
   setIdleMinutes: () => undefined,
 };
 const Context = createContext<WalletApi>(empty);
+const TestOverrideContext = createContext<WalletApi | null>(null);
 export const useWallet = (): WalletApi => useContext(Context);
+
+export function TestWalletProvider({
+  value = {},
+  children,
+}: {
+  value?: Partial<WalletApi> | Record<string, unknown>;
+  children: ReactNode;
+}) {
+  const merged: WalletApi = Object.assign({}, empty, value);
+  return (
+    <TestOverrideContext.Provider value={merged}>
+      <Context.Provider value={merged}>{children}</Context.Provider>
+    </TestOverrideContext.Provider>
+  );
+}
 
 export function WalletGate({ children }: { children: ReactNode }) {
   const { status } = useWallet();
@@ -148,10 +178,10 @@ interface PendingSequence {
   started?: boolean;
 }
 
-export type MinedOutcome = { status: 'success' | 'reverted'; blockNumber: bigint | null } | { status: 'timeout' };
+export type MinedOutcome = ChainReceipt | { status: 'timeout' };
 
 export async function waitMined(
-  readReceipt: (hash: string) => Promise<unknown>,
+  readReceipt: ReadReceipt,
   hash: string,
   timeoutMs: number,
   stopped: () => boolean = () => false,
@@ -159,12 +189,8 @@ export async function waitMined(
   const until = Date.now() + timeoutMs;
   while (Date.now() < until && !stopped()) {
     try {
-      const receipt = (await readReceipt(hash)) as { status?: string; blockNumber?: string } | null;
-      if (receipt?.status === '0x1' || receipt?.status === '0x0')
-        return {
-          status: receipt.status === '0x1' ? 'success' : 'reverted',
-          blockNumber: receipt.blockNumber ? BigInt(receipt.blockNumber) : null,
-        };
+      const receipt = await readReceipt(hash);
+      if (receipt) return receipt;
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
@@ -180,19 +206,21 @@ interface Pending {
   started?: boolean;
 }
 
-export function WalletProvider({
-  children,
-  discovery = true,
-  scope,
-  chainId: configured = APP_CHAIN_ID,
-  gate = true,
-}: {
+type WalletProviderProps = {
   children: ReactNode;
   discovery?: boolean;
   gate?: boolean;
   scope?: string;
   chainId?: number;
-}) {
+};
+
+export function WalletProvider(props: WalletProviderProps) {
+  const override = useContext(TestOverrideContext);
+  if (override) return <Context.Provider value={override}>{props.children}</Context.Provider>;
+  return <LiveWalletProvider {...props} />;
+}
+
+function LiveWalletProvider({ children, discovery = true, scope, chainId: configured = APP_CHAIN_ID, gate = true }: WalletProviderProps) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
   const store = useMemo(browserStore, []);
@@ -396,6 +424,18 @@ export function WalletProvider({
     [connected],
   );
 
+  const receipt = useCallback(
+    async (hash: string): Promise<ChainReceipt | null> => {
+      if (!connected) return null;
+      try {
+        return parseReceipt(await connected.provider.request({ method: 'eth_getTransactionReceipt', params: [hash] }));
+      } catch {
+        return null;
+      }
+    },
+    [connected],
+  );
+
   const sendSequence = useCallback(
     (next: Sequence): Promise<SequenceResult> => {
       const notConnected: SequenceResult = { status: 'failed', step: 0, sent: [], message: t('signNotConnected') };
@@ -482,7 +522,7 @@ export function WalletProvider({
             if (index === next.steps.length - 1) break;
             const provider = wallet.provider;
             const mined = await waitMined(
-              (hash) => provider.request({ method: 'eth_getTransactionReceipt', params: [hash] }),
+              async (hash) => parseReceipt(await provider.request({ method: 'eth_getTransactionReceipt', params: [hash] })),
               result.hash,
               STEP_MINED_TIMEOUT_MS,
             );
@@ -516,11 +556,14 @@ export function WalletProvider({
     sign,
     call,
     read,
+    receipt,
     sendSequence,
     code,
     idleMinutes,
     setIdleMinutes,
   };
+  const accountScreen = scope === 'home' || scope === 'assets' || scope === '/wallet';
+  useCommandValue('wallet', accountScreen && connected && api.guard?.ok && status === 'connected' ? address : null);
   return (
     <Context.Provider value={api}>
       {gate ? <WalletGate>{children}</WalletGate> : children}
@@ -580,7 +623,7 @@ function SignSheet({
 }) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
-  const facts = describeRequest(request);
+  const facts = describeRequest(request, account);
   return (
     <Dialog
       sheet="sign"
@@ -611,7 +654,7 @@ function SignSheet({
         {facts.map((fact, index) => (
           <div key={`${fact.label}:${index}`}>
             <dt>{t(`fact_${fact.label}`)}</dt>
-            <dd className="lt-mono">{fact.value}</dd>
+            <dd className="lt-mono">{fact.own ? `${fact.value} (${t('fact_ownWallet')})` : fact.value}</dd>
           </div>
         ))}
       </dl>

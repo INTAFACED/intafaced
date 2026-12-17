@@ -1,5 +1,3 @@
-// volt-room: /pay/analytics
-// volt-room: portal:analytics
 import { Bars as KitBars } from '@intafaced/ui/lit/templates';
 import { useDayText } from '../../ui/DateTime';
 import { Empty, EntityList, Failure, Freshness, KpiStrip, Loading, MoneyText, Section } from '../../volt/parts';
@@ -12,6 +10,7 @@ import { analyticsCopy as c } from './copy';
 import { Declines } from './Declines';
 import { AnalyticsControls, useAnalyticsState, type AnalyticsState } from './Controls';
 import { assetsOf, busiest, periodsWithSales, readAll, sumByAsset, totalCount, type Point } from './model';
+import { utcDay } from '../../../../../shared/time';
 
 type Loaded = {
   points: Point[];
@@ -110,9 +109,7 @@ function VolumeBody({ data, state, test }: { data: Loaded; state: AnalyticsState
   const sums = sumByAsset(points, (p) => p.volume);
   const count = totalCount(points);
   const best = busiest(points);
-  const filter = state.window
-    ? `date=custom&from=${state.window.from.slice(0, 10)}&to=${new Date(Date.parse(state.window.to) - 1).toISOString().slice(0, 10)}`
-    : '';
+  const filter = state.window ? `date=custom&from=${state.window.from.slice(0, 10)}&to=${utcDay(Date.parse(state.window.to) - 1)}` : '';
   const link = (path: string) => `/pay/${path}?${filter}${state.asset ? `&asset=${encodeURIComponent(state.asset)}` : ''}`;
   const open = data.complete;
   return (
@@ -193,9 +190,9 @@ function Bars({ points, asset }: { points: readonly Point[]; asset: string }) {
   return (
     <div className="lt-stack">
       <KitBars
-        label={t('chartAlt', {
+        label={t(rows.length === 1 ? 'chartAltOne' : 'chartAlt', {
           asset,
-          n: rows.length,
+          count: rows.length,
           from: first ? dayText(first.period) : '',
           to: last ? dayText(last.period) : '',
         })}

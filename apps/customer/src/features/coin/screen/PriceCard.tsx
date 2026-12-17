@@ -1,79 +1,148 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { HeroBalance, BentoGrid, BentoTile, ChipGroup, Coin, Skel } from '@intafaced/ui/app';
 import { useCoinTicker } from './coin-prices';
-import { Segmented } from '@intafaced/ui/lit';
-import { ChartBox, Skeleton } from '@intafaced/ui/lit/templates';
 import { CoinChart } from './CoinChart';
-import { QuotePicker } from './QuotePicker';
 import { coinCopy } from './copy';
-import { fallbackSince, heroPrice, moveSince, startsLate, tickerMove, type Move } from './coin-math';
-import {
-  ChangeText,
-  fmtChangeLine,
-  fmtPrice,
-  HeroFigure,
-  KitState,
-  partialWindowStart,
-  refusalCopy,
-  stepOf,
-  usePreferences,
-  zoneName,
-  type Candle,
-  type Loadable,
-  type TickerRow,
-} from './deps';
+import { dayHighLow, fallbackSince, moveSince, startsLate, tickerMove, type Move } from './coin-math';
+import { dec, num, partialWindowStart, splitNumber, stepOf, str, usePreferences, type Candle, type Loadable, type TickerRow } from './deps';
+import { Empty, Problem } from './parts';
 import { DEFAULT_RANGE, RANGES, rangeById, type RangeSpec } from './ranges';
-import { dayAndTime, updatedAt } from './time';
-import { useRangeCandles } from './use-range-candles';
+import { dayAndTime } from './time';
+import { useDayCandles, useRangeCandles } from './use-range-candles';
 
 type Copy = ReturnType<typeof coinCopy.useCopy>['t'];
 
-const RANGE_LABEL = {
-  '1D': 'Range 1D',
-  '1W': 'Range 1W',
-  '1M': 'Range 1M',
-  '6M': 'Range 6M',
-  '1Y': 'Range 1Y',
-  All: 'Range All',
-} as const satisfies Record<RangeSpec['id'], Parameters<Copy>[0]>;
 const RANGE_SUFFIX = {
-  '1D': 'Past day',
-  '1W': 'Past week',
-  '1M': 'Past month',
-  '6M': 'Past six months',
-  '1Y': 'Past year',
-  All: 'All time',
+  '1D': 'past 24 h',
+  '1W': 'past week',
+  '1M': 'past month',
+  '3M': 'past 3 months',
+  '1Y': 'past year',
 } as const satisfies Record<RangeSpec['id'], Parameters<Copy>[0]>;
 
-function Price({ value, decimals, scrubText }: { value: string | null; decimals: number; scrubText: string | null }) {
-  if (scrubText !== null)
+const UNKNOWN = '—';
+
+const absOf = (value: string | null): string | null => {
+  const parsed = dec(value);
+  return parsed === null ? null : str(parsed < 0n ? -parsed : parsed);
+};
+
+function Price({ value, unit, testId = 'price' }: { value: string | null; unit: string; testId?: string }) {
+  if (value === null)
     return (
-      <span className="lt-figure lt-figure-hero lt-num" data-testid="scrub-price">
-        {scrubText}
-      </span>
+      <p className="app-hero app-num" data-testid={testId}>
+        {UNKNOWN}
+      </p>
     );
+  const { text, whole, cents } = splitNumber(num.price(value));
   return (
-    <span data-testid="price">
-      <HeroFigure value={value} decimals={decimals} prefix="$" hidden={false} />
-    </span>
+    <p className="app-hero" data-testid={testId}>
+      <span role="img" aria-label={`${text} ${unit}`}>
+        <span className="app-hero__figure">
+          {whole}
+          {cents ? <span className="app-hero__cents">{cents}</span> : null}
+        </span>
+        <span className="app-hero__cur">{unit}</span>
+      </span>
+    </p>
+  );
+}
+
+const ARROW = { up: 'M12 6.5 18.5 17h-13z', down: 'M12 17.5 5.5 7h13z' } as const;
+
+function Change({ move, suffix }: { move: Move | null; suffix: ReactNode }) {
+  const size = move ? absOf(move.change) : null;
+  const value = size === null ? null : `${num.price(size)}${move?.changeRatio ? ` (${num.share(absOf(move.changeRatio))})` : ''}`;
+  const direction = value === null ? 'flat' : (move?.direction ?? 'flat');
+  return (
+    <div className="app-balance__change" data-testid="change">
+      <span className={`app-num${direction === 'up' ? ' app-gain' : direction === 'down' ? ' app-down' : ''}`} dir="ltr">
+        {direction !== 'flat' ? (
+          <svg
+            className="app-ic app-ic--s"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            stroke="none"
+            style={{ display: 'inline-block', marginInlineEnd: 'var(--app-sp-1)', verticalAlign: 'middle' }}
+            aria-hidden="true"
+            focusable="false"
+            data-arrow={direction}
+          >
+            <path d={ARROW[direction]} />
+          </svg>
+        ) : null}
+        {value ?? UNKNOWN}
+      </span>
+      <span className="app-balance__when">{suffix}</span>
+    </div>
+  );
+}
+
+function rove(event: KeyboardEvent<HTMLDivElement>) {
+  const buttons = [...event.currentTarget.querySelectorAll('button')];
+  const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  if (at < 0) return;
+  const last = buttons.length - 1;
+  const next =
+    event.key === 'ArrowRight' || event.key === 'ArrowDown'
+      ? at === last
+        ? 0
+        : at + 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+        ? at === 0
+          ? last
+          : at - 1
+        : event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? last
+            : null;
+  if (next === null) return;
+  event.preventDefault();
+  buttons[next]?.focus();
+}
+
+export function CoinHead({ asset, name, market }: { asset: string; name: string | null; market: ReactNode }) {
+  const { t } = coinCopy.useCopy();
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--app-sp-3)' }} data-testid="coin-head">
+      <Coin asset={asset} large />
+      <div style={{ display: 'grid', minInlineSize: 0 }}>
+        <h1 className="coin-said" data-sr-only="">
+          {t('{name} price', { name: name ?? asset })}
+        </h1>
+        {name ? (
+          <span className="coin-said" data-sr-only="" data-testid="coin-bar__ticker">
+            {asset}
+          </span>
+        ) : null}
+        <span className="app-body" style={{ fontWeight: 'var(--app-w-body)' }} data-testid="coin-name" aria-hidden="true">
+          {name ?? asset}
+        </span>
+        {market !== null ? <span className="app-label app-t2">{market}</span> : null}
+      </div>
+    </div>
   );
 }
 
 export function PriceCard({
   asset,
+  name,
+  market,
   symbol,
-  tickSize,
-  quotes,
   quote,
-  onQuote,
-  perpetual = false,
+  tickSize,
+  perpetual,
+  keys,
 }: {
   asset: string;
+  name: string | null;
+  market: ReactNode;
   symbol: string;
-  tickSize: string;
-  quotes: readonly string[];
   quote: string;
-  onQuote: (quote: string) => void;
-  perpetual?: boolean;
+  tickSize?: string | null;
+  perpetual: boolean;
+  keys: ReactNode;
 }) {
   const { t } = coinCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -81,148 +150,171 @@ export function PriceCard({
   const [rangeId, setRangeId] = useState<RangeSpec['id']>(DEFAULT_RANGE);
   const range = rangeById(rangeId);
   const { candles, interval, limit } = useRangeCandles(symbol, range);
-  const [scrub, setScrub] = useState<Candle | null>(null);
+  const day = useDayCandles(symbol);
+  const [scrubAt, setScrubAt] = useState<number | null>(null);
   const [shownFor, setShownFor] = useState(`${rangeId}:${symbol}`);
   if (shownFor !== `${rangeId}:${symbol}`) {
     setShownFor(`${rangeId}:${symbol}`);
-    setScrub(null);
+    setScrubAt(null);
   }
 
   const list = candles.status === 'ready' ? candles.data : null;
+  const scrub = scrubAt === null ? null : (list?.find((c) => c.t === scrubAt) ?? null);
+  if (scrubAt !== null && list && !scrub) setScrubAt(null);
   const candlesUnread = candles.status === 'loading' || candles.status === 'error' || candles.status === 'refused';
   const live = ticker.status === 'ready' ? ticker.data.last : null;
-  const price = scrub ? scrub.c : live;
   const tickerRow = ticker.status === 'ready' ? ticker.data : null;
-  const liveMove: Move | null = useMemo(
-    () => (list ? moveSince(list, live) : range.id === '1D' && candlesUnread ? tickerMove(tickerRow) : null),
-    [list, live, range.id, tickerRow, candlesUnread],
+  const firstFilled = Boolean(list?.[0]?.filled);
+  const tickerFallback = range.id === '1D' && (candlesUnread || firstFilled) ? tickerMove(tickerRow) : null;
+  const liveFromList = useMemo(() => (list ? moveSince(list, live) : null), [list, live]);
+  const liveMove: Move | null = liveFromList ?? tickerFallback;
+  const usedTickerFallback = liveFromList === null && tickerFallback !== null;
+  const move: Move | null = useMemo(
+    () => (scrub ? (scrub.filled || !list ? null : moveSince(list, scrub.c)) : liveMove),
+    [list, scrub, liveMove],
   );
-  const move: Move | null = useMemo(() => (scrub && list ? moveSince(list, scrub.c) : liveMove), [list, scrub, liveMove]);
-  const hero = heroPrice(price, tickSize);
 
-  const tickerSince = fallbackSince(candlesUnread, range.id, tickerRow, Date.now());
-  const step = stepOf(range.interval);
+  const tickerSince = fallbackSince(candlesUnread || (firstFilled && usedTickerFallback), range.id, tickerRow, Date.now());
+  const step = stepOf(interval);
   const suffix = scrub
     ? dayAndTime(scrub.t, timeZone)
-    : list && range.id !== 'All' && startsLate(list, step, step * range.limit, Date.now())
-      ? t('Since {time}', {
-          time: dayAndTime(
-            Math.max(list[0]!.t, ticker.status === 'ready' ? (partialWindowStart(ticker.data, Date.now()) ?? 0) : 0),
-            timeZone,
-          ),
-        })
-      : tickerSince !== null
+    : usedTickerFallback
+      ? tickerSince !== null
         ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
-        : t(RANGE_SUFFIX[rangeId]);
-
-  const updated = ticker.status === 'ready' ? ticker.asOf : null;
+        : t(RANGE_SUFFIX[rangeId])
+      : list && startsLate(list, step, step * limit, Date.now())
+        ? t('Since {time}', {
+            time: dayAndTime(
+              Math.max(list[0]!.t, ticker.status === 'ready' ? (partialWindowStart(ticker.data, Date.now()) ?? 0) : 0),
+              timeZone,
+            ),
+          })
+        : tickerSince !== null
+          ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
+          : t(RANGE_SUFFIX[rangeId]);
 
   return (
-    <section data-testid="coin-price-card" className="lt-stack" aria-label={t('{name} price', { name: asset })}>
-      <div className="lt-title-row lt-title-row-wrap">
-        <div data-testid="coin-price-card__figure" className="lt-stack lt-unbroken">
-          {ticker.status === 'loading' ? (
-            <Skeleton shape="figure" />
-          ) : ticker.status === 'ready' ? (
-            <>
-              <span className="lt-hint" data-testid="price-label">
-                {scrub ? t('Closing price') : perpetual ? t('Mark price') : t('Last trade price')}
-              </span>
-              <Price value={hero.value} decimals={hero.decimals} scrubText={scrub ? `$${fmtPrice(scrub.c, tickSize)}` : null} />
-              <span data-testid="change">
-                <ChangeText value={move ? fmtChangeLine(move.change, move.changeRatio) : null} hidden={false} suffix={suffix} />
-              </span>
-            </>
-          ) : (
-            <TickerProblem ticker={ticker} />
-          )}
-        </div>
-        <QuotePicker quotes={quotes} quote={quote} onQuote={onQuote} />
+    <HeroBalance testId="coin-price-card" chartClass="coin-hero" label={t('{name} price', { name: name ?? asset })}>
+      <div className="app-balance" data-testid="coin-price-card__figure">
+        <CoinHead asset={asset} name={name} market={market} />
+        {ticker.status === 'loading' ? (
+          <Skel rows={1} label={t('Last trade price')} />
+        ) : ticker.status === 'ready' ? (
+          <>
+            <span className="coin-said" data-sr-only="" data-testid="price-label">
+              {scrub ? t('Closing price') : perpetual ? t('Mark price') : t('Last trade price')}
+            </span>
+            {scrub ? (
+              <Price value={scrub.filled ? null : scrub.c} unit={quote} testId="scrub-price" />
+            ) : (
+              <Price value={live} unit={quote} />
+            )}
+            <Change move={move} suffix={suffix} />
+          </>
+        ) : (
+          <TickerProblem ticker={ticker} />
+        )}
       </div>
 
-      <ChartBox marks={{ 'data-testid': 'chart-area' }}>
+      <div style={{ display: 'contents' }} data-testid="coin-ranges" onKeyDown={rove}>
+        <ChipGroup
+          label={t('Chart range')}
+          options={RANGES.map((r) => ({ id: r.id, label: r.id }))}
+          chosen={rangeId}
+          onChoose={(next) => setRangeId(rangeById(next).id)}
+        />
+      </div>
+
+      {keys ? <div className="app-heropanel__keys">{keys}</div> : null}
+
+      <DayFigures ticker={tickerRow} day={day} quote={quote} />
+
+      <div className="app-chartwrap" data-testid="chart-area">
         <ChartBody
+          interval={interval}
+          quote={quote}
+          tickSize={tickSize}
           asset={asset}
           candles={candles}
-          tickSize={tickSize}
-          resetKey={`${symbol}:${interval}:${limit}`}
-          direction={liveMove?.direction ?? 'flat'}
-          timeZone={zoneName(timeZone)}
-          onScrub={setScrub}
+          range={rangeId}
+          onScrub={(candle) => setScrubAt(candle?.t ?? null)}
         />
-      </ChartBox>
-
-      <div className="coin-chart-foot" data-lit-segmented="compact">
-        <Segmented
-          label={t('Chart range')}
-          marks={{ 'data-testid': 'coin-ranges' }}
-          options={RANGES.map((r) => ({ value: r.id, label: r.id, name: t(RANGE_LABEL[r.id]) }))}
-          value={rangeId}
-          onChange={(next) => setRangeId(rangeById(next).id)}
-        />
-
-        <p className="lt-hint" data-testid="updated">
-          {updated !== null ? t('Last updated {time}', { time: updatedAt(updated, timeZone) }) : ''}
-        </p>
       </div>
-    </section>
+    </HeroBalance>
+  );
+}
+
+function DayFigures({ ticker, day, quote }: { ticker: TickerRow | null; day: Loadable<Candle[]>; quote: string }) {
+  const { t } = coinCopy.useCopy();
+  const fromCandles = day.status === 'ready' ? dayHighLow(day.data, Date.now()) : null;
+  const high = ticker?.high24h ?? fromCandles?.high ?? null;
+  const low = ticker?.low24h ?? fromCandles?.low ?? null;
+  const volume = ticker?.quoteVolume24h ?? null;
+  return (
+    <div
+      style={{ gridColumn: '1 / -1', order: 2, paddingInline: 'var(--app-pad)', marginBlockEnd: 'var(--app-sp-2)' }}
+      data-testid="coin-stats"
+    >
+      <BentoGrid cols={3} label={t('The past 24 hours')}>
+        <BentoTile label={t('24h high')} value={<span data-testid="stat-high">{num.price(high)}</span>} />
+        <BentoTile label={t('24h low')} value={<span data-testid="stat-low">{num.price(low)}</span>} />
+        <BentoTile
+          label={t('24h volume')}
+          value={<span data-testid="stat-volume">{volume === null ? UNKNOWN : num.volume(volume, quote)}</span>}
+        />
+      </BentoGrid>
+    </div>
   );
 }
 
 function TickerProblem({ ticker }: { ticker: Loadable<TickerRow> }) {
   const { t } = coinCopy.useCopy();
-  if (ticker.status === 'error')
-    return <KitState kind="error" title={t('Couldn’t load the price')} onRetry={ticker.retry} retryLabel={t('Try again')} />;
-  if (ticker.status === 'refused') {
-    const words = refusalCopy(ticker.code);
-    return <KitState kind="refused" title={words.title} body={words.body} code={words.reference} action={words.action} />;
-  }
-  return <KitState kind="empty" title={t('Couldn’t load the price')} />;
+  if (ticker.status === 'error' || ticker.status === 'refused')
+    return <Problem load={ticker} title={t('Couldn’t load the price')} testId="coin-price-failed" />;
+  return <Empty testId="coin-price-failed" name={t('Couldn’t load the price')} />;
 }
 
 function ChartBody({
+  interval,
+  quote,
+  tickSize,
   asset,
   candles,
-  tickSize,
-  resetKey,
-  direction,
-  timeZone,
+  range,
   onScrub,
 }: {
   asset: string;
+  quote: string;
+  tickSize?: string | null;
+  interval: RangeSpec['interval'];
   candles: Loadable<Candle[]>;
-  tickSize: string;
-  resetKey: string;
-  direction: Move['direction'];
-  timeZone: string | undefined;
+  range: RangeSpec['id'];
   onScrub: (candle: Candle | null) => void;
 }) {
   const { t } = coinCopy.useCopy();
+  const { timeZone } = usePreferences();
   if (candles.status === 'loading')
     return (
-      <div aria-busy="true" role="status">
-        <Skeleton shape="chart" />
-        <span className="lt-hint">{t('Loading the chart')}</span>
+      <div style={{ display: 'grid', alignContent: 'center', minBlockSize: 'var(--app-chart-h)' }} role="status" aria-busy="true">
+        <Skel rows={2} label={t('Loading the chart')} />
       </div>
     );
-  if (candles.status === 'error')
-    return <KitState kind="error" title={t('Couldn’t load the chart')} onRetry={candles.retry} retryLabel={t('Try again')} />;
-  if (candles.status === 'refused') {
-    const words = refusalCopy(candles.code);
-    return <KitState kind="refused" title={words.title} body={words.body} code={words.reference} action={words.action} />;
-  }
-  if (candles.status === 'empty' || candles.data.length < 2)
+  if (candles.status === 'error' || candles.status === 'refused')
+    return <Problem load={candles} title={t('Couldn’t load the chart')} testId="coin-chart-failed" />;
+  if (candles.status === 'empty' || candles.data.length === 0)
     return (
-      <div className="lt-empty" data-testid="chart-empty">
-        {t('No trades yet')}
+      <div style={{ display: 'grid', alignContent: 'center', minBlockSize: 'var(--app-chart-h)' }}>
+        <Empty testId="chart-empty" name={t('No trades yet')} />
       </div>
     );
   return (
     <CoinChart
-      candles={candles.data}
-      resetKey={resetKey}
+      interval={interval}
+      asset={asset}
+      quote={quote}
       tickSize={tickSize}
-      direction={direction}
+      candles={candles.data}
+      range={range}
       timeZone={timeZone}
       label={t('Price chart of {asset}', { asset })}
       onScrub={onScrub}

@@ -4,7 +4,7 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { LiveTradingOperatorPort } from './trading-controls.js';
 
 export function createLiveTradingOperator(
-  config: { url: string; serviceSecret: string; s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } },
+  config: { url: string; serviceSecret: string; s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined },
   fetcher: typeof fetch = fetch,
 ): LiveTradingOperatorPort | null {
   try {

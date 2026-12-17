@@ -30,7 +30,7 @@ async function defaultFetch(url: string, init: Parameters<LeadCheckFetch>[1]) {
 export function httpLeadCheck(options: {
   url: string | undefined;
   secret: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetchImpl?: LeadCheckFetch;
   timeoutMs?: number;
 }): LeadCheck {

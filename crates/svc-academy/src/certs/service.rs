@@ -1137,9 +1137,5 @@ pub fn sql_list_limit(limit: Option<f64>, code: &str, label: &str) -> Result<i64
     if n < 1.0 {
         return Err(refuse());
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a finite whole number, at most 200 once capped"
-    )]
-    Ok((n as i64).min(200))
+    service_kit::json::whole(n.min(200.0)).ok_or_else(refuse)
 }

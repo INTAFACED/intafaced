@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -7,6 +7,14 @@ import { parseAmount as amt } from '@intafaced/ledger-client';
 import { fakeMarket } from './public-rest.js';
 import { fakeFill, fakeOrder, presentCcxtOrderPaid, registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
 import type { FillRecord, OrderRecord } from './spot/types.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-trade-private-rest-order-paid-edge-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -21,7 +29,7 @@ function signedHeaders(): Record<string, string> {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
   const raw = encodePrincipal(p);
   return {

@@ -14,6 +14,8 @@ export const venueDepositRouteSchema = z.object({
   confirmations: z.number().int().positive().nullable().optional(),
   network: z.string().min(1).nullable().optional(),
   warning: z.string().min(1).nullable().optional(),
+  credits: z.enum(['sender', 'account']).optional(),
+  arrivalSeconds: z.number().int().positive().nullable().optional(),
 });
 export type VenueDepositRoute = z.infer<typeof venueDepositRouteSchema>;
 

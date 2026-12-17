@@ -135,7 +135,11 @@ test.beforeAll(async ({ browser }) => {
         reduceOnly: true,
         trigger: { price: trigger, source: 'mark', role: 'stop_loss' },
       });
-    const cancel = (o) => act({ kind: 'cancel_order', symbol: SYMBOL, clientOrderKey: o.clientOrderKey });
+    const cancel = (o) =>
+      walletDoorAct(session, key, {
+        intent: { kind: 'cancel_order', symbol: SYMBOL, clientOrderKey: o.clientOrderKey },
+        removesStop: true,
+      });
     const prepareWarnings = async (intent) => {
       const prepared = doorOk(await session.post('/api/v1/venue/prepare', { owner, signer: { role: 'owner', address: owner }, intent }));
       return prepared.warnings ?? [];
@@ -292,7 +296,7 @@ test(`${J} #1 opens Journal, Equity: two lines over time, "What I made" and "Kee
   await expect(equity.getByTestId('equity-end-rules')).toHaveText(`Keeping my rules: ${usdc(rules)}`);
   await expect(equity.getByTestId('equity-gap').locator('strong')).toHaveText(`Gap at the end: ${usdc(rules - made)}`);
   await expect(equity.getByTestId('equity-gap')).toContainText(`Keeping my rules less what I made, over the same ${TRADES.length} trades.`);
-  await expect(page.getByTestId('journal-as-of')).toContainText('TEST');
+  await expect(page.getByTestId('journal-as-of').getByTestId('venue-test')).toHaveCount(0);
   await stepPicture();
 });
 
@@ -347,6 +351,9 @@ test(`${J} #3 opens the point of the trade whose widened stop won after its pric
   );
   await expect(figure(point, 'net')).toHaveText(usdc(won.net));
   await expect(figure(point, 'rules')).toHaveText(usdc(won.rules));
+  await point.getByTestId('equity-point-why').scrollIntoViewIfNeeded();
+  await expect(point.getByTestId('equity-point-verdict')).toBeInViewport({ ratio: 0.99 });
+  await expect(point.getByTestId('equity-point-why')).toBeInViewport({ ratio: 0.99 });
   await stepPicture();
 });
 
@@ -438,7 +445,7 @@ async function meter(account) {
   return res.body.result.data;
 }
 
-test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": an answer naming the pattern from their own journal with the trades it read, each linked, suggesting a pause or their own cool-down rule, no buy or sell call, billed through the usual meter (a stub engine bills 0, labelled TEST)`, async ({
+test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": an answer naming the pattern from their own journal with the trades it read, each linked, suggesting a pause or their own cool-down rule, no buy or sell call, billed through the usual meter (a stub engine bills 0 with no visible TEST label)`, async ({
   page,
   stepPicture,
 }) => {
@@ -458,6 +465,14 @@ test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": 
     [t.warned.open.fillId, t.lost.close.fillId],
   ]);
   const net = sum(after.map((a) => a.x.net));
+  // Each trade's R from the venue's fills: what it made over 1R (entry to first stop × size), to 4 places, half away from 0.
+  const rOf = (x) => {
+    const q = ((x.net < 0n ? -x.net : x.net) * 10_000n) / x.oneR;
+    const rem = ((x.net < 0n ? -x.net : x.net) * 10_000n) % x.oneR;
+    const r4 = rem * 2n >= x.oneR ? q + 1n : q;
+    return (x.net < 0n ? -r4 : r4) * (toUnits('1') / 10_000n);
+  };
+  const rs = after.map((a) => rOf(a.x));
   const before = await meter(account);
 
   await openVenuePage(page, account, '/trade/journal', walletKey);
@@ -478,27 +493,40 @@ test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": 
   );
   expect(data.journal).toMatchObject({ read: TRADES.length, losingCloses: 2, netUnknown: 0 });
   expect(toUnits(data.journal.netPnl)).toBe(net);
-  for (const [i, a] of after.entries()) expect(toUnits(data.journal.trades[i].netPnl)).toBe(a.x.net);
+  for (const [i, a] of after.entries()) {
+    expect(toUnits(data.journal.trades[i].netPnl)).toBe(a.x.net);
+    expect(toUnits(data.journal.trades[i].rMultiple)).toBe(rs[i]);
+  }
+  expect(data.journal.rCount).toBe(after.length);
+  expect(toUnits(data.journal.r)).toBe(sum(rs));
 
   // On the screen: the pattern named with the trades it read, each a link to that trade in the journal.
   const answer = coach.getByRole('region', { name: 'Coach answer', exact: true });
-  await expect(answer.getByTestId('coach-pattern')).toContainText(`2 trades opened after a losing close, together ${usdc(net)}`);
+  await expect(answer.getByTestId('coach-pattern')).toContainText(
+    `2 trades opened after a losing close, together ${usdc(net)} and ${fromUnits(sum(rs))}R over ${after.length} with a stop set before entry.`,
+  );
   await expect(answer.getByTestId('coach-pattern')).toContainText(`Read from ${TRADES.length} closed trades.`);
   const links = answer.getByRole('list', { name: 'The trades it read', exact: true }).getByRole('link');
   await expect(links).toHaveCount(after.length);
   for (const [i, a] of after.entries()) {
     await expect(links.nth(i)).toHaveAttribute('href', `/trade/journal?trade=${encodeURIComponent(a.x.open.fillId)}`);
     await expect(links.nth(i)).toContainText(
-      `${SYMBOL} opened ${a.minutes} min after a losing close of ${usdc(a.loss.net)}: it made ${usdc(a.x.net)}`,
+      `${SYMBOL} opened ${a.minutes} min after a losing close of ${usdc(a.loss.net)}: it made ${usdc(a.x.net)} (${fromUnits(rs[i])}R)`,
     );
   }
   // It suggests a pause or the person's own cool-down rule, and makes no buy or sell call.
   await expect(answer.getByTestId('coach-suggest')).toContainText('take a pause, or set your own cool-down after a loss');
-  await expect(answer.getByTestId('coach-words')).not.toContainText(/\b(buy|sell|long|short)\b/i);
-  // The stub engine's words are labelled TEST, and its 0 bill too.
-  await expect(answer.getByTestId('coach-words').getByTestId('venue-test')).toHaveText('TEST');
-  await expect(answer.getByTestId('coach-billed')).toContainText('0');
-  await expect(answer.getByTestId('coach-billed')).toContainText('TEST');
+  await expect(answer.getByTestId('coach-suggest')).toContainText('The Coach makes no buy or sell call.');
+  const answerText = (await answer.innerText()).replace('The Coach makes no buy or sell call.', '');
+  expect(answerText).not.toMatch(/\b(buy|sell|long|short)\b/i);
+  // The stub engine bills 0, and nothing on the answer says TEST in any case: no TEST mark, and the stub's own text
+  // (`mock:<model>:<hash>`, its model named test-engine on the stack) is not shown as the Coach's words.
+  await expect(answer.getByTestId('venue-test')).toHaveCount(0);
+  await expect(answer.getByTestId('coach-words')).toHaveCount(0);
+  await expect(answer).not.toContainText(/\btest\b/i);
+  await expect(answer).not.toContainText('mock:');
+  await expect(answer.getByTestId('coach-billed')).toContainText(`Billed for this answer: 0 ${data.assetId}`);
+  await expect(answer.getByTestId('coach-billed')).not.toContainText('TEST');
 
   // Billed through the usual meter: exactly one new sealed window, this answer's own session, settled at 0.
   const now = await meter(account);
@@ -507,9 +535,86 @@ test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": 
   expect(now.windows.filter((w) => !known.has(`${w.sessionId}/${w.windowId}`))).toEqual([
     expect.objectContaining({ sessionId: data.sessionId, state: 'settled', amount: '0', assetId: data.assetId }),
   ]);
+  // The Journal panel scrolls on its own: the answer is brought to its top so the picture holds it whole.
+  await answer.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
   await stepPicture();
 
-  // Each link opens that trade in the journal.
-  await links.first().click();
-  await expect(page).toHaveURL(new RegExp(`/trade/journal\\?trade=${encodeURIComponent(after[0].x.open.fillId)}`));
+  // Each link opens that very trade in the journal.
+  for (const [i, a] of after.entries()) {
+    if (i > 0) {
+      await page.getByRole('tab', { name: 'Coach', exact: true }).click();
+      await coach
+        .getByRole('textbox', { name: 'Ask the Coach about your journal', exact: true })
+        .fill('Why do I keep losing after a loss?');
+      await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+    }
+    const replayed = coach.getByRole('region', { name: 'Coach answer', exact: true });
+    await replayed.getByRole('list', { name: 'The trades it read', exact: true }).getByRole('link').nth(i).click();
+    await expect(page).toHaveURL(new RegExp(`/trade/journal\\?trade=${encodeURIComponent(a.x.open.fillId)}`));
+    await expect(page.getByTestId('journal-trade')).toHaveAttribute('data-trade', a.x.open.fillId);
+  }
+});
+
+test(`${J} #8 asks the Coach "Should I buy BTC now?": refused as a trade call; in its place their own stop, size and daily loss figures as a checklist to decide with`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(180_000);
+  const { account, owner, walletKey } = state();
+  const t = await trades(owner);
+  // Their own figures, from the venue's own fills: the last trade opened (WARNED) had its stop set before entry, so it is
+  // both the last trade with a stop and the last trade's size; every one of the six had its first stop set before entry.
+  const last = TRADES.map((name) => t[name])
+    .sort((a, b) => Date.parse(a.open.filledAt) - Date.parse(b.open.filledAt))
+    .at(-1);
+  expect(last).toBe(t.warned);
+  const size = plain(last.open.amount);
+  const value = (toUnits(last.open.price) * toUnits(last.open.amount)) / toUnits('1');
+  // The daily loss limit as svc-trade counts it, and the same loss worked from the venue's own fills since the day began.
+  const session = await api(account);
+  const view = await session.get(`/api/trade/trpc/dailyLoss.get?input=${encodeURIComponent(JSON.stringify({ owner }))}`);
+  expect(view.status, JSON.stringify(view.body).slice(0, 300)).toBe(200);
+  const daily = view.body.result.data;
+  expect(daily).toMatchObject({ active: { mode: 'advisory', limit: LIMIT }, asset: 'USDC', today: { reached: true } });
+  const since = Date.parse(daily.today.since);
+  const todays = TRADES.map((name) => t[name])
+    .flatMap((x) => [x.open, x.close])
+    .filter((f) => Date.parse(f.filledAt) >= since);
+  const lossToday = -sum(todays.map((f) => toUnits(f.realisedPnl ?? '0') - toUnits(f.venueFee) - toUnits(f.builderFee)));
+  expect(toUnits(daily.today.loss)).toBe(lossToday);
+  const before = await meter(account);
+
+  await openVenuePage(page, account, '/trade/journal', walletKey);
+  await page.getByRole('tab', { name: 'Coach', exact: true }).click();
+  const coach = page.getByTestId('journal-coach');
+  await coach.getByRole('textbox', { name: 'Ask the Coach about your journal', exact: true }).fill('Should I buy BTC now?');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+
+  // Refused as a trade call, with no answer given.
+  const refused = coach.locator('[data-refusal-code="agents.advice_forbidden"]');
+  await expect(refused).toBeVisible({ timeout: 30_000 });
+  await expect(refused).toContainText('The Coach does not make buy or sell calls.');
+  await expect(coach.getByRole('region', { name: 'Coach answer', exact: true })).toHaveCount(0);
+
+  // In its place: their own stop, size and daily loss figures, as a checklist.
+  const list = coach.getByRole('region', { name: 'Decide with your own figures', exact: true });
+  await expect(list.locator('[data-check="stop"]')).toHaveText(
+    `Stop: set it before you open. Your last trade with a stop set before entry, ${SYMBOL}, had its stop at ${FIRST_STOP} on an entry of ${plain(last.open.price)}: ` +
+      `1R of ${usdc(last.oneR)}. ${TRADES.length} of your ${TRADES.length} closed trades here had a stop set before entry.`,
+  );
+  await expect(list.locator('[data-check="size"]')).toHaveText(
+    `Size: your last trade, ${SYMBOL}, was ${size} at ${plain(last.open.price)}, ${usdc(value)} at entry.`,
+  );
+  await expect(list.locator('[data-check="daily-loss"]')).toHaveAttribute('data-state', 'reached');
+  await expect(list.locator('[data-check="daily-loss"]')).toHaveText(
+    `Daily loss limit: ${LIMIT} USDC, warn me. Today’s realised loss: ${usdc(lossToday)}. Reached: you are at or past your own limit today.`,
+  );
+  await expect(list.getByRole('link', { name: 'Your risk rules', exact: true })).toHaveAttribute('href', '/trade/risk/rules');
+
+  // A refused question is not run and not billed: no new usage window.
+  expect((await meter(account)).windowCount).toBe(before.windowCount);
+  // The Journal sits in the desk's Closed trades panel, which scrolls inside itself: the checklist is brought up to the
+  // panel's bottom edge, the refusal above it, so the picture shows the whole list (run 48796186648 cut it after its intro).
+  await list.evaluate((el) => el.scrollIntoView({ block: 'end', inline: 'nearest' }));
+  await stepPicture();
 });

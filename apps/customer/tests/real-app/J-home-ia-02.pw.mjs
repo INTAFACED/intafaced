@@ -4,7 +4,7 @@ import { signIn, signUp, verify } from './desk.mjs';
 import { uuidOf } from './merchant.mjs';
 import { api, EDGE, mailedCodes, nextMailedCode, ORIGIN, restartService } from './stack.mjs';
 import { ADMIN } from './admin.mjs';
-import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
+import { closeSearch, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
 import { venueForThisFile } from './venue.mjs';
 import { askCode, sheet, typeCode } from './way-in.mjs';
 import { asBeta, BETA, betaScreens } from './as-beta.mjs';
@@ -76,11 +76,26 @@ function betaShows(href) {
   );
 }
 
-/** The page opened its room: the address is `href`'s (the beta sends a hidden room's address elsewhere), the room drew, and it is not a sign-in wall. */
+/**
+ * The page opened its room: the address is `href`'s (the beta sends a hidden room's address elsewhere), the room drew, it
+ * is not "Not in this beta", and it is not a sign-in wall. "Not in this beta" is read on the landed page itself, as the
+ * app draws it: the shell's note for a room the beta does not offer (App.tsx NotOfferedNote, `data-not-offered`), a
+ * heading that says the page is not in this beta, and a room whose body says it is not part of this beta
+ * (developers SectionRoom `notInBetaBody`).
+ */
 async function openedRoom(page, href, label) {
   const path = href.split(/[?#]/)[0];
   await expect(page, `${label}: ${href} opens`).toHaveURL((url) => url.pathname === path);
   await expect(page.locator('main').first(), `${label}: ${href} draws its room`).not.toBeEmpty();
+  await expect(page.locator('[data-not-offered]'), `${label}: ${href} is not "not offered in this beta"`).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: /^not in this beta$/i }),
+    `${label}: ${href} is not titled "Not in this beta"`,
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(/\bis not (offered in|part of) this beta\b/i),
+    `${label}: ${href} does not say it is not in this beta`,
+  ).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true }), `${label}: ${href} needs no sign-in`).toHaveCount(
     0,
   );
@@ -105,25 +120,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 const mainNav = (page) => page.getByRole('navigation', { name: 'Main navigation', exact: true });
-const doorItem = (page, door) =>
-  mainNav(page)
-    .getByTestId('tb-item')
-    .filter({ has: page.locator('[data-testid="tb-tab"]', { hasText: new RegExp(`^${door}$`) }) });
-
-/** The rows of one top-bar door's dropdown, as { href, title, advanced } (advanced: the row sits under the Advanced heading). */
-async function dropdown(page, door) {
-  const item = doorItem(page, door);
-  await item.hover();
-  const menu = item.getByRole('group', { name: door });
-  await expect(menu).toBeVisible();
-  return menu.locator('a').evaluateAll((links) =>
-    links.map((link) => ({
-      href: link.getAttribute('href'),
-      title: link.querySelector('strong')?.textContent?.trim() ?? '',
-      advanced: Boolean(link.closest('ul[aria-label="Advanced"]')),
-    })),
-  );
-}
+const phoneBar = (page) => page.getByRole('navigation', { name: 'Main', exact: true });
 
 /**
  * Runs `fn` with svc-ops restarted on one owner value blank (`LOCAL_STACK_OPS_<NAME>=off`,
@@ -138,134 +135,67 @@ async function withOpsValueBlank(key, fn) {
   }
 }
 
-const DOORS = ['Home', 'Money', 'Trade', 'Pay', 'More'];
+const DESK = '/trade/futures';
+const TABS = [
+  ['Home', '/home'],
+  ['Trade', DESK],
+  ['Money', '/money'],
+  ['Account', '/uc/account'],
+];
 
-/**
- * The full app's top bar for `who` in `mode` (the stack's build, no beta list): each door's own address and its dropdown's
- * rows, read from a browser of its own, so what the beta keeps of it is judged against the menu as built, not a copy.
- */
-async function fullMenu(browser, mode) {
-  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
-  try {
-    const page = await context.newPage();
-    await signIn(page, who);
-    await chooseLayout(page, mode);
-    await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
-    const doors = [];
-    for (const door of DOORS) {
-      const tab = doorItem(page, door).getByTestId('tb-tab');
-      const href = await tab.getAttribute('href');
-      const rows = (await tab.getAttribute('aria-expanded')) === null ? [] : await dropdown(page, door);
-      doors.push({ door, href, rows: rows.map((row) => row.href) });
-    }
-    return doors;
-  } finally {
-    await context.close();
-  }
-}
-
-/**
- * What the hosted beta keeps of the full menu, by the beta's own rule (feature-registry.ts isHiddenPath with the beta's
- * list, for this account): each row whose room it shows; a door's own address, or its first kept row when the beta hides
- * the door's own room; a door left with neither is dropped.
- */
-function betaMenu(full, access) {
-  const hidden = (href) => inBeta(access, () => isHiddenPath(href.split(/[?#]/)[0]));
-  return full.flatMap(({ door, href, rows }) => {
-    const kept = rows.filter((row) => !hidden(row));
-    if (!hidden(href)) return [{ door, href, own: href, rows: kept }];
-    return kept.length ? [{ door, href: kept[0], own: href, rows: kept }] : [];
-  });
-}
-
-test(`${J} #1 the top bar has five doors, the same five on the phone bar; every door and row opens a room the hosted beta shows, a door whose room it hides opens its first shown row, and Simple and Pro list the same rooms`, async ({
-  browser,
+test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the desk, the phone bar the four tabs; each opens a room the hosted beta shows, with no Pay, More or switch`, async ({
   page,
   stepPicture,
 }) => {
-  test.setTimeout(600_000);
-  const access = await accessOf(who);
-  const expected = {};
-  for (const mode of ['Pro', 'Simple']) expected[mode] = betaMenu(await fullMenu(browser, mode), access);
+  test.setTimeout(300_000);
   await asBeta(page.context());
-  await signIn(page, who);
-
-  const seen = {};
-  for (const mode of ['Pro', 'Simple']) {
-    await chooseLayout(page, mode);
-    const tabs = expected[mode];
-    // Five doors (one Money door), each one the beta keeps.
-    expect(
-      tabs.map((tab) => tab.door),
-      `the beta's doors in ${mode}`,
-    ).toEqual(DOORS);
-    await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
-    seen[mode] = {};
-    for (const tab of tabs) {
-      const tabLink = doorItem(page, tab.door).getByTestId('tb-tab');
-      // Every door opens a room the beta shows. A door whose own room the beta hides (Pay's /pay) opens its first row
-      // the beta shows instead.
-      await expect(tabLink, `${tab.door}'s door in ${mode} (its own room ${tab.own})`).toHaveAttribute('href', tab.href);
-      expect(betaShows(tab.href), `${tab.door}'s door ${tab.href} opens a room the beta shows`).toBe(true);
-      if (!tab.rows.length) continue;
-      // Its dropdown lists exactly the rows the beta keeps, in order, each a room the beta shows.
-      await expect
-        .poll(async () => (await dropdown(page, tab.door)).map((row) => row.href), { message: `${tab.door}'s rows in ${mode}` })
-        .toEqual(tab.rows);
-      seen[mode][tab.door] = await dropdown(page, tab.door);
-      for (const row of seen[mode][tab.door]) expect(betaShows(row.href), `${row.href} in ${tab.door} is a room the beta shows`).toBe(true);
-    }
-  }
-  // Simple and Pro list the same shown rooms in each door; Simple only sets the advanced ones under their own heading.
-  for (const door of Object.keys(seen.Pro)) {
-    expect(seen.Simple[door].map((row) => row.href).sort(), `${door}: Simple lists Pro's rooms`).toEqual(
-      seen.Pro[door].map((row) => row.href).sort(),
-    );
-    expect(
-      seen.Pro[door].some((row) => row.advanced),
-      `${door} in Pro has no Advanced group`,
-    ).toBe(false);
-  }
-
-  // Every door and every row, pressed in the top bar, opens its room, never one the beta sends elsewhere.
-  const tabs = expected.Simple;
-  for (const tab of tabs) {
-    await page.goto('/home');
-    await doorItem(page, tab.door).getByTestId('tb-tab').click();
-    await openedRoom(page, tab.href, `the ${tab.door} door`);
-    for (const row of seen.Simple[tab.door] ?? []) {
-      await page.goto('/home');
-      const item = doorItem(page, tab.door);
-      await item.hover();
-      await item.getByRole('group', { name: tab.door }).locator(`a[href="${row.href}"]`).click();
-      await openedRoom(page, row.href, `${tab.door} > ${row.title || row.href}`);
-    }
-  }
-
-  // On a phone the same five doors sit in the bottom bar, in the same order and to the same rooms, More included.
-  await page.goto('/home');
-  await page.setViewportSize({ width: 390, height: 844 });
-  const phoneBar = page.getByRole('navigation', { name: 'Customer doors on phone', exact: true });
-  await expect(phoneBar.getByRole('link')).toHaveText(DOORS);
-  expect(await phoneBar.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')))).toEqual(
-    tabs.map((tab) => tab.href),
-  );
-  const pay = tabs.find((tab) => tab.door === 'Pay');
-  await phoneBar.getByRole('link', { name: 'Pay', exact: true }).click();
-  await openedRoom(page, pay.href, 'the phone Pay door');
-  await phoneBar.getByRole('link', { name: 'More', exact: true }).click();
-  await openedRoom(page, '/more', 'the phone More door');
-
-  // Back on the computer, in Simple: the five doors, and Trade's dropdown open with its Advanced group under its heading.
   await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, who);
   await page.goto('/home');
-  await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
-  // After a fresh load the venue-gated rows (Positions) join once the venue-mode read answers, so the read waits for
-  // them, as the reads above do.
-  await expect
-    .poll(async () => (await dropdown(page, 'Trade')).map((row) => row.href), { message: "Trade's rows back in Simple" })
-    .toEqual(seen.Simple.Trade.map((row) => row.href));
+
+  // The laptop bar: Home, Money and Account, and one Trade key, each to a room the beta shows.
+  const bar = page.getByRole('banner');
+  await expect(mainNav(page).getByRole('link')).toHaveText(TABS.map(([name]) => name));
+  expect(
+    await mainNav(page)
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+  ).toEqual(TABS.map(([, href]) => href));
+  const trade = bar.getByRole('link', { name: 'Trade', exact: true });
+  await expect(trade).toHaveAttribute('href', DESK);
+  for (const [, href] of TABS) expect(betaShows(href), `${href} is a room the beta shows`).toBe(true);
+  // No Pay or More door, and neither switch: Simple/Pro and Exchange/Web3 are gone.
+  await expect(bar.getByRole('link', { name: /^(Pay|More)$/ })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Simple or Pro layout', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Switch between the Exchange and Web3', exact: true })).toHaveCount(0);
   await stepPicture();
+
+  // Each, pressed in the bar, opens its room, never one the beta sends elsewhere.
+  for (const [name, href] of TABS) {
+    await page.goto('/home');
+    await mainNav(page).getByRole('link', { name, exact: true }).click();
+    await openedRoom(page, href, `the ${name} tab`);
+  }
+  await page.goto('/home');
+  await mainNav(page).getByRole('button', { name: 'Widgets', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Search', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Search', exact: true })).toHaveCount(0);
+
+  // On a phone the four tabs sit in the bottom bar, in that order, to the same places, and each opens its room.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/home');
+  await expect(phoneBar(page).getByRole('link')).toHaveText(TABS.map(([name]) => name));
+  expect(
+    await phoneBar(page)
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+  ).toEqual(TABS.map(([, href]) => href));
+  for (const [name, href] of TABS) {
+    await page.goto('/home');
+    await phoneBar(page).getByRole('link', { name, exact: true }).click();
+    await openedRoom(page, href, `the phone ${name} tab`);
+  }
 });
 
 // #2's route table: the app's one list of rooms (apps/customer/src/app/navigation.ts), read here as the app reads it, with
@@ -331,7 +261,15 @@ test(`${J} #2 More and All services have a tile for every room of the one route 
   // Every tile More shows is a room the beta shows.
   const tiles = await main.getByTestId('more-tile').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   expect(tiles.length, 'More shows tiles').toBeGreaterThan(0);
-  for (const href of tiles) expect(betaShows(href), `the ${href} tile is a room the beta shows`).toBe(true);
+  const spot = '/trade/spot';
+  const listedSpot = '/trade/spot/BTC-USDC';
+  await expect(main.locator('[data-tile="spot"]')).toHaveAttribute('href', spot);
+  expect(tiles).toContain(spot);
+  expect(betaHides(spot, BETA)).toBe(false);
+  expect(findRoom(spot)?.screen).toBe('trade/desk');
+  expect(findRoom(listedSpot)?.screen).toBe(findRoom(spot)?.screen);
+  const destination = (href) => (href === spot ? listedSpot : href);
+  for (const href of tiles) expect(betaShows(destination(href)), `the ${href} tile is a room the beta shows`).toBe(true);
   await stepPicture();
 
   // Every tile and every link of All services, pressed, opens its room, never one the beta sends elsewhere.
@@ -339,7 +277,13 @@ test(`${J} #2 More and All services have a tile for every room of the one route 
   for (const href of links) {
     await page.goto('/more');
     await main.locator(`a[href="${href}"]`).first().click();
-    await openedRoom(page, href, 'More');
+    await openedRoom(page, destination(href), 'More');
+    if (href === spot) {
+      const desk = page.getByTestId('if-desk');
+      await expect(desk).toHaveAttribute('data-venue', 'on');
+      await expect(desk).toHaveAttribute('data-market', 'BTC-USDC');
+      await expect(desk.getByTestId('perps-frame')).toBeVisible();
+    }
   }
 });
 
@@ -379,11 +323,14 @@ test(`${J} #4 typing "chain", a room the hosted beta does not show, finds no res
       .filter({ hasText: /Chain/ })
       .filter({ hasText: / > Chain/ }),
   ).toHaveCount(0);
-  await expect(searchGroup(panel, 'Pages')).toHaveCount(0);
+  await expect(searchGroup(panel, 'Screens')).toHaveCount(0);
   await stepPicture();
 
-  // Whatever the search does offer (markets, Help) opens a room the beta shows: each result, pressed in turn.
-  const count = await panel.getByRole('option').count();
+  // Whatever the search does offer (markets, Help) opens a room the beta shows: each result, pressed in turn. The results
+  // are counted on the search settled again, not on the panel above: a count read once, with no wait, from a panel that had
+  // closed after it settled read 0 options (issue 15387, run 48983594048), though Help is always offered.
+  const offered = await settledSearch(page, 'chain');
+  const count = await offered.getByRole('option').count();
   expect(count, 'the search offers at least Help').toBeGreaterThan(0);
   for (let i = 0; i < count; i++) {
     await page.goto('/home');
@@ -558,7 +505,8 @@ test(`${J} #7 in Business mode "developer" finds the merchant Developer room und
     const personalDeveloper = await settledSearch(page, 'developer');
     await expect(pageRow(personalDeveloper, developer), '/pay/developer for "developer" in Personal').toHaveCount(0);
 
-    // Business: the owner picks the business profile in the account menu.
+    // Business: the owner closes the search and picks the business profile in the account menu.
+    await closeSearch(page);
     await page.getByRole('button', { name: 'Account menu', exact: true }).click();
     await page.getByTestId('profile-business').filter({ hasText: name }).click();
     await page.goto('/home');
@@ -614,6 +562,7 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
     .click();
   await expect(page).toHaveURL(/\/trade$/);
   await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Nothing lives at this address.', { exact: true })).toHaveCount(0);
   await expect(markets).toBeVisible();
   await expect(marketRow).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
@@ -621,8 +570,9 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   const target = '/money?asset=BTC';
   await page.goto(target);
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible();
-  // Signed out, the private room draws nothing of its own: no Assets heading, no wallet region.
-  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toHaveCount(0);
+  // Signed out, the private room draws nothing of its own: no Money room (the sign-in page is titled with the room's
+  // name, so the room is read by its own body, which must be there once signed in), no wallet region.
+  await expect(main.getByTestId('assets-by-source')).toHaveCount(0);
   await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toHaveCount(0);
   await page.locator('main').getByRole('link', { name: 'Sign in', exact: true }).click();
   // The prompt opens the sign-in sheet over the room, and the code lands the person back in that same room.
@@ -635,7 +585,8 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
   // It is the Money room itself (Assets on the launch model, WhereItSits), signed in: its own heading and wallet region,
   // and no sign-in form or link is left.
-  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1, name: 'Money', exact: true })).toBeVisible();
+  await expect(main.getByTestId('assets-by-source')).toBeVisible();
   await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toBeVisible();
   await expect(page.locator('input[name=password]')).toHaveCount(0);
   await expect(main.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);

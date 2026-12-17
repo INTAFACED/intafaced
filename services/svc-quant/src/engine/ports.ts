@@ -19,7 +19,7 @@ export interface FeePort {
   fee(symbol: string): Promise<{ readonly version: string; readonly makerBps: number; readonly takerBps: number }>;
 }
 
-export const HISTORY_BARS_BACK = 720;
+const HISTORY_BARS_BACK = 720;
 
 const price = z.string().regex(/^\d+(\.\d{1,18})?$/);
 const candleRow = z.tuple([z.number().int(), price, price, price, price, z.string()]);
@@ -88,8 +88,8 @@ export function tradeHistoryPort(options: {
       let answer: { status: number; body: unknown };
       try {
         answer = await getJson(fetchImpl, url, options.timeoutMs ?? 10_000);
-      } catch {
-        throw new QuantError(QUANT_BACKTEST_LAKE_MISSING, 'the history read did not answer; no bar is invented');
+      } catch (cause) {
+        throw new QuantError(QUANT_BACKTEST_LAKE_MISSING, 'the history read did not answer; no bar is invented', { cause });
       }
       if (answer.status !== 200) {
         throw new QuantError(
@@ -203,8 +203,8 @@ export function tradeFeePort(options: { readonly tradeUrl: string; readonly fetc
       let answer: { status: number; body: unknown };
       try {
         answer = await getJson(fetchImpl, `${base}/api/v1/fees/published`, options.timeoutMs ?? 10_000);
-      } catch {
-        throw new QuantError(QUANT_COST_UNSET, 'fees — the published fee schedule read did not answer');
+      } catch (cause) {
+        throw new QuantError(QUANT_COST_UNSET, 'fees — the published fee schedule read did not answer', { cause });
       }
       if (answer.status !== 200) {
         throw new QuantError(QUANT_COST_UNSET, `fees — the published fee schedule read answered ${answer.status} (${codeOf(answer.body)})`);
@@ -272,10 +272,11 @@ export function tradeMarginRulesPort(options: {
           `${base}/api/v1/venue/margin-rules?base=${encodeURIComponent(asset)}`,
           options.timeoutMs ?? 10_000,
         );
-      } catch {
+      } catch (cause) {
         throw new QuantError(
           QUANT_ACCOUNT_RULE_UNSET,
           "maximum leverage — the venue's margin rules read did not answer; nothing is assumed",
+          { cause },
         );
       }
       if (answer.status === 422 && codeOf(answer.body) === 'trade.venue.not_offered') {

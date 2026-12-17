@@ -227,8 +227,8 @@ fn text(v: &Json, key: &str) -> String {
 
 fn int(v: &Json, key: &str) -> i64 {
     match v.get(key) {
-        #[allow(clippy::cast_possible_truncation, reason = "a count")]
-        Some(Json::Number(n)) => *n as i64,
+        Some(Json::Number(n)) => service_kit::json::whole(*n)
+            .unwrap_or_else(|| panic!("{key} is not whole in {}", v.compact())),
         other => panic!("{key} is not a number in {}: {other:?}", v.compact()),
     }
 }

@@ -66,8 +66,10 @@ export const TEST_VENUE_DEPOSIT_ADDRESS = '0x00000000000000000000000000000000de9
 const TEST_VENUE_DEPOSIT_ASSET = 'USDC';
 const TEST_USD_DECIMALS = 6;
 const TEST_VENUE_DEPOSIT_TERMS = {
+  credits: 'sender',
   minimum: '5',
   confirmations: 3,
+  arrivalSeconds: 60,
   network: 'TEST chain',
   warning:
     'TEST: send only TEST USDC on TEST chain to this address. A transfer on any other chain, or of any other token, is not credited.',
@@ -186,6 +188,9 @@ async function hyperliquidNotOffered() {
   return (await import(pathToFileURL(VENUE_HL_DIST).href)).HYPERLIQUID_NOT_OFFERED;
 }
 
+// External: a Hyperliquid account lists its arrivals only when asked, and svc-trade asks only once the account's totals move.
+const recordArrivals = (venue, owner) => venue.arrivals({ venueId: venue.venue.id, owner, subAccount: null });
+
 async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, recording = null, trader = null }) {
   if (!fs.existsSync(VENUE_HL_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_HL_DIST)} is not built: pnpm --filter @intafaced/venue-hyperliquid... build`);
@@ -207,7 +212,7 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     const save = () => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const note = `TEST answers of the Hyperliquid test network, recorded live by LOCAL_STACK_USER_VENUE=hl-testnet for ${recording}.`;
-      fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(hl.traderRecording(calls, trader, note), null, 2)}\n`);
+      fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(hl.traderRecording(calls, trader, note))}\n`);
       fs.renameSync(`${file}.tmp`, file);
     };
     fetch = async (url, init) => {
@@ -234,6 +239,7 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     ...(fetch ? { fetch } : {}),
     ...(onStreamed ? { marketStream: true, onStreamed } : {}),
   });
+  if (live && file) await recordArrivals(started.venue, trader);
   process.stdout.write(
     `${JSON.stringify({ msg: 'test-venue.listening', label: 'TEST', url: started.url, venue: started.venue.venue.id, kind, recording, trader })}\n`,
   );

@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderIntent, VenuePreview, VenueUp } from '../venue-api';
 import type { ActionResult, VenueAccount } from './VenueKit';
+import { TestVenueProvider } from './venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -92,14 +93,14 @@ const venue = {
     return { ok: true, data: { actionKey, outcome, readBack: null } };
   }),
 };
-const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: `0xsig${wallet.sign.mock.calls.length}` })) };
-vi.mock('./venue-words', async (actual) => ({ ...(await actual<typeof import('./venue-words')>()), useVenueApi: () => venue }));
-const connect = async () => ({ ok: true });
-vi.mock('../../protocol', async (actual) => ({
-  ...(await actual<typeof import('../../protocol')>()),
-  useWallet: () => wallet,
-  useConnectWallet: () => connect,
-}));
+const wallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 421614,
+  guard: null,
+  wallets: [],
+  sign: vi.fn(async () => ({ status: 'signed', signature: `0xsig${wallet.sign.mock.calls.length}` })),
+};
 
 const { useVenueActions } = await import('./VenueKit');
 const { ReviewDialog } = await import('./VenueReview');
@@ -146,7 +147,13 @@ beforeEach(async () => {
   venue.prepare.mockClear();
   venue.submit.mockClear();
   wallet.sign.mockClear();
-  await act(async () => root.render(<Desk />));
+  await act(async () =>
+    root.render(
+      <TestVenueProvider api={venue} wallet={wallet}>
+        <Desk />
+      </TestVenueProvider>,
+    ),
+  );
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -155,6 +162,7 @@ afterEach(() => {
 
 const button = (name: string) => [...host.ownerDocument.querySelectorAll('button')].find((b) => b.textContent === name);
 const outcomes = () => [...host.ownerDocument.querySelectorAll('[data-testid="venue-outcome"]')].map((n) => n.textContent ?? '');
+const mainButtons = () => [...host.ownerDocument.querySelectorAll('button[data-tone="primary"]')].map((b) => b.textContent);
 const press = async (name: string) => {
   const b = button(name);
   if (!b) throw new Error(`TEST: no ${name} button`);
@@ -171,6 +179,7 @@ describe('the order review after a lost answer to the builder fee approval (#135
       'Not known: the venue gave no definite answer to the builder fee approval. Its approval record is read again until it shows; press Approve to send the same signed approval again, with nothing new to sign. Your order is not sent.',
     ]);
     expect(venue.submit.mock.calls.map(([key]) => key)).not.toContain(ORDER.clientOrderKey);
+    expect(mainButtons()).toEqual(['Approve our builder fee in your wallet']);
 
     answers.push(accepted);
     await press('Approve our builder fee in your wallet');
@@ -180,9 +189,15 @@ describe('the order review after a lost answer to the builder fee approval (#135
     expect(second![0]).toBe(first![0]);
     expect(second![1]).toEqual(first![1]);
     expect(outcomes()[0]).toBe('Our builder fee is approved. Your order is not sent: press Open long to send it.');
+    expect(mainButtons()).toEqual(['Open long']);
 
+    let sign!: (signed: { status: string; signature: string }) => void;
+    wallet.sign.mockImplementationOnce(() => new Promise((resolve) => (sign = resolve)));
     answers.push(accepted);
     await press('Open long');
+    expect(outcomes()).toEqual([]);
+    await act(async () => sign({ status: 'signed', signature: '0xsigorder' }));
+    expect(outcomes()).toEqual(['The venue accepted it.']);
     expect(wallet.sign).toHaveBeenCalledTimes(2);
     expect(venue.submit).toHaveBeenCalledTimes(3);
     expect(venue.submit.mock.calls[2]![0]).toBe(ORDER.clientOrderKey);

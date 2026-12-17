@@ -3,24 +3,17 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
+
 const query = vi.fn();
 const mutate = vi.fn();
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({
-    userId: 'u1',
-    api: {
-      query,
-      mutate,
-      call: (record: { kind: string; module: string; path: string }, input: unknown, options?: unknown) =>
-        (record.kind === 'query' ? query : mutate)(record.module, record.path, input, options),
-    },
-  }),
-}));
+const sessionApi = {
+  query,
+  mutate,
+  call: (record: { kind: string; module: string; path: string }, input: unknown, options?: unknown) =>
+    (record.kind === 'query' ? query : mutate)(record.module, record.path, input, options),
+};
 const mint = vi.fn();
 vi.mock('../withdraw-step-up', async (original) => ({
   ...(await original<typeof import('../withdraw-step-up')>()),
@@ -46,16 +39,9 @@ const NETWORKS = [
     defaultNetworkId: 'base',
   },
 ];
-vi.mock('../components', async (original) => {
-  const real = await original<typeof import('../components')>();
-  return {
-    ...real,
-    useBankRecord: (record: { path: string }) => ({
-      resource: { status: 'ready', data: record.path === 'partnerHolds' ? HOLDS : NETWORKS },
-      reload: () => undefined,
-    }),
-  };
-});
+const HOLDS_RES = { resource: { status: 'ready' as const, data: HOLDS }, reload: () => undefined };
+const NETWORKS_RES = { resource: { status: 'ready' as const, data: NETWORKS }, reload: () => undefined };
+const resourceOverride = (_load: unknown, key: string) => (key.includes(':partnerHolds:') ? HOLDS_RES : NETWORKS_RES);
 import { PartnerSend } from './PartnerSend';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -97,7 +83,15 @@ afterEach(() => {
 async function render() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<PartnerSend />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u1', api: sessionApi }}>
+        <TestResourceProvider value={resourceOverride as never}>
+          <PartnerSend />
+        </TestResourceProvider>
+      </TestSessionProvider>,
+    ),
+  );
 }
 function field(label: string): HTMLInputElement {
   const found = [...document.querySelectorAll('label')].find((l) => l.textContent === label);

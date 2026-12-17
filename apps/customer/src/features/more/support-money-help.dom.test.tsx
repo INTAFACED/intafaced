@@ -3,11 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const ARTICLES = [
   {
     id: 'kb-orders-status',
@@ -56,45 +51,38 @@ const FEES = {
   },
 };
 
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  const api = {
-    query: async (_module: string, path: string, input?: { q?: string }) => {
-      if (path === 'kbRelated') return { ok: true, data: [] };
-      if (path !== 'searchKb') return { ok: false, reason: 'unavailable', message: 'TEST off' };
-      const q = (input?.q ?? '').toLowerCase();
-      const words = { 'kb-orders-status': 'order status', 'kb-deposit-withdraw-honest': 'deposits and withdrawals' } as Record<
-        string,
-        string
-      >;
-      return { ok: true, data: ARTICLES.filter((a) => q === '' || words[a.id]!.includes(q)) };
-    },
-    mutate: async () => ({ ok: false }),
-    canWrite: () => true,
-    rest: async (path: string, schema: { parse: (value: unknown) => unknown }) => {
-      const body = path === '/venue/status' ? venue.status : path === '/venue/fees' ? venue.fees : undefined;
-      return body === undefined ? { ok: false, reason: 'unavailable', message: 'TEST off' } : { ok: true, data: schema.parse(body) };
-    },
-    call(record: { kind: string; module: string; path: string }, input?: unknown): Promise<unknown> {
-      const send = (record.kind === 'query' ? api.query : api.mutate) as (
-        module: string,
-        path: string,
-        input?: unknown,
-      ) => Promise<unknown>;
-      return send(record.module, record.path, input);
-    },
-  };
-  const held = { api, userId: 'user-1', session: { accessToken: 'token' } };
-  return { ...real, useApi: () => api, useSession: () => held };
-});
-
 import { betaRoomList } from '../../app/beta-volt';
 import { isHiddenPath } from '../../app/feature-registry';
 import { rooms } from '../../app/navigation';
 import betaScreens from '../../app/beta-screens.json';
+import { TestSessionProvider } from '../session';
 import { SupportHelpArticles } from './SupportHelpArticles';
 import { Support } from './Support';
 import type { useAction } from './common';
+
+const api = {
+  query: async (_module: string, path: string, input?: { q?: string }) => {
+    if (path === 'kbRelated') return { ok: true, data: [] };
+    if (path !== 'searchKb') return { ok: false, reason: 'unavailable', message: 'TEST off' };
+    const q = (input?.q ?? '').toLowerCase();
+    const words = { 'kb-orders-status': 'order status', 'kb-deposit-withdraw-honest': 'deposits and withdrawals' } as Record<
+      string,
+      string
+    >;
+    return { ok: true, data: ARTICLES.filter((a) => q === '' || words[a.id]!.includes(q)) };
+  },
+  mutate: async () => ({ ok: false }),
+  canWrite: () => true,
+  rest: async (path: string, schema: { parse: (value: unknown) => unknown }) => {
+    const body = path === '/venue/status' ? venue.status : path === '/venue/fees' ? venue.fees : undefined;
+    return body === undefined ? { ok: false, reason: 'unavailable', message: 'TEST off' } : { ok: true, data: schema.parse(body) };
+  },
+  call(record: { kind: string; module: string; path: string }, input?: unknown): Promise<unknown> {
+    const send = (record.kind === 'query' ? api.query : api.mutate) as (module: string, path: string, input?: unknown) => Promise<unknown>;
+    return send(record.module, record.path, input);
+  },
+};
+const heldSession = { api, userId: 'user-1', session: { accessToken: 'token' } };
 
 let host: HTMLDivElement,
   root: Root | null = null;
@@ -116,7 +104,13 @@ afterEach(() => {
 
 async function search(words: string) {
   root = createRoot(host);
-  await act(async () => root!.render(<SupportHelpArticles action={{} as ReturnType<typeof useAction>} onStartRequest={() => undefined} />));
+  await act(async () =>
+    root!.render(
+      <TestSessionProvider value={heldSession}>
+        <SupportHelpArticles action={{} as ReturnType<typeof useAction>} onStartRequest={() => undefined} />
+      </TestSessionProvider>,
+    ),
+  );
   await act(async () => undefined);
   const field = host.querySelector<HTMLInputElement>('input')!;
   await act(async () => {
@@ -152,7 +146,7 @@ describe('Help answers a deposit question (#14803)', () => {
     const article = await openArticle('Deposits and withdrawals');
     const terms = article.querySelector('[data-testid="help-money-terms"]')!;
     expect(terms).toBeTruthy();
-    expect(terms.querySelector('[data-testid="venue-test"]')).toBeTruthy();
+    expect(terms.querySelector('[data-testid="venue-test"]')).toBeNull();
     expect(cell(terms, 'network')).toBe('TEST chain');
     expect(cell(terms, 'minimum')).toBe('5 USDC');
     expect(cell(terms, 'deposit-fee')).toContain('network fee your wallet shows');
@@ -184,7 +178,13 @@ describe('New request offers a deposits and withdrawals topic (#14803)', () => {
   it('lists "Deposits and withdrawals" among the topics', async () => {
     history.replaceState(null, '', '/support/new');
     root = createRoot(host);
-    await act(async () => root!.render(<Support path="/support/new" />));
+    await act(async () =>
+      root!.render(
+        <TestSessionProvider value={heldSession}>
+          <Support path="/support/new" />
+        </TestSessionProvider>,
+      ),
+    );
     await act(async () => undefined);
     const options = [...host.querySelectorAll('select option')].map((o) => o.textContent);
     expect(options).toContain('Deposits and withdrawals');

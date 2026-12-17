@@ -1,5 +1,3 @@
-// volt-room: /pay/conversion/new
-// volt-room: portal:conversion-new
 import { useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { useResource } from '../../../../shared/resource';

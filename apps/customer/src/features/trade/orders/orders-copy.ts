@@ -49,6 +49,7 @@ const messages = {
   repeated: 'A duplicate entry was removed.',
 
   detailTitle: 'Order',
+  showBalances: 'Show balances',
   detailLoading: 'Reading this order',
   notFoundTitle: 'Order not found',
   notFoundBody: 'Check the link, or find the order in your order history.',
@@ -98,6 +99,7 @@ const messages = {
   reasonHoldUnconfirmed: 'Its funds could not be confirmed after a restart, so it was cancelled',
 
   fillsHeading: 'Fills',
+  fillsUnavailable: 'Fill details are unavailable.',
   fillsNone: 'Nothing has filled.',
   fillsLoading: 'Reading the fills',
   fillsFailed: 'The fills couldn’t be read.',

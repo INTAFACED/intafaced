@@ -98,4 +98,3 @@ function mulberry32(seed: number): () => number {
     return (t ^ (t >>> 14)) >>> 0;
   };
 }
-export { MAX_ALGO_SEED };

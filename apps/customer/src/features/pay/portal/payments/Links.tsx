@@ -1,5 +1,3 @@
-// volt-room: /pay/links/new
-// volt-room: portal:link-new
 import { useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useSession } from '../../../session';

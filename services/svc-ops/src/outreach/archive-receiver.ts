@@ -27,6 +27,8 @@ function decrypt(row: Record<string, any>, key: Buffer) {
     throw new Error('archive binding mismatch');
   return { archive, body };
 }
+const inlineSchema1 = z.object({ nonce: z.string().guid() }).strict();
+
 export async function createArchiveReceiver(config: { sql: Sql; key: Buffer; secret: string }) {
   if (config.key.length !== 32 || config.secret.length < 32) throw new Error('ops.crm.archive_configuration_invalid');
   const server = Fastify({ logger: false, bodyLimit: 16 * 1024 * 1024 });
@@ -137,18 +139,15 @@ export async function createArchiveReceiver(config: { sql: Sql; key: Buffer; sec
     }
   });
   server.post('/current', async (request, reply) => {
-    const parsed = z
-      .object({ nonce: z.string().guid() })
-      .strict()
-      .safeParse(
-        (() => {
-          try {
-            return JSON.parse(String(request.body));
-          } catch {
-            return null;
-          }
-        })(),
-      );
+    const parsed = inlineSchema1.safeParse(
+      (() => {
+        try {
+          return JSON.parse(String(request.body));
+        } catch {
+          return null;
+        }
+      })(),
+    );
     if (!parsed.success) return reply.code(400).send({ code: 'ops.crm.archive_invalid' });
     try {
       const result = await config.sql.begin(async (tx) => {
@@ -172,8 +171,8 @@ export function archiveReceiverConfiguration(environment: NodeJS.ProcessEnv) {
   let publicUrl: URL;
   try {
     publicUrl = new URL(environment.OPS_ERASURE_ARCHIVE_URL ?? '');
-  } catch {
-    throw new Error('ops.crm.archive_configuration_invalid');
+  } catch (cause) {
+    throw new Error('ops.crm.archive_configuration_invalid', { cause });
   }
   if (
     !environment.OPS_ERASURE_ARCHIVE_DATABASE_URL ||

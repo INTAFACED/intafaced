@@ -7,10 +7,12 @@ import { MemoryEventBus } from '@intafaced/events';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService, AuthError } from './auth-service.js';
-import { assertNotLocked, recordSuccess, reserveAttempt } from './attempt-lockout.js';
+import { assertNotLocked, recordSuccess, reserveAttempt, type Reservation } from './attempt-lockout.js';
 import { RankService } from '../rank/rank-service.js';
 import { matchTotpStep, totp } from './totp.js';
 import { indexOfVerifiedRecoveryCode } from './passwords.js';
+
+const TEST_MFA = {} as Reservation<'mfa'>;
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
@@ -131,7 +133,7 @@ if (!available) {
       await expect(assertNotLocked(db.sql, userId, 'password', during)).resolves.toBeUndefined();
 
       const after = new Date(t0.getTime() + 4_000 + 901_000);
-      await expect(reserveAttempt(db.sql, userId, 'mfa', after)).resolves.toEqual({ lockedForSeconds: null });
+      expect((await reserveAttempt(db.sql, userId, 'mfa', after)).lockedForSeconds).toBeNull();
       expect(await attempts(userId)).toMatchObject([{ kind: 'mfa', failures: 1, locked_until: null }]);
     });
 
@@ -171,7 +173,7 @@ if (!available) {
       startMs = new Date('2030-01-01T00:00:00Z').getTime(),
     ) => {
       let at = startMs;
-      let last: Awaited<ReturnType<typeof reserveAttempt>> = { lockedForSeconds: null };
+      let last: { lockedForSeconds: number | null } = { lockedForSeconds: null };
       for (let i = 1; i <= total; i++) {
         last = await reserveAttempt(db.sql, userId, kind, new Date(at));
         if (i % perWindow === 0) at += windowMs + MIN;
@@ -326,7 +328,7 @@ if (!available) {
       const user = await db.sql<Array<{ totp_last_step: string | null; recovery_code_hashes: unknown }>>`
         SELECT totp_last_step, recovery_code_hashes FROM users WHERE id = ${userId}`;
       const hashes = user[0]!.recovery_code_hashes as string[];
-      expect(await indexOfVerifiedRecoveryCode(hashes, recoveryCodes[0]!)).toBeGreaterThanOrEqual(0);
+      expect(await indexOfVerifiedRecoveryCode(TEST_MFA, hashes, recoveryCodes[0]!)).toBeGreaterThanOrEqual(0);
       expect(hashes).toHaveLength(recoveryCodes.length);
 
       expect((await attempts(userId)).map((r) => r.kind)).toEqual(['mfa']);

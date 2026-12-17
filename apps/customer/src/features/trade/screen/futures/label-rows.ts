@@ -8,10 +8,17 @@ export interface PlacedLabel {
   end: number;
 }
 
-export function placeLabel(placed: PlacedLabel[], y: number, width: number, stacked: boolean): number {
-  const x = stacked
-    ? placed.reduce((at, p) => (Math.abs(p.y - y) < LABEL_NEAR_PX ? Math.max(at, p.end + LABEL_GAP_PX) : at), LABEL_START_PX)
-    : LABEL_START_PX;
+export function placeLabel(
+  placed: PlacedLabel[],
+  y: number,
+  width: number,
+  stacked: boolean,
+  alwaysClear: readonly PlacedLabel[] = [],
+): number {
+  const x = [...(stacked ? placed : []), ...alwaysClear].reduce(
+    (at, p) => (Math.abs(p.y - y) < LABEL_NEAR_PX ? Math.max(at, p.end + LABEL_GAP_PX) : at),
+    LABEL_START_PX,
+  );
   placed.push({ y, start: x, end: x + width });
   return x;
 }

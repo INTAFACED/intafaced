@@ -1,11 +1,11 @@
-import type { Queryable } from '@intafaced/db';
+import type { TransactionSql } from 'postgres';
 import { ApiKeyAccountError, requireAccountId } from './api-key-account.js';
-import { assertPortfolioKeyRoom, bindApiKeyAccount } from './bind-api-key-account.js';
+import { assertPortfolioKeyRoom, bindApiKeyAccount, publishedPortfolioKeyCap } from './bind-api-key-account.js';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 
 export async function mintApiKeyBoundToAccount(
   minter: ApiKeyMinter,
-  sql: Queryable,
+  sql: TransactionSql,
   input: {
     userId: string;
     name: string;
@@ -30,7 +30,7 @@ export async function mintApiKeyBoundToAccount(
   if (acc.revoked) {
     throw new ApiKeyAccountError('Account is revoked', 'auth.account_revoked');
   }
-  await assertPortfolioKeyRoom(sql, input.userId, accountId, input.portfolioKeyCap);
+  await assertPortfolioKeyRoom(sql, input.userId, accountId, publishedPortfolioKeyCap(input.portfolioKeyCap));
 
   const minted = await minter.createApiKey({
     userId: input.userId,

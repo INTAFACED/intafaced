@@ -9,7 +9,8 @@ import {
   templateStudySchema,
 } from './chart-templates-preferences.js';
 
-export const DESK_SETTINGS_NAMESPACE = 'trade.desk.settings' as const;
+import { DESK_SETTINGS_NAMESPACE } from './desk-preference-namespaces.js';
+export { DESK_SETTINGS_NAMESPACE };
 
 export const SIZE_UNITS = ['base', 'contracts', 'quote'] as const;
 export const sizeUnitSchema = z.enum(SIZE_UNITS);

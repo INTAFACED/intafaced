@@ -2,8 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field, Radio } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Button, Failure, Field, Loading, Radio } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { selfFreezeCopy as copy } from './self-freeze-copy';
@@ -19,11 +18,11 @@ import {
 } from './self-freeze';
 import { IDENTITY_AUTH_SELF_FREEZE_STATUS, IDENTITY_AUTH_SELF_FREEZE } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_SELF_FREEZE_MANAGE_LIFT } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
-import { useMounted } from '../../shared/outside';
+import { useMounted, useWhenSet } from '../../shared/outside';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-export function FreezeAccount() {
+export function FreezeAccount({ lift: liftNow = false, onChanged }: { lift?: boolean; onChanged?: () => void } = {}) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
@@ -58,6 +57,7 @@ export function FreezeAccount() {
       if (!answer.ok) return setFailure(answer);
       setNote(t('frozenNote'));
       setFrozenNow(answer.data);
+      onChanged?.();
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -87,6 +87,7 @@ export function FreezeAccount() {
       setNote(t('liftedNote'));
       setFrozenNow(null);
       status.reload();
+      onChanged?.();
     } finally {
       if (mounted.current) setLifting(false);
     }
@@ -101,6 +102,11 @@ export function FreezeAccount() {
     void freeze({ password });
   }
 
+  useWhenSet(
+    liftNow && status.resource.status === 'ready' && status.resource.data?.frozen ? status.resource.data.since : null,
+    (since) => void lift(since, null),
+  );
+
   if (!frozenByAnswerOnEndedSession) {
     if (status.resource.status === 'loading') return <Loading />;
     if (status.resource.status === 'failed') return <Failure result={status.resource.failure} retry={status.reload} />;
@@ -112,12 +118,7 @@ export function FreezeAccount() {
   if (current.frozen && current.since && current.reason) {
     const since = current.since;
     return (
-      <section
-        data-testid="security__card"
-
-        aria-label={t('frozenTitle')}
-        lang={languageFor('frozenTitle')}
-      >
+      <section data-testid="security__card" aria-label={t('frozenTitle')} lang={languageFor('frozenTitle')}>
         <h2>{t('frozenTitle')}</h2>
         {note && <p role="status">{note}</p>}
         <p>{t('frozenBody', { date: stamp(current.since, timeZone), reason: t(REASON_KEYS[current.reason] as 'reasonPersonal') })}</p>
@@ -138,13 +139,12 @@ export function FreezeAccount() {
               codeHint: t('liftCodeHint'),
               codeShort: t('liftCodeShort'),
               noFactor: t('liftNoFactor'),
-              sendWithout: t('liftSendWithout'),
             }}
             disabled={lifting}
             onApproved={(approval) => void lift(since, approval)}
           />
         ) : (
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" data-testid="freeze__lift" disabled={lifting} onClick={() => void lift(since, null)}>
               {lifting ? t('working') : t('liftAsk')}
             </Button>
@@ -181,11 +181,11 @@ export function FreezeAccount() {
           error={problem ? t('passwordNeeded') : undefined}
           data-security-sensitive="true"
         />
-        <div className="lt-actions">
+        <div className="app-safe__acts">
           <Button type="submit" tone="primary" disabled={busy}>
             {busy ? t('working') : t('freezeAsk')}
           </Button>
-          <OwnerPasskey disabled={busy} onAnswer={(passkey) => void freeze({ passkey })} />
+          <OwnerPasskey look="app" disabled={busy} onAnswer={(passkey) => void freeze({ passkey })} />
         </div>
       </form>
     </section>

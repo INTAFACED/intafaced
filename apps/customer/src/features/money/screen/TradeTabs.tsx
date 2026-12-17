@@ -7,6 +7,7 @@ import {
   VenueFrame,
   WalletBar,
   heldKeys,
+  orderPrice,
   readAllVenueOrders,
   useOwner,
   useTradingAddress,
@@ -24,7 +25,8 @@ import { useClosedOrders, useDeskMarkets, useFills, useOpenOrders, useRefreshPri
 import { DeskFillsTable as FillsTable, LoadState, DeskOrdersTable as OrdersTable, precisionOf } from '../../trade';
 import { StateBlock } from '@intafaced/ui/lit';
 import { Skeleton, Table } from '@intafaced/ui/lit/templates';
-import { displayAmount } from '../../../shared/money';
+import { num } from '../../../data/figures';
+import { marketName } from '../../../data/market-name';
 import { useResource } from '../../../shared/resource';
 import type { Order } from '../../trade';
 import { FILLS_PAGE, symbolHasAsset, tradesEmpty } from './activity-view';
@@ -55,7 +57,7 @@ export function TradesPanel({ asset = null, fill = null }: { asset?: string | nu
   const precision = usePrecision();
   const orders = useOrderIndex();
   return (
-    <div data-testid="money-trade-tab" className="lt-stack">
+    <div data-testid="money-trade-tab" className="lt-stack app-tradetab">
       <VenueTrades asset={asset} />
       <LoadState load={fills} thing="trades">
         {(all) => {
@@ -214,11 +216,11 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
     const key = keysHeld.get(id);
     let answer: ActionResult;
     if (key) {
-      answer = await run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key });
+      answer = await run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key }, { removesStop: true });
     } else if (cancelsPerAction >= 1) {
       answer = await run(
         { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
-        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`) },
+        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`), removesStop: true },
       );
     } else {
       return;
@@ -230,7 +232,7 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
 
   const ended = history.status === 'ready' ? history.data.map((entry) => entry.order) : [];
   return (
-    <div data-testid="money-trade-tab" className="lt-stack">
+    <div data-testid="money-trade-tab" className="lt-stack app-tradetab">
       <div className="lt-row">
         <h2 data-testid="money-trade-tab__head" className="lt-heading">
           {t('Open orders')}
@@ -262,17 +264,17 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
                 cell: (o: VenueOrder) =>
                   o.venueClientOrderId ? (
                     <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
-                      {o.symbol}
+                      {marketName(o.symbol)}
                     </a>
                   ) : (
-                    o.symbol
+                    marketName(o.symbol)
                   ),
               },
               { key: 'side', label: v('Side'), cell: (o) => word(v, 'side', o.side) },
               { key: 'type', label: v('Type'), cell: (o) => word(v, 'type', o.type) },
-              { key: 'price', label: v('Price'), align: 'end', cell: (o) => displayAmount(o.price) },
-              { key: 'amount', label: v('Amount'), align: 'end', cell: (o) => displayAmount(o.amount) },
-              { key: 'filled', label: v('Filled'), align: 'end', cell: (o) => displayAmount(o.filled) },
+              { key: 'price', label: v('Price'), align: 'end', cell: (o) => num.asSent(orderPrice(o)) },
+              { key: 'amount', label: v('Amount'), align: 'end', cell: (o) => num.asSent(o.amount) },
+              { key: 'filled', label: v('Filled'), align: 'end', cell: (o) => num.asSent(o.filled) },
               { key: 'status', label: v('Status'), cell: (o) => word(v, 'status', o.status), cellMarks: () => ({ 'data-cell': 'status' }) },
             ]}
             rows={ended}
@@ -292,7 +294,7 @@ function CustodialOrdersPanel() {
   const refresh = useRefreshPrivate();
   const precision = usePrecision();
   return (
-    <div data-testid="money-trade-tab" className="lt-stack">
+    <div data-testid="money-trade-tab" className="lt-stack app-tradetab">
       <h2 data-testid="money-trade-tab__head" className="lt-heading">
         {t('Open orders')}
       </h2>

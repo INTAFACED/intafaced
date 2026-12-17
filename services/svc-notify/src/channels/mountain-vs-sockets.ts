@@ -19,8 +19,6 @@ export const HONEST_GAPS = [
   'gap.accepted_is_not_delivered',
 ] as const;
 
-export type HonestGapId = (typeof HONEST_GAPS)[number];
-
 export function socketIdForChannel(channel: ChannelId): NotifyChannelSocketId | null {
   if (channel === 'inapp') return null;
   return CHANNEL_TO_SOCKET[channel];
@@ -69,40 +67,6 @@ export function mountainVsSocketsStatusLine(): string {
   return (
     `mountain=${c.mountain} sockets=${c.sockets} outOfApp=${c.outOfApp} ` +
     `gaps=${c.gaps} matrix=${c.matrixComplete ? '1' : '0'} inappSocket=${c.inappHasNoSocket ? '0' : '1'}`
-  );
-}
-
-function parseMountainVsSocketsStatusLine(line: string): {
-  readonly mountain: string;
-  readonly sockets: number;
-  readonly outOfApp: number;
-  readonly gaps: number;
-  readonly matrix: boolean;
-  readonly inappHasSocket: boolean;
-} | null {
-  const m = line.trim().match(/^mountain=([a-z0-9.]+) sockets=(\d+) outOfApp=(\d+) gaps=(\d+) matrix=([01]) inappSocket=([01])$/);
-  if (!m) return null;
-  return {
-    mountain: m[1]!,
-    sockets: Number(m[2]),
-    outOfApp: Number(m[3]),
-    gaps: Number(m[4]),
-    matrix: m[5] === '1',
-    inappHasSocket: m[6] === '1',
-  };
-}
-
-export function mountainVsSocketsStatusLineMatches(): boolean {
-  const p = parseMountainVsSocketsStatusLine(mountainVsSocketsStatusLine());
-  if (!p) return false;
-  const c = mountainVsSocketsBoardCard();
-  return (
-    p.mountain === c.mountain &&
-    p.sockets === c.sockets &&
-    p.outOfApp === c.outOfApp &&
-    p.gaps === c.gaps &&
-    p.matrix === c.matrixComplete &&
-    p.inappHasSocket === !c.inappHasNoSocket
   );
 }
 

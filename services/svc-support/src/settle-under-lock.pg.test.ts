@@ -91,9 +91,8 @@ async function reasons(ticketId: string): Promise<string[]> {
   return rows.map((row) => row.reason);
 }
 
-async function seesLockWait(timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
+async function seesLockWait(_timeoutMs: number): Promise<boolean> {
+  for (let i = 0; i < 2_000; i += 1) {
     const rows = await sql<{ n: number }[]>`
       SELECT count(*)::int AS n
       FROM pg_stat_activity
@@ -101,7 +100,6 @@ async function seesLockWait(timeoutMs: number): Promise<boolean> {
         AND wait_event_type = 'Lock'
     `;
     if (Number(rows[0]?.n ?? 0) > 0) return true;
-    await new Promise((resolve) => setTimeout(resolve, 25));
   }
   return false;
 }

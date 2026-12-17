@@ -89,7 +89,7 @@ export function countryCode(value: string): string | undefined {
   return REGION_NAMES.of(code) === code ? undefined : code;
 }
 
-export function subdivisionCode(value: string): string | undefined {
+function subdivisionCode(value: string): string | undefined {
   const code = value.trim().toUpperCase();
   return isSubdivisionCode(code) && countryCode(regionCodeChain(code)[1]!) ? code : undefined;
 }

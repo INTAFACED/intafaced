@@ -101,7 +101,7 @@ type FillLine = {
   ts: Date;
 };
 
-export const STATEMENT_COLUMNS = [
+const STATEMENT_COLUMNS = [
   'record',
   'id',
   'time',

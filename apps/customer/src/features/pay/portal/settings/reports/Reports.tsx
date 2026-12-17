@@ -1,5 +1,3 @@
-// volt-room: /pay/reports
-// volt-room: portal:reports
 import { FinePrint } from '@intafaced/ui/lit';
 import { DateTime } from '../../ui/DateTime';
 import { EntityList, Gate, Section } from '../../volt/parts';
@@ -43,7 +41,13 @@ function ReportsView({ jobs, hasMore, role }: { jobs: readonly ExportJob[]; hasM
             { header: t('colReport'), cell: (k) => <strong>{t(`kind_${k}`)}</strong> },
             { header: t('colContents'), cell: (k) => t(`kindHint_${k}`) },
             { header: t('colFilters'), cell: (k) => <Filters kind={k} /> },
-            { header: t('colColumns'), cell: (k) => t('columnCount', { n: columnsFor(k, role).length }) },
+            {
+              header: t('colColumns'),
+              cell: (k) => {
+                const count = columnsFor(k, role).length;
+                return t(count === 1 ? 'columnCountOne' : 'columnCount', { count });
+              },
+            },
             {
               header: t('colLastReport'),
               cell: (k) => {

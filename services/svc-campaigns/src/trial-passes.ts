@@ -18,7 +18,7 @@ export interface TierPassDoor {
 export function createTierPassDoor(options: {
   tradeUrl: string;
   internalSecret: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetchFn?: typeof globalThis.fetch;
 }): TierPassDoor {
   const target = new URL('/internal/tier-pass', options.tradeUrl.replace(/\/$/, '') + '/');

@@ -13,9 +13,10 @@ describe('myOrdersAt (J-charts-desk-14 #7, one-click cancel)', () => {
     order('buy', null, '1', 'market'),
   ];
 
-  it('on one tick, the orders at exactly that price with something left', () => {
+  it('on one tick, the orders at exactly that price with something left; a price that is not a number is no row', () => {
     expect(myOrdersAt(mine, '100.0', '0.1').map((o) => o.id)).toEqual(['b1']);
     expect(myOrdersAt(mine, '100.1', '0.1').map((o) => o.id)).toEqual(['b2', 's1']);
+    expect(myOrdersAt(mine, 'abc', '0.1')).toEqual([]);
   });
 
   it('on a wider step, bids round down and asks round up into the row, as the ladder sums them', () => {
@@ -33,10 +34,6 @@ describe('myOrdersAt (J-charts-desk-14 #7, one-click cancel)', () => {
       ['99.8', '0.3', ''],
     ]);
     expect(rows.map((row) => myOrdersAt(mine, row.price, '0.2').map((o) => o.id))).toEqual([['s1', 's2'], ['b1', 'b2'], ['b3']]);
-  });
-
-  it('a price that is not a number is no row', () => {
-    expect(myOrdersAt(mine, 'abc', '0.1')).toEqual([]);
   });
 });
 

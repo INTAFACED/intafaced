@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { TestnetDepositAddresses } from './deposit-source.js';
 import { TestnetSigner } from './evm-signer.js';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { createPublicClient, createWalletClient, defineChain, http, parseEther, toHex, type Address, type Hex } from 'viem';
 import { generatePrivateKey, mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import { describeError, recordInfraProbe } from '@intafaced/db';
@@ -13,6 +13,15 @@ import { CryptoNativeAdapter } from './crypto-native.js';
 import { CryptoChainWatcher } from './chain-watcher.js';
 import { defaultChainFor } from './posture.js';
 import type { RailEvent } from './rail-adapter.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const RPC = process.env.PAY_CRYPTO_RPC_URL ?? process.env.PROTOCOL_RPC_URL ?? 'http://127.0.0.1:8545';
 const CHAIN_ID = Number(process.env.PAY_CRYPTO_CHAIN_ID ?? process.env.PROTOCOL_CHAIN_ID ?? 31337);
@@ -75,15 +84,7 @@ async function payEvmReachable(): Promise<boolean> {
   return false;
 }
 
-/**
- * Give the derived senders a balance outright.
- *
- * `anvil_setBalance` is anvil-only on purpose — it cannot silently work against
- * a real node — and the client-version check runs FIRST, so the refusal happens
- * before anything is written. This mirrors `assertDisposableChain` in
- * svc-protocol's `scripts/dev-chain.ts`; svc-pay cannot import that file
- * (services do not import each other's source), so the check is restated here.
- */
+/** External: anvil_setBalance exists only on anvil; real nodes reject it. */
 async function fundFromNothing(addresses: readonly Address[]): Promise<void> {
   const client = createPublicClient({ chain: chainDef, transport: http(RPC) });
   const version = (await client.request({ method: 'web3_clientVersion' } as never)) as string;
@@ -132,7 +133,7 @@ describeLive('EvmLiveChain against a real node', () => {
   });
 
   it('sees a native deposit and exposes it as inboundTransfer', async () => {
-    const paymentId = `pay_live_deposit_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+    const paymentId = `pay_live_deposit_${TEST_NOW_MS}_${Math.random().toString(16).slice(2)}`;
     const address = await port.acceptanceAddress(paymentId, 'ETH');
     const wallet = createWalletClient({
       account: payer,
@@ -215,7 +216,7 @@ describeLive('a watch-only live chain (custody layer off) against a real node', 
     expect(adapter.mode).toBe('live');
 
     const business = privateKeyToAccount(generatePrivateKey()).address;
-    const paymentId = `pay_watch_only_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+    const paymentId = `pay_watch_only_${TEST_NOW_MS}_${Math.random().toString(16).slice(2)}`;
     const intent = {
       paymentId,
       merchantId: 'm-watch-only',

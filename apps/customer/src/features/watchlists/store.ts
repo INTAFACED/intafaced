@@ -53,14 +53,13 @@ function useAccountRecord<T extends JsonValue>(
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
 
+  const blank = useRef(empty);
   const adopt = useCallback((nextVersion: number, next: T | null) => {
     version.current = nextVersion;
-    saved.current = next ?? empty;
+    saved.current = next ?? blank.current;
     ready.current = true;
-    setValue(next ?? empty);
+    setValue(next ?? blank.current);
     setStatus('ready');
-    // `empty` is a constant per caller; the record is what changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const key = `account-record:${keyOf(session, userId, namespace)}`;
@@ -130,21 +129,18 @@ function useAccountRecord<T extends JsonValue>(
     return outcome;
   };
 
-  const commit = useCallback(
-    (update: RecordUpdate<T>): Promise<CommitOutcome> => {
-      pending.current += 1;
-      setBusy(true);
-      const run = queue.current.then(() => send(update));
-      queue.current = run.catch(() => undefined);
-      return run.finally(() => {
-        pending.current -= 1;
-        if (pending.current === 0) setBusy(false);
-      }) as Promise<CommitOutcome>;
-    },
-    // `send` closes over the current session and version refs; the refs are stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [api, userId, namespace, adopt, reload],
-  );
+  const sendLatest = useRef(send);
+  sendLatest.current = send;
+  const commit = useCallback((update: RecordUpdate<T>): Promise<CommitOutcome> => {
+    pending.current += 1;
+    setBusy(true);
+    const run = queue.current.then(() => sendLatest.current(update));
+    queue.current = run.catch(() => undefined);
+    return run.finally(() => {
+      pending.current -= 1;
+      if (pending.current === 0) setBusy(false);
+    }) as Promise<CommitOutcome>;
+  }, []);
 
   return { status, value, busy, commit, reload };
 }

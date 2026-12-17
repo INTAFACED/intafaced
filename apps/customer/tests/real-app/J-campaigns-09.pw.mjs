@@ -3,12 +3,13 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { ROOT, api, fromUnits, journeyState, restartService, tool, toUnits } from './stack.mjs';
 import { reviewSheet, signIn, signUp, verify } from './desk.mjs';
 import { TEST_WALLET, installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { CHAIN_ID, TOKEN_USD, connectWhenAsked } from './dex.mjs';
 import { chainReceipt, payFault, rewardFunds, usdTransfers } from './reward-funds.mjs';
-import { rebateAccrualProgress } from './rebate-coupon.mjs';
+import { claimVoucher, rebateAccrualProgress } from './rebate-coupon.mjs';
 import { ageRecord } from './test-age.mjs';
 import {
   continueInWallet,
@@ -398,7 +399,7 @@ test(`${J} #1 opens /campaigns/mine: the coupon, its kind and what it will do`, 
   await form.getByRole('button', { name: /Check this code/i }).click();
   await expect(page.getByTestId('voucher-validation')).toContainText('a fee-saver coupon');
   await expect(page.getByTestId('voucher-validation')).toContainText('50% off our builder fee on 2 venue orders');
-  await form.getByRole('button', { name: /Claim this voucher/i }).click();
+  await claimVoucher(page, form);
   const coupon = await couponOf(account, code);
   expect(coupon).toMatchObject({
     kind: 'fee_saver',
@@ -575,7 +576,7 @@ async function connectToAccount(browser, account, walletKey) {
     await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey });
     await signIn(page, account);
     await page.goto('/wallet');
-    await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+    await walletSection(page, 'Venue account');
     const connected = page.getByRole('heading', { name: 'Connected', exact: true });
     const connect = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true });
     await expect(connected.or(connect).first()).toBeVisible({ timeout: 30_000 });
@@ -621,7 +622,7 @@ test(`${J} #5 trades with a rebate coupon: each eligible fill accrues; redeliver
   await expect(page.getByTestId('voucher-validation')).toContainText(
     `a fee rebate coupon from TEST fee rebate ${tag}: 50% of our builder fee back on each venue fill, paid 2 hours after it, up to ${REBATE.face} USDC`,
   );
-  await form.getByRole('button', { name: 'Claim this voucher', exact: true }).click();
+  await claimVoucher(page, form);
   await expect.poll(async () => (await couponOf(account, rebateCode))?.state, { timeout: 15_000 }).toBe('claimed');
   const claimed = await rebateCoupon(account, rebateCode);
   expect(claimed).toMatchObject({

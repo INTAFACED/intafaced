@@ -7,62 +7,26 @@ import { venueApi, type VenueMarket, type VenuePosition, type VenueUp } from '..
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, held, rest, bestPrices } = vi.hoisted(() => ({
-  ASOF: '2026-12-05T04:34:00Z',
-  held: { positions: [] as VenuePosition[] },
-  rest: vi.fn(),
-  bestPrices: vi.fn(),
-}));
-
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => ({ status: 'empty' }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: [ETH] }, failure: null, reload: vi.fn() };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  const empty = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => '0x1111111111111111111111111111111111111111',
-    useVenueAccount: () => ({
-      balances: empty,
-      positions: { data: { asOf: ASOF, value: held.positions }, failure: null, reload: vi.fn() },
-      openOrders: empty,
-      fills: empty,
-      reload: vi.fn(),
-    }),
-    useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    useVenueApi: () => ({ ...venueApi({ rest: rest as ApiClient['rest'] } as ApiClient), bestPrices }),
-  };
-});
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({ status: 'loading' }),
-}));
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
+const ASOF = '2026-12-05T04:34:00Z';
+const held = { positions: [] as VenuePosition[] };
+const rest = vi.fn();
+const bestPrices = vi.fn();
+const EMPTY_LIST = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -133,6 +97,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   host = document.createElement('div');
   document.body.append(host);
@@ -152,6 +117,7 @@ afterEach(() => {
   }
   host.remove();
   vi.useRealTimers();
+  setDefaultPoller(null);
 });
 
 const previews = () => rest.mock.calls.filter(([path]) => path === '/venue/preview');
@@ -160,7 +126,30 @@ function render() {
   root = createRoot(host);
   const mounted = root;
   act(() =>
-    mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="ETH-PERP" frame={flatFrame} />),
+    mounted.render(
+      <TestVenueProvider
+        owner="0x1111111111111111111111111111111111111111"
+        wallet={{}}
+        risk
+        resource
+        actions={{ run: vi.fn(), resend: vi.fn() }}
+        api={{ ...venueApi({ rest: rest as ApiClient['rest'] } as ApiClient), bestPrices }}
+        account={{
+          balances: EMPTY_LIST,
+          positions: { data: { asOf: ASOF, value: held.positions }, failure: null, reload: vi.fn() },
+          openOrders: EMPTY_LIST,
+          fills: EMPTY_LIST,
+        }}
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: [ETH] }, failure: null, reload: vi.fn() };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="ETH-PERP" frame={flatFrame} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
+    ),
   );
   const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
   expect(row).not.toBeNull();

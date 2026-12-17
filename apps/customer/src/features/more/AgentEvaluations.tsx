@@ -13,7 +13,7 @@ import {
   type OwnAgentEvals,
 } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_EVALS_GET, AGENTS_OWN_EVALS_START } from '@intafaced/contracts/agents-own-procedures';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../shared/Stamp';
 
 type RequestKeys = { visit: string; presses: number; pending: string | null };
 
@@ -230,7 +230,7 @@ function Evaluations({
           </Text>
           <p>
             {t('score')}: <strong data-testid="eval-score">{latest.score}%</strong> · {t('verdict')}:{' '}
-            <strong data-testid="eval-verdict">{t(`verdict_${latest.verdict}`)}</strong> · TEST
+            <strong data-testid="eval-verdict">{t(`verdict_${latest.verdict}`)}</strong>
           </p>
           <p className="lt-muted">
             {t('scoreLine', { passed: String(latest.passed), total: String(latest.total), threshold: latest.threshold })}
@@ -269,7 +269,9 @@ function Evaluations({
       >
         {evals.runs.map((run) => (
           <tr key={run.id}>
-            <td>{localeDateTime(new Date(run.createdAt))}</td>
+            <td>
+              <Stamp at={run.createdAt} />
+            </td>
             <td>{run.cases}</td>
             <td>{run.repeats}</td>
             <td>{run.threshold}%</td>

@@ -21,7 +21,7 @@ export function provenFile(count) {
   }
   const body = {
     about:
-      "The steps main's proof count holds proven. A pull request's journeys run is red when one of them fails, is skipped or is missing there (tooling/ci/journey-verdict.mjs judgeOwn). belowBrowser: the journeys none of whose steps the count keeps in the browser, which a pull request's run leaves out (tooling/ci/journey-touch.mjs browserKept). Written by tooling/ci/proven-steps.mjs; never edit by hand.",
+      "The steps main's proof count holds proven. A pull request's journeys run is red when one of them fails, is skipped or is missing there (tooling/ci/journey-verdict.mjs judgeOwn). belowBrowser: journeys whose steps are below the browser smoke set; PR runs still run every reached journey (project-state#4915). Written by tooling/ci/proven-steps.mjs; never edit by hand.",
     run: count.run ?? null,
     run_sha: count.run_sha ?? null,
     count: steps.length,

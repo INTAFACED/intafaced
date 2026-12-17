@@ -14,8 +14,6 @@ const SUPPORT_ORDER_STATUSES = [
   'hold_unknown',
 ] as const;
 
-export type SupportOrderStatus = (typeof SUPPORT_ORDER_STATUSES)[number];
-
 const decimalString = z
   .string({ error: (issue) => (issue.input === undefined ? undefined : 'JS number refused — amounts are decimal strings') })
   .regex(/^\d+(\.\d{1,18})?$/, 'amounts are decimal strings with at most 18 decimal places');
@@ -90,7 +88,7 @@ const SUPPORT_ORDER_READ_PATH = '/internal/orders/';
 export function createTicketOrderClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): TicketOrderSource {
   if (!identitySecretSet(internalSecret)) return new DarkTicketOrderSource();
 

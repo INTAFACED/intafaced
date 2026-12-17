@@ -1,18 +1,9 @@
 import { VenueRefusalError, type AsOf, type UserVenueFill } from './user-venue.js';
 
-/**
- * One answer of the `/fills` wire read. A venue that answers its fills in pages (oldest first from `since`, inclusive,
- * as Hyperliquid's userFillsByTime does) sets `more` on a full page; one that answers whole leaves it out.
- */
 export interface UserVenueFillsPage extends AsOf<readonly UserVenueFill[]> {
   readonly more?: boolean;
 }
 
-/**
- * Every fill since `since`, read page after page: each next page starts at the last page's final fill time, so the
- * venue sends that millisecond's fills again and each is kept once, by its fill id. A full page all in one
- * millisecond cannot be paged past and refuses, never a short list.
- */
 export async function readFillPages(
   venueId: string,
   page: (since: Date) => Promise<UserVenueFillsPage>,

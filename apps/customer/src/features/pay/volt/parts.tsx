@@ -263,6 +263,7 @@ export function ReviewedAction<T>({
       <Button
         tone={TONE[variant]}
         disabled={disabled || busy || unknown}
+        aria-hidden={opened || undefined}
         onClick={() => {
           onOpen?.();
           open();

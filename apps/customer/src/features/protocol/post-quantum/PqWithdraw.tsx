@@ -1,8 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { sleep } from '@intafaced/contracts/sleep';
-import { localeDateTime } from '@intafaced/i18n/display';
-import { Button, Field, Tag } from '@intafaced/ui/lit';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import { Figures, Lines, OptRow, PLine, Skel, StatusWord, TextField, Sheet, PanelLink } from '@intafaced/ui/app';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount, ProtocolPqWithdrawSend } from '@intafaced/contracts/protocol-pq-account';
 import type { VenueDepartures } from '@intafaced/contracts/protocol-venue-account';
 import { leaveTo, navigate } from '../../../app/location';
@@ -18,6 +17,7 @@ import { dropWithdrawTrip, keepWithdrawTrip, readWithdrawTrip } from './pq-withd
 import { venueApi } from '../../trade';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
+import { Addr, PressKey, Unread, when } from './pq-parts';
 import { POST_QUANTUM_PATH } from './signing-link';
 
 const USDC_SYSTEM_ADDRESS = '0x2000000000000000000000000000000000000000';
@@ -52,10 +52,14 @@ export function PqWithdraw(props: {
   api: ApiClient;
   userId: string;
   account: ProtocolPqAccount;
+  sheetRefusal?: ReactNode;
+  onClose: () => void;
+  onEvm: () => void;
+  onTrading: () => void;
   onRefusal: (r: Refusal | null) => void;
   onMoved: () => void;
 }) {
-  const { api, userId, account, onRefusal, onMoved } = props;
+  const { api, userId, account, sheetRefusal, onClose, onEvm, onTrading, onRefusal, onMoved } = props;
   const { t } = postQuantumCopy.useCopy();
   const owner = account.address.toLowerCase();
   const pq = useMemo(() => createPostQuantumApi(api), [api]);
@@ -79,7 +83,7 @@ export function PqWithdraw(props: {
     const signed = trip && trip.userId === userId && trip.account === owner ? signedBack(window.location.hash, trip.visit) : null;
     return trip && signed ? { trip, signed } : null;
   });
-  const mark = (figure: string) => (ready?.test ? `TEST ${plainDecimal(figure)} USDC` : `${plainDecimal(figure)} USDC`);
+  const mark = (figure: string) => `${plainDecimal(figure)} USDC`;
 
   const refused = (title: string, failure: Failed) => {
     const left = list.resource.status === 'ready' ? mark(list.resource.data.leftToday) : null;
@@ -162,90 +166,135 @@ export function PqWithdraw(props: {
   });
 
   const read = list.resource.status === 'ready' ? list.resource.data : null;
+  const sendsOutLoading = departures.resource.status === 'loading';
   const usable = read ? read.addresses.filter((a) => Number(a.usableAt) * 1000 <= now) : [];
   const sends = departures.resource.status === 'ready' ? (departures.resource.data?.value ?? []) : [];
   return (
-    <section data-pq-withdraw aria-label={t('withdrawTitle')}>
-      <h2>{t('withdrawTitle')}</h2>
-      <p>{t('withdrawAbout')}</p>
-      {read ? (
-        <dl className="lt-kv">
-          <div>
-            <dt>{t('dayLimit')}</dt>
-            <dd data-pq-day-limit>{mark(read.dayLimit)}</dd>
-          </div>
-          <div>
-            <dt>{t('leftToday')}</dt>
-            <dd data-pq-left-today>{mark(read.leftToday)}</dd>
-          </div>
-        </dl>
-      ) : null}
-      {pending ? <PendingSend pending={pending} mark={mark} t={t} checking={busy === 'sending'} /> : null}
-      {ready ? (
-        <>
-          <Field label={t('withdrawAmount')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          {usable.length === 0 ? <p>{t('withdrawNoUsable')}</p> : null}
-          <ul>
-            {usable.map(({ address }) => (
-              <li key={address} data-pq-withdraw-to={address.toLowerCase()}>
-                <span>{address}</span>
-                <Button
-                  tone="primary"
-                  aria-busy={busy === `withdraw:${address.toLowerCase()}` || undefined}
-                  disabled={busy !== null}
-                  onClick={() => void ask(address)}
-                >
-                  {t('withdrawTo')}
-                </Button>
-              </li>
-            ))}
-          </ul>
-          <div data-pq-withdraw-other>
-            <Field label={t('withdrawOther')} value={other} onChange={(e) => setOther(e.target.value.trim())} />
-            <Button
-              disabled={busy !== null}
-              aria-busy={busy === `withdraw:${other.toLowerCase()}` || undefined}
-              onClick={() => void ask(other)}
-            >
-              {t('withdrawToOther')}
-            </Button>
-          </div>
-        </>
-      ) : (
-        <p data-pq-door="off">{door.resource.status === 'loading' ? '…' : t('withdrawDoorOff')}</p>
-      )}
-      {sends.length > 0 ? (
-        <>
-          <h3>{t('departuresTitle')}</h3>
-          <ul data-pq-departures>
-            {[...sends].reverse().map((send) => (
-              <li key={send.departureId} data-pq-departure={send.destination.toLowerCase()}>
-                <dl className="lt-kv">
-                  <div>
-                    <dt>{t('sent')}</dt>
-                    <dd data-pq-sent>{mark(send.amount)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('withdrawalAddress')}</dt>
-                    <dd>{send.destination.toLowerCase() === USDC_SYSTEM_ADDRESS ? t('toEvmSide') : send.destination}</dd>
-                  </div>
-                  {send.accountFee ? (
+    <div data-pq-withdraw>
+      <Sheet title={t('withdrawTitle')} onClose={onClose} test={ready?.test ?? false}>
+        {sheetRefusal}
+        <PLine>{t('withdrawAbout')}</PLine>
+        {read ? (
+          <Figures
+            items={[
+              { label: t('dayLimit'), value: <span data-pq-day-limit>{mark(read.dayLimit)}</span> },
+              { label: t('leftToday'), value: <span data-pq-left-today>{mark(read.leftToday)}</span> },
+            ]}
+          />
+        ) : list.resource.status === 'failed' ? (
+          <Unread name={t('limitUnread')} onRetry={list.reload} />
+        ) : (
+          <Skel rows={1} label={t('reading')} />
+        )}
+        {pending ? <PendingSend pending={pending} mark={mark} t={t} checking={busy === 'sending'} /> : null}
+        {ready ? (
+          <>
+            <div className="app-optrow">
+              <TextField
+                label={t('withdrawAmount')}
+                inputMode="decimal"
+                autoComplete="off"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+              {read && usable.length === 0 ? <p className="app-label app-t2">{t('withdrawNoUsable')}</p> : null}
+            </div>
+            <ul className="app-rows">
+              {usable.map(({ address }) => (
+                <li key={address} data-pq-withdraw-to={address.toLowerCase()}>
+                  <OptRow name={<Addr>{address}</Addr>}>
                     <div>
-                      <dt>{t('sendFee')}</dt>
-                      <dd data-pq-send-fee>{mark(send.accountFee)}</dd>
+                      <PressKey
+                        off={busy !== null || sendsOutLoading}
+                        busy={busy === `withdraw:${address.toLowerCase()}`}
+                        onPress={() => void ask(address)}
+                      >
+                        {t('withdrawTo')}
+                      </PressKey>
                     </div>
-                  ) : null}
-                  <div>
-                    <dt>{t('sentAt')}</dt>
-                    <dd>{localeDateTime(new Date(send.leftAt))}</dd>
-                  </div>
-                </dl>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </section>
+                  </OptRow>
+                </li>
+              ))}
+            </ul>
+            <div className="app-optrow" data-pq-withdraw-other>
+              <TextField
+                label={t('withdrawOther')}
+                autoComplete="off"
+                spellCheck={false}
+                value={other}
+                onChange={(e) => setOther(e.target.value.trim())}
+              />
+              <div>
+                <PressKey
+                  off={busy !== null || sendsOutLoading}
+                  busy={other !== '' && busy === `withdraw:${other.toLowerCase()}`}
+                  onPress={() => void ask(other)}
+                >
+                  {t('withdrawToOther')}
+                </PressKey>
+              </div>
+            </div>
+          </>
+        ) : door.resource.status === 'loading' ? (
+          <Skel rows={1} label={t('reading')} />
+        ) : door.resource.status === 'failed' ? (
+          <Unread name={t('doorUnread')} onRetry={door.reload} />
+        ) : (
+          <p className="app-pline" data-pq-door="off">
+            {t('withdrawDoorOff')}
+          </p>
+        )}
+        {departures.resource.status === 'failed' && departures.resource.failure.code !== 'trade.venue.not_offered' ? (
+          <Unread name={t('sentUnread')} onRetry={departures.reload} />
+        ) : null}
+        {sends.length > 0 ? (
+          <div className="app-optrow">
+            <h3 className="app-label app-t2">{t('departuresTitle')}</h3>
+            <ul className="app-rows app-box" data-pq-departures>
+              {[...sends].reverse().map((send) => (
+                <li key={send.departureId} data-pq-departure={send.destination.toLowerCase()}>
+                  <Lines
+                    lines={[
+                      {
+                        label: t('sent'),
+                        value: (
+                          <span className="app-amt" data-pq-sent>
+                            {mark(send.amount)}
+                          </span>
+                        ),
+                      },
+                      {
+                        label: t('withdrawalAddress'),
+                        value: send.destination.toLowerCase() === USDC_SYSTEM_ADDRESS ? t('toEvmSide') : <Addr>{send.destination}</Addr>,
+                      },
+                      ...(send.accountFee
+                        ? [
+                            {
+                              label: t('sendFee'),
+                              value: (
+                                <span className="app-amt" data-pq-send-fee>
+                                  {mark(send.accountFee)}
+                                </span>
+                              ),
+                            },
+                          ]
+                        : []),
+                      { label: t('sentAt'), value: when(new Date(send.leftAt)) },
+                    ]}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <PLine top>
+          <PanelLink onPress={onEvm}>{t('evmOpen')}</PanelLink>
+        </PLine>
+        <PLine>
+          <PanelLink onPress={onTrading}>{t('tradingTitle')}</PanelLink>
+        </PLine>
+      </Sheet>
+    </div>
   );
 }
 
@@ -258,31 +307,37 @@ function PendingSend(props: {
   const { pending, mark, t, checking } = props;
   const done = pending.venue !== null;
   return (
-    <div data-pq-withdrawal={done ? 'done' : 'pending'} role="status">
-      <p>
-        <Tag tone="neutral">{done ? t('withdrawDone') : t('withdrawPending')}</Tag>{' '}
-        {done ? t('withdrawDoneBody') : checking ? t('withdrawPendingBody') : t('withdrawUnreported')}
-      </p>
-      <dl className="lt-kv">
-        <div>
-          <dt>{t('sent')}</dt>
-          <dd data-pq-withdrawal-amount>{mark(pending.venue?.amount ?? pending.amount)}</dd>
-        </div>
-        <div>
-          <dt>{t('withdrawalAddress')}</dt>
-          <dd>{pending.to}</dd>
-        </div>
-        {pending.venue ? (
-          <div>
-            <dt>{t('sendFee')}</dt>
-            <dd data-pq-withdrawal-fee>{mark(pending.venue.accountFee ?? '0')}</dd>
-          </div>
-        ) : null}
-        <div>
-          <dt>{t('chainTx')}</dt>
-          <dd data-pq-withdrawal-tx>{pending.chain.txHash}</dd>
-        </div>
-      </dl>
+    <div className="app-optrow" data-pq-withdrawal={done ? 'done' : 'pending'} role="status">
+      <StatusWord tone={done ? 'done' : 'waiting'}>{done ? t('withdrawDone') : t('withdrawPending')}</StatusWord>
+      <p className="app-label app-t2">{done ? t('withdrawDoneBody') : checking ? t('withdrawPendingBody') : t('withdrawUnreported')}</p>
+      <div className="app-box">
+        <Lines
+          lines={[
+            {
+              label: t('sent'),
+              value: (
+                <span className="app-amt" data-pq-withdrawal-amount>
+                  {mark(pending.venue?.amount ?? pending.amount)}
+                </span>
+              ),
+            },
+            { label: t('withdrawalAddress'), value: <Addr>{pending.to}</Addr> },
+            ...(pending.venue
+              ? [
+                  {
+                    label: t('sendFee'),
+                    value: (
+                      <span className="app-amt" data-pq-withdrawal-fee>
+                        {mark(pending.venue.accountFee ?? '0')}
+                      </span>
+                    ),
+                  },
+                ]
+              : []),
+            { label: t('chainTx'), value: <Addr marks={{ 'data-pq-withdrawal-tx': true }}>{pending.chain.txHash}</Addr> },
+          ]}
+        />
+      </div>
     </div>
   );
 }

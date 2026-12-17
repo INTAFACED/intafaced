@@ -22,7 +22,8 @@ import {
   IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
 import { callAs } from '../../shared/api';
-import { localeTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { clockTime } from '../../shared/time';
 import { useInterval, useTimeout, useEventListener } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -81,9 +82,18 @@ async function grab(video: HTMLVideoElement, type: string, maxBytes: number): Pr
   return frame;
 }
 
-export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: string; disabled: boolean }) {
+export function VerificationSelfie({
+  recordsKey,
+  disabled,
+  inSheet = false,
+}: {
+  recordsKey: string;
+  disabled: boolean;
+  inSheet?: boolean;
+}) {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const { resource, reload } = useResource(
     (signal) => api.call(IDENTITY_KYC_SELFIE_READ, undefined, { signal }),
     `verification-selfie:${userId}:${recordsKey}`,
@@ -320,7 +330,7 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
                       </a>
                     </p>
                     <p className="lt-muted" data-testid="verification__selfie-link-until">
-                      <Copy k="phoneUntil" params={{ time: localeTime(new Date(handoff.until), { hour: '2-digit', minute: '2-digit' }) }} />
+                      <Copy k="phoneUntil" params={{ time: clockTime(handoff.until, timeZone) }} />
                     </p>
                   </>
                 )}
@@ -341,10 +351,17 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
   };
 
   return (
-    <section className="lt-stack" aria-labelledby="verification-selfie-title" data-testid="verification__selfie">
-      <h2 id="verification-selfie-title">
-        <Copy k="title" />
-      </h2>
+    <section
+      className="lt-stack"
+      aria-labelledby={inSheet ? undefined : 'verification-selfie-title'}
+      aria-label={inSheet ? t('title') : undefined}
+      data-testid="verification__selfie"
+    >
+      {!inSheet && (
+        <h2 id="verification-selfie-title">
+          <Copy k="title" />
+        </h2>
+      )}
       <p className="lt-muted">
         <Copy k="intro" />
       </p>

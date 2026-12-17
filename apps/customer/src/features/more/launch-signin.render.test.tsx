@@ -1,27 +1,32 @@
-import { renderToString } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.stubGlobal('location', new URL('https://app.example.com/launch'));
-vi.stubGlobal('history', { state: null, replaceState: () => undefined, pushState: () => undefined });
-
-vi.mock('../../app/location', async (original) => {
-  const real = await original<typeof import('../../app/location')>();
-  return { ...real, useReturnLocation: () => '/launch', currentReturnLocation: () => '/launch' };
-});
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const state = { userId: null as string | null, restoreFailed: false };
-vi.mock('../session/session', () => ({
-  useSession: () => ({ ...state, retryRestore: () => undefined, api: {} }),
-  useApi: () => ({}),
-}));
 
 import { Launch, type LaunchTab } from './LaunchAvailability';
+import { TestSessionProvider } from '../session';
 
-const page = (tab: LaunchTab) => renderToString(<Launch tab={tab} />);
+const page = (tab: LaunchTab) => {
+  history.replaceState(null, '', '/launch');
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  act(() =>
+    root.render(
+      <TestSessionProvider value={{ ...state, retryRestore: () => undefined, api: {} }}>
+        <Launch tab={tab} />
+      </TestSessionProvider>,
+    ),
+  );
+  const html = host.innerHTML;
+  act(() => root.unmount());
+  host.remove();
+  return html;
+};
 const PRIVATE: [LaunchTab, string][] = [
   ['Journey', '/launch/new'],
   ['Check', '/launch/check'],

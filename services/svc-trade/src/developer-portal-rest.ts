@@ -65,8 +65,8 @@ function parseJsonSetting<T>(name: string, raw: string, schema: z.ZodType<T>): T
   let json: unknown;
   try {
     json = JSON.parse(raw);
-  } catch {
-    throw new Error(`${name} is not JSON. Leave it blank until the owner publishes it.`);
+  } catch (cause) {
+    throw new Error(`${name} is not JSON. Leave it blank until the owner publishes it.`, { cause });
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) throw new Error(`${name} is malformed: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`);

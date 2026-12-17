@@ -12,7 +12,7 @@ import { viewKeys } from './chart-keys';
 import { DEFAULT_CHART_SETTINGS, type ChartSettings } from './chart-settings';
 import { ChartLookContext, chartLookOptions, highLowOf, mainSeriesLook, snapOf } from './chart-look';
 import type { PriceLine } from './price-lines';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { stamp, zoneName, type Zone } from '../../../shared/time';
 import '../../../shared/charts.css';
 import {
   PERCENT_PRICE_FORMAT,
@@ -87,6 +87,7 @@ export interface WorkbenchChartProps {
   onHost?: (host: ChartHost | null) => void;
   settings?: ChartSettings;
   priceLines?: readonly PriceLine[];
+  frame?: number;
 }
 
 const NO_LINES: readonly PriceLine[] = [];
@@ -107,6 +108,7 @@ export function WorkbenchChart({
   onHost,
   settings = DEFAULT_CHART_SETTINGS,
   priceLines = NO_LINES,
+  frame,
 }: WorkbenchChartProps) {
   const { language, upColor } = usePreferences();
   const element = useRef<HTMLDivElement>(null);
@@ -253,7 +255,12 @@ export function WorkbenchChart({
     },
     onDrawn: (series, base) => {
       const first = firstHeldValue(series);
-      writeDrawn(element.current, stage.chart.current, series);
+      const api = stage.chart.current;
+      if (frame !== undefined && api && candles[0] && !moved.current) {
+        const first = barNumber(api, candles[0]) ?? 0;
+        api.timeScale().setVisibleLogicalRange({ from: first - 0.5, to: first + frame - 0.5 });
+      }
+      writeDrawn(element.current, api, series);
       setRebase({
         base: percent && base !== null ? String(base) : '',
         first: percent && first !== undefined ? first.toFixed(2) : '',
@@ -272,22 +279,8 @@ export function WorkbenchChart({
     if (scale && viewKey(scale, event.key)) event.preventDefault();
   };
 
-  const formatTime = useMemo(
-    () => (seconds: number) =>
-      dateTimeFormatter(
-        {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-          hourCycle: 'h23',
-          ...(timeZone ? { timeZone } : {}),
-        },
-        language === 'en' ? 'en-GB' : language,
-      ).format(seconds * 1000),
-    [language, timeZone],
-  );
+  const shownZone: Zone = timeZone === 'UTC' ? 'UTC' : timeZone === zoneName('UTC+8') ? 'UTC+8' : 'device';
+  const formatTime = (seconds: number) => stamp(seconds * 1000, shownZone);
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
   const focusBar = (hover !== null ? byTime.get(hover) : undefined) ?? candles[candles.length - 1];
   const legend = focusBar ? legendValues(focusBar, tickSize, language) : null;

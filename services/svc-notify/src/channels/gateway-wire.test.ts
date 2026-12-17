@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EmailChannel } from './adapters.js';
+import { EmailChannel, SmsChannel } from './adapters.js';
 import type { OutboundMessage } from './channel.js';
 
 const TOKEN = 'a-token-long-enough-to-pass';
@@ -74,6 +74,16 @@ async function gateway(reply: (n: number, r: Recorded) => Reply): Promise<FakeGa
   running.push(g);
   return g;
 }
+const ok = (): Reply => ({ status: 202, body: JSON.stringify({ id: 'gw-1' }) });
+
+async function failure(promise: Promise<unknown>): Promise<Error> {
+  try {
+    await promise;
+  } catch (err) {
+    return err as Error;
+  }
+  throw new Error('expected the delivery to be rejected, but it resolved');
+}
 
 afterEach(async () => {
   while (running.length > 0) await running.pop()!.stop();
@@ -97,6 +107,23 @@ function message(over: Partial<OutboundMessage> = {}): OutboundMessage {
     ...over,
   };
 }
+
+describe('what actually goes out on the socket', () => {
+  it('sends nothing at all when the address is not routable on this channel', async () => {
+    const g = await gateway(ok);
+    const sms = new SmsChannel({ url: g.url, token: TOKEN, timeoutMs: 2_000, maxChars: 480 });
+
+    await expect(sms.deliver(message({ channel: 'sms', address: '07700900000' }))).rejects.toMatchObject({
+      name: 'ChannelRefusal',
+      code: 'channel.target_unroutable',
+    });
+    await expect(
+      new EmailChannel({ url: g.url, token: TOKEN, timeoutMs: 2_000 }).deliver(message({ address: 'borrower@localhost' })),
+    ).rejects.toMatchObject({ code: 'channel.target_unroutable' });
+
+    expect(g.received).toHaveLength(0);
+  });
+});
 
 describe('what the adapter does when the gateway misbehaves', () => {
   const cases: ReadonlyArray<{ status: number; retryable: boolean; why: string }> = [
@@ -134,5 +161,44 @@ describe('what the adapter does when the gateway misbehaves', () => {
 
     expect(Date.now() - started).toBeLessThan(3_000);
     expect(g.received).toHaveLength(1);
+  });
+
+  it('redacts a mailbox echo and a percent-encoded address when only the case differs', async () => {
+    const address = 'Borrower+Tag@Example.COM';
+    const encoded = encodeURIComponent(address);
+    const lowerHex = encoded.replace(/%[0-9A-F]{2}/g, (token) => token.toLowerCase());
+    const lowerEncoded = encodeURIComponent(address.toLowerCase()).replace(/%[0-9A-F]{2}/g, (token) => token.toLowerCase());
+    expect(lowerHex).not.toBe(encoded);
+    expect(lowerHex).toContain('%2b');
+    expect(address.toLowerCase()).not.toBe(address);
+
+    const g = await gateway(() => ({
+      status: 400,
+      body: `rejected ${address.toLowerCase()} via ${lowerHex} and ${lowerEncoded}`,
+    }));
+    const err = await failure(new EmailChannel({ url: g.url, token: TOKEN, timeoutMs: 2_000 }).deliver(message({ address })));
+    const detail = err.message;
+
+    expect(detail.toLowerCase()).not.toContain(address.toLowerCase());
+    expect(detail.toLowerCase()).not.toContain('%2b');
+    expect(detail.toLowerCase()).not.toContain('example.com');
+    expect(detail).toContain('[address redacted]');
+    expect(detail).toContain('400');
+    expect(detail).toContain('rejected');
+
+    const handset = '+447700900000';
+    const handsetHex = encodeURIComponent(handset).replace(/%[0-9A-F]{2}/g, (token) => token.toLowerCase());
+    expect(handsetHex).toBe('%2b447700900000');
+    const sms = await gateway(() => ({ status: 422, body: `The To number ${handsetHex} is not valid` }));
+    const smsErr = await failure(
+      new SmsChannel({ url: sms.url, token: TOKEN, timeoutMs: 2_000, maxChars: 480 }).deliver(
+        message({ channel: 'sms', address: handset }),
+      ),
+    );
+    expect(smsErr.message).not.toContain(handset);
+    expect(smsErr.message).not.toContain('447700900000');
+    expect(smsErr.message.toLowerCase()).not.toContain('%2b');
+    expect(smsErr.message).toContain('[address redacted]');
+    expect(smsErr.message).toContain('is not valid');
   });
 });

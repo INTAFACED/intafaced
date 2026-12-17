@@ -1,12 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { attachWhenLocked } from './contract-escrow-lock';
+import { contractFigure } from './contract-escrow-units';
+import { parseReceipt } from '../../protocol';
 
 const lockHash = '0xlock';
 
 describe('attachWhenLocked', () => {
   it('a reverted lock (status 0x0) is not attached and says it reverted', async () => {
     const attach = vi.fn(async () => ({ ok: true as const }));
-    const outcome = await attachWhenLocked({ readReceipt: async () => ({ status: '0x0' }), lockHash, attach, timeoutMs: 1_000 });
+    const outcome = await attachWhenLocked({
+      readReceipt: async () => parseReceipt({ status: '0x0' }),
+      lockHash,
+      attach,
+      timeoutMs: 1_000,
+    });
     expect(outcome).toEqual({ kind: 'reverted' });
     expect(attach).not.toHaveBeenCalled();
   });
@@ -21,7 +28,7 @@ describe('attachWhenLocked', () => {
   it('a mined lock (status 0x1) is attached', async () => {
     const attach = vi.fn(async () => ({ ok: true as const }));
     const outcome = await attachWhenLocked({
-      readReceipt: async () => ({ status: '0x1', blockNumber: '0x5' }),
+      readReceipt: async () => parseReceipt({ status: '0x1', blockNumber: '0x5' }),
       lockHash,
       attach,
       timeoutMs: 1_000,
@@ -32,7 +39,25 @@ describe('attachWhenLocked', () => {
 
   it('a mined lock the order refuses carries the order’s own reason', async () => {
     const attach = vi.fn(async () => ({ ok: false as const, code: 'p2p.deal_not_locked', message: 'the deal is not locked' }));
-    const outcome = await attachWhenLocked({ readReceipt: async () => ({ status: '0x1' }), lockHash, attach, timeoutMs: 1_000 });
+    const outcome = await attachWhenLocked({
+      readReceipt: async () => parseReceipt({ status: '0x1' }),
+      lockHash,
+      attach,
+      timeoutMs: 1_000,
+    });
     expect(outcome).toEqual({ kind: 'refused', message: 'the deal is not locked' });
+  });
+});
+
+describe('contract escrow figures', () => {
+  // Catches: the deal's base units shown raw as the held amount and in the wallet's approval (10 USDT read as 10000000); types see two strings either way.
+  it('shows what the contract holds in the order’s own units, and nothing it cannot prove', () => {
+    const order = (amount: string, units: string) => ({ amount, contract: { units } });
+    expect(contractFigure('10000000', order('10', '10000000'))).toBe('10');
+    expect(contractFigure('0', order('10', '10000000'))).toBe('0');
+    expect(contractFigure('20500000', order('20.500000000000000000', '20500000'))).toBe('20.5');
+    expect(contractFigure('1', order('20.5', '20500000'))).toBe('0.000001');
+    expect(contractFigure('10000000', order('10', '7'))).toBeNull();
+    expect(contractFigure('10000000', { amount: '10', contract: null })).toBeNull();
   });
 });

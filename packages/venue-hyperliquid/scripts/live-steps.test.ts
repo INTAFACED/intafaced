@@ -209,6 +209,8 @@ class FakeVenue {
         return [...u!.agents].map(([address, name]) => ({ address, name, validUntil: this.now() + 86_400_000 }));
       case 'activeAssetData':
         return { leverage: this.levOf(u!, String(body.coin)) };
+      case 'userAbstraction':
+        return 'default';
       default:
         throw new Error(`fake venue: no info ${type}`);
     }
@@ -348,7 +350,11 @@ class FakeVenue {
         const amt = a(String(action.amount));
         if (compare(this.withdrawable(u), amt) < 0) return { status: 'err', response: 'Insufficient balance for withdrawal' };
         u.cash = sub(u.cash, amt);
-        u.ledger.push({ time: this.now(), hash: '0x00', delta: { type: 'withdraw', usdc: fmt(amt), nonce, fee: '1' } });
+        u.ledger.push({
+          time: this.now(),
+          hash: `0x${'0b'.repeat(32)}`,
+          delta: { type: 'withdraw', usdc: fmt(sub(amt, a('1'))), nonce: nonce * 1000, fee: '1' },
+        });
         return ok({ type: 'default' });
       }
       case 'spotSend': {
@@ -647,7 +653,7 @@ describe('live steps against a scripted fake venue', () => {
     );
     expect(stepLine(lines, 'J-cex-spot-01 #10')).toMatch(/repeat: not definite \(already_submitted\)/);
     expect(stepLine(lines, 'J-derivatives-01 #9')).toMatch(/as of 2026-11-09T/);
-    expect(stepLine(lines, 'J-cex-spot-01 #12')).toMatch(/pending, fee 1; skipped: done \(the bridge settles/);
+    expect(stepLine(lines, 'J-cex-spot-01 #12')).toMatch(/done, fee 1; skipped: refused without step-up/);
     expect(stepLine(lines, 'J-derivatives-01 #1')).toMatch(/skipped: venue down/);
     expect(out).toContain('setup: other bought');
     expect(out).toContain('setup: usdSend');

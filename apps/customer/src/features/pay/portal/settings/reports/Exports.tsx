@@ -1,6 +1,3 @@
-// volt-room: /pay/exports
-// volt-room: /pay/reports/exports
-// volt-room: portal:report-exports
 import { useMemo, useState } from 'react';
 import { useInterval } from '../../../../../shared/outside';
 import { Button, Checkbox, Field } from '@intafaced/ui/lit';
@@ -439,7 +436,11 @@ function RequestForm({
               </div>
               <div>
                 <dt>{t('columnsTitle')}</dt>
-                <dd>{allColumns ? t('allColumns', { n: columns.length }) : columns.map(columnLabel).join(', ')}</dd>
+                <dd>
+                  {allColumns
+                    ? t(columns.length === 1 ? 'allColumnsOne' : 'allColumns', { count: columns.length })
+                    : columns.map(columnLabel).join(', ')}
+                </dd>
               </div>
             </dl>
           }

@@ -6,7 +6,7 @@ import { fromAnotherChain, type ChainIdentity } from '../chain/identity.js';
 export const LISTING_CHALLENGE_TTL_UNSET = 'protocol.listing.challenge_ttl_unset' as const;
 export const LISTING_NONCE_UNKNOWN = 'protocol.listing.nonce_unknown' as const;
 export const LISTING_NONCE_USED = 'protocol.listing.nonce_used' as const;
-export const LISTING_CHALLENGE_EXPIRED = 'protocol.listing.challenge_expired' as const;
+const LISTING_CHALLENGE_EXPIRED = 'protocol.listing.challenge_expired' as const;
 export const LISTING_NOT_OWNER = 'protocol.listing.not_owner' as const;
 export const LISTING_OWNER_UNKNOWN = 'protocol.listing.owner_unknown' as const;
 
@@ -28,7 +28,7 @@ export class ListingRefusedError extends Error {
   }
 }
 
-export const ERC1271_MAGIC = '0x1626ba7e' as const;
+const ERC1271_MAGIC = '0x1626ba7e' as const;
 
 const TTL_MIN_SECONDS = 30;
 const TTL_MAX_SECONDS = 3600;

@@ -23,8 +23,7 @@ pub fn page_limit(limit: Option<f64>, code: &'static str, what: &str) -> Result<
     if n < 1.0 {
         return Err(refused());
     }
-    #[allow(clippy::cast_possible_truncation, reason = "at most 500 after the min")]
-    Ok(n.min(500.0) as i64)
+    service_kit::json::whole(n.min(500.0)).ok_or_else(refused)
 }
 
 pub fn b64url(bytes: &[u8]) -> String {
@@ -543,8 +542,6 @@ pub struct LogCursor {
     pub returned: i64,
 }
 
-const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
-
 pub fn encode_log_cursor(c: &LogCursor) -> String {
     let text = Json::Array(vec![
         Json::str(c.at_us.clone()),
@@ -563,7 +560,7 @@ pub fn decode_log_cursor(text: &str) -> Result<LogCursor, RunError> {
         return Err(refused());
     };
     let safe = |v: Option<&Json>| match v {
-        Some(Json::Number(n)) if n.fract() == 0.0 && n.abs() <= MAX_SAFE => Some(*n),
+        Some(Json::Number(n)) => service_kit::json::whole(*n),
         _ => None,
     };
     let at_ok = |s: &str| {
@@ -577,14 +574,13 @@ pub fn decode_log_cursor(text: &str) -> Result<LogCursor, RunError> {
         safe(items.get(3)),
     ) {
         (Some(Json::String(at)), Some(Json::String(sid)), Some(seq), Some(ret))
-            if at_ok(at) && is_uuid_any_case(sid) && seq >= 0.0 && ret > 0.0 =>
+            if at_ok(at) && is_uuid_any_case(sid) && seq >= 0 && ret > 0 =>
         {
-            #[allow(clippy::cast_possible_truncation, reason = "a safe integer")]
             Ok(LogCursor {
                 at_us: at.clone(),
                 session_id: sid.clone(),
-                sequence: seq as i64,
-                returned: ret as i64,
+                sequence: seq,
+                returned: ret,
             })
         }
         _ => Err(refused()),
@@ -618,11 +614,10 @@ pub fn log_export(
     )?;
     let returned =
         after.as_ref().map_or(0, |a| a.returned) + i64::try_from(rows.len()).unwrap_or(0);
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a page limit the schema bounds to 500"
-    )]
-    let full = limit.is_some_and(|l| i64::try_from(rows.len()).unwrap_or(0) == (l as i64).min(500));
+    let full = limit.is_some_and(|l| {
+        i64::try_from(rows.len()).unwrap_or(0)
+            == service_kit::json::whole(l.floor().min(500.0)).unwrap_or(0)
+    });
     if !full && let Some(r) = request_id {
         record_own_export(
             pool,

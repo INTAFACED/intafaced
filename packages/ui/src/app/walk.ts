@@ -1,9 +1,3 @@
-/**
- * A believable price path for a chart with no real data: empty or demo only, never in place of the API's series.
- * Gaussian steps with clustered volatility, a pinned start and end, smoothed so a step reads as a move, not a pixel; it
- * turns at about a quarter of its points, where a raw walk turns at half and reads as saw teeth. Same seed, same
- * picture. These are plotting positions, not money.
- */
 function seeded(seed: number): () => number {
   let s = seed;
   return () => {

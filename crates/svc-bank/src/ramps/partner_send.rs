@@ -115,12 +115,14 @@ pub fn quote(d: &Deps<'_>, ask: &Ask<'_>) -> Result<Quote, Refusal> {
             "The amount to withdraw must be above zero",
         ));
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the registry holds precision to a small whole number"
-    )]
-    let precision = listed.precision.max(0.0) as usize;
+    let Some(precision) = service_kit::json::whole(listed.precision.max(0.0).floor())
+        .and_then(|p| usize::try_from(p).ok())
+    else {
+        return Err(refuse(
+            "bank.ramp_invalid_amount",
+            format!("{asset} has no usable decimal precision"),
+        ));
+    };
     if places(text) > precision {
         return Err(refuse(
             "bank.ramp_invalid_amount",

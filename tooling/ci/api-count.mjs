@@ -27,7 +27,9 @@ export function countCall(res) {
 export const counted = () => ({ ...state });
 
 export function fetchFailure(path, e) {
+  const where = ` on GET ${String(path).split('?')[0]}`;
+  if (e?.message?.includes(where)) return e.message;
   const cause = e?.cause;
   const why = [cause?.code, cause?.message ?? (e?.name === 'TimeoutError' ? 'no answer in 60 s' : null)].filter(Boolean).join(' ');
-  return `${e?.message ?? 'fetch failed'} on GET ${String(path).split('?')[0]}${why ? `: ${why}` : ''}`;
+  return `${e?.message ?? 'fetch failed'}${where}${why ? `: ${why}` : ''}`;
 }

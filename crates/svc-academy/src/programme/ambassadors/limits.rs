@@ -16,12 +16,9 @@ pub fn sql_list_limit(limit: Option<f64>, code: &str, label: &str) -> Result<i64
     if n < 1.0 {
         return Err(refuse());
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a finite whole number, capped at 200 next"
-    )]
-    let whole = if n > 200.0 { LIST_CAP } else { n as i64 };
-    Ok(whole.min(LIST_CAP))
+    service_kit::json::whole(n.min(200.0))
+        .map(|w| w.min(LIST_CAP))
+        .ok_or_else(refuse)
 }
 
 pub fn ambassadors_list_limit(limit: Option<f64>) -> Result<i64, AcademyError> {

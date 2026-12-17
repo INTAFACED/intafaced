@@ -34,7 +34,7 @@ export function baseOf(raw: string | undefined): string | null {
 export function createWatermarkReader(options: {
   urls: Partial<Record<RestoreService, string | undefined>>;
   secret?: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetcher?: typeof fetch;
 }): WatermarkReader {
   const credentialed = Boolean(options.secret && options.secret.length >= 32) || options.s2s?.mode === 'keypair';

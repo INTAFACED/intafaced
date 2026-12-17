@@ -1,43 +1,37 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { orderedPanels } from './tiles';
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
-describe('Simple Home keeps the desk only', () => {
-  it('draws the desk unconditionally, with no `?look=` switch', () => {
-    const screen = read('./index.tsx');
-    expect(screen).not.toMatch(/look-variant|useLookVariant|data-home-look/);
-    expect(screen).toContain(`<PageGrid layout="split" className="hm-desk">`);
-    expect(screen).toContain(`import './home-desk.css';`);
-  });
-
-  it('styles only the desk', () => {
-    const css = read('./home-desk.css');
-    expect(css).not.toMatch(/data-home-look|look=/);
-    expect(css).toContain('.hm .lt-page-grid.hm-desk {');
-  });
-
+describe('Home keeps its panels to their content, its columns balanced and Spendable now readable, on the styles the drawn Home uses in place of the old desk sheet (project-state decision PR #4839)', () => {
   it('aligns desk panels to their content and keeps the chart height capped', () => {
-    const css = read('./home-desk.css');
+    const css = read('./command.css');
     expect(css).not.toMatch(/align-items:\s*stretch/);
     expect(css).not.toMatch(/flex:\s*1\b/);
-    expect(css).toMatch(/\.hm-chart\s*\{\s*block-size:\s*clamp\(/);
+    const kit = read('../../../../../../packages/ui/src/app/components/parts.css');
+    expect(kit).toMatch(/\n\.app-chart\s*\{[^}]*block-size:\s*var\(--app-chart-h\)/);
+    const tokens = read('../../../../../../packages/ui/src/app/app.css');
+    expect([...tokens.matchAll(/--app-chart-h:\s*([^;]+);/g)].map((m) => m[1])).toEqual([expect.stringMatching(/^\d+px$/)]);
   });
 
-  it('balances the columns: the centre holds the markets, the open positions and orders and the recent activity', () => {
+  // Catches: moving actions away from the balance or duplicating the first panel for a new account.
+  it('each column stacks by itself: balance and actions above Positions, beside markets and Recent activity (#15317)', () => {
     const screen = read('./index.tsx');
-    const centre = screen.slice(screen.indexOf('<div className="hm-centre"'), screen.indexOf('<PageColumn className="hm-side"'));
-    expect(centre).toContain('marketsPanel');
-    expect(centre).toContain('<OpenPositions');
-    expect(centre).toContain('<RecentActivity');
-    const css = read('./home-desk.css');
+    const hero = screen.slice(screen.indexOf('<HeroBalance '), screen.indexOf('</HeroBalance>'));
+    expect(hero).toMatch(/stepsInHero \? first : null\}[\s\S]*<HomeActions /);
+    const main = screen.slice(screen.indexOf('<Col span={7} stack="col">'));
+    expect(main.slice(0, main.indexOf('</Col>'))).toMatch(/\{hero\}[\s\S]*<OpenPositions/);
+    const side = main.slice(main.indexOf('<Col span={5} stack="col">'));
+    expect(side).not.toContain('<HomeActions ');
+    expect(orderedPanels(null)).toEqual(['work', 'markets', 'activity']);
+    expect(side).toMatch(/stepsInHero \? null : first\}\s+\{second\}\s+\{third\}\s+<\/Col>/);
+    const css = read('./command.css');
     expect(css).not.toMatch(/--if-(?!space-|dur-|ease)/);
   });
 
-  // Catches: a Spendable now part's reading or unread words styled into the amount's end column, where they squeeze its
-  // name to nothing and draw over it (INTAFACED/intafaced#15025); types, lint and the jsdom render tests do no layout, so none see it.
   it("puts a Spendable now part's reading or unread words on their own line, never in the amount's column (#15025)", () => {
-    const css = read('./home-desk.css');
+    const css = read('./command.css');
     const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector = '', body = '']) => ({
       selector: selector.trim(),
       body,

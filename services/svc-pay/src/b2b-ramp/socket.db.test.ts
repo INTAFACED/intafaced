@@ -77,7 +77,7 @@ const principal = (user: string, scopes: string[] = ['pay:read', 'pay:write']): 
   scopes,
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
 });
 
 const ctxOf = (p: Principal): Context => ({ principal: p, service: null, region: 'DE', requestId: randomUUID() });
@@ -114,6 +114,7 @@ describe('W10 bank-statement reconciliation (Postgres)', () => {
 
   const socket = () => new BankStatementReconciliation(db.sql, onEnv);
   const authority = createFounderAuthority({
+    s2s: undefined,
     identityUrl: 'https://identity.invalid',
     serviceSecret: 's'.repeat(32),
     fetcher: async () => new Response('{}', { status: 403 }),

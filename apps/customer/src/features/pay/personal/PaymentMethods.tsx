@@ -175,7 +175,7 @@ type Impact = { fiatCurrency: string; ads: Array<{ offerId: string; asset: strin
 
 function RemoveMethod({ pay, instrumentId, onRemoved }: { pay: PersonalPayApi; instrumentId: string; onRemoved: () => void }) {
   const { t } = methodsCopy.useCopy();
-  const [approval, setApproval] = useState<string | null | undefined>(undefined);
+  const [approval, setApproval] = useState<string | undefined>(undefined);
   const [impact, setImpact] = useState<Impact | null>(null);
   const [impactRead, setImpactRead] = useState(0);
   return (
@@ -188,13 +188,13 @@ function RemoveMethod({ pay, instrumentId, onRemoved }: { pay: PersonalPayApi; i
           {approval === undefined ? (
             <StepUpInline
               request={() => changeStepUp(instrumentId, 'remove', '')}
-              words={stepUpWords(t, 'stepUpSendRemove')}
+              words={stepUpWords(t)}
               disabled={impact === null}
               onApproved={(id) => setApproval(id)}
             />
           ) : (
             <p className="lt-hint" role="status" data-testid="method-remove-confirmed">
-              {approval ? t('stepUpDone') : t('stepUpNone')}
+              {t('stepUpDone')}
             </p>
           )}
         </div>
@@ -203,7 +203,7 @@ function RemoveMethod({ pay, instrumentId, onRemoved }: { pay: PersonalPayApi; i
       notReadyReason={t('stepUpFirst')}
       perform={async () => {
         const pausing = (impact?.ads ?? []).filter((ad) => ad.pauses).map((ad) => ad.offerId);
-        const result = await pay.removeInstrument(instrumentId, approval ?? undefined, pausing);
+        const result = await pay.removeInstrument(instrumentId, approval, pausing);
         if (!result.ok) {
           setApproval(undefined);
           if (result.code === 'p2p.method_in_use') {
@@ -266,14 +266,13 @@ function RemovalImpact({ impact }: { impact: Impact }) {
   );
 }
 
-function stepUpWords(t: MethodsT, send: 'stepUpSendSave' | 'stepUpSendRemove') {
+function stepUpWords(t: MethodsT) {
   return {
     why: t('stepUpWhy'),
     code: t('stepUpCode'),
     codeHint: t('stepUpCodeHint'),
     codeShort: t('stepUpCodeShort'),
     noFactor: t('stepUpNoFactor'),
-    sendWithout: t(send),
   };
 }
 
@@ -492,7 +491,7 @@ function AddMethod({
     if (reviewToken.current === token) setDigest(named);
   }
 
-  async function save(stepUpApprovalId?: string) {
+  async function save(stepUpApprovalId: string) {
     if (!method || busy) return;
     setBusy(true);
     try {
@@ -503,7 +502,7 @@ function AddMethod({
         fiatCurrency,
         label: label.trim(),
         details: values(method),
-        ...(stepUpApprovalId ? { stepUpApprovalId } : {}),
+        stepUpApprovalId,
       });
       setReviewing(false);
       if (result.ok) {
@@ -646,9 +645,9 @@ function AddMethod({
             {digest === null ? null : (
               <StepUpInline
                 request={() => changeStepUp(instrumentId.current, 'create', digest)}
-                words={stepUpWords(t, 'stepUpSendSave')}
+                words={stepUpWords(t)}
                 disabled={busy}
-                onApproved={(id) => void save(id ?? undefined)}
+                onApproved={(id) => void save(id)}
               />
             )}
             {busy ? (

@@ -1522,7 +1522,7 @@ fn refuses_with_no_approval_or_an_approval_bound_to_other_terms_and_writes_nothi
 
 #[test]
 fn refuses_each_bad_term_with_bank_loan_params_invalid_before_consuming_an_approval() {
-    let cases: [(&str, (&str, Json)); 11] = [
+    let cases: [(&str, (&str, Json)); 12] = [
         ("LTV out of order", ("marginCallLtvBps", Json::int(4_000))),
         (
             "target at or above margin call",
@@ -1543,6 +1543,10 @@ fn refuses_each_bad_term_with_bank_loan_params_invalid_before_consuming_an_appro
         ),
         ("zero tranche", ("maxTrancheBps", Json::int(0))),
         ("negative grace", ("graceSeconds", Json::int(-1))),
+        (
+            "grace past int4",
+            ("graceSeconds", Json::int(i64::from(i32::MAX) + 1)),
+        ),
     ];
     let Some(k) = Kit::new() else { return };
     for (label, (key, value)) in cases {

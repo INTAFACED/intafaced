@@ -1,4 +1,3 @@
-// volt-room: /wallet/claim-links
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { ClaimLinksPanel } from './ClaimLinksPanel';
 import { useWalletFrame } from './wallet-frame';

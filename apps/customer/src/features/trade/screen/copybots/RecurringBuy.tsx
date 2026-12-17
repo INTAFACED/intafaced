@@ -12,6 +12,8 @@ import { draftId, preparedAnswerSchema, walletTypedData, type VenueUp } from '..
 import type { ApiResult } from '../../../../shared/api';
 import { displayAmount } from '../../../../shared/money';
 import { useResource } from '../../../../shared/resource';
+import { usePreferences } from '../../../../shared/preferences';
+import { stamp } from '../../../../shared/time';
 import { createRoomApi, type RoomApi } from './api';
 import { roomCopy } from './copy';
 import { failed, type Failure, newRequestKey } from './guard';
@@ -33,6 +35,7 @@ const STATUS_WORD: Record<RecurringRule['status'], string> = {
   signing: 'Waiting for your wallet',
   active: 'Active',
   suspended_insufficient_funds: 'Suspended: not enough funds',
+  paused: 'Paused',
   completed: 'Finished: most to invest reached',
   terminated: 'Ended',
 };
@@ -40,6 +43,7 @@ const STATUS_MARK: Record<RecurringRule['status'], MoneyStatus> = {
   signing: 'pending',
   active: 'done',
   suspended_insufficient_funds: 'pending',
+  paused: 'pending',
   completed: 'unknown',
   terminated: 'unknown',
 };
@@ -99,10 +103,14 @@ function useWalletSteps(api: RoomApi, onSigning: (signing: boolean) => void) {
   return { owner, connected, sign, permit };
 }
 
+type RecurringView = 'create' | 'mine' | { manage: string };
+
 export function RecurringBuyButton({ asset }: { asset: string }) {
   const { t } = roomCopy.useCopy();
   const { session } = useSession();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<RecurringView | null>(() =>
+    new URLSearchParams(window.location.search).get('open') === 'repeat-buy' ? 'create' : null,
+  );
   const venueMode = useVenueMode();
   if (!session) return null;
   const venueUp = venueMode.mode === 'on' && venueMode.status.available ? venueMode.status : null;
@@ -110,17 +118,28 @@ export function RecurringBuyButton({ asset }: { asset: string }) {
   const description = t(
     'Buy a basket of coins on a schedule, on your own venue account. Each time, each coin is bought as one order there.',
   );
-  const dialog = !open ? null : venueUp ? (
-    <RecurringEditor asset={asset} status={venueUp} title={title} description={description} onClose={() => setOpen(false)} />
-  ) : (
-    <KitDialog title={title} description={description} onClose={() => setOpen(false)}>
+  const close = () => setOpen(null);
+  const manage = (ruleId: string) => setOpen({ manage: ruleId });
+  const dialog = !open ? null : !venueUp ? (
+    <KitDialog title={title} description={description} onClose={close}>
       <RefusalNote failure={failed('trade.recurring_unavailable')} />
     </KitDialog>
+  ) : open === 'create' ? (
+    <RecurringEditor asset={asset} status={venueUp} title={title} description={description} onClose={close} onManage={manage} />
+  ) : open === 'mine' ? (
+    <KitDialog title={t('My recurring buys')} description={description} onClose={close}>
+      <RecurringList onManage={manage} />
+    </KitDialog>
+  ) : (
+    <RecurringManage ruleId={open.manage} onClose={() => setOpen('mine')} />
   );
   return (
     <>
-      <Button tone="secondary" block onClick={() => setOpen(true)}>
+      <Button tone="secondary" block onClick={() => setOpen('create')}>
         {t('Recurring buy')}
+      </Button>
+      <Button tone="secondary" block onClick={() => setOpen('mine')}>
+        {t('My recurring buys')}
       </Button>
       {venueMode.mode === 'on' ? <VenueFrame mode={venueMode}>{dialog}</VenueFrame> : dialog}
     </>
@@ -168,12 +187,14 @@ function RecurringEditor({
   title,
   description,
   onClose,
+  onManage,
 }: {
   asset: string;
   status: VenueUp;
   title: string;
   description: string;
   onClose: () => void;
+  onManage?: (ruleId: string) => void;
 }) {
   const { t } = roomCopy.useCopy();
   const api = useRoomApi();
@@ -207,6 +228,7 @@ function RecurringEditor({
   const [detail, setDetail] = useState<string | null>(null);
   const [saved, setSaved] = useState<RecurringRule | null>(null);
   const set = (i: number, patch: Partial<Row>) => setRows((all) => all.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const { timeZone } = usePreferences();
 
   if (saved) {
     return frame(
@@ -219,6 +241,12 @@ function RecurringEditor({
                 asset: saved.quoteAsset,
               })}
         </p>
+        {saved.nextRunAt ? <p>{t('Next buy: {when}', { when: stamp(saved.nextRunAt, timeZone) })}</p> : null}
+        {onManage ? (
+          <Button tone="primary" onClick={() => onManage(saved.ruleId)}>
+            {t('Manage it: pause, change or end')}
+          </Button>
+        ) : null}
         <LinkButton href={DCA_HREF}>{t('Open my recurring buys')}</LinkButton>
       </div>,
     );
@@ -407,8 +435,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function RecurringList() {
+function RecurringList({ onManage }: { onManage?: (ruleId: string) => void } = {}) {
   const { t } = roomCopy.useCopy();
+  const { timeZone } = usePreferences();
   const api = useRoomApi();
   const list = useResource((signal) => api.recurringList(signal), 'recurring-list');
   const [open, setOpen] = useState<string | null>(null);
@@ -429,6 +458,7 @@ function RecurringList() {
               <th scope="col" data-align="end">
                 {t('Amount each time')}
               </th>
+              <th scope="col">{t('Next buy')}</th>
               <th scope="col">{t('Action')}</th>
             </tr>
           </thead>
@@ -442,8 +472,9 @@ function RecurringList() {
                 <td data-align="end">
                   {displayAmount(rule.amount)} {rule.quoteAsset}
                 </td>
+                <td>{nextBuyText(rule, timeZone, t)}</td>
                 <td>
-                  <Button tone="secondary" onClick={() => setOpen(rule.ruleId)}>
+                  <Button tone="secondary" onClick={() => (onManage ? onManage(rule.ruleId) : setOpen(rule.ruleId))}>
                     {t('Manage')}
                   </Button>
                 </td>
@@ -465,6 +496,14 @@ function RecurringList() {
   );
 }
 
+function nextBuyText(rule: RecurringRule, timeZone: ReturnType<typeof usePreferences>['timeZone'], t: (typeof roomCopy)['t']) {
+  if (rule.status === 'paused') return t('None while paused');
+  if (rule.status === 'signing') return t('Once your wallet signs');
+  return rule.nextRunAt && (rule.status === 'active' || rule.status === 'suspended_insufficient_funds')
+    ? stamp(rule.nextRunAt, timeZone)
+    : t('None');
+}
+
 const basketLine = (rule: RecurringRule) => rule.basket.map((b) => `${b.baseAsset} ${displayAmount(b.weightPct)}%`).join(', ');
 
 function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => void }) {
@@ -480,6 +519,7 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
   const [note, setNote] = useState<string | null>(null);
   const [signing, setSigning] = useState(false);
   const { owner, connected, permit } = useWalletSteps(api, setSigning);
+  const { timeZone } = usePreferences();
   const ended = shown ? shown.status === 'terminated' || shown.status === 'completed' : true;
   const isRevoke = shown?.next?.step === 'revoke_agent';
   const isRenew = !isRevoke && shown?.venue.needsRenewal === true;
@@ -514,6 +554,8 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
             rows={[
               { label: t('State'), value: t(STATUS_WORD[shown.status] as 'Active') },
               { label: t('How often'), value: t(FREQUENCIES.find((f) => f.value === shown.frequency)!.label) },
+              { label: t('Next buy'), value: nextBuyText(shown, timeZone, t) },
+              { label: t('Pays from'), value: t('USDC on your venue account') },
               {
                 label: t('Most to invest'),
                 value: shown.maxInvestment === null ? t('Not set') : `${displayAmount(shown.maxInvestment)} ${shown.quoteAsset}`,
@@ -567,6 +609,38 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
           >
             {t('Save')}
           </Button>
+          {shown.status === 'paused' ? (
+            <Button
+              tone="secondary"
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () => api.recurringResume(ruleId),
+                  (r) =>
+                    r.nextRunAt
+                      ? t('Resumed. The next buy is {when}; a date missed while paused is not bought late.', {
+                          when: stamp(r.nextRunAt, timeZone),
+                        })
+                      : t('Resumed.'),
+                )
+              }
+            >
+              {t('Resume')}
+            </Button>
+          ) : shown.status === 'active' || shown.status === 'suspended_insufficient_funds' ? (
+            <Button
+              tone="secondary"
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () => api.recurringPause(ruleId),
+                  () => t('Paused. Nothing is bought until you resume it.'),
+                )
+              }
+            >
+              {t('Pause')}
+            </Button>
+          ) : null}
           <Slots rule={shown} />
           {shown.conversions.length > 0 ? (
             <KeyValue

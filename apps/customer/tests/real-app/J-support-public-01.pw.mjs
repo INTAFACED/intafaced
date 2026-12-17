@@ -47,29 +47,34 @@ async function settled(main) {
   return reads.at(-1);
 }
 
-/** The contact card says "not set" for each detail the owner has not published, and no mailto link is drawn for a blank address. */
+/** The contact card offers a request to a person, shows each detail the owner has published, and draws no address or mailto
+ *  link for a blank one. */
 async function expectContactCard(page) {
   const owner = await contactChannels();
   const card = page.locator('aside[data-testid="contact-card"]');
   await expect(card).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Talk to a person', exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: /^Send a request/ })).toBeVisible();
   if (owner.email === null && !process.env.VITE_SUPPORT_EMAIL) {
-    await expect(card.getByTestId('support-email-unset')).toContainText('Support email is not set.');
+    await expect(card.getByTestId('support-email'), 'a blank email draws no email row, project-state decision PR #4840').toHaveCount(0);
     await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+    await expect(card).not.toHaveText(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
   } else {
     await expect(card.locator('a[href^="mailto:"]')).toHaveCount(1);
   }
-  if (owner.phone === null) await expect(card.getByTestId('support-phone-unset')).toHaveText('Support phone is not set.');
+  if (owner.phone === null) await expect(card.getByTestId('support-phone')).toHaveCount(0);
   else await expect(card.getByTestId('support-phone')).toContainText(owner.phone);
 }
 
-test(`${J} #1 /help is one front door: search, categories, the request button and a contact card that says "not set"`, async ({
+test(`${J} #1 /help is one front door: search, "Ask a person" under it, categories and a contact card; with no email or phone set, "not set" is one tap away and no address or mail link appears anywhere`, async ({
   browser,
 }) => {
-  // The owner's contact details are cleared for this step, so "not set" is what the card must say, then put back.
-  if (process.env.VITE_SUPPORT_EMAIL) throw new Error('this build carries VITE_SUPPORT_EMAIL, so the "not set" state cannot be shown');
+  // The owner's contact details are cleared for this step, so the unset state is what the page must show, then put back.
+  if (process.env.VITE_SUPPORT_EMAIL) throw new Error('this build carries VITE_SUPPORT_EMAIL, so the unset state cannot be shown');
   const found = await contactChannels();
-  const hadDetails = found.email !== null || found.phone !== null || found.chatHours !== null;
-  if (hadDetails) await setContact({ email: null, phone: null, chatHours: null }, `TEST ${J} #1 clear the contact details`);
+  const hadDetails = found.email !== null || found.phone !== null || found.chatHours !== null || found.replyTime !== null;
+  if (hadDetails)
+    await setContact({ email: null, phone: null, chatHours: null, replyTime: null }, `TEST ${J} #1 clear the contact details`);
   try {
     const page = await visitor(browser);
     await page.goto('/help');
@@ -77,22 +82,43 @@ test(`${J} #1 /help is one front door: search, categories, the request button an
     await expect(main.getByRole('heading', { level: 1, name: 'How can we help?' })).toBeVisible();
     await expect(main.getByLabel('Search answers')).toBeVisible();
     await expect(main.getByRole('navigation', { name: 'Browse by topic' })).toBeVisible();
-    await expect(main.getByRole('button', { name: 'Send a request' })).toBeVisible();
+    // "Ask a person" sits right under the search; with no reply time set it says how a person answers, and no time.
+    const ask = main.getByTestId('help-ask');
+    await expect(ask).toContainText('Ask a person');
+    await expect(ask).toContainText('A person answers here and by email');
+    await expect(main.getByTestId('support-reply-time')).toHaveCount(0);
+    await expect(main.getByRole('button', { name: /^Send a request/ })).toBeVisible();
+    // Neither detail is set: no address anywhere and no mail link.
     const card = page.locator('aside[data-testid="contact-card"]');
-    await expect(card.getByTestId('support-email-unset')).toContainText('Support email is not set.');
-    await expect(card.getByTestId('support-phone-unset')).toHaveText('Support phone is not set.');
-    // No address anywhere: no mail link, and no address text on the page, the old one included.
-    await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+    await expect(card).toBeVisible();
+    await expectContactCard(page);
+    await expect(page.locator('a[href^="mailto:"], a[href^="tel:"]')).toHaveCount(0);
     const text = `${await main.innerText()}\n${await card.innerText()}`;
     expect(text).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
     if (found.email) expect(text).not.toContain(found.email);
-    // Signed out, the request button asks for a sign-in in place; no mail draft stands in for the form.
-    await main.getByRole('button', { name: 'Send a request' }).click();
+    // Signed out, asking a person asks for a sign-in in place; no mail draft stands in for the form.
+    await ask.click();
     await expect(main.getByTestId('request-sign-in')).toBeVisible();
+    // One tap from Help, the official channels say each detail is not set, still with no address or mail link.
+    await main.getByTestId('help-official').getByRole('link', { name: 'Official channels and scam guides', exact: true }).click();
+    await expect(page).toHaveURL(/\/help\/official-channels$/);
+    const support = page.getByTestId('official-support');
+    await expect(
+      support.getByTestId('support-email-unset'),
+      '"not set" moved one tap from Help and stays proven, project-state decision PR #4840',
+    ).toHaveText('Support email is not set.');
+    await expect(support.getByTestId('support-phone-unset')).toHaveText('Support phone is not set.');
+    await expect(page.locator('a[href^="mailto:"], a[href^="tel:"]')).toHaveCount(0);
+    const there = await support.innerText();
+    expect(there).not.toMatch(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/);
+    if (found.email) expect(there).not.toContain(found.email);
     await page.context().close();
   } finally {
     if (hadDetails)
-      await setContact({ email: found.email, phone: found.phone, chatHours: found.chatHours }, `TEST ${J} #1 put the contact details back`);
+      await setContact(
+        { email: found.email, phone: found.phone, chatHours: found.chatHours, replyTime: found.replyTime },
+        `TEST ${J} #1 put the contact details back`,
+      );
   }
 });
 
@@ -164,24 +190,22 @@ test(`${J} #3 browses a category and then a section: only that section's publish
     await expect(page).toHaveURL(new RegExp(`/help/category/${category.id}$`));
     const main = page.locator('main');
     await expect(main.getByRole('heading', { level: 1, name: category.name })).toBeVisible();
-    const rows = main.getByTestId('help__row');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: filled.name })).toContainText('Published answers: 1');
-    await expect(rows.filter({ hasText: empty.name })).toContainText('Published answers: 0');
+    await expect(main.getByRole('heading', { level: 1, name: category.name })).toContainText('Published answers: 1');
+    const shelf = (name) => main.getByRole('heading', { level: 2 }).filter({ hasText: name });
+    await expect(shelf(filled.name).locator('span')).toHaveText('1');
+    await expect(shelf(empty.name).locator('span')).toHaveText('0');
+    await expect(main.getByTestId('help__row')).toHaveCount(1);
 
-    await rows
-      .filter({ hasText: filled.name })
-      .getByRole('link', { name: /Open section/ })
-      .click();
+    await shelf(filled.name).getByRole('link', { name: filled.name }).click();
     await expect(page).toHaveURL(new RegExp(`/help/section/${filled.id}$`));
     await expect(main.getByRole('heading', { level: 1, name: filled.name })).toBeVisible();
     await expect(main.getByRole('link', { name: category.name })).toBeVisible();
     await expect(main.getByTestId('help__row')).toHaveCount(1);
-    await expect(main.getByTestId('help__row').locator('h2')).toHaveText(shown.title);
+    await expect(main.getByTestId('help__title')).toHaveText(shown.title);
     await expect(main.getByText('An answer taken down')).toHaveCount(0);
 
     // The answer reads as text: the tag in the body is characters on the page and never runs.
-    await main.getByRole('link', { name: `Read answer: ${shown.title}` }).click();
+    await main.getByTestId('help__row').filter({ hasText: shown.title }).click();
     await expect(main.getByRole('heading', { level: 1, name: shown.title })).toBeVisible();
     await expect(main.getByTestId('help__body')).toContainText('<script>window.__j01 = 1</script>');
     expect(await page.evaluate(() => window.__j01)).toBeUndefined();
@@ -238,15 +262,16 @@ test(`${J} #4 a search lists the labelled answer first, and the typed words surv
     await page.goto('/help');
     const main = page.locator('main');
     await main.getByRole('textbox', { name: 'Search answers' }).fill(word);
-    await main.getByRole('button', { name: 'Search', exact: true }).click();
-    const titles = main.getByTestId('help__row').locator('h2');
+    await page.keyboard.press('Enter');
+    const titles = main.getByTestId('help__title');
     await expect(titles).toHaveText([labelled.title, mentions.title]);
 
     // Signed out, the request button asks for a sign-in in place; that sign-in brings the words to the support desk.
     await main.getByRole('button', { name: 'Send a request' }).click();
     const prompt = main.getByTestId('request-sign-in');
-    await expect(prompt.getByRole('link')).toHaveAttribute('href', `/login?redirect=${encodeURIComponent(`/support?q=${word}`)}`);
-    await prompt.getByRole('link').click();
+    const signIn = prompt.getByRole('link', { name: 'Sign in', exact: true });
+    await expect(signIn).toHaveAttribute('href', `/login?redirect=${encodeURIComponent(`/support?q=${word}`)}`);
+    await signIn.click();
     await usePassword(page);
     await page.fill('input[name=identifier]', who.email);
     await page.fill('input[name=password]', who.password);
@@ -392,7 +417,7 @@ test(`${J} #7 a staff-only answer reads as an address that never existed, and is
       const seen = [];
       for (const id of [answer.id, `j01-${RUN}-never-existed`]) {
         await page.goto(`/helpdetail?id=${id}`);
-        await expect(main.getByRole('heading', { level: 1, name: 'No answer found' })).toBeVisible();
+        await expect(main.getByRole('heading', { level: 1, name: 'This link no longer works' })).toBeVisible();
         // Signed in, the read runs again once the session's token is fresh: compare the page only once it holds still.
         const text = await settled(main);
         seen.push(text.replaceAll(id, '<id>'), await main.getByTestId('help-sign-in').count());
@@ -406,13 +431,14 @@ test(`${J} #7 a staff-only answer reads as an address that never existed, and is
       await expect(main.getByText(word)).toHaveCount(0);
       // The section that holds it lists the public answer beside it and not the staff one.
       await page.goto(`/help/section/j01-${RUN}-st1`);
-      await expect(main.getByTestId('help__row').locator('h2')).toHaveText([made.sibling.title]);
+      await expect(main.getByTestId('help__title')).toHaveText([made.sibling.title]);
       await expect(main.getByText(word)).toHaveCount(0);
       await page.goto('/help');
       await main.getByRole('textbox', { name: 'Search answers' }).fill(word);
-      await main.getByRole('button', { name: 'Search', exact: true }).click();
+      await page.keyboard.press('Enter');
       await expect(main.getByText('No matches')).toBeVisible();
-      await expect(main.getByTestId('help__row')).toHaveCount(0);
+      await expect(main.getByTestId('help-matches')).toHaveCount(0);
+      await expect(main.getByText(word)).toHaveCount(0);
     }
   } finally {
     await page?.context().close();
@@ -467,7 +493,7 @@ test(`${J} #8 a "No" vote with a comment sent as a request: one confirmation, on
     await card.getByLabel('Send this as a support request').check();
     await card.getByRole('button', { name: 'Send', exact: true }).dblclick();
     const done = card.getByTestId('help-feedback-done');
-    await expect(done).toHaveText(/your support request is open/);
+    await expect(done).toHaveText(/your support request is open/i);
     await expect(done).toHaveCount(1);
     // One request, whatever the double click sent: once nothing is in flight, the person's own list holds exactly one,
     // and it is the one linked.
@@ -495,7 +521,7 @@ test(`${J} #8 a "No" vote with a comment sent as a request: one confirmation, on
     for (const answer of rest.slice(0, 4)) {
       await page.goto(`/helpdetail?id=${answer.id}`);
       await card.getByRole('button', { name: 'Yes', exact: true }).click();
-      await expect(card.getByTestId('help-feedback-done')).toHaveText('Thank you. Your vote is kept.');
+      await expect(card.getByTestId('help-feedback-done')).toContainText('Thank you. Your vote is kept.');
     }
     const over = rest[4];
     await page.goto(`/helpdetail?id=${over.id}`);

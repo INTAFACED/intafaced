@@ -15,11 +15,14 @@ import {
   supportAttachmentDownloadSchema,
   supportAttachmentIdInputSchema,
   supportAttachmentLimitsSchema,
+  supportAttachmentNameSchema,
   supportAttachmentSchema,
   supportAttachmentTypesDistinct,
 } from './support-attachments.js';
 import { supportCategoriesSchema } from './support-categories.js';
 import { supportRequestFormsSchema } from './support-forms.js';
+import { supportLinkedFactsSchema, SUPPORT_LINKED_KINDS } from './support-read-grants.js';
+import { supportRequestTeamSchema } from './support-macros.js';
 import { supportExpectedSequenceSchema } from './support-workspace.js';
 
 const STATUS = {
@@ -368,9 +371,23 @@ export const SUPPORT_ATTACH = defineProcedure({
     'support.client_request_id_required',
     'support.not_found',
   ),
-  input: z.object({ ticketId, clientRequestId, contentType: z.string().min(1).max(200), bodyBase64: z.string() }),
+  input: z.object({
+    ticketId,
+    clientRequestId,
+    contentType: z.string().min(1).max(200),
+    bodyBase64: z.string(),
+    name: supportAttachmentNameSchema.optional(),
+  }),
   output: supportAttachmentSchema,
   samples: [
+    {
+      verdict: 'accept',
+      input: { ticketId: TICKET, clientRequestId: 'attach:2', contentType: 'image/png', bodyBase64: 'iVBORw0K', name: 'screenshot.png' },
+    },
+    {
+      verdict: 'refuse',
+      input: { ticketId: TICKET, clientRequestId: 'attach:2', contentType: 'image/png', bodyBase64: 'iVBORw0K', name: '../etc/passwd' },
+    },
     { verdict: 'accept', input: { ticketId: TICKET, clientRequestId: 'attach:1', contentType: 'image/png', bodyBase64: 'iVBORw0K' } },
     { verdict: 'refuse', input: { ticketId: TICKET, clientRequestId: 'attach:1', contentType: '', bodyBase64: 'iVBORw0K' } },
   ],
@@ -468,6 +485,36 @@ export const SUPPORT_KB_RELATED = defineProcedure({
   ],
 });
 
+export const SUPPORT_KB_POPULAR = defineProcedure({
+  ...base,
+  name: 'support.kbPopular',
+  kind: 'query',
+  path: 'kbPopular',
+  access: PUBLIC,
+  refusals: refuse(),
+  input: z.object({ limit: z.number().int().positive().max(500) }),
+  output: z.array(supportKbArticleSchema),
+  samples: [
+    { verdict: 'accept', input: { limit: 6 } },
+    { verdict: 'refuse', input: { limit: 0 } },
+  ],
+});
+
+export const SUPPORT_KB_SEARCH_CLICK = defineProcedure({
+  ...base,
+  name: 'support.kbSearchClick',
+  kind: 'mutation',
+  path: 'kbSearchClick',
+  access: PUBLIC,
+  refusals: refuse('support.client_request_id_required', 'support.search_query_too_long'),
+  input: z.object({ articleId: z.string().min(1).max(200), query: z.string().min(1).max(200), clientRequestId }),
+  output: z.object({ recorded: z.boolean() }),
+  samples: [
+    { verdict: 'accept', input: { articleId: 'kb-account-access', query: 'password', clientRequestId: 'click:1' } },
+    { verdict: 'refuse', input: { articleId: 'kb-account-access', query: '', clientRequestId: 'click:1' } },
+  ],
+});
+
 export const SUPPORT_MY_TICKET_PROPERTIES = defineProcedure({
   ...base,
   name: 'support.myTicketProperties',
@@ -477,6 +524,42 @@ export const SUPPORT_MY_TICKET_PROPERTIES = defineProcedure({
   refusals: refuse('support.not_found'),
   input: z.object({ ticketId }),
   output: supportMyTicketPropertiesSchema,
+  samples: TICKET_INPUT_SAMPLES,
+});
+
+const supportMyLinkedRecordSchema = z
+  .object({
+    kind: z.enum(SUPPORT_LINKED_KINDS),
+    recordId: z.string().min(3).max(200),
+    linkedAt: z.string().datetime(),
+    facts: supportLinkedFactsSchema.nullable(),
+  })
+  .strict();
+export type SupportMyLinkedRecord = z.infer<typeof supportMyLinkedRecordSchema>;
+
+/** External: The customer's own orders, deposits and withdrawals the team linked to this request, with what their venue account says of each now. `facts` is null while that could not be read. */
+export const SUPPORT_MY_LINKED_RECORDS = defineProcedure({
+  ...base,
+  name: 'support.myLinkedRecords',
+  kind: 'query',
+  path: 'myLinkedRecords',
+  access: READ,
+  refusals: refuse('support.not_found'),
+  input: z.object({ ticketId }),
+  output: z.array(supportMyLinkedRecordSchema),
+  samples: TICKET_INPUT_SAMPLES,
+});
+
+/** External: The public names of the support people who worked on this request, as each set their own. Someone who set none is left out. */
+export const SUPPORT_REQUEST_TEAM = defineProcedure({
+  ...base,
+  name: 'support.requestTeam',
+  kind: 'query',
+  path: 'requestTeam',
+  access: READ,
+  refusals: refuse('support.not_found'),
+  input: z.object({ ticketId }),
+  output: supportRequestTeamSchema,
   samples: TICKET_INPUT_SAMPLES,
 });
 
@@ -513,6 +596,10 @@ export const SUPPORT_CUSTOMER_PROCEDURES = [
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
+  SUPPORT_MY_LINKED_RECORDS,
+  SUPPORT_REQUEST_TEAM,
   SUPPORT_REQUEST_FORMS,
 ] as const;

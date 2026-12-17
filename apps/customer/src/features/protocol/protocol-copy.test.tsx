@@ -1,19 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  const api = { query: () => new Promise(() => undefined), canWrite: () => true };
-  return { ...real, useApi: () => api as never };
-});
+import { describe, expect, it } from 'vitest';
+import { TestSessionProvider } from '../session';
 import { blockersFor, chainReasonWords, plainReason, type ProtocolSnapshot } from './blockers';
 import { protocolCopy } from './copy';
-import { Answer, NoAnswerNote, ParkedProtocolRoom } from './ParkedProtocolRoom';
+import { Answer, ParkedProtocolRoom } from './ParkedProtocolRoom';
 import type { ApiResult } from '../../shared/api';
+
+const api = { query: () => new Promise(() => undefined), canWrite: () => true };
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const t = protocolCopy.forLocale('en').t;
@@ -60,18 +53,12 @@ describe('Protocol rooms speak plainly', () => {
     expect(render(failed({ reason: 'not_mounted', status: 404 }))).not.toMatch(/Try again|Retry/);
   });
 
-  it('keeps Try again inside the retry window and drops it once the service has stayed silent', () => {
-    const open = renderToStaticMarkup(<NoAnswerNote service="Protocol" closed={false} reload={() => undefined} t={t} />);
-    expect(open).toContain('The Protocol service didn’t answer.');
-    expect(open).toMatch(/Try again/);
-    const closed = renderToStaticMarkup(<NoAnswerNote service="Protocol" closed reload={() => undefined} t={t} />);
-    expect(closed).toContain('The Protocol service isn’t running here.');
-    expect(closed).not.toMatch(/Try again|Retry/);
-    expect(closed).not.toMatch(/edge\.|upstream|502/);
-  });
-
   it('says "Not INTACHAIN, not audited" once in the banner and does not repeat it above the page', () => {
-    const html = renderToStaticMarkup(<ParkedProtocolRoom slug="chain" />);
+    const html = renderToStaticMarkup(
+      <TestSessionProvider value={{ api }}>
+        <ParkedProtocolRoom slug="chain" />
+      </TestSessionProvider>,
+    );
     const eyebrow = /<p[^>]*class="[^"]*eyebrow[^"]*"[^>]*>(.*?)<\/p>/i.exec(html)?.[1] ?? '';
     expect(eyebrow).toContain(`<span>${t('bannerLine')}</span>`);
     expect(eyebrow).toContain(`<span class="badge protocol-pill">${t('bannerPill')}</span>`);

@@ -46,10 +46,25 @@ export const NUMBERS = {
     dist: 'apps/customer/dist',
     fix: "cut what the Customer app's first open loads (index.html's scripts, preloads and styles, and their static imports): load it later or delete it",
   },
+  'CI time': {
+    run: 'project-state#4566',
+    measured: 'tooling/ci/ci-time.mjs',
+    fix: "find which gate or tooling test grew (the Doctrine gates step's per-gate times, or a Tooling tests shard's per-file times, in its log): make it faster; splitting it across more jobs moves no time off this sum",
+  },
+  'phone desk cold frame': {
+    run: 'project-state#4570',
+    measured: 'tooling/ci/phone-cold.mjs',
+    fix: "find what the desk's first open at phone size now waits on (the bench's largest responses and each open above): load it after the live price, or cut it",
+  },
   'Rust p99': {
     run: 'project-state#4572',
     measured: 'tooling/ci/rust-p99.mjs',
     fix: "find what made svc-dex's calls slower (each round's per-call lines above): the order journal's in-place sync first",
+  },
+  'F2 survivors': {
+    run: 'project-state#4531',
+    measured: 'tooling/ci/f2-survivors.mjs',
+    fix: "make the step's test catch its plant again: the plant's diff shows the fault, and the test must fail on it",
   },
   'markdown lines': {
     run: 'project-state#4691',
@@ -146,6 +161,8 @@ const shown = (path) => {
 
 function main(argv) {
   const at = argv.indexOf('--ceilings');
+  const baseAt = argv.indexOf('--base');
+  const baseRef = baseAt >= 0 ? argv[baseAt + 1] : null;
   const ref = argv.includes('--ref') ? argv[argv.indexOf('--ref') + 1] : 'HEAD';
   const built = argv.includes('--built');
   const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n, { ref, built })]));
@@ -178,12 +195,13 @@ function main(argv) {
       }
   }
   const over = Object.entries(ceilings.numbers).some(([k, c]) => counts[k] > c.max);
-  const restored = at >= 0 && over ? autoRevertOf(process.env, git(['rev-parse', 'HEAD^1']).stdout.trim(), (a) => git(a).stdout) : null;
+  const baseCommit = (at >= 0 || baseRef) && over ? (baseRef ?? git(['rev-parse', 'HEAD^1']).stdout.trim()) : null;
+  const restored = at >= 0 && over ? autoRevertOf(process.env, baseCommit, (a) => git(a).stdout) : null;
   if (restored)
     console.log(`main-bisect's automatic revert of ${restored.slice(0, 10)}: it restores ${restored.slice(0, 10)}^, so no count holds it`);
-  const base = !(at >= 0 && over)
+  const base = !baseCommit
     ? null
-    : Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, restored ? Infinity : count(n, { ref: 'HEAD^1' })]));
+    : Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, restored ? Infinity : count(n, { ref: baseCommit })]));
   found.push(...judge(counts, ceilings, at >= 0 && ownText !== null ? (own ?? { numbers: null }) : null, base));
   for (const f of found) console.log(`::error title=Ceilings::${f}`);
   if (found.length) process.exitCode = 1;

@@ -122,6 +122,7 @@ export function reachedViews(dir) {
               before: file('before'),
               after: file('after'),
               error: typeof v.error === 'string' ? v.error.slice(0, 200) : null,
+              drawn: Array.isArray(v.drawn?.headings) ? v.drawn : null,
             });
           }
       }
@@ -137,6 +138,8 @@ export function pickViews(views, maxViews = MAX_VIEWS) {
     .sort((a, b) => (b.changed ?? 0) - (a.changed ?? 0) || order(a) - order(b) || a.route.localeCompare(b.route))
     .slice(0, Math.max(0, maxViews));
 }
+
+// External: parallel HTML drawing comparison retired by project-state decision PR #4911; CI uses lookImages + deterministic look-gate checks.
 
 export function lookImages(dir, { head, base, maxImages, maxBytes }) {
   const views = reachedViews(dir);
@@ -203,7 +206,7 @@ export function lookImages(dir, { head, base, maxImages, maxBytes }) {
   }
   const note = [
     `LOOK PICTURES. CI's look gate shot every Customer room at the base and at the head of this pull request, dark, at phone 390 and computer 1440 px; ${rooms.length} room(s) differ: ${rooms.join(', ')}.`,
-    `Each view shown below is one screen-high band of the before and the after picture, the same rows of each, cut where they first differ; the views are shown most changed first, by how many rows of the page differ. Judge them under item 6 of the brief, against the kit (apps/customer/src/app/kit/, the /kit page) and the before picture.`,
+    `Each view shown below is one screen-high band of the before and the after picture, the same rows of each, cut where they first differ; the views are shown most changed first, by how many rows of the page differ. Judge them under item 6 of the brief, against the kit (@intafaced/ui/app, packages/ui/src/app/, the /kit page) and the before picture.`,
     shown.length ? `Shown: ${shown.join('; ')}.` : 'None of them could be shown.',
     notShown.length ? `Not shown: ${notShown.join('; ')}.` : '',
   ]
@@ -217,10 +220,11 @@ export function lookImages(dir, { head, base, maxImages, maxBytes }) {
 }
 
 const api = async (path, token, accept = 'application/vnd.github+json') => {
-  const res = await githubFetch(`https://api.github.com${path.startsWith('/') ? path : `/${path}`}`, {
-    headers: { Accept: accept, Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' },
-    signal: AbortSignal.timeout(120_000),
-  });
+  const res = await githubFetch(
+    path.startsWith('/') ? path : `/${path}`,
+    { headers: { Accept: accept, Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' } },
+    { timeoutMs: 120_000 },
+  );
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on ${path}: stopping, not retrying`);
   if (!res.ok) throw new Error(`HTTP ${res.status} on ${path}`);
   return res;

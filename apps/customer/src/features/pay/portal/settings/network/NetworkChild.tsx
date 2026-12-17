@@ -1,5 +1,3 @@
-// volt-room: /pay/network/:childId
-// volt-room: portal:network-child
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useResource, type Resource } from '../../../../../shared/resource';
 import type { PortalApi } from '../../api';

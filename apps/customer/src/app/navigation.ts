@@ -1,3 +1,4 @@
+import { betaRooms } from './beta-volt';
 import type { Door, Room } from './rooms/room';
 import { publicRooms } from './rooms/public';
 import { homeRooms } from './rooms/home';
@@ -101,19 +102,7 @@ export function roomPath(room: Room, locale: UiLocale = currentPreferences().lan
 export function doorLabel(door: Door, locale: UiLocale = currentPreferences().language): string {
   return navigationCopy.forLocale(locale).t(door);
 }
-const publicSearchable = new Set([
-  '/help',
-  '/help/official-channels',
-  '/status',
-  '/notice',
-  '/lab',
-  '/fees',
-  '/rulebook',
-  '/app',
-  '/partner',
-  '/developers',
-  '/developers/hosts',
-]);
+const publicSearchable = new Set(['/help', '/status', '/notice', '/lab', '/fees', '/rulebook', '/app', '/partner', '/developers']);
 export function searchRooms(query: string, mode: 'Personal' | 'Business', locale: UiLocale = currentPreferences().language): Room[] {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const whole = words.join(' ');
@@ -147,6 +136,7 @@ export function searchRooms(query: string, mode: 'Personal' | 'Business', locale
 }
 
 export const defaultDeskPair = 'BTC-USDT';
+export const spotMenuHref = betaRooms() ? '/trade/spot' : `/trade/spot/${defaultDeskPair}`;
 
 const MENU_SPOT_KEY = 'if.menuSpot';
 
@@ -169,8 +159,7 @@ export function deskPairLabel(path: string): string | null {
   const match = /^\/(?:trade\/spot|exchange)\/([^/]+)$/.exec(path);
   return match ? normalizePair(match[1]!).replace('-', '/') : null;
 }
-export function coinHref(asset: string, layoutMode: 'simple' | 'pro', symbol?: string | null, signedIn = true): string {
-  if (layoutMode === 'pro') return `/trade/spot/${normalizePair(symbol ?? `${asset}-USDT`)}`;
+export function coinHref(asset: string, signedIn = true): string {
   return signedIn ? `/coin/${encodeURIComponent(asset)}` : `/trade/buy?asset=${encodeURIComponent(asset)}`;
 }
 import { navigationCopy } from './navigation-copy';

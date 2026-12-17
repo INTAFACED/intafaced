@@ -1,23 +1,53 @@
+import { stepFocus } from '../../components/step-focus.js';
+import { Plane } from './collection.js';
 import { Icon, type IconName } from './icon.js';
+import { linkPress } from './link-press.js';
 
-export type QuickAction<Id extends string> = { id: Id; label: string; icon: IconName; onPress: () => void };
+export type QuickAction<Id extends string> = {
+  id: Id;
+  label: string;
+  accessibleName?: string;
+  icon: IconName;
+  href?: string;
+  tone?: 'default' | 'lime' | 'danger';
+  disabled?: boolean;
+  onPress: () => void;
+};
 
-/**
- * Up to four quick actions in one hairline-divided panel. `lime` names the one that is the screen's lime key;
- * on a laptop the bar's Trade key takes that place, so it goes grey there.
- */
-export function QuickActions<Id extends string>({ actions, lime }: { actions: readonly QuickAction<Id>[]; lime?: Id }) {
-  if (actions.length > 4) throw new RangeError('at most four quick actions');
+export function ActionBar<Id extends string>({
+  actions,
+  label = 'Quick actions',
+}: {
+  actions: readonly QuickAction<Id>[];
+  label?: string;
+}) {
+  if (!actions.length) return null;
   return (
-    <div className="app-panel app-actions" role="group" aria-label="Quick actions" data-count={actions.length}>
-      {actions.map((a) => (
-        <button key={a.id} type="button" className={a.id === lime ? 'app-act app-act--lime' : 'app-act'} onClick={a.onPress}>
-          <span className="app-act__disc">
+    <Plane
+      role="group"
+      data-layer="glass"
+      aria-label={label}
+      className="app-actionbar"
+      onKeyDown={(event) => stepFocus(event, 'button:enabled, a[href]', 'row')}
+    >
+      {actions.map((a, i) => {
+        const cls = a.tone === 'danger' ? 'app-act--danger' : a.tone === 'lime' || (!a.tone && i === 0) ? 'app-act--lime' : undefined;
+        const body = (
+          <>
             <Icon name={a.icon} />
-          </span>
-          {a.label}
-        </button>
-      ))}
-    </div>
+            <span>{a.label}</span>
+          </>
+        );
+        return a.href && !a.disabled ? (
+          <a key={a.id} className={cls} aria-label={a.accessibleName} href={a.href} onClick={linkPress(a.onPress)}>
+            {body}
+          </a>
+        ) : (
+          <button key={a.id} className={cls} type="button" disabled={a.disabled} aria-label={a.accessibleName} onClick={a.onPress}>
+            {body}
+          </button>
+        );
+      })}
+    </Plane>
   );
 }

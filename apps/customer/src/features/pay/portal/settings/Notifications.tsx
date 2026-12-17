@@ -1,7 +1,3 @@
-// volt-room: /pay/notifications
-// volt-room: /pay/settings/notifications
-// volt-room: portal:notifications
-// volt-room: portal:settings-notifications
 import { extensionCopy as c, portalCopy } from './copy';
 import { useUnsavedForm } from '../useUnsavedForm';
 import { useCallback, useRef, useState } from 'react';

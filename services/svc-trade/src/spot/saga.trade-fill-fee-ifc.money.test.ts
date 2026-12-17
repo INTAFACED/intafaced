@@ -113,7 +113,7 @@ function scenario(name: string, aliceIfc: string, invariant: MoneyDoorScenario['
       const realFetch = globalThis.fetch;
       globalThis.fetch = fetchImpl;
       try {
-        const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET), matching, IFC_SCHEDULE, {
+        const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET, undefined), matching, IFC_SCHEDULE, {
           affiliateAccrue,
         });
         await trade.settleFillEvent({
@@ -169,7 +169,7 @@ function hugeGrossScenario(name: string, invariant: MoneyDoorScenario['invariant
       const realFetch = globalThis.fetch;
       globalThis.fetch = fetchImpl;
       try {
-        const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET), matching, IFC_HUGE_SCHEDULE, {
+        const trade = tradeOver(database(), createLedgerClient('http://ledger.test', SECRET, undefined), matching, IFC_HUGE_SCHEDULE, {
           affiliateAccrue,
         });
         await trade.settleFillEvent({

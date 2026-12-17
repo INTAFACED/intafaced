@@ -648,7 +648,6 @@ function Transfers({ open, search }: { open: (spec: ActionSpec) => void; search:
                                   codeHint: depth.t('stepUpCodeHint'),
                                   codeShort: depth.t('stepUpCodeShort'),
                                   noFactor: depth.t('stepUpNoFactor'),
-                                  sendWithout: depth.t('stepUpSendWithout'),
                                 },
                               },
                             }

@@ -15,6 +15,15 @@ import { HubMarketResolver } from './resolver.js';
 import type { MarketDirectory } from './sources.js';
 import { TickerHub } from './ticker-hub.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const BTC = 'BTC-USDT';
 
 function snapshot(sequence: number, bids: Array<[string, string]> = [['100', '1']]): DepthSnapshot {
@@ -443,7 +452,7 @@ describe('the multiplexed door, over a real socket', () => {
       idle.send({ op: 'unsubscribe', channels: [{ ch: 'ticker' }] });
       await idle.until(() => idle.frames.filter((f) => f.op === 'ack').length >= 2);
 
-      mux.sweepIdle(Date.now() + 1_000);
+      mux.sweepIdle(TEST_NOW_MS + 1_000);
       await idle.until(() => idle.closed !== null);
       expect(idle.closed).toMatchObject({ code: 1008 });
       expect(idle.closed?.reason).toContain('mux_idle');

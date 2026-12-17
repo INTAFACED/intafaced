@@ -1,7 +1,7 @@
 const PLUMBING = /\/venue\/(http-user-venue|venue-read-callers)\.[jt]s:/;
 const OWN_CODE = /\/svc-trade\/(?:dist|src)\/(.+?\.[jt]s):(\d+):\d+/;
 
-export function readCaller(stack: string | undefined): string {
+function readCaller(stack: string | undefined): string {
   for (const line of (stack ?? '').split('\n').slice(1)) {
     if (PLUMBING.test(line)) continue;
     const m = OWN_CODE.exec(line);

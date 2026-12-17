@@ -18,7 +18,7 @@ const equitySchema = z.object({
 export function createEquitySource(options: {
   tradeUrl: string;
   internalSecret: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetchFn?: typeof globalThis.fetch;
 }): EquitySource {
   const trade = options.tradeUrl.replace(/\/$/, '');

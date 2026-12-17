@@ -6,22 +6,10 @@ import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import type { ChartOrderHost } from '../../../charts';
 import { DeskViewProvider } from './desk-view';
 import { ExitLines } from './ExitLines';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useConnectWallet: () => async () => ({ ok: true }),
-}));
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) }),
-}));
-vi.mock('./VenueProtect', async (original) => ({
-  ...(await original<typeof import('./VenueProtect')>()),
-  useSignPrepared: () => vi.fn(),
-  useExitSigner: () => vi.fn(),
-}));
 
 const fake = <T,>(part: Partial<T>): T => part as T;
 type Chart = ChartOrderHost['chart'];
@@ -91,20 +79,24 @@ afterEach(() => {
 function draw(hideBalances: boolean, [stop, target] = ['2850', '3200'], paneHeight = 2000) {
   act(() =>
     root.render(
-      <DeskViewProvider value={{ hideBalances }}>
-        <ExitLines
-          host={fakeHost(paneHeight)}
-          market={market}
-          owner="0x1111111111111111111111111111111111111111"
-          position={position}
-          openOrders={[exit('stop_loss', stop!), exit('take_profit', target!)]}
-          basis={basis}
-          breakeven={vi.fn()}
-          breakevenBusy={false}
-          breakevenNote={null}
-          onChanged={vi.fn()}
-        />
-      </DeskViewProvider>,
+      <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
+        <TestVenueProvider wallet={{}} api={new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) })}>
+          <DeskViewProvider value={{ hideBalances }}>
+            <ExitLines
+              host={fakeHost(paneHeight)}
+              market={market}
+              owner="0x1111111111111111111111111111111111111111"
+              position={position}
+              openOrders={[exit('stop_loss', stop!), exit('take_profit', target!)]}
+              basis={basis}
+              breakeven={vi.fn()}
+              breakevenBusy={false}
+              breakevenNote={null}
+              onChanged={vi.fn()}
+            />
+          </DeskViewProvider>
+        </TestVenueProvider>
+      </TestSessionProvider>,
     ),
   );
 }
@@ -115,6 +107,13 @@ describe('the chart’s stop and target lines under privacy mode', () => {
     draw(false);
     expect(line('stop')).toContain('-7.50 USDC');
     expect(line('target')).toContain('+10.00 USDC');
+  });
+
+  // Catches: the chart's stop label going back to the raw fraction, -7.49385 USDC; the other line tests use whole-cent results, so they cannot tell.
+  it('a stop whose loss is no whole cent labels it to the cent, never the raw fraction (#14972)', () => {
+    draw(false, ['2850.123', '3200']);
+    expect(line('stop')).toContain('-7.49 USDC');
+    expect(line('stop')).not.toContain('-7.49385');
   });
 
   it('privacy on: no line, price or handle is drawn, for the eye or a screen reader; all return when shown (#12734)', () => {

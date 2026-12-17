@@ -13,6 +13,7 @@ import { useVenueRead } from '../../venue/shared-read';
 import {
   draftId,
   heldReadSeconds,
+  isNotOffered,
   keys,
   leverageTimes,
   partOf,
@@ -275,11 +276,11 @@ export function Blotter({
               if (!id) return;
               const key = keysHeld.get(id);
               const done = (r: ActionResult) => (setCancelResult(r), account.reload());
-              if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }).then(done);
+              if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }, { removesStop: true }).then(done);
               else if ((status.cancelsPerAction ?? 0) >= 1)
                 void run(
                   { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: id }] },
-                  { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`) },
+                  { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), removesStop: true },
                 ).then(done);
             }}
           />
@@ -365,7 +366,7 @@ function PositionsTable({
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
-  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? [], fills);
+  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? null, fills);
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
@@ -581,6 +582,7 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
 };
 
 const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
+const CLOSE_BEST_PRICES_MAX_MS = 3_000;
 
 function closePart(percent: string): number | null {
   if (!/^\d+$/.test(percent.trim())) return null;
@@ -620,6 +622,7 @@ function CloseControl({
   } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
+  const [reading, setReading] = useState(false);
   const waitStop = useRef<AbortController | null>(null);
   const leaves = useCallback((el: HTMLDivElement | null) => {
     if (el === null) waitStop.current?.abort();
@@ -631,8 +634,20 @@ function CloseControl({
   const unknown = read && read.clientOrderId !== settledId ? read : null;
 
   async function reviewClose() {
-    if (unknown || !market || part === null) return;
+    if (unknown || !market || part === null || reading) return;
     setProblem(null);
+    setReading(true);
+    try {
+      await readReview(market, part);
+    } catch (e) {
+      draft.current = null;
+      setProblem(t('Close refused', { detail: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setReading(false);
+    }
+  }
+
+  async function readReview(market: VenueMarket, part: number) {
     const type = market.orderTypes.includes('market') ? 'market' : 'limit';
     if (!draft.current || draft.current.percent !== percent || draft.current.size !== position.size)
       draft.current = {
@@ -641,7 +656,7 @@ function CloseControl({
         id: draftId(),
         price:
           type === 'market'
-            ? venue.bestPrices(position.symbol).then(
+            ? venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).then(
                 (best) => closeMarketPrice(position, market.tickSize, best.ok ? best.data : null, closeSlippageBps),
                 () => closeMarketPrice(position, market.tickSize, null, closeSlippageBps),
               )
@@ -699,11 +714,16 @@ function CloseControl({
       />
       <Button
         tone="secondary"
-        disabled={unknown !== null || market === null || part === null || waiting !== null}
+        disabled={unknown !== null || market === null || part === null || waiting !== null || reading}
         onClick={() => void reviewClose()}
       >
         {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
       </Button>
+      {reading && waiting === null ? (
+        <p className="lt-quiet" role="status" data-testid="venue-close-reading">
+          {t('Close reading')}
+        </p>
+      ) : null}
       {waiting !== null ? (
         <p className="lt-quiet" role="status" data-testid="venue-close-waiting">
           {t('Close waiting', { count: String(waiting) })}
@@ -1083,6 +1103,12 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
   const read = useVenueRead((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
   const rows: VenueSettlement[] = read.data?.value ?? [];
   const sorting = useDeskTable('settlements', rows, settlementSortKeys(timeZone), true);
+  if (read.failure && !read.data && !isNotOffered(read.failure))
+    return (
+      <p className="lt-refusal" role="alert" data-testid="venue-settlements-unread">
+        {t('Settlements unread', { detail: read.failure.message })}
+      </p>
+    );
   if (rows.length === 0) return null;
   return (
     <div data-testid="venue-settlements">

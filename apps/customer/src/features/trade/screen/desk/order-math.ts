@@ -92,7 +92,7 @@ const positive = (value: string | null | undefined): bigint | null => {
   return parsed !== null && parsed > 0n ? parsed : null;
 };
 
-export function referencePrice(side: Side, ref: Reference | null): string | null {
+function referencePrice(side: Side, ref: Reference | null): string | null {
   if (!ref) return null;
   return side === 'buy' ? ref.bestAsk : ref.bestBid;
 }

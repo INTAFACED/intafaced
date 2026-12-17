@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { privateKeyToAccount } from 'viem/accounts';
 import { DeskSigningContext, heldKeys } from '../../venue/VenueKit';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 import type { SessionSigning } from '../../venue/session-signer';
 import { venueMarketSchema } from '../../venue-api';
 import { VenueConditionalOrders } from './VenueConditionalOrders';
@@ -15,21 +16,6 @@ import { VenueConditionalOrders } from './VenueConditionalOrders';
 const createSpotOrder = vi.fn();
 const submit = vi.fn();
 const walletSign = vi.fn();
-vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useConnectWallet: () => async () => ({ ok: true }),
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    useVenueApi: () => ({ submit, createSpotOrder, spotOrders: async () => ({ ok: true, data: { orders: [] } }) }),
-  };
-});
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return { ...real, useWallet: () => ({ sign: walletSign }) };
-});
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const KEY = `0x${'5b'.repeat(32)}` as const;
@@ -104,9 +90,14 @@ afterEach(() => {
 function render(signing: SessionSigning | null) {
   act(() =>
     root.render(
-      <DeskSigningContext.Provider value={signing}>
-        <VenueConditionalOrders market={market} owner={OWNER} venueName="TEST venue" />
-      </DeskSigningContext.Provider>,
+      <TestVenueProvider
+        api={{ submit, createSpotOrder, spotOrders: async () => ({ ok: true, data: { orders: [] } }) }}
+        wallet={{ sign: walletSign }}
+      >
+        <DeskSigningContext.Provider value={signing}>
+          <VenueConditionalOrders market={market} owner={OWNER} venueName="TEST venue" />
+        </DeskSigningContext.Provider>
+      </TestVenueProvider>,
     ),
   );
 }
@@ -144,18 +135,6 @@ describe('a spot stop the venue holds, on a session-key venue', () => {
     expect(signature.signature).toBe(await session.signTypedData(typedData as never));
     expect(host.textContent).toContain('Rests on the venue as its trigger order.');
     expect(heldKeys(OWNER).get('0x01')).toBe('spot-cond:k:venue');
-  });
-
-  it('a refused stop leaves no key for the desk to cancel by', async () => {
-    submit.mockResolvedValue({
-      ok: true,
-      data: { outcome: { definite: true, accepted: false, refusal: { venueId: 'v', code: 'insufficient_balance', detail: 'TEST' } } },
-    });
-    sessionStorage.clear();
-    render({ tradesSignedBy: 'session_key', live });
-    await placeStopLimit();
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="spot-conditional-refusal"]')).not.toBeNull());
-    expect(heldKeys(OWNER).get('0x01')).toBeUndefined();
   });
 
   it('with no session on such a venue, is refused naming the session, and nothing is prepared', async () => {

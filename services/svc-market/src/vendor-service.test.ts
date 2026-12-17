@@ -83,14 +83,6 @@ describe('claimSlot — the cheap refusal happens before the expensive lookups',
 });
 
 describe('claimSlot — an unapproved vendor is refused without the stake gate', () => {
-  /**
-   * `myVendor` has already returned a row, and that row is stale on purpose:
-   * it still says `approved`. The locked read is `applied`, `rejected`, or
-   * `suspended`. Those three are decidable locally — the same way
-   * `listingEligibility` answers them — so `entitlementOf` must not run.
-   * A throw or a non-integer `vendorSlots` from that call would become
-   * `market.stake_unavailable` and the router would map it to HTTP 500.
-   */
   const VENDOR_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
   function vendorSql(lockedStatus: VendorStatus, events: string[]): Sql {

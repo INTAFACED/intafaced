@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { EVENT_CATALOG, wiringSocketReason, type EventName, type PayloadOf } from './catalog.js';
 import { MemoryEventBus } from './memory-bus.js';
 import { buildBusCompletenessInventory } from './socket-inventory.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 function minimalFixtures(): Partial<{ [K in EventName]: PayloadOf<K> }> {
   const uid = () => crypto.randomUUID();
-  const ts = () => new Date().toISOString();
+  const ts = () => new Date(TEST_NOW_MS).toISOString();
   return {
     userCreated: { userId: uid(), handle: 'sovereign' },
     ledgerTxPosted: {

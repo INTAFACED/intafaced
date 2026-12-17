@@ -206,7 +206,7 @@ export interface Basis {
 /** External: Postgres allows 65535 bind parameters per statement. */
 const LAUNCH_SNAPSHOT_CHUNK = 5000;
 
-export function launchSnapshotHash(rows: ReadonlyArray<{ userId: string; basis: Amount }>): string {
+function launchSnapshotHash(rows: ReadonlyArray<{ userId: string; basis: Amount }>): string {
   const lines = [...rows]
     .sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0))
     .map((row) => `${row.userId}:${formatAmount(row.basis)}`)
@@ -214,11 +214,11 @@ export function launchSnapshotHash(rows: ReadonlyArray<{ userId: string; basis: 
   return createHash('sha256').update(lines).digest('hex');
 }
 
-export function ticketsFor(basis: Amount, ticketSize: Amount): bigint {
+function ticketsFor(basis: Amount, ticketSize: Amount): bigint {
   return basis / ticketSize;
 }
 
-export function tierWeightFor(basis: Amount, tiers: readonly TierWeight[]): number {
+function tierWeightFor(basis: Amount, tiers: readonly TierWeight[]): number {
   let weight = 0;
   for (const tier of tiers) if (basis >= tier.minBasis) weight = tier.weight;
   return weight;

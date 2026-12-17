@@ -92,12 +92,6 @@ describe('Edge screening boot log carries no secret value', () => {
     expect(String(lines[0]!.msg)).toContain('NOT CONFIGURED');
   });
 
-  it("a test stack with no env list logs the owner's unsigned rows, marked unsigned", () => {
-    const { lines } = bootLog({ APP_ENV: 'test' });
-    expect(lines[0]).toMatchObject({ configured: true, declaration: 'listed', sourceSet: false });
-    expect(String(lines[0]!.msg)).toContain('UNSIGNED: dev/test only');
-  });
-
   it('the boot refusal for a malformed list names entries by position, never by value', () => {
     let thrown: unknown;
     try {

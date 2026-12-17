@@ -306,7 +306,7 @@ export interface PrivateRestDeps {
 
 const PRICE_FIELDS = ['entryPrice', 'exitPrice', 'price', 'markPrice'] as const;
 
-export function presentOpenPositions(rows: readonly Position[]): Array<Position & { markSource: null }> {
+function presentOpenPositions(rows: readonly Position[]): Array<Position & { markSource: null }> {
   return rows.map((row) => ({ ...row, markSource: null }));
 }
 
@@ -499,8 +499,8 @@ async function withHold(deps: PrivateRestDeps, orders: readonly OrderRecord[], l
   const holds =
     deps.orderHolds && orders.length > 0
       ? await deps.orderHolds(orders).catch((err: unknown) => {
-          log.warn({ err, orders: orders.length }, 'order hold read failed; the orders read states no hold');
-          return new Map<string, OrderHold>();
+          log.warn({ err, orders: orders.length }, 'order hold read failed; the orders read leaves the hold out');
+          return null;
         })
       : null;
   return <W extends object>(order: OrderRecord, wire: W): W => (holds ? { ...wire, hold: holds.get(order.id) ?? null } : wire);

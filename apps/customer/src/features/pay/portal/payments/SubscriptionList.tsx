@@ -1,7 +1,3 @@
-// volt-room: /pay/subscriptions
-// volt-room: /pay/subscriptions/:subscriptionId
-// volt-room: portal:subscriptions
-// volt-room: portal:subscription
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { Button } from '@intafaced/ui/lit';

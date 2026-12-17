@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// Deletes every comment outside the keep-list (tooling/comments/comments.mjs), and refuses any file whose program
-// changes: JS and TS files are re-parsed and their syntax trees compared, other files their token streams.
-//   node tooling/comments/cut.mjs <path>... [--write] [--family js,rust,c,css]
-// A surprise (comments.mjs SURPRISE) and the reason above a suppression stay; they are listed as MUST KILL work.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, resolve } from 'node:path';
@@ -13,8 +9,6 @@ import { SURPRISE, classify, commentsOf, familyOf, langOf } from './comments.mjs
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = /^[ \t]*$/u;
 
-// A Rust test that reads a source file (include_str!, read_to_string) and asserts `.contains("…")` on it reads that
-// file's comments too: those words stay in the files it reads. A test that walks a directory (read_dir) reads its crate.
 let asserted = null;
 const crateOf = (p) => {
   let d = dirname(p);
@@ -47,7 +41,6 @@ function assertedWordsFor(path) {
   return words;
 }
 
-/** The comments a file loses: outside the keep-list, not a surprise, not a suppression's reason. */
 function doomed(path, text) {
   const cs = classify(path, text);
   const words = path.endsWith('.rs') ? assertedWordsFor(path) : [];
@@ -57,7 +50,6 @@ function doomed(path, text) {
     if (SURPRISE.test(text.slice(c.start, c.end))) return false;
     const next = cs[i + 1];
     if (next && next.keep === 'suppression' && /^\s*$/u.test(text.slice(c.end, next.start))) return false;
-    // A run of line comments reads as one: the run above a suppression is its reason.
     for (let j = i + 1; j < cs.length && /^\s*$/u.test(text.slice(cs[j - 1].end, cs[j].start)); j++) {
       if (cs[j].keep === 'suppression') return false;
       if (cs[j].keep || SURPRISE.test(text.slice(cs[j].start, cs[j].end))) break;
@@ -66,7 +58,6 @@ function doomed(path, text) {
   });
 }
 
-/** JSX containers that hold nothing but doomed comments: '{/* x *\/}' goes whole. */
 function emptyContainers(path, text, dead) {
   if (!/\.[cm]?[jt]sx$/u.test(path) || (!text.includes('{/*') && !text.includes('{ /*') && !/\{\s*\/[/*]/u.test(text))) return [];
   const r = parseSync(path, text, { lang: path.endsWith('tsx') ? 'tsx' : 'jsx' });
@@ -92,7 +83,6 @@ function emptyContainers(path, text, dead) {
   return out;
 }
 
-/** The text with the given spans removed, whole lines going when a span fills them. */
 function removeSpans(text, spans) {
   const cuts = [];
   for (const s of spans) {
@@ -141,7 +131,6 @@ function removeSpans(text, spans) {
   return tidy(out, marks);
 }
 
-/** Around each place whole lines went: no doubled blank line, no blank line just inside a bracket, none at the top. */
 function tidy(text, marks) {
   let out = text;
   for (const p of marks.reverse()) {
@@ -184,8 +173,6 @@ function cleanJsxText(s) {
   return str;
 }
 
-// As the JSX compiler sees children: each text cleaned on its own, empty ones and empty containers gone; then
-// adjacent strings joined, as they render.
 function jsxChildren(children) {
   const merged = [];
   for (const c of children) {
@@ -203,7 +190,6 @@ function jsxChildren(children) {
   return merged;
 }
 
-/** A JS or TS program as text with positions, comments and JSX layout whitespace left out. */
 function shape(path, text) {
   const lang = langOf(path);
   const r = parseSync(path, text, { lang, sourceType: 'unambiguous' });
@@ -218,7 +204,6 @@ function shape(path, text) {
   };
 }
 
-/** Tokens of a non-JS file, each comment read as a space. */
 function tokens(path, text) {
   const cs = commentsOf(path, text);
   let out = '';
@@ -231,8 +216,6 @@ function tokens(path, text) {
   return out.split(/\s+/u).filter(Boolean).join(' ');
 }
 
-// tooling/scripts/owner-settings.mjs scanEnvFile: an owner setting is the doc block straight above its name. A cut that
-// changes what it reads (a block handed to the next setting) is refused.
 const SETTING_DOC = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*\n\s*([A-Z][A-Z0-9_]*)\s*:/gu;
 function ownerSettings(path, text) {
   if (!/(?:^|\/)src\/env\.ts$/u.test(path)) return '';
@@ -242,7 +225,6 @@ function ownerSettings(path, text) {
     .join('\n');
 }
 
-/** True when only comments and layout differ between the two texts. */
 export function same(path, before, after) {
   if (familyOf(path) === 'js') {
     const a = shape(path, before);
@@ -252,8 +234,6 @@ export function same(path, before, after) {
   return tokens(path, before) === tokens(path, after);
 }
 
-/** The text with its doomed comments cut, proven to hold the same program, or null when no proof holds. A JSX
- *  comment whose removal would join two texts stays (the second try). */
 function cutText(path, text) {
   let dead = doomed(path, text);
   if (!dead.length) return { text, removed: 0 };
@@ -275,7 +255,6 @@ function cutText(path, text) {
   return null;
 }
 
-/** The paths on a command line: every word but a flag and the value after --family or --list. */
 export function pathsOf(argv) {
   const values = new Set(
     ['--family', '--list']
@@ -283,7 +262,9 @@ export function pathsOf(argv) {
       .filter((i) => i >= 0)
       .map((i) => i + 1),
   );
-  return argv.filter((a, i) => !a.startsWith('--') && !values.has(i));
+  const paths = argv.filter((a, i) => !a.startsWith('--') && !values.has(i));
+  if (!paths.length) throw new Error('cut.mjs: name the paths to cut; `.` is the whole repo');
+  return paths;
 }
 
 function main(argv) {
@@ -302,7 +283,6 @@ function main(argv) {
   for (const f of files) {
     const p = join(ROOT, f);
     const before = readFileSync(p, 'utf8');
-    // git shows a file with a NUL byte as binary, so no reviewer could read its diff.
     if (before.slice(0, 8000).includes('\0')) {
       refused.push(f + ' (binary to git)');
       continue;

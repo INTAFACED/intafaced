@@ -1,11 +1,10 @@
 import { useNow } from '../../../shared/outside';
 import { PayDetails } from '../volt/parts';
-import { ToggleChips } from '@intafaced/ui/lit';
 import { StatusChip } from '@intafaced/ui/lit/templates';
 import type { Trade } from '../schemas';
 import { p2pDepth } from './p2p-depth-copy';
 import { orderHistoryCopy } from './order-history-copy';
-import { disputeStages, escrowView, timeLeft, type OrderAction, type OrderFilter, type StepId, type StepState } from './p2p-model';
+import { disputeStages, escrowView, timeLeft, type OrderAction, type StepId, type StepState } from './p2p-model';
 
 function kitStep(state: StepState): 'done' | 'current' | 'todo' {
   return state === 'done' ? 'done' : state === 'current' ? 'current' : 'todo';
@@ -172,57 +171,6 @@ export function DisputeProgress({
       </ol>
       {dispute.overdue && dispute.status === 'open' ? <p className="lt-hint">{t('disputeOverdue')}</p> : null}
     </div>
-  );
-}
-
-export function OfferTabs({ side, onSide }: { side: '' | 'buy' | 'sell'; onSide: (side: '' | 'buy' | 'sell') => void }) {
-  const { t } = p2pDepth.useCopy();
-  const tabs: [string, '' | 'buy' | 'sell'][] = [
-    [t('tabAllOffers'), ''],
-    [t('tabBuy'), 'sell'],
-    [t('tabSell'), 'buy'],
-  ];
-  return (
-    <ToggleChips
-      label={t('tabAllOffers')}
-      options={tabs.map(([label, value]) => ({ value, label }))}
-      value={side}
-      onChange={(next) => next !== null && onSide(next)}
-    />
-  );
-}
-
-export function OrderFilterTabs({
-  value,
-  counts,
-  onChange,
-  note,
-}: {
-  value: OrderFilter;
-  counts: Record<OrderFilter, number>;
-  onChange: (value: OrderFilter) => void;
-  note?: string;
-}) {
-  const { t } = p2pDepth.useCopy();
-  const tabs: [string, OrderFilter][] = [
-    [t('ordersAll'), 'all'],
-    [t('ordersActive'), 'active'],
-    [t('ordersDisputed'), 'disputed'],
-    [t('ordersCompleted'), 'completed'],
-    [t('ordersCancelled'), 'cancelled'],
-  ];
-  return (
-    <>
-      <div data-testid="order-filters">
-        <ToggleChips
-          label={t('ordersFilterLabel')}
-          options={tabs.map(([label, key]) => ({ value: key, label: `${label} (${counts[key]})` }))}
-          value={value}
-          onChange={(next) => next !== null && onChange(next)}
-        />
-      </div>
-      <p className="lt-hint">{note ?? t('ordersCountsNote')}</p>
-    </>
   );
 }
 

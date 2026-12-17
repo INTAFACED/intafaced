@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { connectBrowserWallet } from './wallet-page.mjs';
 import { signIn, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain, walletSection } from './dex.mjs';
 import { api, fund, journeyState, signOutBrowser, signUpInBrowser, STACK_PORTS, stackUrl, tool } from './stack.mjs';
@@ -126,6 +127,11 @@ const person = (handle) => ({
 async function verifyAs(page, who, level, tier) {
   await signIn(page, who);
   await page.goto('/verification');
+  // The request form is one tap away, in the level's own rung.
+  await page
+    .locator(`[data-testid="verification__rung"][data-level="${level.toLowerCase()}"]`)
+    .getByRole('button', { name: 'Verify to unlock', exact: true })
+    .click();
   await page.getByLabel('Level to request').selectOption({ label: level });
   await page.getByLabel('Country code').fill('DE');
   await page.getByRole('button', { name: 'Review request' }).click();
@@ -236,7 +242,7 @@ async function openVenue(page, who, privateKey) {
   const wallet = await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: testChain().gateUrl });
   await signIn(page, who);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   return wallet;
@@ -372,14 +378,14 @@ test(`${J} #1 does the first step by its real event, a deposit of TEST USDC from
   const signer = await openVenue(depositing, me, walletKey);
   await connectedNow(depositing);
   await depositing.getByRole('region', { name: 'Venue actions' }).getByLabel('Amount').fill(DEPOSIT);
-  await venueAction(depositing, 'Deposit TEST USDC').click();
+  await venueAction(depositing, 'Deposit USDC').click();
   await sheet(depositing).getByRole('button', { name: 'Continue in wallet' }).click();
   await expect.poll(() => signer.sends.length).toBe(1);
   expect(signer.sends[0].method).toBe('eth_sendTransaction');
   await expect(depositing.getByTestId('venue-deposit')).toBeVisible();
   // The TEST venue credits after 3 confirmations, and the stack's anvil mines a block per transaction only.
   await mineBlocks(2);
-  await expect(depositing.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} TEST USDC.`, { timeout: 60_000 });
+  await expect(depositing.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} USDC.`, { timeout: 60_000 });
   await depositing.context().close();
 
   // The venue's own record of the deposit, read from the TEST venue itself, never through our door: the step counts from
@@ -663,9 +669,7 @@ test(`${J} #6 opens My Rewards and the connected wallet's activity: the reward o
 
   // The wallet's own activity, read from the chain's index: one incoming TEST USD transfer under the same transaction.
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey, rpcUrl: testChain().gateUrl });
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
-  await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+  await connectBrowserWallet(page);
   await walletSection(page, 'Activity');
   const table = page.getByRole('region', { name: 'Activity' }).getByRole('table');
   const activity = table.locator(`tr[data-activity-row="${chainTx.toLowerCase()}"]`);

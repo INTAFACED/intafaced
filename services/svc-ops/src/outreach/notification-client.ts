@@ -28,7 +28,7 @@ export interface OutreachNotificationPort {
 export function createOutreachNotificationClient(options: {
   notifyUrl?: string;
   secret?: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetcher?: typeof fetch;
   timeoutMs?: number;
 }): OutreachNotificationPort {

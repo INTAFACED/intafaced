@@ -1,4 +1,3 @@
-// volt-room: /trade/analytics/:pair
 import { useMemo, useState } from 'react';
 import { Segmented } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';

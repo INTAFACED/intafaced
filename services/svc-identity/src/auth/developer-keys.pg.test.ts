@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
+import { issueAccessToken, SESSION_SCOPES, verifyAccessToken, type Scope } from '@intafaced/auth';
 import { mergeRouters } from '@intafaced/contracts';
 import { apiKeyCreateRequestId } from '@intafaced/contracts/api-keys';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
@@ -14,6 +14,11 @@ import { parseRatePolicy, type RatePolicy } from './api-rate-limits.js';
 import { totp } from './totp.js';
 import { createIdentityRouter } from '../router.js';
 import { createDeveloperKeysRouter } from '../developer-keys-router.js';
+import { createApiKeyAttributionRouter } from '../api-key-attribution-router.js';
+import { createApiKeyIpRouter } from '../api-key-ip-router.js';
+import { createApiKeyOriginRouter } from '../api-key-origin-router.js';
+import { createApiKeyProductRouter } from '../api-key-product-router.js';
+import { rotateApiKey } from './rotate-api-key.js';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 
@@ -56,7 +61,21 @@ if (!available) {
   });
   const bus = new MemoryEventBus('svc-identity');
   const rank = new RankService(db.sql, bus);
-  const auth = new AuthService(db.sql, bus, rank, tokenConfig, undefined, randomBytes(32).toString('base64'), undefined, undefined, 25);
+  const auth = new AuthService(
+    db.sql,
+    bus,
+    rank,
+    tokenConfig,
+    undefined,
+    randomBytes(32).toString('base64'),
+    undefined,
+    undefined,
+    25,
+    undefined,
+    undefined,
+    undefined,
+    () => caps,
+  );
   await rank.seedTiers();
 
   let caps: ReadonlyMap<KycTier, number> | null = parseApiKeyCapByTier('none=3');
@@ -95,6 +114,10 @@ if (!available) {
 
   const appRouter = mergeRouters(
     createIdentityRouter(auth, rank, { registrationOpen: true }),
+    createApiKeyAttributionRouter(auth),
+    createApiKeyIpRouter(db.sql, auth, auth),
+    createApiKeyOriginRouter(db.sql, auth, auth),
+    createApiKeyProductRouter(db.sql, auth, auth),
     createDeveloperKeysRouter({
       sql: db.sql,
       gate: auth,
@@ -126,28 +149,35 @@ if (!available) {
     return auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
   }
 
-  async function caller(session: { userId: string; sessionId: string; accessToken: string }, apiKeyId?: string) {
+  async function caller(session: { userId: string; sessionId: string; accessToken: string }, apiKeyId?: string, extra: Scope[] = []) {
     const base = await verifyAccessToken(session.accessToken, tokenConfig);
-    const principal = apiKeyId
-      ? await verifyAccessToken(
-          (
-            await issueAccessToken(
-              { userId: session.userId, sessionId: session.sessionId, scopes: [...base.scopes], tier: 'none', mfa: false, apiKeyId },
-              tokenConfig,
-            )
-          ).token,
-          tokenConfig,
-        )
-      : base;
+    const principal =
+      apiKeyId || extra.length > 0
+        ? await verifyAccessToken(
+            (
+              await issueAccessToken(
+                {
+                  userId: session.userId,
+                  sessionId: session.sessionId,
+                  scopes: [...base.scopes, ...extra],
+                  tier: 'none',
+                  mfa: false,
+                  ...(apiKeyId ? { apiKeyId } : {}),
+                },
+                tokenConfig,
+              )
+            ).token,
+            tokenConfig,
+          )
+        : base;
     return appRouter.createCaller({ principal, service: null, region: 'DE', requestId: 'r' });
   }
 
   async function proof(session: { userId: string; sessionId: string }) {
     const proofId = randomUUID();
-    const now = new Date();
     await db.sql`
       INSERT INTO pay_step_up_proofs (proof_id, user_id, session_id, method, verified_at, expires_at, bound_action, bound_key_id)
-      VALUES (${proofId}, ${session.userId}, ${session.sessionId}, 'totp', ${now}, ${new Date(now.getTime() + 300_000)}, 'create', NULL)
+      VALUES (${proofId}, ${session.userId}, ${session.sessionId}, 'totp', now(), now() + interval '5 minutes', 'create', NULL)
     `;
     return { proofId };
   }
@@ -181,7 +211,7 @@ if (!available) {
       await auth.confirmTotpEnrolment(s.userId, PASSWORD_SESSION, started.secret, totp(started.secret));
       const step = Math.floor(Date.now() / 30_000) + 1;
       const code = totp(started.secret, { at: new Date(step * 30_000) });
-      const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
+      const expiresAt = '2099-01-01T00:00:00.000Z';
       const c = await caller(s);
       const made = await c.developerKeys.create({
         ...ask(s.userId, 'bot-1', { ips: [' 203.0.113.7 ', '2001:db8::1'], expiresAt }),
@@ -247,7 +277,7 @@ if (!available) {
       [{ scopes: ['pay:read'] }, 'auth.scope_not_held'],
       [{ ips: ['10.0.0.0/8'] }, 'auth.ip_invalid'],
       [{ name: '   ' }, 'identity.key_name_invalid'],
-      [{ expiresAt: new Date(Date.now() - 1000).toISOString() }, 'identity.key_expiry_invalid'],
+      [{ expiresAt: '2020-01-01T00:00:00.000Z' }, 'identity.key_expiry_invalid'],
     ])('refuses %j with %s and spends no factor', async (change, code) => {
       const s = await register();
       const c = await caller(s);
@@ -405,7 +435,7 @@ if (!available) {
         message: expect.stringContaining('[auth.step_up_required]'),
       });
       expect(await keysOf(s.userId)).toHaveLength(0);
-      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([{ ...enrolled, lastVerifiedAt: new Date().toISOString() }])} WHERE id = ${s.userId}`;
+      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([{ ...enrolled, lastVerifiedAt: '2099-01-01T00:00:00.000Z' }])} WHERE id = ${s.userId}`;
       const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: p });
       expect(made.key).toMatch(/^ifc_/);
     });
@@ -468,6 +498,33 @@ if (!available) {
       await c.developerKeys.create({ ...ask(s.userId, 'd'), factorProof: await proof(s) });
       await c.developerKeys.create({ ...ask(s.userId, 'e'), factorProof: await proof(s) });
       expect((await c.developerKeys.list({ limit: 50 })).cap).toEqual({ limit: 3, live: 3 });
+    });
+
+    // Catches: a door that makes keys without asking the account's cap; no type ties a mint to the cap, and the other cases only ask the developer page.
+    it('refuses the pay portal and every older key door past the cap, and lets a rotation through (#15347)', async () => {
+      const s = await register();
+      const c = await caller(s, undefined, ['pay:read']);
+      for (const name of ['a', 'b', 'c']) await c.developerKeys.create({ ...ask(s.userId, name), factorProof: await proof(s) });
+      const asked = { name: 'pos', scopes: ['pay:read'], mode: 'sandbox' as const };
+      const doors = [
+        async () => c.apiKeys.create({ ...asked, factorProof: await proof(s) }),
+        async () => c.attribution.mint({ ...asked, factorProof: await proof(s) }),
+        async () => c.mintApiKeyWithIpAllowlist({ ...asked, ips: ['203.0.113.7'], factorProof: await proof(s) }),
+        async () => c.mintApiKeyWithOriginAllowlist({ ...asked, origins: ['https://example.com'], factorProof: await proof(s) }),
+        async () => c.mintApiKeyWithProductScope({ ...asked, products: ['pay'], factorProof: await proof(s) }),
+      ];
+      for (const door of doors) {
+        await expect(door()).rejects.toMatchObject({
+          code: 'PRECONDITION_FAILED',
+          message: expect.stringContaining('[identity.key_cap_reached]'),
+        });
+      }
+      const [first] = await db.sql<Array<{ id: string }>>`SELECT id FROM api_keys WHERE user_id = ${s.userId} LIMIT 1`;
+      await rotateApiKey(auth, db.sql, { userId: s.userId, keyId: first!.id, grantorScopes: SESSION_SCOPES });
+      expect((await c.developerKeys.list({ limit: 50 })).cap).toEqual({ limit: 3, live: 3 });
+      caps = null;
+      await expect(doors[0]!()).rejects.toMatchObject({ message: expect.stringContaining('[identity.key_cap_unset]') });
+      expect((await keysOf(s.userId)).filter((key) => !key.revoked)).toHaveLength(3);
     });
 
     it('lets only one of two creates racing for the last place through', async () => {

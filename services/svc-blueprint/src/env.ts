@@ -37,42 +37,20 @@ const schema = serviceEnvSchema
 
       BLUEPRINT_ENGINE_MODE: z.preprocess((value) => (value === '' ? undefined : value), z.enum(['http', 'mock']).default('http')),
 
-      /**
-       * Owner-published default crew size. Stored per crew; changing this
-       * affects new crews only. Blank / unset is unpublished — forming a crew
-       * refuses `blueprint.crew_capacity_unset`. Never git-default 6.
-       * Owner may set 6 explicitly.
-       */
+      /** Owner-published default crew size. Stored per crew; changing this affects new crews only. Blank / unset is unpublished — forming a crew refuses `blueprint.crew_capacity_unset`. Never git-default 6. */
       BLUEPRINT_CREW_CAPACITY: unpublishedInt(2, 24),
 
-      /**
-       * Owner-published mentor shortlist length (§7.1). Blank / unset is
-       * unpublished — shortlist write refuses `blueprint.mentor_shortlist_unset`.
-       * Never git-default 3. Owner may set 3 explicitly.
-       */
+      /** Owner-published mentor shortlist length (§7.1). Blank / unset is unpublished — shortlist write refuses `blueprint.mentor_shortlist_unset`. */
       BLUEPRINT_MENTOR_SHORTLIST_SIZE: unpublishedInt(1, 10),
 
-      /**
-       * Owner-published crew season. Crews are formed and named within a season.
-       * Blank / unset is unpublished — placement refuses `blueprint.season_unset`.
-       * Never git-default 1. Owner may set 1 explicitly.
-       */
+      /** Owner-published crew season. Crews are formed and named within a season.
+       * NO DEFAULT blueprint.season_unset */
       BLUEPRINT_SEASON: unpublishedInt(1),
 
-      /**
-       * Active card shares one account may hold (MC-blueprint-01). Blank / unset
-       * is unpublished — creating a share refuses `blueprint.share_limit_unset`.
-       * 0 is a deliberate cap. Never git-default a count.
-       */
+      /** Active card shares one account may hold (MC-blueprint-01). Blank / unset is unpublished — creating a share refuses `blueprint.share_limit_unset`. */
       BLUEPRINT_SHARES_PER_OWNER: unpublishedInt(0),
 
-      /**
-       * Opener rows returned for one share (MC-blueprint-01). Blank / unset is
-       * unpublished — the openers read refuses `blueprint.opens_list_limit_unset`.
-       * 0 is a deliberate empty page. Never git-default a page size.
-       * Open-log retention is not a setting here: this slice does not sweep and
-       * does not invent a window. Rows stay until erase.
-       */
+      /** Opener rows returned for one share (MC-blueprint-01). Blank / unset is unpublished — the openers read refuses `blueprint.opens_list_limit_unset`. */
       BLUEPRINT_OPENS_LIST_LIMIT: unpublishedInt(0),
 
       BLUEPRINT_CARD_RENDERER_URL: optionalUrl,

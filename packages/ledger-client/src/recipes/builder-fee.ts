@@ -8,6 +8,7 @@ export const BUILDER_FEE_POT = 'builder';
 
 const VENUE_ID = /^[a-z0-9][a-z0-9_-]*$/;
 const VENUE_REF = /^[^\s:]+$/;
+export const VENUE_FILL_ID = /^[^\s]+$/;
 
 export interface BuilderFeeEarnInput {
   readonly venueId: string;
@@ -36,6 +37,11 @@ function requireRef(label: string, ref: string): void {
   if (!VENUE_REF.test(ref))
     throw new InvalidEntryError(`${label} must be the venue's own id, with no spaces or colons, got ${JSON.stringify(ref)}`);
 }
+export function requireVenueFillId(fillId: unknown): string {
+  if (typeof fillId !== 'string' || !VENUE_FILL_ID.test(fillId))
+    throw new InvalidEntryError(`fillId must be the venue's own fill id, with no spaces, got ${JSON.stringify(fillId)}`);
+  return fillId;
+}
 function requireAsset(assetId: string): void {
   if (!assetId?.trim() || assetId.trim() !== assetId) throw new InvalidEntryError('assetId is required, with no surrounding spaces');
 }
@@ -55,7 +61,7 @@ export function builderFeePayoutKey(venueId: string, claimId: string): string {
 export function builderFeeEarn(input: BuilderFeeEarnInput): PostRequest {
   requireVenue(input.venueId);
   requireRef('venueAccount', input.venueAccount);
-  requireRef('fillId', input.fillId);
+  requireVenueFillId(input.fillId);
   requireAsset(input.assetId);
   requireAmount('builder fee', input.amount);
   if (!input.userId?.trim()) throw new InvalidEntryError('userId is required');

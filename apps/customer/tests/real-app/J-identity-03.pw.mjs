@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, ROOT, mailedLines, signUpInBrowser, tool } from './stack.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-identity-03, in the running app (docs/roadmap/journeys.json): I forgot my password or my handle. One test per step,
 // titled "J-identity-03 #<n>". Every person is a TEST person on the local stack, signed up through the browser
@@ -48,16 +49,27 @@ async function askReset(page, email) {
   return page.getByRole('status').filter({ hasText: 'a code is on its way' }).innerText();
 }
 
+/** The code card (step 2 of 3): the code, then Continue opens the new password (step 3). */
+async function enterCode(page, code) {
+  await page.getByLabel('Code from the email').fill(code);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Set a new password', exact: true })).toBeVisible();
+}
+
 /**
- * Send the reset form and wait until it is no longer busy. The submit clears the last message at once (a discrete
+ * Save the new password and wait until the card is no longer busy. The submit clears the last message at once (a discrete
  * React event), so the next check reads this attempt's message, never the previous one.
  */
-async function submitReset(page, code, password, confirm = password) {
-  await page.getByLabel('Code from the email').fill(code);
+async function savePassword(page, password, confirm = password) {
   await page.getByLabel('New password', { exact: true }).fill(password);
   await page.getByLabel('Repeat the new password').fill(confirm);
   await page.getByRole('button', { name: 'Save new password' }).click();
   await expect(page.getByRole('button', { name: 'Saving…' })).toHaveCount(0);
+}
+
+async function submitReset(page, code, password) {
+  await enterCode(page, code);
+  await savePassword(page, password);
 }
 
 /** One raw reset request through Edge, as the page sends it; answers the status, the body and how long it took. */
@@ -107,11 +119,12 @@ test(`${J} #1 the find-password page answers with the same message and the same 
   const { who, device } = await account(browser);
   await device.close();
   const seen = resetCodes(who.email).length;
-  const unknown = `nobody-${who.handle}@local-test.invalid`;
+  // The page names the address masked to its first letter, so the two share theirs and the messages can be equal.
+  const unknown = `f-nobody-${who.handle}@local-test.invalid`;
   const forUnknown = await askReset(page, unknown);
   const forKnown = await askReset(page, who.email);
   expect(forUnknown).toBe(forKnown);
-  expect(forKnown).toContain('If an account uses this email, a code is on its way.');
+  expect(forKnown).toContain('If an account uses f***@local-test.invalid, a code is on its way.');
   // Only the real account is mailed. The relay sends in order, so once the later request's code is out, the earlier
   // unknown address's job has been handled too: nothing reached it (the stack keeps no-account notices off).
   await nextResetCode(who.email, seen);
@@ -181,21 +194,62 @@ test(`${J} #2 the code step: three wrong codes lock the reset, and a used code i
     await submitReset(page, `wrong-${i}-${code}`, fresh);
     await expect(page.getByRole('alert')).toContainText(i < 2 ? 'That code is not valid' : 'Too many attempts');
   }
-  // Locked: even the right code is refused now.
-  await submitReset(page, code, fresh);
-  await expect(page.getByRole('alert')).toContainText('Too many attempts');
+  // Locked: the page takes no more codes and offers Support, and even the right code is refused now.
+  await expect(page.getByRole('heading', { name: 'Reset locked', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Code from the email')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ask support', exact: true })).toBeVisible();
+  const right = await fetch(`${EDGE}/api/identity/trpc/auth.completePasswordReset`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: who.email, code, newPassword: fresh }),
+  });
+  expect(right.ok).toBe(false);
+  expect(await right.text()).toContain('auth.too_many_attempts');
 
-  // A second reset, used once, then refused.
+  // A second reset, used once, then refused. No newer code is asked for after it, so the only reason the code can be
+  // refused is that it was used.
   const other = await account(browser);
   await other.device.close();
   const before = resetCodes(other.who.email).length;
   await askReset(page, other.who.email);
   const good = await nextResetCode(other.who.email, before);
+  const goodLink = resetLinks(other.who.email).at(-1);
+  expect(decodeURIComponent(goodLink.split('code=')[1])).toBe(good);
   await submitReset(page, good, fresh);
   await expect(page.getByRole('status').filter({ hasText: 'Your password has been changed' })).toBeVisible();
-  await askReset(page, other.who.email);
-  await submitReset(page, good, `${fresh}-again`);
-  await expect(page.getByRole('alert')).toContainText('That code is not valid');
+  const mailed = resetCodes(other.who.email).length;
+  const again = `${fresh}-again`;
+
+  // The used code, sent again as the code page sends it: refused, typed.
+  const reused = await fetch(`${EDGE}/api/identity/trpc/auth.completePasswordReset`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: other.who.email, code: good, newPassword: again }),
+  });
+  expect(reused.ok).toBe(false);
+  expect(await reused.text()).toContain('auth.reset_proof_invalid');
+
+  // The mailed link of the used code, opened again as the mail app opens it: saving refuses it as a dead link.
+  const tab = await (await browser.newContext()).newPage();
+  expect(goodLink).toMatch(/^completePasswordReset\?code=/);
+  await tab.goto('/' + goodLink);
+  await tab.getByLabel('New password', { exact: true }).fill(again);
+  await tab.getByLabel('Repeat the new password', { exact: true }).fill(again);
+  await tab.getByRole('button', { name: 'Save new password', exact: true }).click();
+  await expect(tab.getByRole('heading', { name: 'This link doesn’t work', exact: true })).toBeVisible();
+  await expect(tab.getByLabel('New password', { exact: true })).toHaveCount(0);
+  await tab.context().close();
+  expect(resetCodes(other.who.email)).toHaveLength(mailed);
+
+  // Nothing was reset by the refused code: the password it would have set fails, the one set by its use signs in.
+  await page.goto('/login');
+  await page.fill('input[name=identifier]', other.who.email);
+  await page.fill('input[name=password]', again);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page.getByTestId('failure')).toContainText('Those details did not work');
+  await page.fill('input[name=password]', fresh);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).not.toHaveURL(/\/login/);
 });
 
 /** The reset links mailed to `email`, oldest first, as the person would open them from the mail. */
@@ -213,19 +267,17 @@ test(`${J} #2 the code page names its resend limit, and past it a new code is re
   const { who, device } = await account(browser);
   await device.close();
   await askReset(page, who.email);
-  // The stack's TEST owner value: ten reset mails per address an hour. The code page says so before it is reached.
-  await expect(page.getByRole('main')).toContainText(/\b10\b[^.]*\bhour\b/);
   await expect.poll(() => resetCodes(who.email).length, { timeout: 20_000 }).toBe(1);
-  // "Ask for a new code" up to the limit: each one mails a new code.
+  // The stack's TEST owner value: ten reset mails per address an hour. "Ask for a new code" up to the limit: each one
+  // mails a new code, and the code page names the limit from the first, before it is reached.
   for (let sent = 1; sent < 10; sent++) {
     await page.getByRole('button', { name: 'Ask for a new code' }).click();
-    await page.getByRole('button', { name: 'Send reset code' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Sent again.' })).toContainText(/\b10\b[^.]*\bhour\b/);
     await expect(page.getByLabel('Code from the email')).toBeVisible();
     await expect.poll(() => resetCodes(who.email).length, { timeout: 20_000 }).toBe(sent + 1);
   }
   // One more inside the hour is refused by the page, with the limit named, and no mail goes out.
   await page.getByRole('button', { name: 'Ask for a new code' }).click();
-  await page.getByRole('button', { name: 'Send reset code' }).click();
   await expect(page.getByRole('alert')).toContainText(/\b10\b[^.]*\bhour\b/);
   await page.waitForTimeout(5_000);
   expect(resetCodes(who.email)).toHaveLength(10);
@@ -242,9 +294,10 @@ test(`${J} #2 opening the mailed link opens the code page with its code, and the
   // A fresh tab, as a mail app opens it: the link alone carries the person to the code page.
   const tab = await (await browser.newContext()).newPage();
   await tab.goto(`/${link}`);
+  // The link carries the code itself: the page opens on the new password, with no code left to type.
   await expect(tab.getByLabel('New password', { exact: true })).toBeVisible();
-  const field = tab.getByLabel('Code from the email');
-  if (await field.count()) await expect(field).toHaveValue(code);
+  await expect(tab.getByLabel('Code from the email', { exact: true })).toHaveCount(0);
+  expect(decodeURIComponent(link.split('code=')[1])).toBe(code);
   const fresh = `TEST-${randomBytes(9).toString('base64url')}-new`;
   await tab.getByLabel('New password', { exact: true }).fill(fresh);
   await tab.getByLabel('Repeat the new password').fill(fresh);
@@ -259,14 +312,13 @@ test(`${J} #3 the new password follows the rule: a short one is refused with the
   const seen = resetCodes(who.email).length;
   await askReset(page, who.email);
   const code = await nextResetCode(who.email, seen);
+  await enterCode(page, code);
   // The rule is on the page before anything is typed, as the new password field's own description.
-  await expect(page.getByLabel('New password', { exact: true })).toHaveAccessibleDescription(
-    /At least 12 characters, up to 72 bytes\. Ordinary letters and digits count one each; accented letters and emoji count more\./,
-  );
-  await submitReset(page, code, 'short');
+  await expect(page.getByLabel('New password', { exact: true })).toHaveAccessibleDescription('Use at least 12 characters');
+  await savePassword(page, 'short');
   await expect(page.getByRole('alert')).toContainText('Use at least 12 characters');
   // A password on the owner's breached list is refused by name (I-signin-sessions-04). Fails fast until it lands.
-  await submitReset(page, code, 'TEST-breached-password-0001');
+  await savePassword(page, 'TEST-breached-password-0001');
   await expect(page.getByRole('alert')).toContainText('known from a data breach', { timeout: 5_000 });
 });
 
@@ -277,9 +329,9 @@ test(`${J} #4 signs in with the new password; the old one fails; every other dev
   const code = await nextResetCode(who.email, seen);
   const fresh = `TEST-${randomBytes(9).toString('base64url')}-new`;
   await submitReset(page, code, fresh);
-  await expect(page.getByRole('status').filter({ hasText: 'every device that was signed in has been signed out' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Your password has been changed' })).toContainText('Signed out (1)');
 
-  await page.getByRole('button', { name: 'Go to sign in' }).click();
+  await page.getByRole('link', { name: 'Go to sign in' }).click();
   await page.fill('input[name=identifier]', who.email);
   await page.fill('input[name=password]', who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
@@ -308,7 +360,8 @@ test(`${J} #5 a forgotten handle is mailed to the stored address; the page never
     return page.getByRole('status').filter({ hasText: 'its handle is on its way' }).innerText();
   };
   const forKnown = await ask(who.email);
-  const forUnknown = await ask(`nobody-${who.handle}@local-test.invalid`);
+  // Masked to the first letter on the page, as in #1: the same first letter, so the messages can be equal.
+  const forUnknown = await ask(`f-nobody-${who.handle}@local-test.invalid`);
   expect(forUnknown).toBe(forKnown);
   await expect
     .poll(() => mailedLines(who.email, 'handle-recovery').some((line) => line.includes(`handle=${who.handle}`)), { timeout: 20_000 })
@@ -359,6 +412,7 @@ test(`${J} #6 with an anti-phishing code set, the "your password was changed" ma
   // The person sets an anti-phishing code in Security, confirmed with an authenticator, as J-identity-04 #8 does.
   let { secret, step } = await addAuthenticator(own, totp);
   await own.goto('/uc/safe');
+  await openSecurity(own, 'phishing');
   const card = own.getByTestId('security__anti-phishing');
   const antiPhishing = `Owl${randomBytes(3).toString('hex')}`;
   await card.getByRole('button', { name: 'Set a code' }).click();
@@ -426,6 +480,15 @@ test(`${J} #7 a mailed link opens only on INTAFACED's own address, never the hos
   expect(link).not.toContain('preview.example.net');
   expect(link).not.toContain('//');
 
+  const query = link.split('?')[1];
+  const tampered = await (await browser.newContext()).newPage();
+  await tampered.goto('/resetEverything?' + query);
+  await expect(tampered).toHaveTitle(/^Page not found/);
+  await expect(tampered.getByText('Nothing lives at this address.', { exact: true })).toBeVisible();
+  await expect(tampered.getByLabel('New password', { exact: true })).toHaveCount(0);
+  await expect(tampered.getByRole('button', { name: 'Save new password', exact: true })).toHaveCount(0);
+  await tampered.context().close();
+
   await page.goto('/login?redirect=' + encodeURIComponent('https://preview.example.net/money'));
   await page.fill('input[name=identifier]', who.email);
   await page.fill('input[name=password]', who.password);
@@ -439,6 +502,7 @@ test(`${J} #7 a mailed link opens only on INTAFACED's own address, never the hos
   await expect(tab.getByLabel('New password', { exact: true })).toBeVisible();
   const field = tab.getByLabel('Code from the email', { exact: true });
   if (await field.count()) await expect(field).toHaveValue(decodeURIComponent(link.split('code=')[1]));
+  await expect(tab.getByRole('button', { name: 'Save new password', exact: true })).toBeVisible();
   await stepPicture(tab);
   await tab.context().close();
 });

@@ -1,4 +1,3 @@
-// volt-room: /wallet/claim/:linkId
 import { useMemo, useState } from 'react';
 import { encodeAbiParameters, encodeFunctionData, keccak256, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -18,7 +17,7 @@ import { recordSent } from './sent-store';
 import { signingGate, type SigningGate } from './signing-gate';
 import { transfersCopy } from './transfers-copy';
 import { useWallet, waitMined } from './WalletProvider';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 
 const KEY = /^0x[0-9a-fA-F]{64}$/;
 
@@ -47,9 +46,9 @@ function keyAddress(key: Hex): string | null {
 type Outcome = { kind: 'idle' } | { kind: 'busy' } | { kind: 'claimed'; to: string } | { kind: 'refused'; message: string };
 
 export function ClaimPage({ id }: { id: string }) {
-  const { language } = usePreferences();
+  const { language, timeZone } = usePreferences();
   const { t: tw } = walletCopy.forLocale(language);
-  const { t, renderedLocale } = transfersCopy.forLocale(language);
+  const { t } = transfersCopy.forLocale(language);
   const wallet = useWallet();
   const transport = useApi();
   const api = useMemo(() => createProtocolApi(transport), [transport]);
@@ -59,7 +58,7 @@ export function ClaimPage({ id }: { id: string }) {
   useEventListener(typeof window === 'undefined' ? null : window, 'hashchange', () => setKey(linkKeyFrom(window.location.hash)));
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const [gate, setGate] = useState<Extract<SigningGate, { kind: 'needed' }> | null>(null);
-  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
+  const when = (seconds: number) => stamp(seconds * 1000, timeZone);
   const keyMatches = key !== null && keyAddress(key)?.toLowerCase() === id.toLowerCase();
   const read = link.resource.status === 'ready' ? link.resource.data.link : null;
   const escrow = config.resource.status === 'ready' ? config.resource.data : null;
@@ -95,7 +94,7 @@ export function ClaimPage({ id }: { id: string }) {
       kind: 'other',
       label: linkAmount(read, (amount) => t('rawUnitsOf', { amount })),
     });
-    const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hash, 120_000);
+    const mined = await waitMined(wallet.receipt, result.hash, 120_000);
     if (mined.status === 'success') setOutcome({ kind: 'claimed', to });
     else
       setOutcome({

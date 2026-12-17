@@ -66,11 +66,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const draw = (patch: Partial<ChartLook>) =>
+const draw = (patch: Partial<ChartLook>, pinned = false) =>
   act(() =>
     root.render(
       <ChartLookContext.Provider value={{ ...DEFAULT_CHART_LOOK, ...patch }}>
-        <CandleCountdown host={chartHost} bars={[BAR]} interval="5m" offsetMs={0} />
+        <CandleCountdown host={chartHost} bars={[BAR]} interval="5m" offsetMs={0} pinned={pinned} />
       </ChartLookContext.Provider>,
     ),
   );
@@ -115,10 +115,34 @@ describe('the countdown under the price label', () => {
     expect(shown()!.hidden).toBe(true);
   });
 
+  // Catches: the countdown gone, or drawn outside the plot, once zoom or a drag takes the newest price out of view; types don't see a place, and no other case pins it.
+  it('pinned, stays under the latest price’s label at the scale’s edge with that price out of view (#15306)', () => {
+    labelled = false;
+    y = 320;
+    draw({ countdown: true }, true);
+    expect(shown()!.hidden).toBe(false);
+    expect(shown()!.style.insetBlockStart).toBe('283.01px');
+    y = -40;
+    paint();
+    expect(shown()!.hidden).toBe(false);
+    expect(shown()!.style.insetBlockStart).toBe('17px');
+  });
+
   it('keeps its place under the price label with an order’s price there too, which the chart’s stack moves below it', () => {
     orders = [105, 95];
     draw({ countdown: true });
     expect(shown()!.style.insetBlockStart).toBe('108.5px');
+  });
+
+  // Catches: a countdown ticking from when it was drawn, which shows each second up to a second late; types don't see when a timer fires.
+  it('turns as the second turns, not a second after it was drawn', () => {
+    vi.setSystemTime(OPEN + 28_900);
+    draw({ countdown: true });
+    expect(shown()!.textContent).toBe('04:32');
+    act(() => void vi.advanceTimersByTime(100));
+    expect(shown()!.textContent).toBe('04:31');
+    act(() => void vi.advanceTimersByTime(1_000));
+    expect(shown()!.textContent).toBe('04:30');
   });
 
   it('its clock redraws it alone: ten seconds on, the chart has had no call', () => {

@@ -97,10 +97,6 @@ const rulesViewSchema = z.object({
   moneyRules: z.object({ state: z.literal('not_set'), code: z.string() }),
 });
 export type RulesView = z.infer<typeof rulesViewSchema>;
-export const rulesWrites = {
-  setReminder: reminderRuleSchema,
-  createMoneyRule: z.never(),
-};
 const cashOutQuoteSchema = z.object({
   assetId: z.string(),
   amount: money,

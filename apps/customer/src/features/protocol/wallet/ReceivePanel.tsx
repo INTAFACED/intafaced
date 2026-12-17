@@ -1,4 +1,3 @@
-// volt-room: /wallet/receive
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { MonitorTemplate, QrCode } from '@intafaced/ui/lit/templates';

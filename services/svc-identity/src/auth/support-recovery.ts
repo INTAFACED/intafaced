@@ -7,7 +7,7 @@ import type { Sql } from 'postgres';
 import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
 import { maskEmail } from '../ops/account-directory.js';
 import { sqlCasConsume, sqlGetApprovalForUpdate } from './action-approval-store.js';
-import { queueFactorChangedNotice } from './factor-changed-notice.js';
+import { recordFactorChange } from './factor-changed-notice.js';
 import { queueMail } from './mfa-reset.js';
 import type { PasswordResetMail } from './password-reset.js';
 import { revokeAllApiKeys } from './revoke-all-api-keys.js';
@@ -331,7 +331,8 @@ export async function redeemSupportRecoveryLink(deps: SupportRecoveryDeps, input
       UPDATE sessions SET revoked = true WHERE user_id = ${row.user_id} AND revoked = false RETURNING id`;
     await revokeAllApiKeys(tx, row.user_id, row.user_id, 'support');
     const now = deps.now();
-    if (account.totp) await queueFactorChangedNotice(tx, { userId: row.user_id, change: 'totp_removed', now, mail: false });
+    if (account.totp)
+      await recordFactorChange(tx, { userId: row.user_id, change: 'totp_removed', signIns: { endAllBut: null }, now, mail: false });
     if (account.email && account.email_verified_at) {
       await queueMail(tx, {
         userId: row.user_id,

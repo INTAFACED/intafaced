@@ -13,7 +13,7 @@ const HOUR = 3_600_000;
 export const markets = buyMarkets;
 
 const day = {
-  'BTC/USDT': ['67812.40', '66000.00', '68100.50', '65800.25', '1234.5678'],
+  'BTC/USDT': ['67812.40', '66000.00', '68100.50', '65800.25', '1234.5678', '83712345.6'],
   'BTC/USDC': ['67790.10', '66010.00', '68090.00', '65810.00', '210.5'],
   'ETH/USDT': ['2602.31', '2594.00', '2640.10', '2560.00', '9120.25'],
   'ETH/USDC': ['2601.50', '2593.00', '2639.00', '2561.00', '1500'],
@@ -21,7 +21,7 @@ const day = {
 };
 
 export const wireTicker = (symbol, { young = false, now = Date.now() } = {}) => {
-  const [last, open, high, low, volume] = day[symbol] ?? [];
+  const [last, open, high, low, volume, quoteVolume = null] = day[symbol] ?? [];
   if (!last) return buyTicker(symbol);
   return {
     ...buyTicker(symbol),
@@ -31,7 +31,7 @@ export const wireTicker = (symbol, { young = false, now = Date.now() } = {}) => 
     high,
     low,
     baseVolume: volume,
-    quoteVolume: null,
+    quoteVolume,
     windowStart: young ? now - 3 * HOUR : now - 25 * HOUR,
   };
 };
@@ -118,25 +118,27 @@ export const venueMarketStates = () => ({
   asOf: AS_OF,
   value: { venue: { id: 'test-venue', displayName: 'TEST venue' }, markets: VENUE_MARKETS, test: true, label: 'TEST' },
 });
-const perpTicker = (symbol, mark, open) => ({
+const perpTicker = (symbol, mark, open, quoteVolume = null) => ({
   symbol,
   last: null,
   high: null,
   low: null,
   baseVolume: null,
-  quoteVolume: null,
+  quoteVolume,
   bid: null,
   ask: null,
   spread: null,
   mark,
   open,
+  change: (Number(mark) - Number(open)).toFixed(2),
+  changePct: ((Number(mark) - Number(open)) / Number(open)).toFixed(6),
 });
 export const venueTickers = () => ({
   venueId: 'test-venue',
   asOf: AS_OF,
   test: true,
   value: {
-    'BTC-PERP': perpTicker('BTC-PERP', '91234', '90000'),
+    'BTC-PERP': perpTicker('BTC-PERP', '91234', '90000', '2840000000'),
     'ETH-PERP': perpTicker('ETH-PERP', '3012.5', '3000'),
   },
 });
@@ -174,3 +176,63 @@ export const venueChartCandles = ({ symbol, timeframe, limit }) => {
   });
   return { venueId: 'test-venue', asOf: new Date().toISOString(), test: true, depth: count, value };
 };
+
+const TRADING_OWNER = '0x00000000000000000000000000000000000000a1';
+export const venueWallets = (
+  connections = [
+    { address: TRADING_OWNER, chainId: 84532, connectedAt: AS_OF, expiresAt: '2027-01-04T00:00:00.000Z', status: 'live', holdsKey: false },
+  ],
+) => ({
+  connections,
+});
+export const venuePositions = (
+  positions = [
+    {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '0.15',
+      entryPrice: '90000',
+      markPrice: '91234',
+      unrealisedPnl: '185.1',
+      marginMode: 'cross',
+      margin: '2737.02',
+      leverageBps: 50000,
+      liquidationPrice: { known: true, value: '72500' },
+    },
+  ],
+) => ({ venueId: 'test-venue', asOf: AS_OF, value: positions });
+export const venueBalances = (balances = []) => ({ venueId: 'test-venue', asOf: AS_OF, value: balances });
+export const venueFills = (now = Date.now()) => ({
+  venueId: 'test-venue',
+  asOf: AS_OF,
+  value: [
+    {
+      fillId: 'vf-1',
+      venueClientOrderId: null,
+      symbol: 'BTC-PERP',
+      side: 'buy',
+      price: '90000',
+      amount: '0.15',
+      role: 'taker',
+      venueFee: '6.075',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: null,
+      filledAt: new Date(now - 3 * 3_600_000).toISOString(),
+    },
+    {
+      fillId: 'vf-2',
+      venueClientOrderId: null,
+      symbol: 'ETH-PERP',
+      side: 'sell',
+      price: '3010',
+      amount: '0.5',
+      role: 'maker',
+      venueFee: '0.3',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: '4.2',
+      filledAt: new Date(now - 5 * 3_600_000).toISOString(),
+    },
+  ],
+});

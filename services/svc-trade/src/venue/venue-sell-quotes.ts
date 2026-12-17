@@ -27,27 +27,6 @@ export interface VenueSellQuoteStore {
   latest(limit: number): Promise<VenueSellQuote[]>;
 }
 
-export class MemoryVenueSellQuoteStore implements VenueSellQuoteStore {
-  private readonly rows = new Map<string, VenueSellQuote>();
-
-  async insert(quote: VenueSellQuote): Promise<VenueSellQuote> {
-    const had = this.rows.get(quote.quoteId);
-    if (had) return had;
-    this.rows.set(quote.quoteId, quote);
-    return quote;
-  }
-
-  async get(quoteId: string): Promise<VenueSellQuote | null> {
-    return this.rows.get(quoteId) ?? null;
-  }
-
-  async latest(limit: number): Promise<VenueSellQuote[]> {
-    return [...this.rows.values()]
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.quoteId < b.quoteId ? 1 : -1))
-      .slice(0, limit);
-  }
-}
-
 interface Row {
   quote_id: string;
   user_id: string;

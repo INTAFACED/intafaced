@@ -1,4 +1,3 @@
-// volt-room: /bank/safety/scam
 import { useState, type FormEvent } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';

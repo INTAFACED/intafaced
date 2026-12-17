@@ -6,10 +6,9 @@ import { currentPreferences, savePreferences } from '../../../../shared/preferen
 import { DeskSettingsKey, preloadSettingsDialogs } from './DeskSettings';
 import { DeskSettingsProvider, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 import { chartSettingsKey } from '../../../charts';
+import { TestSessionProvider } from '../../../session';
 
 await preloadSettingsDialogs();
-
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: 'u-1' }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,11 +29,13 @@ const layer = createRef<HTMLDivElement>();
 function draw(status: 'ready' | 'signed-out' = 'ready') {
   act(() =>
     root.render(
-      <div data-palette="lime-a" className="pd" ref={layer}>
-        <DeskSettingsProvider value={record(status)}>
-          <DeskSettingsKey container={layer} keyMarket="BTC-PERP" />
-        </DeskSettingsProvider>
-      </div>,
+      <TestSessionProvider value={{ api: {}, userId: 'u-1' }}>
+        <div data-palette="lime-a" className="pd" ref={layer}>
+          <DeskSettingsProvider value={record(status)}>
+            <DeskSettingsKey container={layer} keyMarket="BTC-PERP" />
+          </DeskSettingsProvider>
+        </div>
+      </TestSessionProvider>,
     ),
   );
 }

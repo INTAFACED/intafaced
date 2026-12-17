@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * `compose-env`: the env file a fresh `docker compose --profile tester up` needs (J-home-ia-11 #1), from the same source
- * `pnpm local:stack` runs on, never a second copy of it.
- *
- *   node tooling/scripts/local-test-compose-env.mjs [--out .env.tester.local]
- *   docker compose --env-file .env.example --env-file .env.tester.local -f docker-compose.yml -f docker-compose.apps.yml \
- *     -f docker-compose.tester.yml \
- *     --profile tester up seed
- *
- * .env.example leaves deployment values blank on purpose, and compose refuses a blank `${VAR:?}`. For every compose service
- * the local stack also runs (svc-<name> and local-stack-services/<name>.mjs), each variable compose would leave blank gets
- * the value that service runs with on the stack: its LOCAL TEST settings, this stack's generated keys (STATE/secrets.json,
- * created on first use) and the screening fixture when STATE/screening.local.json holds one. A variable two services fill
- * differently refuses by name. The AI gateway's two values only let compose parse its `ai` profile, which never starts
- * here. The file is written mode 600 and is git-ignored (`.env.*.local`): it holds keys and is never committed.
- * LOCAL TEST only; nothing here is an owner decision.
- */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';

@@ -1,13 +1,13 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Checkbox, Field } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Button, Checkbox, Failure, Field, Loading } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { authenticatorCopy as copy } from './authenticator-copy';
 import { CodesHelp } from './CodesHelp';
+import { SetupCode } from './SetupCode';
 import {
   isProof,
   isSixDigits,
@@ -37,7 +37,15 @@ type Mode =
   | { kind: 'replace'; requestId: string; approvalId: string; secret: string; uri: string }
   | { kind: 'codes'; codes: string[] };
 
-export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsEnded: number }) => void }) {
+export function Authenticator({
+  help: helpFirst = false,
+  empty = null,
+  onChanged,
+}: {
+  help?: boolean;
+  empty?: ReactNode;
+  onChanged?: (change?: { sessionsEnded: number }) => void;
+}) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
@@ -46,7 +54,7 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [problem, setProblem] = useState<'invalidCode' | 'invalidProof' | 'tooFewCodes' | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [help, setHelp] = useState(false);
+  const [help, setHelp] = useState(helpFirst);
   const [codesKept, setCodesKept] = useState(false);
   if (mode.kind !== 'idle' && help) setHelp(false);
   const mounted = useMounted();
@@ -180,29 +188,24 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
   if (resource.status === 'loading') return <Loading />;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   const status = resource.data;
-  if (!status || !status.enabled) return null;
+  if (!status) return null;
+  if (!status.enabled) return empty;
   const problemText = problem ? t(problem) : null;
   const when = status.enrolledAt ? stamp(status.enrolledAt, timeZone) : null;
   return (
-    <section
-      data-testid="security__authenticator"
-
-      aria-label={t('title')}
-      lang={languageFor('title')}
-    >
-      <h2>{t('title')}</h2>
+    <section data-testid="security__authenticator" aria-label={t('title')} lang={languageFor('title')}>
       <p>
         {t('on')} · {status.label ?? t('unnamed')}
         {when ? ` · ${t('since')} ${when}` : ''} · {t('codesLeft', { count: status.recoveryCodesLeft })}
       </p>
       {note && (
-        <p data-testid="notice" className="lt-hint" role="status">
+        <p data-testid="notice" className="app-label app-t2" role="status">
           {note}
         </p>
       )}
       {failure && <Failure result={failure} />}
       {mode.kind === 'idle' && (
-        <div className="lt-actions">
+        <div className="app-safe__acts">
           <Button tone="secondary" onClick={() => setMode({ kind: 'rename' })}>
             {t('rename')}
           </Button>
@@ -228,7 +231,7 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
       {mode.kind === 'rename' && (
         <form ref={form} onSubmit={(e) => void rename(e)} noValidate>
           <Field label={t('renameField')} name="label" maxLength={64} defaultValue={status.label ?? ''} required disabled={busy} />
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('renameSave')}
             </Button>
@@ -252,11 +255,11 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
             data-security-sensitive="true"
           />
           {problemText && (
-            <p className="lt-hint" role="alert">
+            <p className="app-label app-t2" role="alert">
               {problemText}
             </p>
           )}
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('confirmSubmit')}
             </Button>
@@ -279,11 +282,11 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
             data-security-sensitive="true"
           />
           {problemText && (
-            <p className="lt-hint" role="alert">
+            <p className="app-label app-t2" role="alert">
               {problemText}
             </p>
           )}
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button type="submit" tone="primary" disabled={busy}>
               {busy ? t('working') : t('disableSubmit')}
             </Button>
@@ -297,7 +300,7 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
         <div data-testid="security__recovery" data-security-sensitive="true">
           <h3>{t('newCodesTitle')}</h3>
           <p>{t('newCodesOnce')}</p>
-          <ul data-testid="recovery-codes" className="lt-mono">
+          <ul data-testid="recovery-codes" className="app-addr">
             {mode.codes.map((value) => (
               <li key={value} lang="zxx">
                 {value}
@@ -315,6 +318,9 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
       {mode.kind === 'replace' && (
         <form ref={form} onSubmit={(e) => void replace(e, mode)} noValidate>
           <p>{t('replaceBody')}</p>
+          <div data-security-sensitive="true">
+            <SetupCode value={mode.uri} label={t('replaceQr')} failed={t('replaceQrFailed')} testId="authenticator__replace-qr" />
+          </div>
           <p>
             {t('replaceKey')}: <code data-security-sensitive="true">{mode.secret}</code>
           </p>
@@ -339,11 +345,11 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
             data-security-sensitive="true"
           />
           {problemText && (
-            <p className="lt-hint" role="alert">
+            <p className="app-label app-t2" role="alert">
               {problemText}
             </p>
           )}
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('replaceSubmit')}
             </Button>

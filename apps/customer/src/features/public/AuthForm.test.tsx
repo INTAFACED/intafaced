@@ -84,7 +84,7 @@ describe('passkey identifier at the rendered form', () => {
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(guidance);
     expect(document.activeElement).toBe(input);
-    expect(host.querySelector('.lt-refusal')).toBeNull();
+    expect(host.querySelector('[data-testid="failure"]')).toBeNull();
     expect(optionsCalls()).toHaveLength(0);
     expect(nativeGet).not.toHaveBeenCalled();
     expect(localStorage.getItem(publicAuthKey)).toBeNull();
@@ -150,7 +150,7 @@ describe('passkey identifier at the rendered form', () => {
       release(new Response(JSON.stringify({ error: { message: 'Late isolated response' } }), { status: 503 }));
     });
     expect(signal.aborted).toBe(true);
-    expect(host.querySelector('.lt-refusal')).toBeNull();
+    expect(host.querySelector('[data-testid="failure"]')).toBeNull();
     expect(identifier().value).toBe('');
     expect(location.search).toBe('?redirect=%2Fuc%2Fsafe');
     expect(nativeGet).not.toHaveBeenCalled();
@@ -177,14 +177,16 @@ describe('password sign-in refusals the service names (J-identity-02 #2, #7)', (
     const submit = Array.from(host.querySelectorAll('button')).find((button) => button.textContent === 'Sign in')!;
     await act(async () => submit.click());
     await act(async () => {
-      await vi.waitFor(() => expect(host.querySelector('.lt-refusal')).not.toBeNull());
+      await vi.waitFor(() => expect(host.querySelector('[data-testid="failure"]')).not.toBeNull());
     });
-    return host.querySelector('.lt-refusal')!;
+    return host.querySelector('[data-testid="failure"]')!;
   }
 
   it('rounds the lockout up to whole minutes from the service’s own wait', async () => {
     const alert = await signInAnswered(429, { intafacedCode: 'auth.too_many_attempts', retryAfterSeconds: 842 });
     expect(alert.textContent).toBe('Too many tries. You can try again in 15 min.');
+    const login = fetcher.mock.calls.find(([url]) => String(url).includes('auth.login'))!;
+    expect(JSON.parse(String(login[1].body))).toEqual({ identifier: 'someone@example.invalid', password: 'a long enough password' });
   });
 
   it('asks for the second step after a right password, in words for this page', async () => {

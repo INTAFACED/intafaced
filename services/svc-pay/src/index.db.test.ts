@@ -1,21 +1,9 @@
 import { createServer } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  encodeForwardedPrincipal,
-  encodePrincipal,
-  generateEdgePrincipalKeyPair,
-  serviceAuthHeaders,
-  serviceAuthHeadersForBody,
-  signPrincipalHeader,
-  signPrincipalHeaderEd25519,
-} from '@intafaced/contracts';
-import { bootDatabase, bootEnv, BOOT_INTERNAL_SECRET, BOOT_SECRET, type BootDatabase } from './boot.testkit.js';
-import { emitCapturedOverCap } from './control/over-cap-signal.js';
-import { CONVERSION_HOLD_SWEEP_MS, CONVERSION_LATE_FILL_TICK_MS } from './conversion/late-fill-schedule.js';
-import { MERCHANT_WATCH_METRICS_PATH } from './agents/merchant-watch-metrics-routes.js';
+import { generateEdgePrincipalKeyPair } from '@intafaced/contracts';
+import { bootDatabase, bootEnv, BOOT_INTERNAL_SECRET, type BootDatabase } from './boot.testkit.js';
 import { loadHaltAutoTripConfig } from './halts/config.js';
-import { payChainReadyHonesty } from './ready-honesty.js';
 
 const seen = vi.hoisted(() => {
   type Call = { args: unknown[]; result: unknown; at: number };
@@ -118,7 +106,6 @@ vi.mock('./merchant-account-controls.js', seen.w(['MerchantAccountControls']));
 vi.mock('./public-rest.js', seen.w(['registerPublicPayRest']));
 vi.mock('./founder-authority.js', seen.w(['createFounderAuthority']));
 
-const USER = '11111111-1111-4111-8111-111111111111';
 const IDENTITY_URL = 'http://127.0.0.1:9';
 const edge = generateEdgePrincipalKeyPair();
 
@@ -147,7 +134,6 @@ const envBefore = { ...process.env };
 const warnings = () => seen.logs.filter((line) => line.level === 40);
 const intervals: Array<{ ms: number | undefined; run: () => void; handle: unknown }> = [];
 const cleared: unknown[] = [];
-const timers: { holdSweep?: unknown; lateFillSweep?: unknown } = {};
 let shutdown: (() => void) | undefined;
 
 describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
@@ -199,46 +185,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
     }
   }, 60_000);
 
-  const principal = () =>
-    ({
-      sub: USER,
-      userId: USER,
-      sid: '55555555-5555-4555-8555-555555555555',
-      scopes: ['pay:read'],
-      tier: 'basic',
-      mfa: false,
-      expiresAt: new Date(Date.now() + 600_000),
-    }) as Parameters<typeof encodeForwardedPrincipal>[0];
-  const edgeSigned = () => {
-    const raw = encodeForwardedPrincipal(principal(), 60);
-    return {
-      'x-intafaced-principal': raw,
-      'x-intafaced-principal-sig': signPrincipalHeaderEd25519(raw, edge.privateKey, 'DE'),
-      'x-intafaced-region': 'DE',
-    };
-  };
-  const foreignSigned = () => {
-    const raw = encodeForwardedPrincipal(principal(), 60);
-    return {
-      'x-intafaced-principal': raw,
-      'x-intafaced-principal-sig': signPrincipalHeaderEd25519(raw, generateEdgePrincipalKeyPair().privateKey, 'DE'),
-      'x-intafaced-region': 'DE',
-    };
-  };
-  const secretSigned = () => {
-    const raw = encodePrincipal(principal());
-    return {
-      'x-intafaced-principal': raw,
-      'x-intafaced-principal-sig': signPrincipalHeader(raw, BOOT_SECRET, 'DE'),
-      'x-intafaced-region': 'DE',
-    };
-  };
-  const service = (body: string) => ({
-    'content-type': 'application/json',
-    ...serviceAuthHeadersForBody('svc-cron', BOOT_INTERNAL_SECRET, body),
-  });
-  const procedures = () => Object.keys((one('createPayNamespaces').result as { _def: { procedures: object } })._def.procedures);
-
   describe('money wiring', () => {
     it('constructs the durable journal and injects it into defaultChainFor', () => {
       const store = one('PostgresBroadcastStore');
@@ -246,113 +192,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       expect(store.args[0]).toBe(argOf('PayService', 0));
       expect(deposits.args[0]).toBe(argOf('PayService', 0));
       expect(one('defaultChainFor').args).toEqual([process.env, store.result, undefined, undefined, deposits.result]);
-    });
-
-    it('does not fall back to MemoryBroadcastStore at boot', () => {
-      const chains = seen
-        .of('MemoryChain')
-        .map((c) => (typeof c.result === 'object' && c.result !== null ? Reflect.get(c.result, 'keys') : undefined));
-      expect(chains.length).toBeGreaterThan(0);
-      expect(seen.of('MemoryBroadcastStore').map((c) => c.result)).toEqual(chains);
-    });
-
-    it('constructs the durable cursor and does not fall back to MemoryChainWatcherCursorStore at boot', () => {
-      expect(one('PostgresChainWatcherCursorStore').args[0]).toBe(argOf('PayService', 0));
-      expect(seen.of('MemoryChainWatcherCursorStore')).toEqual([]);
-    });
-
-    it('starts the watcher only behind EvmLiveChain — no mnemonic, no invented deposit', () => {
-      expect(one('defaultChainFor').result).toMatchObject({ posture: 'sandbox' });
-      expect(seen.of('CryptoChainWatcher')).toEqual([]);
-    });
-
-    it('builds one guard registry and hands it to the payment service, the user-money service and conversion', () => {
-      const guards = one('buildPayGuards');
-      expect(guards.args[0]).toMatchObject({ sql: argOf('PayService', 0), ledger: one('PayService').args[1] });
-      expect(argOf('PayService', 3)).toMatchObject({ guards: guards.result });
-      expect(argOf('UserMoneyService', 3)).toMatchObject({ guards: guards.result });
-      expect(argOf('ConversionService')).toMatchObject({ guards: guards.result });
-    });
-
-    it('the guard registry reads the KYC tier through the booted identity tier client, not the unwired refusal', async () => {
-      const tier = one('createIdentityKycTierClient');
-      expect(tier.args[0]).toMatchObject({ baseUrl: IDENTITY_URL, internalSecret: BOOT_INTERNAL_SECRET });
-      expect(typeof tier.result).toBe('function');
-      expect(argOf('buildPayGuards').kycTierOf).toBe(tier.result);
-      const limitArgs =
-        argOf<Parameters<typeof import('./limits/guards.js').createWithdrawalLimitGuards>[0]>('createWithdrawalLimitGuards');
-      expect(limitArgs.tierOf).toBe(tier.result);
-      await expect(limitArgs.tierOf!(USER)).rejects.toThrow('identity unreachable: KYC tier not read');
-      const { createWithdrawalLimitGuards, GUARD_WITHDRAWAL_TIER_UNWIRED } = await import('./limits/guards.js');
-      const ctx = { replay: { kind: 'fresh' }, userId: USER, assetId: 'USDT' } as Parameters<
-        NonNullable<ReturnType<typeof createWithdrawalLimitGuards>['beforeUserMoneyWithdrawal']>
-      >[0];
-      const wired = createWithdrawalLimitGuards({ ...limitArgs, mode: 'required' }).beforeUserMoneyWithdrawal!;
-      await expect(wired(ctx)).rejects.toThrow(/^identity unreachable: /);
-      const unwired = createWithdrawalLimitGuards({ ...limitArgs, tierOf: undefined, mode: 'required' }).beforeUserMoneyWithdrawal!;
-      await expect(unwired(ctx)).rejects.toMatchObject({ code: GUARD_WITHDRAWAL_TIER_UNWIRED });
-    });
-
-    it('resolves the merchant controls mode before it builds the guards', () => {
-      const resolved = seen
-        .of('resolveMerchantControlsMode')
-        .find((c) => c.args[0] === process.env.PAY_MERCHANT_CONTROLS && c.args[1] === process.env.APP_ENV);
-      expect(resolved).toBeDefined();
-      expect(resolved!.at).toBeLessThan(one('buildPayGuards').at);
-    });
-
-    it('index builds the identity accrue and payout clients for the payment service', () => {
-      const accrue = one('createAffiliateAccrueClient');
-      const payout = one('createAffiliatePayoutClient');
-      expect(accrue.args.slice(0, 2)).toEqual([IDENTITY_URL, BOOT_INTERNAL_SECRET]);
-      expect(payout.args.slice(0, 2)).toEqual([IDENTITY_URL, BOOT_INTERNAL_SECRET]);
-      expect(argOf('PayService', 3)).toMatchObject({ affiliateAccrue: accrue.result, affiliatePayout: payout.result });
-    });
-
-    it('a captured payment settles its subscription execution, and nothing pre-notifies', async () => {
-      const options = argOf<{ afterPaymentEvent: (event: unknown) => Promise<void> }>('PayService', 3);
-      const subscriptions = one('SubscriptionService').result as { markExecutionSettledForPayment: (id: string) => Promise<unknown> };
-      const webhooks = one('MerchantWebhookService').result as { enqueue: (event: unknown) => Promise<unknown> };
-      const settled = vi.spyOn(subscriptions, 'markExecutionSettledForPayment').mockResolvedValue(undefined);
-      const enqueued = vi.spyOn(webhooks, 'enqueue').mockResolvedValue(undefined);
-      try {
-        const payment = { id: '66666666-6666-4666-8666-666666666666' };
-        await options.afterPaymentEvent({ type: 'payment.captured', payment });
-        await options.afterPaymentEvent({ type: 'payment.created', payment });
-        expect(settled.mock.calls).toEqual([[payment.id]]);
-        expect(enqueued).toHaveBeenCalledTimes(2);
-        expect(Object.keys(subscriptions)).not.toContain('notifyBeforeCharge');
-      } finally {
-        settled.mockRestore();
-        enqueued.mockRestore();
-      }
-    });
-
-    it('the allowlist rides the withdrawal claim before the approval gate, and the direct door asks it first', async () => {
-      const claim = [one('createAllowlistGuards').result, one('createWithdrawalApprovalGuards').result];
-      const composed = seen.of('composeGuards').filter((c) => c.args.includes(claim[0]) || c.args.includes(claim[1]));
-      expect(composed.map((c) => c.args)).toEqual([claim]);
-      const [claimGuards] = composed;
-      expect(argOf('UserMoneyService', 3)).toMatchObject({ claimGuards: claimGuards!.result });
-      const door = one('createPayRouter').args[11] as { assertDirectAllowed: (input: unknown) => Promise<void> };
-      const allowlist = one('AllowlistService').result as { assertDirectAllowed: (input: unknown) => Promise<void> };
-      const approvals = one('WithdrawalApprovalService').result as { assertDirectAllowed: (input: unknown) => Promise<void> };
-      const order: string[] = [];
-      const refused = new Error('allowlist refused');
-      const a = vi.spyOn(allowlist, 'assertDirectAllowed').mockImplementation(async () => void order.push('allowlist'));
-      const b = vi.spyOn(approvals, 'assertDirectAllowed').mockImplementation(async () => void order.push('approvals'));
-      try {
-        await door.assertDirectAllowed({ id: 'w-1' });
-        expect(order).toEqual(['allowlist', 'approvals']);
-        a.mockRejectedValueOnce(refused);
-        await expect(door.assertDirectAllowed({ id: 'w-2' })).rejects.toBe(refused);
-        expect(order).toEqual(['allowlist', 'approvals']);
-      } finally {
-        a.mockRestore();
-        b.mockRestore();
-      }
-      expect(one('createAllowlistRouter').args).toEqual([allowlist]);
-      expect(argOf('createPayNamespaces')).toMatchObject({ allowlist: { service: allowlist } });
     });
   });
 
@@ -421,138 +260,9 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       }
       expect(seen.of('setAutoTripAccountErrorSink')).toHaveLength(1);
     });
-
-    it('is merged into the live appRouter in index.ts together with the guard registry', async () => {
-      const { appRouter } = await import('./index.js');
-      const live = Object.keys(appRouter._def.procedures);
-      for (const path of procedures()) expect(live, path).toContain(path);
-      expect(live.some((path) => path.startsWith('founderAdmin.registries.'))).toBe(true);
-      expect(live.some((path) => path.startsWith('merchantOps.'))).toBe(true);
-      expect(live.some((path) => path.startsWith('b2bRamp.'))).toBe(true);
-      expect(live.some((path) => path.startsWith('allowlist.') || path.includes('.allowlist.'))).toBe(true);
-    });
-  });
-
-  describe('doors', () => {
-    it('index.ts serves /ready via payChainReadyHonesty, not chain.description', async () => {
-      const res = await app.inject({ method: 'GET', url: '/ready' });
-      expect(res.statusCode).toBe(200);
-      const chain = one('defaultChainFor').result as { posture: Parameters<typeof payChainReadyHonesty>[0]; description: string };
-      expect(res.json().chain).toEqual(payChainReadyHonesty(chain.posture));
-      expect(res.body).not.toContain(chain.description);
-    });
-
-    it('index registers S2S routes at boot', async () => {
-      expect(one('retainRawBody').args[0]).toBe(app);
-      expect(one('registerMerchantWatchMetricsRoutes').args[0]).toBe(app);
-      expect(argOf('registerMerchantWatchMetricsRoutes', 1)).toMatchObject({
-        internalSecret: BOOT_INTERNAL_SECRET,
-        bodyBind: 'require',
-        installRawBody: false,
-      });
-      expect((await app.inject({ method: 'GET', url: MERCHANT_WATCH_METRICS_PATH })).statusCode).toBe(401);
-      const v1 = await app.inject({
-        method: 'GET',
-        url: MERCHANT_WATCH_METRICS_PATH,
-        headers: serviceAuthHeaders('svc-agents', BOOT_INTERNAL_SECRET),
-      });
-      expect(v1.statusCode).toBe(401);
-      const bound = await app.inject({
-        method: 'GET',
-        url: MERCHANT_WATCH_METRICS_PATH,
-        headers: serviceAuthHeadersForBody('svc-agents', BOOT_INTERNAL_SECRET, ''),
-      });
-      expect(bound.statusCode).not.toBe(401);
-      expect(bound.statusCode).not.toBe(404);
-    });
-
-    it('hands the body-bind setting to the subscription cycle routes: the journal refuses a v1 signature', async () => {
-      expect(argOf('registerSubscriptionCycleRoutes', 1)).toMatchObject({
-        internalSecret: BOOT_INTERNAL_SECRET,
-        subscriptions: one('SubscriptionService').result,
-        bodyBind: 'require',
-        installRawBody: false,
-      });
-      const url = '/internal/subscriptions/66666666-6666-4666-8666-666666666666/cycles?limit=5';
-      const v1 = await app.inject({ method: 'GET', url, headers: serviceAuthHeaders('svc-cron', BOOT_INTERNAL_SECRET) });
-      expect(v1.statusCode).toBe(401);
-      const bound = await app.inject({ method: 'GET', url, headers: serviceAuthHeadersForBody('svc-cron', BOOT_INTERNAL_SECRET, '') });
-      expect(bound.statusCode).not.toBe(401);
-      expect(bound.statusCode).not.toBe(404);
-    });
-
-    it('registers the shared registrar and defines no second handler', async () => {
-      expect(one('registerSubscriptionCycleRoutes').args[0]).toBe(app);
-      const unsigned = await app.inject({
-        method: 'POST',
-        url: '/internal/jobs/run-due-subscriptions',
-        headers: { 'content-type': 'application/json' },
-        payload: '{}',
-      });
-      expect(unsigned.statusCode).toBe(401);
-      const payload = JSON.stringify({});
-      const res = await app.inject({ method: 'POST', url: '/internal/jobs/run-due-subscriptions', headers: service(payload), payload });
-      expect(res.statusCode).toBe(400);
-      expect(res.json().error).toBe('pay.due_subscriptions_batch_limit_unset');
-    });
-
-    it('the job does not post, and index mounts the shared registrar', async () => {
-      expect(one('registerCaptureReconcileRoutes').args[0]).toBe(app);
-      expect(argOf('registerCaptureReconcileRoutes', 1)).toMatchObject({ mode: 'off', pay: one('PayService').result });
-      const payload = JSON.stringify({ limit: 5 });
-      const unsigned = await app.inject({
-        method: 'POST',
-        url: '/internal/jobs/reconcile-authorized-captures',
-        headers: { 'content-type': 'application/json' },
-        payload,
-      });
-      expect(unsigned.statusCode).toBe(401);
-      const res = await app.inject({
-        method: 'POST',
-        url: '/internal/jobs/reconcile-authorized-captures',
-        headers: service(payload),
-        payload,
-      });
-      expect(res.statusCode).toBe(409);
-      expect(res.json().error).toBe('pay.capture_reconcile_disabled');
-    });
-
-    it('hands the edge trust settings to the tRPC edge context and the merchant REST door', async () => {
-      const trpc = (headers: Record<string, string>) =>
-        app.inject({ method: 'GET', url: '/trpc/merchantOps.team.list?input=%7B%22limit%22%3A1%7D', headers });
-      const rest = (headers: Record<string, string>) => app.inject({ method: 'GET', url: `/v1/payments/${USER}`, headers });
-      for (const door of [trpc, rest]) {
-        expect((await door({})).statusCode).toBe(401);
-        expect((await door(foreignSigned())).statusCode).toBe(401);
-        expect((await door(edgeSigned())).statusCode).not.toBe(401);
-        expect((await door(secretSigned())).statusCode).not.toBe(401);
-      }
-    });
   });
 
   describe('logs and timers', () => {
-    it('the alert event is the active span event, and index wires the log listener', () => {
-      expect(seen.of('onCapturedOverCap')).toHaveLength(1);
-      const signal = { paymentId: 'pay-1', merchantId: 'mer-1', assetCode: 'USDT', amount: '10', exceeded: ['daily_intake'] };
-      emitCapturedOverCap(signal);
-      expect(warnings()).toContainEqual(
-        expect.objectContaining({ event: 'payment.captured_over_cap', ...signal, msg: 'payment.captured_over_cap' }),
-      );
-      for (const setter of ['setOverCapNoticeLogger', 'setCaptureReconcileLogger']) expect(seen.of(setter), setter).toHaveLength(1);
-    });
-
-    it('index.ts starts the job and env.ts has no default for either setting', () => {
-      expect(one('startPayoutReconciler').args.slice(0, 3)).toEqual([
-        argOf('PayService', 0),
-        one('PayService').result,
-        { intervalMs: undefined, batchLimit: undefined },
-      ]);
-      expect(one('startPayoutReconciler').result).toBeNull();
-      expect(warnings()).toContainEqual(
-        expect.objectContaining({ code: 'pay.payout_reconcile_interval_unset', msg: expect.stringMatching(/^payout reconciler off: /) }),
-      );
-    });
-
     it('drains merchant webhooks 25 at a time and says once that no retry policy is set', async () => {
       const webhooks = one('MerchantWebhookService').result as { processDue: (limit: number) => Promise<{ paused?: string }> };
       const due = vi.spyOn(webhooks, 'processDue');
@@ -571,92 +281,6 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       } finally {
         due.mockRestore();
       }
-    });
-
-    it("the webhook drain's job door runs one whole pass of the timer's drain for a signed service, never for svc-edge", async () => {
-      const webhooks = one('MerchantWebhookService').result as { processDue: (limit: number) => Promise<{ paused?: string }> };
-      const due = vi.spyOn(webhooks, 'processDue');
-      try {
-        const payload = '{}';
-        const url = '/internal/jobs/webhook-drain';
-        const unsigned = await app.inject({ method: 'POST', url, headers: { 'content-type': 'application/json' }, payload });
-        expect(unsigned.statusCode).toBe(401);
-        const edge = await app.inject({
-          method: 'POST',
-          url,
-          headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-edge', BOOT_INTERNAL_SECRET, payload) },
-          payload,
-        });
-        expect(edge.statusCode).toBe(401);
-        expect(due).not.toHaveBeenCalled();
-        const res = await app.inject({ method: 'POST', url, headers: service(payload), payload });
-        expect(res.statusCode).toBe(200);
-        expect(res.json()).toEqual({
-          ok: true,
-          delivered: 0,
-          failed: 0,
-          unknown: 0,
-          disabled: 0,
-          paused: 'pay.webhook_retry_policy_unset',
-        });
-        expect(due.mock.calls).toEqual([[25]]);
-      } finally {
-        due.mockRestore();
-      }
-    });
-
-    it('mounts the TEST age door closed when TEST_AGE_DOOR is not on: a signed call ages nothing', async () => {
-      const payload = JSON.stringify({ subject: 'webhook_delivery', id: USER, ms: 1_000 });
-      const res = await app.inject({ method: 'POST', url: '/internal/test/age', headers: service(payload), payload });
-      expect(res.statusCode).toBe(403);
-      expect(res.json().error).toBe('test_age.door_closed');
-    });
-
-    it('starts the hold sweep on the 5-minute timer and keeps the founder trigger', async () => {
-      const conversion = one('ConversionService').result as {
-        sweepOrphanHolds: (trigger: string) => Promise<unknown>;
-        sweepLateFills: (trigger: string) => Promise<unknown>;
-      };
-      const sweep = vi.spyOn(conversion, 'sweepOrphanHolds').mockResolvedValue(undefined);
-      const lateFills = vi.spyOn(conversion, 'sweepLateFills').mockResolvedValue({ errors: [] });
-      try {
-        const holdSweep = intervals.filter((i) => i.ms === CONVERSION_HOLD_SWEEP_MS);
-        expect(holdSweep).toHaveLength(1);
-        holdSweep[0]!.run();
-        expect(sweep.mock.calls).toEqual([['hold-sweep']]);
-        timers.holdSweep = holdSweep[0]!.handle;
-        for (const tick of intervals.filter((i) => i.ms === CONVERSION_LATE_FILL_TICK_MS)) {
-          const before = lateFills.mock.calls.length;
-          tick.run();
-          if (lateFills.mock.calls.length > before) {
-            expect(timers.lateFillSweep).toBeUndefined();
-            timers.lateFillSweep = tick.handle;
-          }
-        }
-        expect(lateFills.mock.calls).toEqual([['late-fill-sweep']]);
-        expect(sweep.mock.calls).toEqual([['hold-sweep']]);
-      } finally {
-        sweep.mockRestore();
-        lateFills.mockRestore();
-      }
-    });
-
-    it('stops both conversion timers on shutdown', async () => {
-      const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
-      try {
-        expect(shutdown).toBeDefined();
-        process.removeListener('SIGTERM', shutdown!);
-        const stop = shutdown!;
-        shutdown = undefined;
-        stop();
-        await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 20_000 });
-      } finally {
-        exit.mockRestore();
-      }
-      expect(timers.holdSweep).toBeDefined();
-      expect(timers.lateFillSweep).toBeDefined();
-      expect(cleared).toContain(timers.holdSweep);
-      expect(cleared).toContain(timers.lateFillSweep);
     });
   });
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import { createDecipheriv } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
 import http from 'node:http';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,6 +19,8 @@ import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
 import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { readFit } from './layout-fit.mjs';
+import { antiSlopFindings, applyCrossRouteDates, drawnFindings, readDrawn, readHeadings } from './drawn-rules.mjs';
+import { assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
 export { LOADING };
 
@@ -30,7 +32,8 @@ const VIEWPORTS = { phone: { width: 390, height: 844 }, computer: { width: 1440,
  * in software: on the GPU path a chart's dotted last-price line, where it crosses the candles' tops, came out up to 4
  * levels apart between two runs of one build (/charts, #11479); in software it is the same picture every run.
  */
-export function launchBrowser(chromium, env) {
+export function launchBrowser(chromium, env = process.env) {
+  assertHeadlessBrowserAllowed({ env });
   return chromium.launch({
     ...(env.LOOK_GATE_CHROMIUM ? { executablePath: env.LOOK_GATE_CHROMIUM } : {}),
     args: ['--disable-accelerated-2d-canvas'],
@@ -126,7 +129,34 @@ export async function parkPointer(page) {
 }
 
 function serve(dir, reports, port) {
+  return serveSides({ default: dir }, reports, port, { defaultSide: 'default' });
+}
+
+export function serveSides(sideDirs, reports, port, { defaultSide = null } = {}) {
   const headers = securityHeaders({ reportUri: REPORT_PATH });
+  const readers = new Map(
+    Object.entries(sideDirs).map(([side, dir]) => {
+      const cache = new Map();
+      return [
+        side,
+        (pathname) => {
+          let entry = cache.get(pathname);
+          if (entry !== undefined) return entry;
+          let target;
+          try {
+            target = resolve(dir, `.${decodeURIComponent(pathname)}`);
+          } catch {
+            return { status: 400 };
+          }
+          if (!target.startsWith(dir + sep) && target !== dir) return { status: 403 };
+          if (!existsSync(target) || statSync(target).isDirectory()) target = join(dir, 'index.html');
+          entry = { status: 200, type: MIME[extname(target)] ?? 'application/octet-stream', body: readFileSync(target) };
+          cache.set(pathname, entry);
+          return entry;
+        },
+      ];
+    }),
+  );
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (url.pathname === REPORT_PATH && req.method === 'POST') {
@@ -148,21 +178,26 @@ function serve(dir, reports, port) {
       res.writeHead(503, { ...headers, 'content-type': 'application/json' }).end(JSON.stringify(REFUSAL));
       return;
     }
-    let target;
-    try {
-      target = resolve(dir, `.${decodeURIComponent(url.pathname)}`);
-    } catch {
-      return void res.writeHead(400, headers).end();
-    }
-    if (!target.startsWith(dir + sep) && target !== dir) return void res.writeHead(403, headers).end();
-    if (!existsSync(target) || statSync(target).isDirectory()) target = join(dir, 'index.html');
-    res.writeHead(200, { ...headers, 'content-type': MIME[extname(target)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
-    res.end(readFileSync(target));
+    const side = String(req.headers['x-look-side'] ?? defaultSide ?? '');
+    const readCached = readers.get(side);
+    if (!readCached) return void res.writeHead(400, headers).end();
+    const entry = readCached(url.pathname);
+    if (entry.status !== 200) return void res.writeHead(entry.status, headers).end();
+    res.writeHead(200, { ...headers, 'content-type': entry.type, 'cache-control': 'no-store' });
+    res.end(entry.body);
   });
   return new Promise((ok, fail) => {
     server.once('error', (error) => fail(new Error(`the look gate needs port ${port}: ${error.message}`)));
-    server.listen(port, '127.0.0.1', () => ok({ server, origin: `http://127.0.0.1:${port}` }));
+    server.listen(port, '127.0.0.1', () => ok({ server, origin: `http://127.0.0.1:${server.address().port}` }));
   });
+}
+
+export async function bindSide(context, origin, side) {
+  if (!side) return;
+  await context.route(
+    (url) => url.origin === origin,
+    (route) => route.continue({ headers: { ...route.request().headers(), 'x-look-side': side } }),
+  );
 }
 
 const INIT = `(() => {
@@ -222,6 +257,33 @@ export function measure({ maxText }) {
   // External: Text on an inactive control (a disabled button, input, select or textarea, or aria-disabled) has no contrast
   // requirement (WCAG 1.4.3, "Incidental"), and axe's color-contrast skips it the same way.
   const INACTIVE = 'button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]';
+  // External: The page behind an open modal is inactive too (WCAG 1.4.3, "Incidental"), and its veil dims the pixels the check
+  // reads but not the colour it reads. Only text under the modal or its veil counts: a toast drawn over them is still seen.
+  const MODAL = 'dialog:modal, [aria-modal="true"]';
+  const modals = [...document.querySelectorAll(MODAL)].filter(
+    (el) => visible(el) && !undrawn(el) && !el.closest('[aria-hidden="true"]') && !el.querySelector(MODAL),
+  );
+  const hittable = new CSSStyleSheet();
+  if (modals.length) {
+    hittable.replaceSync('* { pointer-events: auto !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, hittable];
+  }
+  const topModals = modals.filter((m) => {
+    const r = m.getBoundingClientRect();
+    const hits = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hits.find((h) => h.closest(MODAL))?.closest(MODAL) === m;
+  });
+  const behindModal = (el, rects) => {
+    if (!topModals.length || topModals.some((m) => m.contains(el)) || el.closest(':popover-open')) return false;
+    return rects.every((r) => {
+      for (const h of document.elementsFromPoint(r.x - sx + r.width / 2, r.y - sy + r.height / 2)) {
+        if (h.contains(el)) return false;
+        if (topModals.some((m) => m.contains(h))) return true;
+        if (visible(h) && rgba(getComputedStyle(h).backgroundColor)?.[3] > 0) return true;
+      }
+      return false;
+    });
+  };
   const texts = [];
   let probe = 0;
   for (const el of document.querySelectorAll('body *')) {
@@ -270,9 +332,10 @@ export function measure({ maxText }) {
       fontWeight: Number(c.fontWeight) || 400,
       fontFamily: c.fontFamily,
       rects,
-      inactive: Boolean(el.closest(INACTIVE)),
+      inactive: Boolean(el.closest(INACTIVE)) || behindModal(el, rects),
     });
   }
+  if (modals.length) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== hittable);
 
   const opaqueBehind = (el) => {
     for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
@@ -294,6 +357,15 @@ export function measure({ maxText }) {
     const s = getComputedStyle(document.documentElement);
     return s.overflowX !== 'visible' || s.overflowY !== 'visible';
   })();
+  const pinned = (el) => {
+    let pin = false;
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (pin && n !== el && holdsFixed(s)) pin = false;
+      if (s.position === 'fixed') pin = true;
+    }
+    return pin;
+  };
   const drawnBox = (el) => {
     const r = el.getBoundingClientRect();
     let { left, top, right, bottom } = r;
@@ -318,19 +390,30 @@ export function measure({ maxText }) {
   };
   const controls = [...document.querySelectorAll(CONTROL)]
     .filter((el) => visible(el) && !el.closest('[inert][data-look-gate-picture]'))
-    .map((el) => ({ el, r: el.getBoundingClientRect(), d: drawnBox(el) }))
+    .map((el) => ({ el, r: el.getBoundingClientRect(), d: drawnBox(el), pinned: pinned(el) }))
     .filter(({ d }) => d);
+  const scrollTop = document.scrollingElement?.scrollTop ?? scrollY;
+  const roomBelow = document.documentElement.scrollHeight - innerHeight - scrollTop > 1;
+  const roomAbove = scrollTop > 1;
+  const scrollsApart = (a, b) => {
+    if (a.pinned === b.pinned) return false;
+    const [bar, flow] = a.pinned ? [a.d, b.d] : [b.d, a.d];
+    return bar.top + bar.height / 2 >= flow.top + flow.height / 2 ? roomBelow : roomAbove;
+  };
   const inText = (el) =>
     el.tagName === 'A' && [...el.parentElement.childNodes].some((n) => n !== el && n.nodeType === 3 && n.textContent.trim());
   const small = [];
-  for (const { el, r, d } of controls) {
+  for (const c of controls) {
+    const { el, r, d } = c;
     if (r.width >= 24 && r.height >= 24) continue;
     if (r.width <= 2 || r.height <= 2) continue;
     if (inText(el)) continue;
     const cx = d.left + d.width / 2;
     const cy = d.top + d.height / 2;
-    const clash = controls.some(({ el: other, d: o }) => {
+    const clash = controls.some((oc) => {
+      const { el: other, d: o } = oc;
       if (other === el || other.contains(el) || el.contains(other)) return false;
+      if (scrollsApart(c, oc)) return false;
       const dx = Math.max(o.left - cx, 0, cx - o.right);
       const dy = Math.max(o.top - cy, 0, cy - o.bottom);
       return Math.hypot(dx, dy) < 12;
@@ -339,7 +422,7 @@ export function measure({ maxText }) {
   }
 
   const declared = [...new Set([...document.fonts].map((f) => f.family.replace(/^['"]|['"]$/g, '')))];
-  const lit = !!document.querySelector('[data-look="lit"]');
+  const lit = !!document.querySelector('[data-look="lit"], [data-system="app"]:not(.app-bare)');
   return { texts, money, small, declared, lit, overflowX: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
 }
 
@@ -357,10 +440,11 @@ export async function roomLoaded(page, row, timeout = 8_000) {
   return false;
 }
 
-async function settle(page) {
+async function settle(page, stableMs = 450) {
   let last = '';
   let stableSince = Date.now();
   const end = Date.now() + 6_000;
+  const pollMs = stableMs <= 200 ? 50 : 75;
   while (Date.now() < end) {
     const now = await page.evaluate(
       () => `${document.documentElement.scrollHeight}:${document.body.innerText.length}:${document.querySelectorAll('*').length}`,
@@ -368,8 +452,8 @@ async function settle(page) {
     if (now !== last) {
       last = now;
       stableSince = Date.now();
-    } else if (Date.now() - stableSince >= 1_000) return true;
-    await page.waitForTimeout(150);
+    } else if (Date.now() - stableSince >= stableMs) return true;
+    await page.waitForTimeout(pollMs);
   }
   return false;
 }
@@ -386,11 +470,11 @@ export async function fitToPage(page, { tries = 6 } = {}) {
     const over = (await scrollHeight()) - height;
     if (i > 0 && over > 0 && over === excess) {
       await page.setViewportSize({ width, height: Math.max(1, floor - over) });
-      settled = await settle(page);
+      settled = await settle(page, 150);
       if (!settled) break;
       const own = await want();
       await page.setViewportSize({ width, height: own });
-      settled = await settle(page);
+      settled = await settle(page, 150);
       return { settled, fits: settled && !(await page.evaluate(drawnBelow)) };
     }
     excess = over;
@@ -399,13 +483,13 @@ export async function fitToPage(page, { tries = 6 } = {}) {
       if (regrown || full === floor) return { settled, fits: true };
       regrown = true;
       await page.setViewportSize({ width, height: floor });
-      settled = await settle(page);
+      settled = await settle(page, 150);
       if (!settled) break;
       i = 0;
       continue;
     }
     if (full !== page.viewportSize().height) await page.setViewportSize({ width, height: full });
-    settled = await settle(page);
+    settled = await settle(page, !regrown && i === 0 ? 450 : 150);
     if (!settled) break;
   }
   return { settled, fits: (await want()) === page.viewportSize().height };
@@ -465,7 +549,7 @@ export function drawnBelow() {
   return false;
 }
 
-export const GENERATED_ID = String.raw`[:«»]|^(?:base-ui|radix)-|^_r_\w*_$`;
+export const GENERATED_ID = policy.GENERATED_ID;
 
 export function focusState(generatedId) {
   const el = document.activeElement;
@@ -562,7 +646,7 @@ async function prepare(page, target = {}) {
   if (target.venue) return prepareDemoPage(page, { signedIn: target.venue.signedIn, node: target.venue.node, refusal: REFUSAL });
   const signedIn = Boolean(target.customer) && !world.SIGNED_OUT.includes(target.path);
   if (!target.admin)
-    await page.route('**/api/**', (route) => {
+    await page.route(/^https?:\/\/[^/]+\/(?:api|ws)\//, (route) => {
       const request = route.request();
       const answer = target.customer ? fixtureAnswer(request.url(), request.method(), request.postData(), { signedIn }) : null;
       if (answer) return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.json) });
@@ -596,6 +680,11 @@ export function contrastFindings(texts, blank, offset = { x: 0, y: 0 }) {
   return contrast;
 }
 
+async function settledFit(page, desk = false) {
+  await settle(page);
+  return page.evaluate(readFit, { desk });
+}
+
 async function check(context, origin, target, vpName, opts) {
   const page = await context.newPage();
   const errors = [];
@@ -611,11 +700,13 @@ async function check(context, origin, target, vpName, opts) {
   const add = (kind, items) => items.length && (row.findings[kind] = items);
   try {
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
+    await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {});
     await landed(page, target);
     if (target.admin && target.path !== '/login' && new URL(page.url()).pathname === '/login')
       add('signin', ['landed on /login: the console refused the TEST founder session (admin.mjs seals it as founder-session.ts)']);
-    row.lit = await page.evaluate(() => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction]'));
+    row.lit = await page.evaluate(
+      () => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction], [data-system="app"]:not(.app-bare)'),
+    );
     const freeze = await page.addStyleTag({ content: FREEZE_CSS });
     if (!(await roomLoaded(page, row))) {
       const shotPath = join(opts.out, 'shots', target.room, `${vpName}.png`);
@@ -630,9 +721,8 @@ async function check(context, origin, target, vpName, opts) {
     }
     await page.evaluate(() => document.fonts.ready);
     if (!target.scope && vpName === 'phone') {
-      // The desk's grid alone fits its window; the same address with the venue off is a page that scrolls (#14955).
       const desk = DESK_PATH.test(target.path) && (await page.locator('.pd-room').count()) > 0;
-      const fit = await page.evaluate(readFit, { desk });
+      const fit = await settledFit(page, desk);
       for (const kind of ['cut', 'overlap']) add(kind, [...new Set(fit[kind])]);
     }
     const viewport = page.viewportSize();
@@ -679,6 +769,12 @@ async function check(context, origin, target, vpName, opts) {
     add('targets', m.small.slice(0, 20));
 
     add('font', await fontFindings(page, m));
+
+    if (target.customer && (await page.locator('[data-system="app"]:not(.app-bare)').count())) {
+      row.drawn = await page.evaluate(readDrawn, {});
+      for (const [kind, items] of Object.entries(drawnFindings(row.drawn))) add(kind, items);
+      for (const [kind, items] of Object.entries(antiSlopFindings(row.drawn, { route: target.path, viewport: vpName }))) add(kind, items);
+    }
 
     if (target.customer) {
       await freeze.evaluate((el) => (el.disabled = true));
@@ -871,70 +967,75 @@ async function axeSerious(page, scope, { forced = false } = {}) {
   return violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
 }
 
+const VARIANT_SETUPS = [
+  ['rtl', { css: '', attr: true }],
+  ['text-200', { css: 'html { font-size: 200% !important; }' }],
+  ['forced-colors', { forced: true }],
+  ['copy-130', { pseudo: true }],
+];
+
+async function checkVariant(browser, origin, target, name, setup, opts, side = null) {
+  const context = await browser.newContext({
+    viewport: VIEWPORTS.phone,
+    reducedMotion: 'reduce',
+    forcedColors: setup.forced ? 'active' : 'none',
+    timezoneId: 'UTC',
+    locale: 'en-GB',
+  });
+  const row = { target: target.name, viewport: `phone ${name}`, findings: {}, notes: [] };
+  try {
+    await bindSide(context, origin, side);
+    const page = await context.newPage();
+    await prepare(page, target);
+    await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {});
+    await landed(page, target);
+    await page.addStyleTag({ content: FREEZE_CSS });
+    if (setup.attr) await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
+    if (!(await roomLoaded(page, row))) return row;
+    if (setup.pseudo) row.notes.push(`${await pseudoCopy(page)} strings at 130%`);
+    if (setup.css) await page.addStyleTag({ content: setup.css });
+    if (!(await settle(page))) row.notes.push('layout still moving after 6 s');
+    if (setup.pseudo && (await pseudoCopy(page)) && !(await settle(page))) row.notes.push('layout still moving after 6 s');
+    const serious = await axeSerious(page, target.scope, { forced: !!setup.forced });
+    if (serious.length) row.findings.axe = serious.map((v) => `${v.id} ×${v.nodes.length}`);
+    const overflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth));
+    if (overflow > 0) row.findings.overflow = [`${overflow}px wider than the screen`];
+    if (setup.pseudo) {
+      const clipped = await page.evaluate(CLIPPED_COPY, GENERATED_ID);
+      if (clipped.length) row.findings.copy = clipped.map(([box, how]) => `${box} ${how} at 130%`);
+      const dir = join(opts.out, 'shots', target.room);
+      mkdirSync(dir, { recursive: true });
+      if (target.scope) await settle(page);
+      else await fitToPage(page);
+      const path = join(dir, 'phone-copy-130.png');
+      const shotOpts = { path, animations: 'disabled', caret: 'hide', timeout: 30_000 };
+      await (target.scope ? page.locator(target.scope).screenshot(shotOpts) : page.screenshot(shotOpts));
+      await page.setViewportSize(VIEWPORTS.phone);
+    }
+    const focus = [];
+    if (!target.scope)
+      for (let i = 0; i < 15; i++) {
+        await page.keyboard.press('Tab');
+        const f = await page.evaluate(focusState, GENERATED_ID);
+        if (f?.covered) focus.push(`${f.name} is under a fixed bar`);
+      }
+    if (focus.length) row.findings.focus = [...new Set(focus)];
+  } catch (error) {
+    row.findings.error = [
+      String(error?.message ?? error)
+        .split('\n')[0]
+        .slice(0, 200),
+    ];
+  } finally {
+    await context.close();
+  }
+  return row;
+}
+
 async function variants(browser, origin, target, opts) {
   const out = [];
-  for (const [name, setup] of [
-    ['rtl', { css: '', attr: true }],
-    ['text-200', { css: 'html { font-size: 200% !important; }' }],
-    ['forced-colors', { forced: true }],
-    ['copy-130', { pseudo: true }],
-  ]) {
-    const context = await browser.newContext({
-      viewport: VIEWPORTS.phone,
-      reducedMotion: 'reduce',
-      forcedColors: setup.forced ? 'active' : 'none',
-      timezoneId: 'UTC',
-      locale: 'en-GB',
-    });
-    const page = await context.newPage();
-    const row = { target: target.name, viewport: `phone ${name}`, findings: {}, notes: [] };
-    try {
-      await prepare(page, target);
-      await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-      await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
-      await landed(page, target);
-      await page.addStyleTag({ content: FREEZE_CSS });
-      if (setup.attr) await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
-      if (!(await roomLoaded(page, row))) continue;
-      if (setup.pseudo) row.notes.push(`${await pseudoCopy(page)} strings at 130%`);
-      if (setup.css) await page.addStyleTag({ content: setup.css });
-      if (!(await settle(page))) row.notes.push('layout still moving after 6 s');
-      if (setup.pseudo && (await pseudoCopy(page)) && !(await settle(page))) row.notes.push('layout still moving after 6 s');
-      const serious = await axeSerious(page, target.scope, { forced: !!setup.forced });
-      if (serious.length) row.findings.axe = serious.map((v) => `${v.id} ×${v.nodes.length}`);
-      const overflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth));
-      if (overflow > 0) row.findings.overflow = [`${overflow}px wider than the screen`];
-      if (setup.pseudo) {
-        const clipped = await page.evaluate(CLIPPED_COPY, GENERATED_ID);
-        if (clipped.length) row.findings.copy = clipped.map(([box, how]) => `${box} ${how} at 130%`);
-        const dir = join(opts.out, 'shots', target.room);
-        mkdirSync(dir, { recursive: true });
-        if (target.scope) await settle(page);
-        else await fitToPage(page);
-        const path = join(dir, 'phone-copy-130.png');
-        const shotOpts = { path, animations: 'disabled', caret: 'hide', timeout: 30_000 };
-        await (target.scope ? page.locator(target.scope).screenshot(shotOpts) : page.screenshot(shotOpts));
-        await page.setViewportSize(VIEWPORTS.phone);
-      }
-      const focus = [];
-      if (!target.scope)
-        for (let i = 0; i < 15; i++) {
-          await page.keyboard.press('Tab');
-          const f = await page.evaluate(focusState, GENERATED_ID);
-          if (f?.covered) focus.push(`${f.name} is under a fixed bar`);
-        }
-      if (focus.length) row.findings.focus = [...new Set(focus)];
-    } catch (error) {
-      row.findings.error = [
-        String(error?.message ?? error)
-          .split('\n')[0]
-          .slice(0, 200),
-      ];
-    } finally {
-      await context.close();
-      out.push(row);
-    }
-  }
+  for (const [name, setup] of VARIANT_SETUPS) out.push(await checkVariant(browser, origin, target, name, setup, opts));
   return out;
 }
 
@@ -952,7 +1053,7 @@ function changedFiles(base) {
 function importsLit(folder) {
   try {
     return (
-      execFileSync('git', ['grep', '-l', '-E', "from '@intafaced/ui/lit|from '@intafaced/ui/src/lit", '--', folder], {
+      execFileSync('git', ['grep', '-l', '-E', 'from [\'"]@intafaced/ui/(src/)?(lit|app)', '--', folder], {
         cwd: ROOT,
         encoding: 'utf8',
         maxBuffer: 256 * 1024 * 1024,
@@ -1132,11 +1233,12 @@ async function main(opts) {
     };
     rows.push(r);
   }
+  applyCrossRouteDates(rows);
   const v = report(rows, opts);
   if (v.mode === 'block') process.exit(1);
 }
 
-async function picture(browser, origin, target, vpName) {
+async function picture(browser, origin, target, vpName, side = null, { captureHeadings = false } = {}) {
   const context = await browser.newContext({
     viewport: VIEWPORTS[vpName],
     deviceScaleFactor: 1,
@@ -1144,24 +1246,46 @@ async function picture(browser, origin, target, vpName) {
     timezoneId: 'UTC',
     locale: 'en-GB',
   });
-  const page = await context.newPage();
   try {
+    await bindSide(context, origin, side);
+    const page = await context.newPage();
     await prepare(page, target);
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
+    await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {});
     await landed(page, target);
     await page.addStyleTag({ content: FREEZE_CSS });
     if (!(await roomLoaded(page, { findings: {}, notes: [] }))) throw new Error("still behind the room's loader after 8 s");
     await page.evaluate(() => document.fonts.ready);
     await fitToPage(page);
-    return await page.screenshot({ animations: 'disabled', caret: 'hide', timeout: 30_000 });
+    const png = await page.screenshot({ animations: 'disabled', caret: 'hide', timeout: 30_000 });
+    if (!captureHeadings) return png;
+    const headings =
+      target.customer && (await page.locator('[data-system="app"]:not(.app-bare)').count()) ? await page.evaluate(readHeadings, {}) : [];
+    return { png, headings };
   } catch (error) {
-    return `error: ${String(error?.message ?? error)
+    const err = `error: ${String(error?.message ?? error)
       .split('\n')[0]
       .slice(0, 200)}`;
+    return captureHeadings ? { png: err, headings: [] } : err;
   } finally {
     await context.close();
   }
+}
+
+export function neededBeforeChecks(afterRows, reached) {
+  const need = new Set();
+  const crossDateVps = new Set();
+  for (const r of afterRows ?? []) {
+    const findings = r.findings ?? {};
+    if (Object.values(findings).some((items) => Array.isArray(items) && items.length > 0)) {
+      need.add(`${r.target}|${r.viewport}`);
+    }
+    if (findings['dates-cross-route']?.length) crossDateVps.add(r.viewport);
+  }
+  for (const vp of crossDateVps) {
+    for (const t of reached ?? []) need.add(`${t.name}|${vp}`);
+  }
+  return need;
 }
 
 async function pool(items, fn) {
@@ -1179,8 +1303,35 @@ async function pool(items, fn) {
   return out;
 }
 
-function picturesDiffer(a, b) {
+export function sameBuildDir(beforeDir, afterDir) {
+  const listFiles = (root, prefix = '') => {
+    const out = [];
+    for (const entry of readdirSync(join(root, prefix), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) out.push(...listFiles(root, rel));
+      else if (entry.isFile()) out.push(rel);
+    }
+    return out;
+  };
+  const aRoot = resolve(beforeDir);
+  const bRoot = resolve(afterDir);
+  if (!existsSync(aRoot) || !existsSync(bRoot)) return false;
+  const aFiles = listFiles(aRoot);
+  const bFiles = listFiles(bRoot);
+  if (aFiles.length === 0 || aFiles.length !== bFiles.length) return false;
+  for (let i = 0; i < aFiles.length; i++) if (aFiles[i] !== bFiles[i]) return false;
+  for (const rel of aFiles) {
+    const aPath = join(aRoot, rel);
+    const bPath = join(bRoot, rel);
+    if (statSync(aPath).size !== statSync(bPath).size) return false;
+    if (Buffer.compare(readFileSync(aPath), readFileSync(bPath)) !== 0) return false;
+  }
+  return true;
+}
+
+export function picturesDiffer(a, b) {
   if (typeof a === 'string' || typeof b === 'string') return { differ: true, diff: null };
+  if (Buffer.isBuffer(a) && Buffer.isBuffer(b) && Buffer.compare(a, b) === 0) return { differ: false, differing: 0, diff: null };
   const pa = decodePng(a);
   const pb = decodePng(b);
   if (pa.width !== pb.width || pa.height !== pb.height)
@@ -1205,6 +1356,34 @@ async function prMain(opts) {
   if (!existsSync(join(ROOT, I18N_FIXTURES)))
     throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
   const [k, n] = opts.shard;
+  const identicalBuild = !opts.parent && sameBuildDir(sides.before, sides.after);
+  if (identicalBuild) {
+    const rooms = [...(opts.routes ?? [...customerRoutes(), KIT_ROUTE]), ...venueTargets(opts.routes, null)].filter(
+      (_, i) => i % n === k - 1,
+    ).length;
+    const tag = opts.shard.join('-of-');
+    const v = policy.prVerdict({ fresh: [], litTargets: new Set(), today: new Date().toISOString().slice(0, 10) });
+    const md = [
+      `# Look gate on the rooms this pull request changes (shard ${opts.shard.join('/')})`,
+      '',
+      `${rooms} rooms skipped: before and after Customer builds are byte-identical (0 differ).`,
+      '',
+      `Verdict: **${v.mode}**. New findings on new-look pages: 0; on old-look pages (reported only): 0.`,
+      '',
+      "Findings the base already has on these rooms are main's, in the daily run's report; they block nobody here.",
+      '',
+    ].join('\n');
+    mkdirSync(opts.out, { recursive: true });
+    writeFileSync(join(opts.out, `pictures-${tag}.json`), JSON.stringify({ shard: opts.shard, rooms, reached: [] }, null, 2) + '\n');
+    writeFileSync(join(opts.out, `report-pr-${tag}.md`), md + '\n');
+    writeFileSync(
+      join(opts.out, `report-pr-${tag}.json`),
+      JSON.stringify({ verdict: v, fresh: [], restored: [], revert: null, rows: { before: [], after: [] } }, null, 2) + '\n',
+    );
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.slice(0, 900_000) + '\n');
+    console.log(md);
+    return;
+  }
   const node = await startDemoNode();
   const targets = [
     ...(opts.routes ?? [...customerRoutes(), KIT_ROUTE]).map((route) => ({
@@ -1217,38 +1396,105 @@ async function prMain(opts) {
   ].filter((_, i) => i % n === k - 1);
   const browser = await launchBrowser(chromium, process.env);
   const started = Date.now();
-  const onSide = async (side, fn) => {
-    const { server, origin } = await serve(sides[side], [], PORT_BASE);
+  const withSides = async (sideNames, fn) => {
+    const served = await serveSides(Object.fromEntries(sideNames.map((s) => [s, sides[s]])), [], PORT_BASE);
     try {
-      return await fn(origin);
+      return await fn(served.origin);
     } finally {
-      server.close();
+      served.server.close();
     }
   };
+  const checkTasks = (sideNames, origin, rooms, onlyKeys = null) => {
+    const tasks = [];
+    for (const side of sideNames) {
+      const sideOpts = { ...opts, out: join(opts.out, side) };
+      for (const t of rooms) {
+        for (const [vpName, viewport] of Object.entries(VIEWPORTS)) {
+          if (onlyKeys && !onlyKeys.has(`${t.name}|${vpName}`)) continue;
+          tasks.push({
+            side,
+            run: async () => {
+              const context = await browser.newContext({
+                viewport,
+                deviceScaleFactor: 1,
+                reducedMotion: 'reduce',
+                timezoneId: 'UTC',
+                locale: 'en-GB',
+              });
+              try {
+                await bindSide(context, origin, side);
+                return await check(context, origin, t, vpName, sideOpts);
+              } finally {
+                await context.close();
+              }
+            },
+          });
+        }
+        for (const [name, setup] of VARIANT_SETUPS) {
+          if (onlyKeys && !onlyKeys.has(`${t.name}|phone ${name}`)) continue;
+          tasks.push({ side, run: () => checkVariant(browser, origin, t, name, setup, sideOpts, side) });
+        }
+      }
+    }
+    return tasks;
+  };
+  const checkSides = async (sideNames, rooms, onlyKeys = null) => {
+    const out = Object.fromEntries(sideNames.map((s) => [s, []]));
+    if (!rooms.length || (onlyKeys && onlyKeys.size === 0)) return out;
+    await withSides(sideNames, async (origin) => {
+      const tasks = checkTasks(sideNames, origin, rooms, onlyKeys);
+      if (!tasks.length) return;
+      const results = await pool(tasks, (task) => task.run());
+      tasks.forEach((task, i) => out[task.side].push(results[i]));
+    });
+    return out;
+  };
 
-  const shots = {};
-  for (const side of ['before', 'after'])
-    shots[side] = await onSide(side, (origin) =>
-      pool(targets, async (t) =>
-        Object.fromEntries(await Promise.all(Object.keys(VIEWPORTS).map(async (vp) => [vp, await picture(browser, origin, t, vp)]))),
-      ),
+  let shots, again, pictured;
+  const beforeHeadings = new Map();
+  await withSides(['before', 'after'], async (origin) => {
+    const ordered = targets.map((t, i) => ({ t, i })).sort((a, b) => Number(Boolean(b.t.venue)) - Number(Boolean(a.t.venue)));
+    const shotTasks = ['before', 'after'].flatMap((side) =>
+      ordered.flatMap(({ t, i }) => Object.keys(VIEWPORTS).map((vp) => ({ side, i, t, vp }))),
     );
-  const candidates = targets.flatMap((t, i) => {
-    const vps = Object.keys(VIEWPORTS).filter((vp) => picturesDiffer(shots.before[i][vp], shots.after[i][vp]).differ);
-    return vps.length ? [{ t, i, vps }] : [];
-  });
-  const again = {};
-  for (const side of ['before', 'after'])
-    again[side] = await onSide(side, (origin) =>
-      pool(candidates, async ({ t, vps }) =>
-        Object.fromEntries(await Promise.all(vps.map(async (vp) => [vp, await picture(browser, origin, t, vp)]))),
-      ),
+    const shotOut = await pool(shotTasks, ({ side, t, vp }) =>
+      picture(browser, origin, t, vp, side, { captureHeadings: side === 'before' }),
     );
-  const confirmed = new Set();
-  candidates.forEach(({ i, vps }, c) => {
-    for (const vp of vps) if (picturesDiffer(again.before[c][vp], again.after[c][vp]).differ) confirmed.add(`${i}|${vp}`);
+    shots = {
+      before: Array.from({ length: targets.length }, () => ({})),
+      after: Array.from({ length: targets.length }, () => ({})),
+    };
+    shotTasks.forEach((task, idx) => {
+      if (task.side === 'before') {
+        shots.before[task.i][task.vp] = shotOut[idx].png;
+        beforeHeadings.set(`${task.t.name}|${task.vp}`, shotOut[idx].headings);
+      } else {
+        shots.after[task.i][task.vp] = shotOut[idx];
+      }
+    });
+    const candidates = targets.flatMap((t, i) => {
+      const vps = Object.keys(VIEWPORTS).filter((vp) => picturesDiffer(shots.before[i][vp], shots.after[i][vp]).differ);
+      return vps.length ? [{ t, i, vps }] : [];
+    });
+    again = {
+      before: Array.from({ length: candidates.length }, () => ({})),
+      after: Array.from({ length: candidates.length }, () => ({})),
+    };
+    if (candidates.length) {
+      const againTasks = ['before', 'after'].flatMap((side) =>
+        candidates.flatMap((c, idx) => c.vps.map((vp) => ({ side, idx, i: c.i, t: c.t, vp }))),
+      );
+      const againOut = await pool(againTasks, ({ side, t, vp }) => picture(browser, origin, t, vp, side));
+      againTasks.forEach((task, kIdx) => (again[task.side][task.idx][task.vp] = againOut[kIdx]));
+    }
+    const confirmed = new Set();
+    candidates.forEach(({ i, vps }, c) => {
+      for (const vp of vps) if (picturesDiffer(again.before[c][vp], again.after[c][vp]).differ) confirmed.add(`${i}|${vp}`);
+    });
+    pictured = Date.now();
+    shots._confirmed = confirmed;
   });
-  const pictured = Date.now();
+  const confirmed = shots._confirmed;
 
   const reached = [];
   const manifest = [];
@@ -1285,29 +1531,18 @@ async function prMain(opts) {
     }
   });
 
-  const checkSide = async (side, rooms) =>
-    (
-      await onSide(side, (origin) =>
-        pool(rooms, async (t) => {
-          const out = [];
-          for (const [vpName, viewport] of Object.entries(VIEWPORTS)) {
-            const context = await browser.newContext({
-              viewport,
-              deviceScaleFactor: 1,
-              reducedMotion: 'reduce',
-              timezoneId: 'UTC',
-              locale: 'en-GB',
-            });
-            out.push(await check(context, origin, t, vpName, { ...opts, out: join(opts.out, side) }));
-            await context.close();
-          }
-          out.push(...(await variants(browser, origin, t, { ...opts, out: join(opts.out, side) })));
-          return out;
-        }),
-      )
-    ).flat();
-  const rows = {};
-  for (const side of ['before', 'after']) rows[side] = await checkSide(side, reached);
+  const rows = { before: [], after: (await checkSides(['after'], reached)).after };
+  applyCrossRouteDates(rows.after);
+  const needBefore = neededBeforeChecks(rows.after, reached);
+  if (needBefore.size) {
+    rows.before = (await checkSides(['before'], reached, needBefore)).before;
+    applyCrossRouteDates(rows.before);
+  }
+  for (const { route, views } of manifest)
+    for (const v of views) {
+      const on = (side) => rows[side].find((r) => r.target === route && r.viewport === v.viewport && r.drawn)?.drawn;
+      if (on('after')) v.drawn = { ...on('after'), before: on('before')?.headings ?? beforeHeadings.get(`${route}|${v.viewport}`) ?? [] };
+    }
 
   const litTargets = new Set(rows.after.filter((r) => r.lit).map((r) => r.target));
   let fresh = policy.newFindings(rows.before, rows.after);
@@ -1316,7 +1551,8 @@ async function prMain(opts) {
   if (revert?.why) console.log(`::notice::${revert.why}`);
   if (revert?.culprit) {
     const rooms = reached.filter((t) => fresh.some((f) => f.target === t.name && litTargets.has(f.target)));
-    rows.parent = rooms.length ? await checkSide('parent', rooms) : [];
+    rows.parent = rooms.length ? (await checkSides(['parent'], rooms)).parent : [];
+    applyCrossRouteDates(rows.parent);
     ({ kept: fresh, restored } = policy.restoredFindings(fresh, rows.parent));
   }
   await browser.close();
@@ -1394,6 +1630,24 @@ async function selfTestBrowser(eq) {
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'a fixed bar escapes the row around it');
     await cut(`<div class="row" style="${box}"><div style="transform:translateX(300px)">%</div></div>`);
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'text wholly outside the row is hidden, not cut');
+    const drawn = async (revoke, when) => {
+      await page.setContent(
+        `<main style="font-size:13px"><div class="app-panel"><span class="app-head">Keys <span class="app-panel__count">3</span></span><h3>Grid bot</h3><div><a href="#a">Rotate</a> <a href="#b" style="font-size:${revoke}">Revoke</a></div><p>9 Dec 2026</p><p>${when}</p></div></main>`,
+      );
+      const got = await page.evaluate(readDrawn, {});
+      return [got.headings, drawnFindings(got)];
+    };
+    eq(
+      await drawn('15px', '10/21/26, 11:58:02 AM'),
+      [['Keys'], { sizes: ['keys in one row: "Rotate" 13px, "Revoke" 15px'], dates: ['2 date styles on one page: 9 Dec and 12/9/26'] }],
+      'two key sizes in a row and two date styles are findings; a panel goes by its own heading, h2 or not, never an item in it',
+    );
+    eq(await drawn('13px', '21 Oct, 11:58'), [['Keys'], { sizes: [], dates: [] }], 'one key size and one date style find nothing');
+    await page.setContent(
+      '<main><div class="app-row"><span data-fallback="lettered" data-asset="TSLA">T</span><span class="app-tag" style="display:inline-block;padding:2px 8px;border:1px solid #fff;border-radius:999px">Active</span></div><p>This is a long explanatory SaaS paragraph that repeats obvious things the interface already shows and exceeds twenty four prose words in a single block on screen.</p></main>',
+    );
+    const slop = antiSlopFindings(await page.evaluate(readDrawn, {}), { route: '/home', viewport: 'phone' });
+    eq(Object.keys(slop).sort(), ['logos', 'prose-wall', 'row-pills'], 'anti-slop catches missing logos, row pills, and prose walls');
     await cut(`<div inert data-look-gate-picture><div class="row" style="${box}">%</div></div>`);
     eq(await page.evaluate(CLIPPED_COPY, GENERATED_ID), [], 'the gallery picture of a page is not copy that is cut');
     await cut(`<div inert><div class="row" style="${box}">%</div></div>`);
@@ -1432,6 +1686,33 @@ async function selfTestBrowser(eq) {
       "layout fit: a control past its clipping box's edge is cut (#12302)",
     );
     eq(await fitOf(`${key('a')}${key('b', 'margin-top:-12px')}`), ['overlap'], 'layout fit: a control over another overlaps (#14753)');
+    const folded = `<details open><summary>Tools</summary>${key('folded')}</details>${key('logo', 'position:relative;margin-top:-12px')}`;
+    eq(await fitOf(folded), ['overlap'], 'layout fit: a control in open details overlaps the one after it');
+    eq(
+      await page.evaluate(
+        async ([read, edge]) => {
+          const details = document.querySelector('details');
+          details.getBoundingClientRect();
+          details.open = false;
+          document.querySelector('details + button').style.marginTop = edge;
+          const fit = new Function(`return (${read})()`)();
+          return { folded: details.querySelector('button').getBoundingClientRect().height, overlap: fit.overlap };
+        },
+        [readFit.toString(), '6px'],
+      ),
+      { folded: 32, overlap: [] },
+      'layout fit: a control folded away in closed details keeps its box but is not drawn, so it overlaps nothing',
+    );
+    await page.setContent(`<body style="margin:0">${key('a')}</body>`);
+    await page.evaluate(
+      (late) => setTimeout(() => document.body.insertAdjacentHTML('beforeend', late), 100),
+      key('late', 'margin-top:-12px'),
+    );
+    eq(
+      (await settledFit(page)).overlap,
+      ['a and late'],
+      'layout fit: read once the page stops moving, so a late control is judged every run (#15982)',
+    );
     const dock = `${key('row', 'margin-top:360px')}<nav style="position:fixed;left:0;bottom:0;width:400px;height:30px">${key('Home')}</nav><p style="height:600px"></p>`;
     eq(await fitOf(dock), [], 'layout fit: on a page that scrolls, a row under the dock at rest is no finding');
     eq(await fitOf(dock, true), ['overlap'], 'layout fit: on the desk, a row under the dock at rest overlaps it (#14753)');
@@ -1454,6 +1735,28 @@ async function selfTestBrowser(eq) {
       `<body style="margin:40px"><div style="height:40px;overflow:hidden"><div style="height:40px"></div><button style="position:fixed;top:96px;left:40px;width:20px;height:16px;padding:0">+</button></div><button style="display:block;width:20px;height:16px;padding:0">-</button></body>`,
     );
     eq((await page.evaluate(measure, { maxText: 50 })).small.length, 2, 'a fixed button escapes the clipping box around it');
+    const bar = (below) =>
+      `<body style="margin:0"><p style="height:350px;margin:0"></p><a href="#l" style="display:block;width:24px;height:20px">l</a><nav style="position:fixed;left:0;bottom:0;width:400px;height:30px"><button style="display:block;width:20px;height:16px;padding:0">+</button></nav><p style="height:${below}px;margin:0"></p></body>`;
+    await page.setContent(bar(0));
+    eq(
+      (await page.evaluate(measure, { maxText: 50 })).small.length,
+      2,
+      'at the end of the page, a link stuck beside the fixed bar clashes',
+    );
+    await page.setContent(bar(600));
+    eq(
+      (await page.evaluate(measure, { maxText: 50 })).small,
+      [],
+      'on a page cut short, a link the page scrolls on past the fixed bar crowds nothing',
+    );
+    await page.setContent(
+      `<body style="margin:0"><nav style="position:fixed;left:0;top:0;width:400px;height:30px"><button style="display:block;width:20px;height:16px;padding:0">+</button></nav><p style="height:14px;margin:0"></p><a href="#l" style="display:block;width:24px;height:20px">l</a><p style="height:900px;margin:0"></p></body>`,
+    );
+    eq(
+      (await page.evaluate(measure, { maxText: 50 })).small.length,
+      2,
+      'at the top of a page, a link beside a fixed top bar clashes: scrolling on only moves it under the bar',
+    );
 
     const details = (open) =>
       page.setContent(

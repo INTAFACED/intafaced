@@ -9,6 +9,9 @@ export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.embedded_wallet_mismatch',
   'wallet.paid_signatures_spent',
   'wallet.paid_signature_ceiling_unset',
+  'wallet.node_unset',
+  'wallet.node_no_wallet',
+  'wallet.node_down',
 ] as const;
 export type ProtocolEmbeddedWalletRefusal = (typeof PROTOCOL_EMBEDDED_WALLET_REFUSALS)[number];
 
@@ -57,6 +60,7 @@ export const protocolEmbeddedWalletStatusOutputSchema = z.object({
   provider: protocolEmbeddedWalletProviderSchema.nullable(),
   wallet: protocolEmbeddedWalletRecordSchema.nullable(),
   gasSponsor: z.object({ set: z.literal(false), code: z.literal(GAS_SPONSOR_UNSET) }),
+  backedUpAt: z.string().optional(),
 });
 export type ProtocolEmbeddedWalletStatus = z.infer<typeof protocolEmbeddedWalletStatusOutputSchema>;
 
@@ -66,7 +70,19 @@ export const protocolEmbeddedWalletCreateOutputSchema = z.object({
   created: z.boolean(),
 });
 
+export const protocolEmbeddedWalletBackedUpOutputSchema = z.object({ backedUpAt: z.string().nullable() });
+
 export const embeddedWalletKey = (personId: string) => `wallet:embedded:${personId}`;
+
+export const TEST_GIFT_STATES = ['queued', 'sent', 'accepted', 'failed'] as const;
+export type TestGiftState = (typeof TEST_GIFT_STATES)[number];
+export const protocolTestGiftSchema = z.object({
+  state: z.enum(TEST_GIFT_STATES),
+  retrying: z.boolean(),
+  at: z.string().datetime(),
+});
+export type ProtocolTestGift = z.infer<typeof protocolTestGiftSchema>;
+export const protocolTestGiftStatusOutputSchema = z.object({ gift: protocolTestGiftSchema.nullable() });
 
 export const EMBEDDED_PROVIDER_OUTCOMES = ['signed', 'quota', 'refused', 'down'] as const;
 export type EmbeddedProviderOutcome = (typeof EMBEDDED_PROVIDER_OUTCOMES)[number];
@@ -86,4 +102,51 @@ export const protocolEmbeddedWalletSpendOutputSchema = z.object({
 });
 export const protocolEmbeddedWalletOutcomeOutputSchema = z.object({
   recorded: z.boolean(),
+});
+
+export const WALLET_NODE_UNSET = 'wallet.node_unset' as const;
+export const WALLET_NODE_DOWN = 'wallet.node_down' as const;
+export const WALLET_NODE_NO_WALLET = 'wallet.node_no_wallet' as const;
+
+export const EMBEDDED_WALLET_NODE_READ_METHODS = [
+  'eth_chainId',
+  'eth_blockNumber',
+  'eth_getBlockByNumber',
+  'eth_getBalance',
+  'eth_call',
+  'eth_getTransactionReceipt',
+  'eth_getTransactionCount',
+  'eth_estimateGas',
+  'eth_gasPrice',
+  'eth_maxPriorityFeePerGas',
+] as const;
+export type EmbeddedWalletNodeReadMethod = (typeof EMBEDDED_WALLET_NODE_READ_METHODS)[number];
+
+const nodeWord = z.string().max(200);
+const nodeCallSchema = z
+  .object({
+    from: nodeWord.optional(),
+    to: nodeWord,
+    data: z.string().max(16_384).optional(),
+    value: nodeWord.optional(),
+    gas: nodeWord.optional(),
+  })
+  .strict();
+
+export const protocolEmbeddedWalletReadInputSchema = z
+  .object({
+    chainId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    method: z.enum(EMBEDDED_WALLET_NODE_READ_METHODS),
+    params: z.array(z.union([nodeWord, z.boolean(), nodeCallSchema])).max(3),
+  })
+  .strict();
+export type NodeJson = string | boolean | null | NodeJson[] | { [key: string]: NodeJson };
+const nodeJsonSchema: z.ZodType<NodeJson> = z.lazy(() =>
+  z.union([z.string(), z.boolean(), z.null(), z.array(nodeJsonSchema), z.record(z.string(), nodeJsonSchema)]),
+);
+
+export const protocolEmbeddedWalletReadOutputSchema = z.object({
+  chainId: z.number().int().positive(),
+  result: nodeJsonSchema,
+  error: z.object({ code: z.number().int(), message: z.string().max(500) }).nullable(),
 });

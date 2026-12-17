@@ -1,7 +1,3 @@
-// volt-room: /pay/products
-// volt-room: /pay/products/:productId
-// volt-room: portal:products
-// volt-room: portal:product
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import type { MerchantProduct } from '@intafaced/contracts/merchant-catalog';

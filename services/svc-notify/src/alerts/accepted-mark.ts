@@ -2,7 +2,7 @@ import type { MarkQuote, MarkSource } from './types.js';
 
 export const ALERT_MARK_MAX_AGE_MS = 300_000;
 
-export const ALERT_MARK_FUTURE_SLACK_MS = 30_000;
+const ALERT_MARK_FUTURE_SLACK_MS = 30_000;
 
 export type AlertChannelStatusSlice = {
   readonly channel: string;

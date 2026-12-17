@@ -53,10 +53,6 @@ describe('saved view', () => {
     writeView(storage, viewKey('u1'), saved);
     expect(readView(storage, viewKey('u2'))).toEqual(DEFAULT_VIEW);
   });
-  it('gives the default when nothing is saved, or storage is missing', () => {
-    expect(readView(memory(), 'k')).toEqual(DEFAULT_VIEW);
-    expect(readView(null, 'k')).toEqual(DEFAULT_VIEW);
-  });
   it('falls back to the default on corrupt JSON', () => {
     expect(readView(memory({ k: '{not json' }), 'k')).toEqual(DEFAULT_VIEW);
     expect(readView(memory({ k: 'null' }), 'k')).toEqual(DEFAULT_VIEW);

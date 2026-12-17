@@ -319,8 +319,7 @@ fn answer(
 }
 
 fn whole(v: &Value) -> i64 {
-    #[allow(clippy::cast_possible_truncation, reason = "the schema bounds it")]
-    number(v).map_or(0, |n| n as i64)
+    number(v).and_then(service_kit::json::whole).unwrap_or(0)
 }
 
 fn run_not_found() -> RunError {
@@ -373,11 +372,7 @@ fn complete(ctx: &Ctx<'_>, x: &Rt<'_>, user: &str) -> Result<Json, RunError> {
     };
     let request_id = text(input, "requestId").unwrap_or("");
     let task = text(input, "task").unwrap_or("");
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the schema checked a whole number"
-    )]
-    let max_output_tokens = number(input.get("maxOutputTokens")).map(|n| n as i64);
+    let max_output_tokens = number(input.get("maxOutputTokens")).and_then(service_kit::json::whole);
     let fee = x.m.fee_asset_id.as_str();
     let request_digest = runtime::think_request_digest(task, system, &messages, max_output_tokens);
     let (result, run) = runs::run_recorded(

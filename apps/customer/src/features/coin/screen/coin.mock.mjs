@@ -1,7 +1,7 @@
 import { mock as tradeMock } from '../../../shared/trade.mock.mjs';
 import { book } from '../../../shared/trade.fixtures.mjs';
 import { kycAnswer } from '../../../shared/wire.fixtures.mjs';
-import { candles, fills, markets, tickers, wireTicker } from './coin.fixtures.mjs';
+import { candles, fills, markets, tickers, venueBalances, venueFills, venuePositions, venueWallets, wireTicker } from './coin.fixtures.mjs';
 
 const VENUE_OFF = { status: 404, json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' } };
 
@@ -29,6 +29,9 @@ export async function mock(page, overrides = {}, options = {}) {
     venueTickers: VENUE_OFF,
     venueChartMarkets: VENUE_OFF,
     venueChartCandles: VENUE_OFF,
+    venuePositions: () => venuePositions(),
+    venueFills: () => venueFills(world.now),
+    venueBalances: () => venueBalances(),
   };
   const served = { ...defaults, ...overrides };
   delete served.trade;
@@ -53,6 +56,9 @@ export async function mock(page, overrides = {}, options = {}) {
     else if (path === '/api/v1/venue/market-states') name = 'venueMarketStates';
     else if (path === '/api/v1/venue/tickers') name = 'venueTickers';
     else if (path === '/api/v1/venue/chart-markets') name = 'venueChartMarkets';
+    else if (path === '/api/v1/venue/positions') name = 'venuePositions';
+    else if (path === '/api/v1/venue/fills') name = 'venueFills';
+    else if (path === '/api/v1/venue/balances') name = 'venueBalances';
     else if (path === '/api/v1/venue/chart-candles') {
       name = 'venueChartCandles';
       request.symbol = url.searchParams.get('symbol');
@@ -68,6 +74,10 @@ export async function mock(page, overrides = {}, options = {}) {
   const trpc = (json) => ({ status: 200, json: { result: { data: json } } });
   await page.route('**/api/tax/trpc/lotBook**', (route) => route.fulfill(trpc(overrides.lotBook ?? lotBook)));
   await page.route('**/api/bank/trpc/assets.list**', (route) => route.fulfill(trpc(overrides.assets ?? supportedAssets)));
+  await page.route('**/api/protocol/trpc/venueWallet.status**', (route) => route.fulfill(trpc(overrides.venueWallets ?? venueWallets())));
+  await page.route('**/api/protocol/trpc/embeddedWallet.status**', (route) =>
+    route.fulfill(trpc({ provider: null, wallet: null, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } })),
+  );
   await page.route('**/api/bank/trpc/business.list**', (route) => route.fulfill(trpc(overrides.businesses ?? [])));
   const accountFavorites = { namespace: 'trade.favorites', version: 0, value: null };
   await page.route('**/api/identity/trpc/kyc.status**', (route) => route.fulfill(trpc(kycAnswer())));

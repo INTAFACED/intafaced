@@ -251,6 +251,110 @@ export interface OperatorDeskConfig {
   readonly capitalVenues?: () => Promise<OpsCapitalVenues>;
 }
 
+const inlineSchema1 = z.object({ ok: z.literal(true), service: z.literal('svc-ops') });
+const inlineSchema2 = z.object({
+  contacts: z.array(contactSchema),
+  identity: sourcedMeta,
+  support: sourcedMeta,
+});
+const inlineSchema3 = z.object({ displayName: z.string(), email: z.string().optional().nullable() });
+const inlineSchema4 = z.object({
+  members: z.array(teamMemberSchema),
+  identity: sourcedMeta,
+  payroll: z.object({
+    forbidden: z.literal(true),
+    code: z.literal(OPS_PAYROLL_INVENT_FORBIDDEN),
+  }),
+});
+const inlineSchema5 = z.object({ handle: z.string().optional(), role: z.string().optional() }).passthrough();
+const inlineSchema6 = z.object({}).passthrough().optional();
+const inlineSchema7 = z.object({
+  empty: z.boolean(),
+  status: z.enum(['ok', 'empty']),
+  mayLabelLive: z.boolean(),
+  freshness: z.string(),
+  points: z.array(pointSchema),
+});
+const inlineSchema8 = z.object({ projects: z.array(projectSchema) });
+const inlineSchema9 = z.object({ title: z.string() });
+const inlineSchema10 = z.object({ raises: z.array(raiseSchema) });
+const inlineSchema11 = z
+  .object({
+    name: z.string().optional(),
+    milestoneLabels: z.union([z.array(z.string()), z.string()]).optional(),
+    targetAmount: z.string().nullable().optional(),
+  })
+  .passthrough();
+const inlineSchema12 = z.object({ raiseId: z.string().optional(), limit: listLimitField }).optional();
+const inlineSchema13 = z.object({ milestones: z.array(milestoneSchema) });
+const inlineSchema14 = z.object({}).passthrough().optional();
+const inlineSchema15 = z.object({ records: z.array(structuredSchema) });
+const inlineSchema16 = z
+  .object({
+    name: z.string().optional(),
+    legLabels: z.union([z.array(z.string()), z.string()]).optional(),
+  })
+  .passthrough();
+const inlineSchema17 = z.object({
+  wrap: custodyWrapSchema,
+  freeze: custodyFreezeSchema,
+  tiers: z.array(custodyTierSchema),
+  approvals: z.array(custodyApprovalSchema),
+});
+const inlineSchema18 = z
+  .object({
+    fromTier: z.string().optional(),
+    toTier: z.string().optional(),
+    amount: z.string().nullable().optional(),
+  })
+  .passthrough();
+const inlineSchema19 = z.object({}).passthrough().optional();
+const inlineSchema20 = z.object({}).passthrough().optional();
+const inlineSchema21 = z.object({
+  asOf: z.string(),
+  wrap: custodyWrapSchema,
+  freeze: custodyFreezeSchema,
+  tiers: z.array(
+    z.object({
+      id: custodyTierId,
+      keyCount: z.null(),
+      code: z.literal(OPS_CUSTODY_KEYS_UNPUBLISHED),
+    }),
+  ),
+  pendingApprovals: z.array(custodyApprovalSchema),
+  balances: z.object({
+    status: z.literal('unconfigured'),
+    code: z.literal(OPS_CUSTODY_LEDGER_UNWIRED),
+  }),
+});
+const inlineSchema22 = z.object({
+  fromTier: z.string(),
+  toTier: z.string(),
+  amount: z.string().nullable().optional(),
+  idempotencyKey: z.string(),
+});
+const inlineSchema23 = z.object({ id: z.string().optional(), idempotencyKey: z.string().optional() }).optional();
+const inlineSchema24 = z.object({ restoreNo: z.string().min(1).max(128), cutOff: z.string(), idempotencyKey: z.string() });
+const inlineSchema25 = z.object({
+  restoreNo: z.string().min(1).max(128),
+  step: z.enum(['restore_clean', 'validate', 'preview']),
+  idempotencyKey: z.string(),
+});
+const inlineSchema26 = z.object({
+  restoreNo: z.string().min(1).max(128),
+  idempotencyKey: z.string(),
+  approvalId: z.string(),
+  operationId: z.string(),
+});
+const inlineSchema27 = z.object({
+  service: z.string(),
+  kind: z.string(),
+  watermark: z.string(),
+  idempotencyKey: z.string(),
+  approvalId: z.string(),
+  operationId: z.string(),
+});
+
 export function createOpsRouter(
   ops: OpsService,
   outreach?: { crm: OutreachCrm; authority: FounderAuthority; publicSettings?: PublicSettingsBook },
@@ -276,19 +380,11 @@ export function createOpsRouter(
   };
   return router({
     ...(outreach ? { outreach: createOutreachRouter(outreach.crm, outreach.authority, outreach.publicSettings) } : {}),
-    health: publicProcedure
-      .output(z.object({ ok: z.literal(true), service: z.literal('svc-ops') }))
-      .query(() => ({ ok: true as const, service: 'svc-ops' as const })),
+    health: publicProcedure.output(inlineSchema1).query(() => ({ ok: true as const, service: 'svc-ops' as const })),
 
     contacts: operatorProcedure('admin:read', guards)
       .input(listLimitInput)
-      .output(
-        z.object({
-          contacts: z.array(contactSchema),
-          identity: sourcedMeta,
-          support: sourcedMeta,
-        }),
-      )
+      .output(inlineSchema2)
       .query(async ({ input }) => {
         try {
           const limit = assertOpsListLimit(input?.limit, OPS_CONTACTS_LIST_LIMIT_UNSET);
@@ -300,7 +396,7 @@ export function createOpsRouter(
       }),
 
     createContact: operatorProcedure('admin:write', guards)
-      .input(z.object({ displayName: z.string(), email: z.string().optional().nullable() }))
+      .input(inlineSchema3)
       .output(contactSchema)
       .mutation(({ input }) => {
         try {
@@ -312,16 +408,7 @@ export function createOpsRouter(
 
     team: operatorProcedure('admin:read', guards)
       .input(listLimitInput)
-      .output(
-        z.object({
-          members: z.array(teamMemberSchema),
-          identity: sourcedMeta,
-          payroll: z.object({
-            forbidden: z.literal(true),
-            code: z.literal(OPS_PAYROLL_INVENT_FORBIDDEN),
-          }),
-        }),
-      )
+      .output(inlineSchema4)
       .query(async ({ input }) => {
         try {
           const limit = assertOpsListLimit(input?.limit, OPS_TEAM_LIST_LIMIT_UNSET);
@@ -333,7 +420,7 @@ export function createOpsRouter(
       }),
 
     createTeamMember: operatorProcedure('admin:write', guards)
-      .input(z.object({ handle: z.string().optional(), role: z.string().optional() }).passthrough())
+      .input(inlineSchema5)
       .output(teamMemberSchema)
       .mutation(({ input }) => {
         try {
@@ -344,7 +431,7 @@ export function createOpsRouter(
       }),
 
     inventPayroll: operatorProcedure('admin:write', guards)
-      .input(z.object({}).passthrough().optional())
+      .input(inlineSchema6)
       .mutation(() => {
         try {
           ops.inventPayroll({});
@@ -354,15 +441,7 @@ export function createOpsRouter(
       }),
 
     revenue: operatorProcedure('admin:read', guards)
-      .output(
-        z.object({
-          empty: z.boolean(),
-          status: z.enum(['ok', 'empty']),
-          mayLabelLive: z.boolean(),
-          freshness: z.string(),
-          points: z.array(pointSchema),
-        }),
-      )
+      .output(inlineSchema7)
       .query(async () => {
         try {
           const out = await ops.revenue();
@@ -375,7 +454,7 @@ export function createOpsRouter(
     projects: router({
       list: operatorProcedure('admin:read', guards)
         .input(listLimitInput)
-        .output(z.object({ projects: z.array(projectSchema) }))
+        .output(inlineSchema8)
         .query(({ input }) => {
           try {
             const limit = assertOpsListLimit(input?.limit, OPS_PROJECTS_LIST_LIMIT_UNSET);
@@ -386,7 +465,7 @@ export function createOpsRouter(
           }
         }),
       create: operatorProcedure('admin:write', guards)
-        .input(z.object({ title: z.string() }))
+        .input(inlineSchema9)
         .output(projectSchema)
         .mutation(({ input }) => {
           try {
@@ -400,7 +479,7 @@ export function createOpsRouter(
     fundraising: router({
       list: operatorProcedure('admin:read', guards)
         .input(listLimitInput)
-        .output(z.object({ raises: z.array(raiseSchema) }))
+        .output(inlineSchema10)
         .query(({ input }) => {
           try {
             const limit = assertOpsListLimit(input?.limit, OPS_FUNDRAISING_LIST_LIMIT_UNSET);
@@ -411,15 +490,7 @@ export function createOpsRouter(
           }
         }),
       create: operatorProcedure('admin:write', guards)
-        .input(
-          z
-            .object({
-              name: z.string().optional(),
-              milestoneLabels: z.union([z.array(z.string()), z.string()]).optional(),
-              targetAmount: z.string().nullable().optional(),
-            })
-            .passthrough(),
-        )
+        .input(inlineSchema11)
         .output(raiseSchema)
         .mutation(({ input }) => {
           try {
@@ -429,8 +500,8 @@ export function createOpsRouter(
           }
         }),
       milestones: operatorProcedure('admin:read', guards)
-        .input(z.object({ raiseId: z.string().optional(), limit: listLimitField }).optional())
-        .output(z.object({ milestones: z.array(milestoneSchema) }))
+        .input(inlineSchema12)
+        .output(inlineSchema13)
         .query(({ input }) => {
           try {
             const limit = assertOpsListLimit(input?.limit, OPS_FUNDRAISING_MILESTONES_LIST_LIMIT_UNSET);
@@ -441,7 +512,7 @@ export function createOpsRouter(
           }
         }),
       fund: operatorProcedure('admin:write', guards)
-        .input(z.object({}).passthrough().optional())
+        .input(inlineSchema14)
         .mutation(({ input }) => {
           try {
             ops.fundRaise((input ?? {}) as Record<string, unknown>);
@@ -454,7 +525,7 @@ export function createOpsRouter(
     structured: router({
       list: operatorProcedure('admin:read', guards)
         .input(listLimitInput)
-        .output(z.object({ records: z.array(structuredSchema) }))
+        .output(inlineSchema15)
         .query(({ input }) => {
           try {
             const limit = assertOpsListLimit(input?.limit, OPS_STRUCTURED_LIST_LIMIT_UNSET);
@@ -465,14 +536,7 @@ export function createOpsRouter(
           }
         }),
       create: operatorProcedure('admin:write', guards)
-        .input(
-          z
-            .object({
-              name: z.string().optional(),
-              legLabels: z.union([z.array(z.string()), z.string()]).optional(),
-            })
-            .passthrough(),
-        )
+        .input(inlineSchema16)
         .output(structuredSchema)
         .mutation(({ input }) => {
           try {
@@ -486,14 +550,7 @@ export function createOpsRouter(
     custody: router({
       list: operatorProcedure('admin:read', guards)
         .input(listLimitInput)
-        .output(
-          z.object({
-            wrap: custodyWrapSchema,
-            freeze: custodyFreezeSchema,
-            tiers: z.array(custodyTierSchema),
-            approvals: z.array(custodyApprovalSchema),
-          }),
-        )
+        .output(inlineSchema17)
         .query(({ input }) => {
           try {
             const limit = assertOpsListLimit(input?.limit, OPS_CUSTODY_LIST_LIMIT_UNSET);
@@ -509,15 +566,7 @@ export function createOpsRouter(
           }
         }),
       createApproval: operatorProcedure('admin:write', guards)
-        .input(
-          z
-            .object({
-              fromTier: z.string().optional(),
-              toTier: z.string().optional(),
-              amount: z.string().nullable().optional(),
-            })
-            .passthrough(),
-        )
+        .input(inlineSchema18)
         .output(custodyApprovalSchema)
         .mutation(({ input }) => {
           try {
@@ -527,7 +576,7 @@ export function createOpsRouter(
           }
         }),
       wrap: operatorProcedure('admin:write', guards)
-        .input(z.object({}).passthrough().optional())
+        .input(inlineSchema19)
         .mutation(({ input }) => {
           try {
             ops.wrapKeys((input ?? {}) as Record<string, unknown>);
@@ -536,7 +585,7 @@ export function createOpsRouter(
           }
         }),
       execute: operatorProcedure('admin:write', guards)
-        .input(z.object({}).passthrough().optional())
+        .input(inlineSchema20)
         .mutation(({ input }) => {
           try {
             ops.executeApproval((input ?? {}) as Record<string, unknown>);
@@ -546,35 +595,10 @@ export function createOpsRouter(
         }),
       ops: router({
         status: scopedProcedure('admin:read', guards)
-          .output(
-            z.object({
-              asOf: z.string(),
-              wrap: custodyWrapSchema,
-              freeze: custodyFreezeSchema,
-              tiers: z.array(
-                z.object({
-                  id: custodyTierId,
-                  keyCount: z.null(),
-                  code: z.literal(OPS_CUSTODY_KEYS_UNPUBLISHED),
-                }),
-              ),
-              pendingApprovals: z.array(custodyApprovalSchema),
-              balances: z.object({
-                status: z.literal('unconfigured'),
-                code: z.literal(OPS_CUSTODY_LEDGER_UNWIRED),
-              }),
-            }),
-          )
+          .output(inlineSchema21)
           .query(() => custodyOpsStatus(ops.listCustody(), now())),
         createApproval: scopedProcedure('admin:treasury', guards)
-          .input(
-            z.object({
-              fromTier: z.string(),
-              toTier: z.string(),
-              amount: z.string().nullable().optional(),
-              idempotencyKey: z.string(),
-            }),
-          )
+          .input(inlineSchema22)
           .output(custodyApprovalSchema)
           .mutation(({ input }) => {
             try {
@@ -593,7 +617,7 @@ export function createOpsRouter(
             }
           }),
         execute: scopedProcedure('admin:treasury', guards)
-          .input(z.object({ id: z.string().optional(), idempotencyKey: z.string().optional() }).optional())
+          .input(inlineSchema23)
           .mutation(({ input }) => {
             try {
               ops.executeApproval((input ?? {}) as Record<string, unknown>);
@@ -668,7 +692,7 @@ export function createOpsRouter(
         opsRefusal,
       ),
       start: scopedProcedure('admin:treasury', guards)
-        .input(z.object({ restoreNo: z.string().min(1).max(128), cutOff: z.string(), idempotencyKey: z.string() }))
+        .input(inlineSchema24)
         .mutation(async ({ ctx, input }) => {
           try {
             return await requireRestoreDesk(desks.restoreDesk).start({ ...input, actor: ctx.principal.userId });
@@ -677,13 +701,7 @@ export function createOpsRouter(
           }
         }),
       step: scopedProcedure('admin:treasury', guards)
-        .input(
-          z.object({
-            restoreNo: z.string().min(1).max(128),
-            step: z.enum(['restore_clean', 'validate', 'preview']),
-            idempotencyKey: z.string(),
-          }),
-        )
+        .input(inlineSchema25)
         .mutation(async ({ ctx, input }) => {
           try {
             return await requireRestoreDesk(desks.restoreDesk).step({ ...input, actor: ctx.principal.userId });
@@ -692,14 +710,7 @@ export function createOpsRouter(
           }
         }),
       finalize: scopedProcedure('admin:treasury', guards)
-        .input(
-          z.object({
-            restoreNo: z.string().min(1).max(128),
-            idempotencyKey: z.string(),
-            approvalId: z.string(),
-            operationId: z.string(),
-          }),
-        )
+        .input(inlineSchema26)
         .mutation(async ({ ctx, input }) => {
           try {
             return await requireRestoreDesk(desks.restoreDesk).finalize({ ...input, actor: ctx.principal.userId });
@@ -708,16 +719,7 @@ export function createOpsRouter(
           }
         }),
       record: scopedProcedure('admin:treasury', guards)
-        .input(
-          z.object({
-            service: z.string(),
-            kind: z.string(),
-            watermark: z.string(),
-            idempotencyKey: z.string(),
-            approvalId: z.string(),
-            operationId: z.string(),
-          }),
-        )
+        .input(inlineSchema27)
         .mutation(async ({ ctx, input }) => {
           try {
             const posture = archivePosture(desks.restoreArchiveUrl);
@@ -825,7 +827,7 @@ export function createOpsRouter(
     capital: createCapitalRouter(
       new CapitalDesk({
         store: desks.capital,
-        sources: desks.capitalSources ?? createCapitalSources({}),
+        sources: desks.capitalSources ?? createCapitalSources({ s2s: undefined }),
         approvals: desks.approvals,
         ...(desks.capitalVenues ? { venues: desks.capitalVenues } : {}),
         now: () => new Date(now()),

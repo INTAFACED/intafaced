@@ -55,7 +55,8 @@ import { payOrOweProfit } from './futures-payouts.js';
 import { INSURANCE_UNDERFUNDED, checkInsuranceBound } from './insurance-bound.js';
 import { breakerBasis, readAcceptedMark, type PreviousMark } from './accepted-mark.js';
 import { TradeError } from '../spot/types.js';
-import { PRETRADE_LIMIT_HTTP_STATUS, checkOpenAdmission } from './pretrade-limits.js';
+import { openOrderDoor, riskPass } from './overload.js';
+import { checkOpenAdmission, withinLimits } from './pretrade-limits.js';
 import { assertDatedFuturesTradable } from './dated-futures.js';
 import {
   COLLATERAL_UNREADABLE,
@@ -433,6 +434,8 @@ const POSITION_PERCENTAGE_ROUNDING = 'half-up' as const;
 export function positionPercentage(unrealized: Amount, initialMarginAmount: Amount): Amount {
   return div(unrealized * 100n, initialMarginAmount, POSITION_PERCENTAGE_ROUNDING);
 }
+
+const inlineSchema1 = z.object({ post_attempted_at: z.date() }).array();
 
 export class PositionService {
   private readonly bus: EventBus | null;
@@ -891,11 +894,8 @@ export class PositionService {
     input: { positionId: string; adjustmentId: string; attemptAt: Date; plannedDelta?: Amount },
   ): Promise<Date> {
     const deltaStr = input.plannedDelta !== undefined ? formatAmount(input.plannedDelta) : null;
-    const rows = z
-      .object({ post_attempted_at: z.date() })
-      .array()
-      .parse(
-        await tx`
+    const rows = inlineSchema1.parse(
+      await tx`
         UPDATE trade.position_margin_adjustments
         SET post_attempted_at = CASE
               WHEN post_attempted_at IS NULL THEN ${input.attemptAt}
@@ -907,7 +907,7 @@ export class PositionService {
           AND status = 'pending'
         RETURNING post_attempted_at
       `,
-      );
+    );
     return rows[0]?.post_attempted_at ?? input.attemptAt;
   }
 
@@ -1649,9 +1649,10 @@ export class PositionService {
         throw new TradingControlError('operation.conflict');
       if (!principal || principal.userId !== input.userId || !this.deps.accountAdmission)
         throw new TradingControlError('auth.credential_denied');
-      await this.deps.accountAdmission.admit(principal, 'order.place', businessId, evidence);
+      await this.deps.accountAdmission.admit(principal, riskPass('order.place', 'replays_stored_admission'), businessId, evidence);
       return this.executeAdmittedPosition(input, evidence);
     }
+    const door = openOrderDoor(input, FuturesError);
     await assertEmailProved(this.deps.emailProof, input.userId);
 
     if (this.deps.assertDerivativesAccess) {
@@ -1731,12 +1732,7 @@ export class PositionService {
       positionMode: (input as { positionMode?: unknown }).positionMode,
       markFor: async (marketId, symbol) => (await this.markFor(marketId, symbol, at, null)).price,
     });
-    if (limitRefusal)
-      throw new FuturesError(
-        limitRefusal.message,
-        limitRefusal.code,
-        limitRefusal.code.endsWith('_unset') ? 400 : PRETRADE_LIMIT_HTTP_STATUS,
-      );
+    const limits = withinLimits(limitRefusal, (refusal, status) => new FuturesError(refusal.message, refusal.code, status));
     if (this.openInterestLimits) {
       const room = await this.openInterestRoom({
         userId: input.userId,
@@ -1757,7 +1753,7 @@ export class PositionService {
       margin,
       at,
     });
-    await this.deps.accountAdmission.admit(principal, 'order.place', businessId, evidence);
+    await this.deps.accountAdmission.admit(principal, riskPass('order.place', { door, limits }), businessId, evidence);
     return this.executeAdmittedPosition(input, evidence);
   }
 
@@ -2023,7 +2019,7 @@ export class PositionService {
           if (!this.deps.accountAdmission) throw new TradingControlError('authority.unavailable');
           await this.deps.accountAdmission.admit(
             principal,
-            'order.increase',
+            riskPass('order.increase', 'not_an_order_on_our_book'),
             `position.leverage:${row.id}:${adjustmentId}`,
             businessPayload({
               positionId: row.id,

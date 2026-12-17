@@ -492,12 +492,11 @@ fn error(status: u16, message: &str) -> (u16, Json) {
 
 #[allow(
     clippy::float_arithmetic,
-    clippy::cast_possible_truncation,
     reason = "the TEST clock door's seconds, not money"
 )]
 fn js_round_ms(seconds: f64) -> Option<i64> {
     let ms = (seconds * 1000.0 + 0.5).floor();
-    (ms.is_finite() && ms.abs() < 9.0e15).then_some(ms as i64)
+    service_kit::json::whole(ms).filter(|m| m.abs() < 9_000_000_000_000_000)
 }
 
 pub fn record_answer(

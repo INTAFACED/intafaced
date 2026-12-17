@@ -1,4 +1,3 @@
-// volt-room: /bank/loans/detail
 import { BANK_LOANS_LIST } from '@intafaced/contracts/bank-loans-procedures';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useTimeout } from '../../../shared/outside';

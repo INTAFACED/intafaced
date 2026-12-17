@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { betaRoomList, setBetaAccess } from './beta-volt';
 import { betaAddressRedirect, betaHidden, features, type FeatureStatus } from './feature-registry';
-import { MOBILE_DOOR_ORDER, tabSpecs } from './menus';
+import { APP_LINKS, appMenuLinks } from './app-links';
 import { rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { allServices, visibleSections } from '../features/more/screen/tiles';
@@ -12,9 +12,7 @@ const setSwitch = (status: FeatureStatus) => void ((row as { status: FeatureStat
 const pathOf = (href: string) => href.split(/[?#]/)[0]!;
 
 function placesShowing(path: string): string[] {
-  const menus = (['simple', 'pro'] as const).flatMap((mode) =>
-    tabSpecs(mode, true).flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)].map((href) => `${mode} menus ${href}`)),
-  );
+  const menus = appMenuLinks().map((href) => `menus ${href}`);
   const more = visibleSections().flatMap(({ tiles }) => tiles.map((tile) => `More ${tile.href}`));
   const services = allServices().flatMap((group) => group.rooms.map((room) => `All services ${room.path}`));
   const search = searchRooms('mining', 'Personal', 'en').map((room) => `search ${room.path}`);
@@ -39,7 +37,7 @@ describe("a page's switch on the beta (#13217)", () => {
         features.filter((feature) => feature.paths.some((p) => p === path || p === '/mining/*')).map((f) => f.id),
         path,
       ).toEqual(['mining']);
-    expect(MOBILE_DOOR_ORDER.join(' ')).not.toMatch(/mining/i);
+    expect(Object.values(APP_LINKS).join(' ')).not.toMatch(/mining/i);
   });
 
   it('off: the beta leaves Mining out of every menu, More, search and link, and its address goes Home', () => {

@@ -22,7 +22,7 @@ export interface TradeOrderClaim {
   readonly ledgerReadAt?: string;
 }
 
-export function toCounterpartOrder(claim: TradeOrderClaim): CounterpartOrder {
+function toCounterpartOrder(claim: TradeOrderClaim): CounterpartOrder {
   const funded = claim.holdAmount > 0n;
   const detail = funded
     ? `hold=${formatAmount(claim.holdAmount)} ${claim.holdAsset} status=${claim.status}`
@@ -45,7 +45,7 @@ export interface LocalReconcilePlan {
   readonly autoNonDelete: readonly ReconcileFinding[];
 }
 
-export function planLocalActions(report: ReconcileReport, claimsById: ReadonlyMap<string, TradeOrderClaim>): LocalReconcilePlan {
+function planLocalActions(report: ReconcileReport, claimsById: ReadonlyMap<string, TradeOrderClaim>): LocalReconcilePlan {
   const deleteUnfundedPendingIds: string[] = [];
   const refusals: ReconcileFinding[] = [];
   const autoNonDelete: ReconcileFinding[] = [];
@@ -81,7 +81,7 @@ export interface MarketIdDriftReport {
   readonly drifted: boolean;
 }
 
-export function diffMarketIds(tradeIds: readonly string[], engineIds: readonly string[]): MarketIdDriftReport {
+function diffMarketIds(tradeIds: readonly string[], engineIds: readonly string[]): MarketIdDriftReport {
   const trade = new Set(tradeIds);
   const engine = new Set(engineIds);
   const onlyInTrade = [...trade].filter((id) => !engine.has(id)).sort();

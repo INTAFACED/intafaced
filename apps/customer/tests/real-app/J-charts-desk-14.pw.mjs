@@ -485,6 +485,7 @@ async function deskWithDom(page, s, { columns = 'Single', step = '1 tick' } = {}
 test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and re-binds when the symbol changes`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(420_000);
   await startsLine(browser);
@@ -497,10 +498,13 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   await openDom(page);
   await expect(page.getByTestId('venue-chart').getByRole('button', { name: 'Close DOM' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dom(page)).toHaveAttribute('data-symbol', SYMBOL);
-  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}` })).toBeVisible();
-  await expect(dom(page).getByTestId('venue-test')).toBeVisible();
+  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })).toBeVisible();
+  // The DOM opens under the chart; the click brings it into view, so the person sees what it opened, with no scrolling.
+  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })).toBeInViewport();
+  await expect(dom(page).getByTestId('venue-test')).toHaveCount(0);
   await setLadder(page, 'Single', '1 tick');
   await ladderIsVenueBook(page, SYMBOL);
+  await expect(ladder(page)).toBeInViewport();
   // A ladder setting, to see that it follows the DOM to the next symbol.
   await setLadder(page, 'Double', '2 ticks');
   await expect(dom(page)).toHaveAttribute('data-columns', 'double');
@@ -511,7 +515,7 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   await expect(page).toHaveURL(new RegExp(`/trade/spot/${s.second}$`));
   await expect(page.getByTestId('if-desk')).toHaveAttribute('data-market', s.second);
   await expect(dom(page)).toHaveAttribute('data-symbol', s.second);
-  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${s.second}` })).toBeVisible();
+  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${s.second}`, exact: true })).toBeVisible();
   await expect(dom(page)).toHaveAttribute('data-columns', 'double');
   await expect(dom(page)).toHaveAttribute('data-step-ticks', '2');
   await setLadder(page, 'Single', '1 tick');
@@ -522,6 +526,12 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   await page.getByTestId('venue-chart').getByLabel('Chart market').selectOption(SYMBOL);
   await expect(dom(page)).toHaveAttribute('data-symbol', SYMBOL);
   await ladderIsVenueBook(page, SYMBOL);
+  // The step's picture: the person looks back down at the DOM (the market list is above it, in the chart), re-bound to
+  // BTC-USDC: its heading and its ladder of that book.
+  await ladder(page).scrollIntoViewIfNeeded();
+  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })).toBeInViewport();
+  await expect(ladder(page)).toBeInViewport();
+  await stepPicture(page);
   // Reading sends nothing: no prepare or submit, no signature, the venue holds the same orders, the ledger posts nothing.
   expect(door.sent()).toEqual([]);
   expect(signatures(wallet)).toBe(0);
@@ -1003,7 +1013,11 @@ test(`${J} #7 one-click close, cancel and size presets each act once with the re
   // Size presets are the person's own quick sizes, set in Account, Trading.
   const w = await openVenueDesk(page, s.account, DESK, s.walletKey);
   await page.goto('/view');
-  await page.getByLabel('Quick sizes').fill(`${SMALL}, ${BETWEEN}`);
+  await page.getByTestId('view-quick-sizes-row').click();
+  await page
+    .getByRole('dialog', { name: 'Quick sizes', exact: true })
+    .getByLabel('Quick sizes', { exact: true })
+    .fill(`${SMALL}, ${BETWEEN}`);
   await page.getByRole('button', { name: 'Save quick sizes' }).click();
   await expect(page.getByText('Quick sizes saved.')).toBeVisible();
   await backToDesk(page);
@@ -1380,6 +1394,7 @@ function watchLadder(page) {
 
 test(`${J} #9 opens depth or the ladder: the full book at once from a first snapshot, then its updates; never blank until the first update`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(240_000);
   const s = state();
@@ -1458,7 +1473,7 @@ test(`${J} #9 opens depth or the ladder: the full book at once from a first snap
     await expect.poll(async () => (await seen()).some((x) => x.state === 'rows'), { timeout: 20_000 }).toBe(true);
 
     // The first rows are the whole first snapshot at once: every bid and ask level of the first book read, each at its
-    // size, my bid among them, before any later read; nothing before them but the loading bone.
+    // size, my bid's level among them, before any later read; nothing before them but the loading bone.
     const states = await seen();
     const first = states.findIndex((x) => x.state === 'rows');
     expect(
@@ -1481,8 +1496,18 @@ test(`${J} #9 opens depth or the ladder: the full book at once from a first snap
     expect(shownBids).toEqual(asText(snap.value.bids));
     expect(shownAsks).toEqual(asText(snap.value.asks));
     expect([snap.value.bids.length, snap.value.asks.length], 'the whole book: four bids, three asks').toEqual([4, 3]);
-    const myRow = shown.rows.find((r) => same(r.price, myPrice));
-    expect(myRow && same(myRow.myBid, AMOUNT), `my bid at ${myPrice} is in the first rows`).toBe(true);
+    expect(shownBids, `my bid's level at ${myPrice} is in the first rows`).toContain(`${canon(myPrice)}:${canon(AMOUNT)}`);
+    // The ladder marks that level as mine once the desk has read my open orders: a read of its own, which may answer
+    // before or after the first book read.
+    await expect
+      .poll(
+        async () => {
+          const row = (await readFlow(page)).rows.find((r) => same(r.price, myPrice));
+          return Boolean(row?.myBid) && same(row.myBid, AMOUNT);
+        },
+        { timeout: 20_000, message: `my bid at ${myPrice} is marked as mine on the ladder` },
+      )
+      .toBe(true);
     // And that book is the TEST venue's own.
     await isVenueBook();
 
@@ -1512,6 +1537,10 @@ test(`${J} #9 opens depth or the ladder: the full book at once from a first snap
         .map((x) => x.state)
         .filter((x) => x !== 'rows'),
     ).toEqual([]);
+    // The step's picture: the ladder brought into view in its own column, while it shows the book with the update.
+    await ladder(page).scrollIntoViewIfNeeded();
+    await expect(ladder(page)).toBeInViewport();
+    await stepPicture(page);
 
     // Reading sends nothing, signs nothing, and the ledger posts nothing.
     expect(door.sent()).toEqual([]);

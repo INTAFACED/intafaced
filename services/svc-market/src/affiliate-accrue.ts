@@ -1,8 +1,6 @@
 import { formatAmount, mulBps, type Amount } from '@intafaced/ledger-client';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
-import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
-
-const AFFILIATE_PRODUCER_PATH = '/internal/affiliates/accrue';
+import { createSignedJsonPoster } from '@intafaced/contracts/service-auth-http';
 
 export type AffiliateMarketFeeLeg = {
   readonly userId: string;
@@ -30,14 +28,7 @@ export type AffiliateLegAfterMarketPurchaseInput = {
 export function affiliateLegAfterMarketPurchase(input: AffiliateLegAfterMarketPurchaseInput): AffiliateMarketFeeLeg[] {
   const feeAmount = mulBps(input.snapshotPrice, input.snapshotBps, 'floor');
   if (feeAmount <= 0n) return [];
-  return [
-    {
-      userId: input.vendorUserId,
-      feeAmount,
-      feeAsset: input.feeAsset,
-      feeEventId: `market.purchase:${input.purchaseId}`,
-    },
-  ];
+  return [{ userId: input.vendorUserId, feeAmount, feeAsset: input.feeAsset, feeEventId: `market.purchase:${input.purchaseId}` }];
 }
 
 export async function fireAffiliateAccrue(port: AffiliateAccruePort, legs: readonly AffiliateMarketFeeLeg[]): Promise<void> {
@@ -48,38 +39,29 @@ export async function fireAffiliateAccrue(port: AffiliateAccruePort, legs: reado
   }
 }
 
-const FETCH_MS = 2_000;
-
 export function createAffiliateAccrueClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): AffiliateAccruePort {
-  const url = `${baseUrl.replace(/\/$/, '')}${AFFILIATE_PRODUCER_PATH}`;
-  const sign = serviceCallSigner({ service: 'svc-market', audience: 'svc-identity', legacySecret: internalSecret, s2s });
-
+  const post = createSignedJsonPoster({
+    service: 'svc-market',
+    audience: 'svc-identity',
+    legacySecret: internalSecret,
+    s2s,
+    baseUrl,
+    path: '/internal/affiliates/accrue',
+    allowStatus: [412],
+    errorLabel: 'affiliate accrue refused',
+  });
   return {
-    async accrueMarketFee(leg) {
-      const body = JSON.stringify({
+    accrueMarketFee: (leg) =>
+      post({
         feeEventId: leg.feeEventId,
         userId: leg.userId,
         feeAmount: formatAmount(leg.feeAmount),
         asset: leg.feeAsset,
         sourceModule: 'market',
-      });
-      const headers = {
-        'content-type': 'application/json',
-        ...sign(body, { method: 'POST', url: new URL(url), contentType: 'application/json' }),
-      };
-      const response = await fetch(url, {
-        method: 'POST',
-        headers,
-        body,
-        signal: AbortSignal.timeout(FETCH_MS),
-      });
-      if (response.ok) return;
-      if (response.status === 412) return;
-      throw new Error(`affiliate accrue refused (${response.status})`);
-    },
+      }),
   };
 }

@@ -25,9 +25,8 @@ import { bpsText } from './desk';
 import { CostBox, FollowFrame, LeaderStep, MarketsStep, followProblems, instantOf } from './FollowWizard';
 import { roomCopy } from './copy';
 import { InfoNote, RefusalNote } from './parts';
-import { localeDateTime } from '@intafaced/i18n/display';
-
-const asOfText = (iso: string) => localeDateTime(new Date(iso));
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 type Typed = PreparedAnswer['prepared']['typedData'];
 
@@ -52,6 +51,7 @@ export function VenueFollowWizard({
   builder: VenueUp['builder'];
   onFollowed: () => void;
 }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const venue = useVenueApi();
   const wallet = useWallet();
@@ -115,7 +115,7 @@ export function VenueFollowWizard({
               free: freeText ?? '0',
               asset,
               venue: venueName,
-              time: asOfText(read.asOf),
+              time: stamp(read.asOf, timeZone),
             })
           : '',
   };
@@ -248,7 +248,7 @@ export function VenueFollowWizard({
     }
   };
 
-  const approved = async (stepUpApprovalId: string | null) => {
+  const approved = async (stepUpApprovalId: string) => {
     if (busy) return;
     setAsking(false);
     setBusy(true);
@@ -323,7 +323,7 @@ export function VenueFollowWizard({
               {
                 label: t('Free {asset} on your venue account', { asset }),
                 value: read && freeText !== null ? `${freeText} ${asset}` : t('Balance unread'),
-                hint: read ? t('As the venue reports it, as of {time}', { time: asOfText(read.asOf) }) : undefined,
+                hint: read ? t('As the venue reports it, as of {time}', { time: stamp(read.asOf, timeZone) }) : undefined,
               },
             ]}
           />
@@ -386,7 +386,7 @@ export function VenueFollowWizard({
               { label: t('Most per order'), value: `${displayAmount(perOrder)} ${asset}` },
               { label: t('Most in total'), value: `${displayAmount(aggregate)} ${asset}` },
               { label: t('Fixed amount per copied order'), value: `${displayAmount(fixed)} ${asset}` },
-              { label: t('Permission ends'), value: localeDateTime(new Date(expiry)) },
+              { label: t('Permission ends'), value: stamp(expiry, timeZone) },
             ]}
           />
           <CostBox
@@ -422,8 +422,9 @@ export function VenueFollowWizard({
                 code: t('Authenticator code'),
                 codeHint: t('The 6-digit code from your authenticator app'),
                 codeShort: t('Enter the 6-digit code'),
-                noFactor: t('You have no authenticator app or passkey. The request is sent without one, and the service decides.'),
-                sendWithout: t('Continue'),
+                noFactor: t(
+                  'Opening an agent account needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
+                ),
               }}
               disabled={busy}
               onApproved={(id) => void approved(id)}

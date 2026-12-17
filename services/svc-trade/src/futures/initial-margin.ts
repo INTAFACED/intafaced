@@ -1,9 +1,5 @@
 import { div, formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 
-export function resolveMaxLeverage(configured?: Amount | null): Amount | null {
-  return configured != null && configured > 0n ? configured : null;
-}
-
 export function parseConfiguredMaxLeverage(raw: string): Amount | null {
   const s = raw.trim();
   if (s === '') return null;
@@ -14,8 +10,8 @@ export function parseConfiguredMaxLeverage(raw: string): Amount | null {
   return n;
 }
 
-export const LEVERAGE_INVALID = 'trade.leverage_invalid';
-export const LEVERAGE_TOO_HIGH = 'trade.leverage_too_high';
+const LEVERAGE_INVALID = 'trade.leverage_invalid';
+const LEVERAGE_TOO_HIGH = 'trade.leverage_too_high';
 export const LEVERAGE_CAP_UNSET = 'trade.leverage_cap_unset';
 
 export type LeverageRefusalCode = typeof LEVERAGE_INVALID | typeof LEVERAGE_TOO_HIGH;

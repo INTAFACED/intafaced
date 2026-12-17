@@ -4,11 +4,11 @@ import path from 'node:path';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { connectWallet } from './campaign-desk.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
-import { chosePro, signIn, signUp, verifyBasic } from './desk.mjs';
-import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
+import { signUp, verifyBasic } from './desk.mjs';
+import { TOKEN_USD, fundOnTestChain } from './dex.mjs';
 import { ROOT, STACK_PORTS, api, journeyState, restartWith, staffFreeze, staffRestore } from './stack.mjs';
-import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { chainBalance, sameDecimal, testVenue, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 import { chainReceipt, rewardFunds, sumDecimal } from './reward-funds.mjs';
 
@@ -140,26 +140,11 @@ async function shareOf(campaignId, accountId, { timeout = 240_000 } = {}) {
 }
 
 const walletKeyOf = (who) => keccak256(toHex(`intafaced TEST risk wallet ${J} ${RUN} ${who.handle}`));
-const sheet = (page) => page.locator('[data-sheet="sign"]');
 
-/** Connects the person's TEST wallet to their account on Wallet's Venue account tab, as svc-protocol records it. */
-async function connectWallet(page, who, privateKey) {
-  await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: testChain().gateUrl });
-  await signIn(page, who);
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
-  await expect(page).toHaveURL(/\/wallet\/venue$/);
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
-  await page.getByRole('button', { name: 'Connect to my account' }).click();
-  await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
-  await expect(page.getByRole('heading', { name: 'Connected' })).toBeVisible();
-}
-
-/** A TEST person: signed up in Pro, basic verification, their own TEST wallet connected, TEST USDC on their venue account. */
+/** A TEST person: signed up, basic verification, their own TEST wallet connected, TEST USDC on their venue account. */
 async function person(browser, prefix) {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await chosePro(page);
   const who = await signUp(page, prefix);
   await verifyBasic(who);
   const key = walletKeyOf(who);

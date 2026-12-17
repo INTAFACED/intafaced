@@ -7,13 +7,13 @@ import { CONDITIONAL_FINAL, RISK_STOP_CLIENT_PREFIX } from './conditional-orders
 const ONE = SCALE;
 const HUNDRED = 100n;
 
-export const RISK_STOP_INVALID = 'trade.risk_stop_invalid';
-export const RISK_STOP_REACHED = 'trade.risk_stop_reached';
-export const RISK_STOP_RATIO_UNKNOWN = 'trade.risk_stop_ratio_unknown';
-export const RISK_STOP_CLOSING = 'trade.risk_stop_closing';
+const RISK_STOP_INVALID = 'trade.risk_stop_invalid';
+const RISK_STOP_REACHED = 'trade.risk_stop_reached';
+const RISK_STOP_RATIO_UNKNOWN = 'trade.risk_stop_ratio_unknown';
+const RISK_STOP_CLOSING = 'trade.risk_stop_closing';
 const RISK_STOP_ISOLATED_ONLY = 'trade.risk_stop_isolated_only';
-export const RISK_STOP_TRIGGER_OFF = 'trade.conditional_trigger_off';
-export const RISK_STOP_PRICE_UNKNOWN = 'trade.risk_stop_price_unknown';
+const RISK_STOP_TRIGGER_OFF = 'trade.conditional_trigger_off';
+const RISK_STOP_PRICE_UNKNOWN = 'trade.risk_stop_price_unknown';
 
 export type RiskStopStatus = 'none' | 'armed' | 'fired' | 'ended';
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import {
   base32Decode,
   base32Encode,
@@ -10,6 +10,15 @@ import {
   totpUri,
   verifyTotp,
 } from './totp.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('base32', () => {
   it('round-trips', () => {
@@ -65,12 +74,12 @@ describe('verification', () => {
   const secret = generateSecret();
 
   it('accepts the current code', () => {
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     expect(verifyTotp(secret, totp(secret, { at: now }), { at: now })).toBe(true);
   });
 
   it('tolerates one step of clock drift in each direction', () => {
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     const past = new Date(now.getTime() - 30_000);
     const future = new Date(now.getTime() + 30_000);
 
@@ -78,10 +87,15 @@ describe('verification', () => {
     expect(verifyTotp(secret, totp(secret, { at: future }), { at: now })).toBe(true);
   });
 
+  // Catches: a widened default drift window (window 2) accepting a code exactly two steps old or ahead; the old case only tried three steps back, which window 2 still refuses, and types cannot see the default.
   it('rejects a code two steps away — the window is bounded on purpose', () => {
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     const stale = new Date(now.getTime() - 90_000);
     expect(verifyTotp(secret, totp(secret, { at: stale }), { at: now })).toBe(false);
+    const seed = base32Encode(Buffer.from('12345678901234567890'));
+    const at = new Date('2026-01-01T00:00:15.000Z');
+    expect(verifyTotp(seed, totp(seed, { at: new Date(at.getTime() - 60_000) }), { at })).toBe(false);
+    expect(verifyTotp(seed, totp(seed, { at: new Date(at.getTime() + 60_000) }), { at })).toBe(false);
   });
 
   it('rejects a wrong code', () => {
@@ -95,7 +109,7 @@ describe('verification', () => {
   });
 
   it('rejects a code of the wrong length', () => {
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     const code = totp(secret, { at: now });
     expect(verifyTotp(secret, code.slice(0, 5), { at: now })).toBe(false);
     expect(verifyTotp(secret, code + '0', { at: now })).toBe(false);
@@ -103,7 +117,7 @@ describe('verification', () => {
 
   it('does not accept another secret’s code', () => {
     const other = generateSecret();
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     expect(verifyTotp(secret, totp(other, { at: now }), { at: now })).toBe(false);
   });
 

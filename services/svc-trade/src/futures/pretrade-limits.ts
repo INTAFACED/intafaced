@@ -86,6 +86,16 @@ export interface PreTradeRefusal {
   readonly message: string;
 }
 
+class LimitsHeld {
+  protected readonly held = true;
+}
+export type WithinLimits = LimitsHeld;
+
+export function withinLimits(refusal: PreTradeRefusal | null, refused: (refusal: PreTradeRefusal, status: number) => Error): WithinLimits {
+  if (refusal) throw refused(refusal, refusal.code.endsWith('_unset') ? 400 : PRETRADE_LIMIT_HTTP_STATUS);
+  return new LimitsHeld();
+}
+
 export interface AdmissionLimits {
   readonly maxOrder: number | null;
   readonly maxPosition: number | null;
@@ -131,7 +141,7 @@ export function checkMaxOpenOrders(input: { readonly cap: number; readonly openC
   if (input.openCount < input.cap) return null;
   return {
     code: LIMIT_MAX_OPEN_ORDERS,
-    message: `${input.openCount} open orders already rest, the max-open-orders limit is ${input.cap} (TRADE_MAX_OPEN_ORDERS) — cancel an order or wait for one to fill before placing another`,
+    message: `${input.openCount} open spot orders already rest, the max-open-orders limit is ${input.cap} and counts spot orders only (TRADE_MAX_OPEN_ORDERS) — cancel a spot order or wait for one to fill before placing another`,
   };
 }
 

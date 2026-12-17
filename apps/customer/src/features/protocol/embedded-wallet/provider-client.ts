@@ -1,4 +1,8 @@
-import type { EmbeddedWalletPasskey, ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
+import type {
+  EmbeddedWalletNodeReadMethod,
+  EmbeddedWalletPasskey,
+  ProtocolEmbeddedWalletProvider,
+} from '@intafaced/contracts/protocol-embedded-wallet';
 import {
   getAddress,
   hashMessage,
@@ -12,17 +16,9 @@ import { base64url } from '../../session';
 
 export type ClientFailure = 'down' | 'passkey' | 'refused' | 'busy' | 'unsupported' | 'spent' | 'chain' | 'in_doubt';
 
-export type ChainReadMethod =
-  | 'eth_chainId'
-  | 'eth_blockNumber'
-  | 'eth_getBlockByNumber'
-  | 'eth_getBalance'
-  | 'eth_call'
-  | 'eth_getTransactionReceipt'
-  | 'eth_getTransactionCount'
-  | 'eth_estimateGas'
-  | 'eth_gasPrice'
-  | 'eth_maxPriorityFeePerGas';
+export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
+
+export type NodeRead = (method: ChainReadMethod, params: unknown[], chainId: number) => Promise<unknown>;
 
 export interface WalletTransaction {
   chainId: number;
@@ -173,8 +169,6 @@ const post: Post = async (path, body) => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      // Behind an access gate (the beta's), a request without the gate's cookie is redirected off the origin, which
-      // connect-src refuses. The stack's pass-through forwards only content-type, so no cookie reaches the TEST provider.
       credentials: 'same-origin',
     });
     let json: unknown = null;
@@ -275,6 +269,7 @@ export function ownerProviderClient(
     create?: typeof createWalletPasskey;
     assert?: typeof assertWalletPasskey;
     fetch?: Fetcher;
+    read?: NodeRead;
   } = {},
 ): EmbeddedWalletClient {
   const unsupported = async () => ({ ok: false as const, failure: 'unsupported' as const });
@@ -359,15 +354,16 @@ export function ownerProviderClient(
     exportKey: unsupported,
     addRecoveryPasskey: unsupported,
     sendTransaction: unsupported,
-    read: async () => null,
+    read: deps.read ?? (async () => null),
   };
 }
 
 export function embeddedWalletClient(
   provider: ProtocolEmbeddedWalletProvider | null,
   wallet: OwnerProviderWallet | null = null,
+  read?: NodeRead,
 ): EmbeddedWalletClient | null {
   if (provider?.id === 'test' && provider.test) return testProviderClient({ inDoubt: SENDS_IN_DOUBT });
-  if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient({ wallet });
+  if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient({ wallet, ...(read ? { read } : {}) });
   return null;
 }

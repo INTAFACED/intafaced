@@ -7,6 +7,8 @@ export const moneyCopy = areaCopy({
     'Trades, orders and transfers': 'Trades, orders and transfers',
     'Profit and loss': 'Profit and loss',
     'What your trades have made or lost': 'What your trades have made or lost',
+    'Move money': 'Move money',
+    'Deposit, withdraw, send or pay yourself': 'Deposit, withdraw, send or pay yourself',
     'Transaction details': 'Transaction details',
     'Activity details': 'Activity details',
     Money: 'Money',
@@ -126,6 +128,8 @@ export const moneyCopy = areaCopy({
     'Approval rules on your accounts': 'Approval rules on your accounts',
   },
   es: {
+    'Move money': 'Mover dinero',
+    'Deposit, withdraw, send or pay yourself': 'Deposita, retira, envía o págate a ti mismo',
     'Trades, orders and transfers': 'Operaciones, órdenes y transferencias',
     'Transaction details': 'Detalles de la transacción',
     'Activity details': 'Detalles de la actividad',
@@ -247,6 +251,8 @@ export const moneyCopy = areaCopy({
     'Approval rules on your accounts': 'Reglas de aprobación en tus cuentas',
   },
   fr: {
+    'Move money': 'Déplacer de l’argent',
+    'Deposit, withdraw, send or pay yourself': 'Déposez, retirez, envoyez ou payez-vous vous-même',
     'Trades, orders and transfers': 'Opérations, ordres et transferts',
     'Transaction details': 'Détails de la transaction',
     'Activity details': 'Détails de l’activité',
@@ -506,6 +512,9 @@ const bankTable = {
     title: 'Add money',
     description: 'Pay in by bank transfer, bank or card',
     feature: 'bank-add-money',
+    screen: 'money',
+    alias: '/money/move?at=partner',
+    inPlace: true,
   },
   'ramps-accounts': {
     path: '/bank/ramps/accounts',
@@ -771,6 +780,9 @@ type BankRoomRow = {
   hidden?: true;
   feature?: keyof typeof bankFeatureRows;
   kit?: true;
+  screen?: 'money';
+  alias?: string;
+  inPlace?: true;
 };
 
 export type BankRoomId = keyof typeof bankTable;
@@ -786,7 +798,7 @@ export function bankRoomAt(path: string): BankRoomId | undefined {
 }
 
 const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; description: MoneyCopyKey })[] = rows.map(
-  ({ path, title, description, business, hidden, kit }) => ({
+  ({ path, title, description, business, hidden, kit, screen, alias, inPlace }) => ({
     path,
     title,
     description,
@@ -795,6 +807,8 @@ const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; des
     ...(business ? { business } : {}),
     ...(hidden ? { hidden } : {}),
     ...(kit ? { kit } : {}),
+    ...(screen ? { screen } : {}),
+    ...(alias ? { alias, inPlace } : {}),
   }),
 );
 
@@ -833,6 +847,15 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     screen: 'money',
   },
   {
+    path: '/money/move',
+    title: 'Move money',
+    description: 'Deposit, withdraw, send or pay yourself',
+    door: 'Money',
+    area: 'money',
+    hidden: true,
+    screen: 'money',
+  },
+  {
     path: '/money/activity/:id',
     title: 'Activity',
     description: 'Transaction details',
@@ -854,7 +877,7 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     path: '/coin/:asset',
     title: 'Coin',
     description: 'Asset details and actions',
-    door: 'Trade',
+    door: 'Home',
     area: 'money',
     hidden: true,
     screen: 'coin',
@@ -905,7 +928,9 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     description: 'What you can deposit and withdraw',
     door: 'Money',
     area: 'money',
-    kit: true,
+    screen: 'money',
+    alias: '/money/move?at=assets',
+    inPlace: true,
   },
   {
     path: '/approveAddress',

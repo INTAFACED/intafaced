@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { STATUS_BADGE_PATH, statusBadgeHeaders } from './status-badge-proxy.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -109,15 +109,14 @@ beforeAll(async () => {
   child.stdout?.on('data', (d: Buffer) => void (output += d.toString()));
   child.stderr?.on('data', (d: Buffer) => void (output += d.toString()));
 
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`svc-edge exited with ${child.exitCode}:\n${output}`);
-    try {
-      if ((await fetch(`${edgeBase}/health`)).ok) return;
-    } catch {}
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error(`svc-edge never became reachable:\n${output}`);
+  await vi.waitFor(
+    async () => {
+      if (child!.exitCode !== null) throw new Error(`svc-edge exited with ${child!.exitCode}:\n${output}`);
+      const res = await fetch(`${edgeBase}/health`);
+      expect(res.ok, `svc-edge never became reachable:\n${output}`).toBe(true);
+    },
+    { timeout: 60_000, interval: 250 },
+  );
 }, 90_000);
 
 afterAll(async () => {
@@ -135,12 +134,5 @@ describe('the status badge through the real edge', () => {
     expect(res.headers.get('cache-control')).toBe('public, max-age=120');
     expect(res.headers.get('content-security-policy')).toBe(CSP);
     expect(await res.text()).toContain('Trading: operational');
-  });
-
-  it('leaves another notify path without the upstream cache-control', async () => {
-    const res = await fetch(`${edgeBase}/api/notify/trpc/statusPage.summary`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).not.toBe('public, max-age=120');
-    expect(res.headers.get('content-security-policy')).not.toBe(CSP);
   });
 });

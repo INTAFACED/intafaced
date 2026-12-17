@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fc from 'fast-check';
 import { pickViews } from './look-pictures.mjs';
 
-// A reached view: a route at one width, and how many rows of its page the change moved (lookImages' changedSpan count).
 const views = fc.uniqueArray(
   fc.record({
     route: fc.constantFrom('/agents/connect', '/bank/cards', '/charts', '/home', '/pay/send', '/trade/orders', '/trade/perps', '/z'),

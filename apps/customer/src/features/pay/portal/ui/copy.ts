@@ -1,9 +1,9 @@
-import { defineCopy } from '../../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../../shared/i18n';
 
 const en = {
   reference: 'Reference',
   feeStory: 'Fee {pct} — taken when a payment settles',
-  feeStoryTest: 'Starter fee {pct} (TEST value) — taken when a payment settles',
+  feeStoryTest: 'Starter fee {pct} — taken when a payment settles',
   feeStoryNone: 'No rate is set on your account.',
   updatedJustNow: 'Updated just now',
   updatedMinutes: 'Updated {n} min ago',
@@ -25,7 +25,8 @@ const en = {
   allAssets: 'All assets',
   moreFilters: 'More filters',
   clearFilters: 'Clear filters',
-  resultsExact: '{n} results',
+  resultsExact: '{count} results',
+  resultsExactOne: '1 result',
   exactTag: 'exact',
   newestShown: '{n} shown',
   newestMore: '{n} shown · Load more',
@@ -42,7 +43,6 @@ const en = {
   rateHow: 'Fees taken divided by gross payments, worked out per asset for the period shown above. Assets are never added together.',
   rateLabel: 'Effective fee rate by asset',
   rateNone: 'no rate, nothing was paid in',
-  testTag: 'TEST',
   testTip: 'Test money. Nothing here is real.',
   chipRefund_pending: 'Pending',
   tipRefund_pending: 'The refund is being sent back to the customer.',
@@ -97,4 +97,4 @@ const en = {
   tipKey_revoked: 'This key no longer works.',
 } as const;
 export const uiCopy = defineCopy('pay.portal.ui', en);
-export const uiMessages: Record<string, string> = en;
+export const uiMessages: Record<string, CopyMessage> = en;

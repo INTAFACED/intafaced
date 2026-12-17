@@ -6,7 +6,8 @@ use service_kit::trpc::TrpcError;
 use super::super::catalog::OWN_AGENTS_MAX;
 use super::super::self_freeze::assert_not_self_frozen;
 use super::super::{
-    Own, OwnError, guard, no_mapping, own_session_agent_id, owner_forbidden, pool_of, store,
+    Own, OwnError, OwnRefusal, guard, no_mapping, own_session_agent_id, owner_forbidden, pool_of,
+    store,
 };
 use super::{consents, limits, memory, payment, policy, usage_limits};
 use crate::db::{self, Store};
@@ -28,12 +29,8 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).as_str().unwrap_or("")
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "the input check bounds it to a small whole number"
-)]
 fn whole(v: &Value, key: &str) -> i64 {
-    v.get(key).as_number().map_or(0, |n| n as i64)
+    v.get(key).as_whole().unwrap_or(0)
 }
 
 fn flag(v: &Value, key: &str) -> bool {
@@ -156,6 +153,12 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             let pool = pool_of(d.store)?;
             let agent = store::get(pool, user, id)?;
             let account = text(input, "account");
+            if ctx.call.path == "own.policy.forService" {
+                let switch = crate::own::test_runs::own_agent_switch(pool, &agent.id)?;
+                if switch != "active" {
+                    return Err(OwnRefusal::new(crate::own::background::stop_code(switch)).into());
+                }
+            }
             crate::own::access::assert_allows(pool, user, &agent.id, account, ctx.now)?;
             Ok(
                 policy::assert_allows(pool, user, &agent.id, text(input, "action"), account)?

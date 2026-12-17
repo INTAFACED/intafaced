@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Button, StateBlock } from '@intafaced/ui/lit';
+import { Icon, PLine, Row, Skel } from '@intafaced/ui/app';
+import { StateNote } from './activity-app';
 import { ACTIVITY_KINDS, refusalCopy, type ActivityKind } from './deps';
 import { moneyCopy } from './copy';
 import { titleOf } from './activity-view';
@@ -60,13 +61,13 @@ export function TaxEffects() {
 
   const open = state.kind !== 'closed';
   let body: React.ReactNode = null;
-  if (state.kind === 'loading') body = <p className="lt-hint">{t('Tax effect loading')}</p>;
+  if (state.kind === 'loading') body = <Skel rows={2} label={t('Tax effect loading')} />;
   else if (state.kind === 'failed')
-    body = <StateBlock kind="error" title={t('Tax effect failed')} onRetry={() => void load()} retryLabel={t('Try again')} />;
+    body = <StateNote kind="error" title={t('Tax effect failed')} onRetry={() => void load()} retryLabel={t('Try again')} />;
   else if (state.kind === 'refused') {
     const words = refusalCopy(state.code);
     body = (
-      <StateBlock
+      <StateNote
         kind="refused"
         title={words.title}
         body={state.code === 'portfolio.tax_effect_map_unset' ? t('Tax effect unset body') : words.body}
@@ -78,11 +79,11 @@ export function TaxEffects() {
     body = (
       <>
         {state.test && (
-          <p className="lt-hint" data-label="tax-effects-test">
+          <p className="app-pline app-pline--top" data-label="tax-effects-test">
             {t('Tax effect test map')}
           </p>
         )}
-        <dl className="lt-kv" data-label="tax-effects">
+        <dl className="app-lines app-acteffects" data-label="tax-effects">
           {groups.map((group) => (
             <div key={group.effect} data-slot="key-value-row" data-effect={group.effect}>
               <dt>{group.effect in EFFECT_WORD ? t(EFFECT_WORD[group.effect as KnownEffect]) : group.effect}</dt>
@@ -101,21 +102,21 @@ export function TaxEffects() {
   }
 
   return (
-    <section className="lt-stack money-tax-effect" aria-label={t('Tax effect')}>
-      <Button
-        type="button"
-        tone="secondary"
-        aria-expanded={open}
-        busy={state.kind === 'loading'}
-        onClick={() => {
-          if (!open) return void load();
-          asked.current += 1;
-          setState({ kind: 'closed' });
-        }}
-      >
-        {open ? t('Hide tax effect groups') : t('Group by tax effect')}
-      </Button>
-      {open && <p className="lt-hint">{t('Tax effect note')}</p>}
+    <section className="app-panel" aria-label={t('Tax effect')}>
+      <div className="app-acttaxkey" aria-busy={state.kind === 'loading' || undefined}>
+        <Row
+          size="one"
+          lead={<Icon name="money" small />}
+          name={open ? t('Hide tax effect groups') : t('Group by tax effect')}
+          trailing={<span className="app-switch" data-on={open ? 'true' : 'false'} aria-hidden="true" />}
+          onPress={() => {
+            if (!open) return void load();
+            asked.current += 1;
+            setState({ kind: 'closed' });
+          }}
+        />
+      </div>
+      {open && <PLine top>{t('Tax effect note')}</PLine>}
       {body}
     </section>
   );

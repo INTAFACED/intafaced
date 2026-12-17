@@ -351,6 +351,20 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
       expect((await trade.findOrder(original.id))?.status).toBe('open');
       expect(holdPosts()).toHaveLength(holdsBefore);
       expect(matching.cancelledOrders).toHaveLength(0);
+      process.env.TRADE_ORDER_OVERLOAD = 'true';
+      const overloaded = await trade
+        .replaceOrder(principal, original.id, {
+          marketId: spot.id,
+          side: 'buy',
+          type: 'limit',
+          qty: amt('2'),
+          price: amt('99'),
+          clientOrderId: 'rp-busy',
+        })
+        .finally(() => delete process.env.TRADE_ORDER_OVERLOAD);
+      expect(overloaded).toMatchObject({ code: 'LIMIT_REFUSED', reasonCode: 'trade.system_overload', replacement: null });
+      expect((await trade.findOrder(original.id))?.status).toBe('open');
+      expect(matching.cancelledOrders).toHaveLength(0);
       const ok = await trade.replaceOrder(principal, original.id, {
         marketId: spot.id,
         side: 'buy',

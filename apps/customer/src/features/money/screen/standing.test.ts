@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { num } from '../../../data';
 import { moversOf } from './movers-model';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { venueRows } from './where-it-sits';
-import { quoteFromCandles, shownUsd, standing, type PartInput, type VenueMarketQuotes } from './standing';
+import { quoteFromCandles, standing, type PartInput, type VenueMarketQuotes } from './standing';
 
 const PRICES = {
   published: true as const,
@@ -28,6 +29,25 @@ const partner: PartInput = {
 };
 
 describe('where a person stands (J-home-ia-01 #1)', () => {
+  // Catches: a completely empty set of accounts treated as an unpriced portfolio, or incomplete reads counted as zero.
+  it('totals confirmed empty accounts without inventing a value for missing or unpriced holdings', () => {
+    const empty = { state: 'read' as const, asOf: PRICES.asOf, rows: [] };
+    const parts = [wallet({ ...empty, rows: [{ asset: 'USDC', amount: '0.00' }] }), { ...venue, read: empty }, { ...partner, read: empty }];
+    const result = standing(parts, PRICES, 'USD');
+    expect(result.totalUsd).toBe('0.00');
+    expect(result.valuation?.totalUsd).toBe('0.00');
+    expect(result.valuation?.change24hUsd).toBeNull();
+    expect(standing([], PRICES, 'USD').totalUsd).toBeNull();
+    for (const input of [
+      wallet({ state: 'reading' }),
+      wallet({ state: 'unread' }),
+      wallet({ ...empty, missing: ['USDC'] }),
+      wallet({ ...empty, rows: [{ asset: 'DUST', amount: '1' }] }),
+    ]) {
+      expect(standing([input, { ...venue, read: empty }], PRICES, 'USD').totalUsd).toBeNull();
+    }
+  });
+
   it('J-portfolio-01 #1: every valued row carries its published price and its share of the total; an unpriced one carries neither', () => {
     const s = standing(
       [wallet({ state: 'read', asOf: '2026-11-14T07:59:00.000Z', rows: [{ asset: 'TESTUSD', amount: '100' }] }), venue, partner],
@@ -40,6 +60,30 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
       ['USDC', '1', '90.91'],
       ['USDT', '1', '9.09'],
     ]);
+  });
+
+  // Catches: showing a cash subtotal and flat return as the balance before the venue prices the rest.
+  it('waits for the initial account and quote reads, then separates unpriced holdings from pending ones', () => {
+    const mixed = wallet({
+      state: 'read',
+      asOf: PRICES.asOf,
+      rows: [
+        { asset: 'USDC', amount: '10' },
+        { asset: 'ETH', amount: '2' },
+      ],
+    });
+    expect(standing([venue, wallet({ state: 'reading' })], PRICES, 'USD').totalUsd).toBeNull();
+    const pending = standing([mixed, venue], PRICES, 'USD', 'reading');
+    expect(pending).toMatchObject({ reading: true, totalUsd: null, valuation: null, unpriced: [] });
+    expect(pending.parts[0]).toMatchObject({ state: 'reading', valueUsd: null });
+    const quotes: VenueMarketQuotes = {
+      venueName: 'Venue',
+      test: true,
+      asOf: PRICES.asOf,
+      byAsset: new Map([['ETH', { symbol: 'ETH-USDC', last: '2000', open: '1900', windowStart: null }]]),
+    };
+    expect(standing([mixed, venue], PRICES, 'USD', quotes)).toMatchObject({ reading: false, totalUsd: '4510.12', unpriced: [] });
+    expect(standing([mixed, venue], PRICES, 'USD', null)).toMatchObject({ reading: false, totalUsd: '510.12', unpriced: ['ETH'] });
   });
 
   it('adds what each source reports at its published price, each part named with its as-of time', () => {
@@ -92,9 +136,9 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
   });
 
   it('rounds half up to cents only when shown', () => {
-    expect(shownUsd('0.005')).toBe('0.01');
-    expect(shownUsd('0.004999999999999999')).toBe('0.00');
-    expect(shownUsd('1234.5')).toBe('1234.50');
+    expect(num.money('0.005')).toBe('$0.01');
+    expect(num.money('0.004999999999999999')).toBe('<$0.01');
+    expect(num.money('1234.5')).toBe('$1,234.50');
   });
 });
 
@@ -296,5 +340,16 @@ describe('the perp account’s USDC counts as USDC (#12908)', () => {
     );
     expect(s.unpriced).toEqual(['BTC-PERP']);
     expect(s.totalUsd).toBeNull();
+  });
+});
+
+describe('the venue line reads the venue’s withdrawable figure', () => {
+  const balances = [{ asset: 'USDC', free: '2130.87165', locked: '0', total: '2130.87165' }];
+
+  // Catches: Home showing the venue's free balance as "Withdrawable", the fee too high, in the venue line and in Spendable now.
+  it('J-bank-31 #1: the row the account summary names shows its withdrawable, not the free balance', () => {
+    expect(venueRows(balances, [], { asset: 'USDC', withdrawable: '2129.87165' })[0]!.withdrawable).toBe('2129.87165');
+    expect(venueRows(balances, [], { asset: 'USDC-PERP', withdrawable: '1' })[0]!.withdrawable).toBe('2130.87165');
+    expect(venueRows(balances, [], { asset: 'USDC' })[0]!.withdrawable, 'no figure reported: the free balance').toBe('2130.87165');
   });
 });

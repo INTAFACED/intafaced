@@ -6,11 +6,7 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, venueClientOrderId, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, type FetchLike } from './venue.js';
 
-// A stop or take profit resting on the venue guards a position: an amend that rebuilt it as a plain limit `modify` would
-// trade at once where its trigger waits and leave the position unprotected, so it keeps its trigger or is refused.
-
 const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
-/** A TEST key derived from a label, so every run signs the same bytes. Never a real key. */
 const ownerKey = privateKeyToAccount(keccak256(toHex('intafaced TEST hl wallet owner')));
 const OWNER = ownerKey.address.toLowerCase();
 const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, subAccount: null };
@@ -22,7 +18,6 @@ const META = {
 };
 const restingId = venueClientOrderId(HL_TESTNET_VENUE_ID, 'order:test-user:desk:resting-exit');
 
-/** Hyperliquid's own record of one resting trigger order, and every exchange body this adapter sent. */
 function venueHolding(resting: Record<string, unknown>) {
   const sent: Record<string, unknown>[] = [];
   const answers: Record<string, () => unknown> = {
@@ -53,7 +48,6 @@ function venueHolding(resting: Record<string, unknown>) {
   return { venue, sent };
 }
 
-/** A resting stop loss or take profit as the venue lists it, on either side, and an amend of its size and price. */
 const restingExit = fc
   .record({
     coin: fc.constantFrom('ETH', 'BTC'),
@@ -118,7 +112,6 @@ describe('a resting stop or take profit keeps its trigger through any amend (sto
           expect(sent).toHaveLength(0);
           return;
         }
-        // Prepared: what reaches the venue must still be the same stop or target, judged on its trigger, never a plain order.
         const p = prepared as Awaited<ReturnType<typeof venue.prepare>>;
         const typed = p.typedData as Parameters<typeof ownerKey.signTypedData>[0];
         const signature = { digest: p.digest, signature: await ownerKey.signTypedData(typed), signedBy: OWNER };

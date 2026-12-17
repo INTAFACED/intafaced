@@ -1,18 +1,22 @@
 // @vitest-environment happy-dom
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
+import { TestWalletProvider } from '../../protocol';
+import { WhereSide } from './WhereSide';
+import { whereCopy } from './where-it-sits-copy';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
-const world = vi.hoisted(() => ({
+const world = {
   guard: null as null | { ok: true } | { ok: false; code: 'chain_mismatch'; configured: number; observed: number },
-}));
+};
+const resourceOverride = () => ({ resource: { status: 'loading' as const }, reload: () => undefined });
 
-vi.mock('../../session', () => ({ useSession: () => ({ api: {} }) }));
-vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' } }) }));
-vi.mock('../../protocol', async (original) => {
-  const real = await original<typeof import('../../protocol')>();
-  const wallet = () => ({
-    status: 'connected',
+function Side() {
+  const { t } = whereCopy.useCopy();
+  const wallet = {
+    status: 'connected' as const,
     address: OWNER,
     chainId: world.guard?.ok === false ? world.guard.observed : 421614,
     guard: world.guard,
@@ -22,16 +26,16 @@ vi.mock('../../protocol', async (original) => {
     disconnect: vi.fn(),
     switchNetwork: vi.fn(),
     problem: null,
-  });
-  return { ...real, useWallet: wallet, WalletAccountLink: () => null };
-});
-
-import { WhereSide } from './WhereSide';
-import { whereCopy } from './where-it-sits-copy';
-
-function Side() {
-  const { t } = whereCopy.useCopy();
-  return <WhereSide owner={OWNER} deposits={{ status: 'loading' }} t={t} />;
+  };
+  return (
+    <TestSessionProvider value={{ api: {} }}>
+      <TestResourceProvider value={resourceOverride}>
+        <TestWalletProvider value={wallet as never}>
+          <WhereSide owner={OWNER} deposits={{ status: 'loading' }} withdrawals={{ data: null, failure: null }} t={t} />
+        </TestWalletProvider>
+      </TestResourceProvider>
+    </TestSessionProvider>
+  );
 }
 
 describe('Money shows a wallet on the wrong network as such', () => {

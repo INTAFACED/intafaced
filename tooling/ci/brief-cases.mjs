@@ -5,7 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { buildPrompt, readAnswer as readReviewAnswer, REVIEW_ASK, MAX_DIFF_BYTES, VERDICT_SCHEMA } from './ci-review.mjs';
+import {
+  buildPrompt,
+  composeBrief,
+  diffPaths,
+  readAnswer as readReviewAnswer,
+  REVIEW_ASK,
+  reviewTier,
+  MAX_DIFF_BYTES,
+  VERDICT_SCHEMA,
+} from './ci-review.mjs';
 import { picturesBlock } from './step-pictures.mjs';
 import { buildReads, readAnswer as readReadAnswer, READ_SCHEMA } from './step-read.mjs';
 import { gitSource, parseStepWords } from './test-judge.mjs';
@@ -29,16 +38,47 @@ export function dropLine(brief, text) {
 
 export function jobCall(yml) {
   const reads = [...yml.matchAll(/^\s*reads="(.*)"$/gm)].map((m) => m[1]);
-  const caps = [...yml.matchAll(/--max-turns (\d+) --max-budget-usd (\d+)/g)].map((m) => [m[1], m[2]]);
-  const review = /--model (\S+) --effort (\S+)/.exec(yml);
+  const literalCaps = [...yml.matchAll(/--max-turns (\d+) --max-budget-usd (\d+)/g)].map((m) => [m[1], m[2]]);
+  const reviewTurns = /REVIEW_MAX_TURNS=.*\|\| echo (\d+)\)/.exec(yml)?.[1] ?? literalCaps[0]?.[0];
+  const reviewBudget = /REVIEW_MAX_BUDGET=.*\|\| echo (\d+)\)/.exec(yml)?.[1] ?? literalCaps[0]?.[1];
+  const deepModel = /deep\) REVIEW_MODEL=(\S+) ;;/.exec(yml)?.[1];
+  const uiModel = /ui-room\) REVIEW_MODEL=(\S+) ;;/.exec(yml)?.[1];
+  const fastModel = /docs-only\|test-signal\|standard\) REVIEW_MODEL=(\S+) ;;/.exec(yml)?.[1];
+  const reviewModel = deepModel ?? /--model (\S+) --effort (\S+)/.exec(yml)?.[1];
+  const reviewEffort = /REVIEW_EFFORT=.*\|\| echo (\S+)\)/.exec(yml)?.[1] ?? /--model (\S+) --effort (\S+)/.exec(yml)?.[2];
   const cli = /node_modules\/\.bin\/([\w-]+)" -p/.exec(yml);
   const model = /READER_MODEL: (\S+)/.exec(yml);
   const effort = /READER_EFFORT: (\S+)/.exec(yml);
-  if (reads.length !== 2 || caps.length < 2 || !review || !model || !effort || !cli)
+  if (
+    reads.length !== 2 ||
+    !reviewTurns ||
+    !reviewBudget ||
+    !literalCaps.length ||
+    !reviewModel ||
+    !reviewEffort ||
+    !model ||
+    !effort ||
+    !cli
+  )
     throw new Error('ci-review.yml no longer has the calls brief-cases.mjs reads; update jobCall');
+  const tierModels = {
+    deep: reviewModel,
+    'ui-room': uiModel ?? reviewModel,
+    'docs-only': fastModel ?? reviewModel,
+    'test-signal': fastModel ?? reviewModel,
+    standard: fastModel ?? reviewModel,
+  };
   return {
-    review: { cli: cli[1], reads: reads[0], model: review[1], effort: review[2], turns: caps[0][0], budget: caps[0][1] },
-    read: { cli: cli[1], reads: reads[1], model: model[1], effort: effort[1], turns: caps.at(-1)[0], budget: caps.at(-1)[1] },
+    review: {
+      cli: cli[1],
+      reads: reads[0],
+      model: reviewModel,
+      effort: reviewEffort,
+      turns: reviewTurns,
+      budget: reviewBudget,
+      tierModels,
+    },
+    read: { cli: cli[1], reads: reads[1], model: model[1], effort: effort[1], turns: literalCaps.at(-1)[0], budget: literalCaps.at(-1)[1] },
   };
 }
 
@@ -191,7 +231,7 @@ function ask(call, { repo, extraDir, prompt, schema, question, out }) {
   });
 }
 
-async function runReview(c, brief, call, work, treeAt) {
+async function runReview(c, brief, call, work, treeAt, { routed = false } = {}) {
   const head = git('rev-parse', c.head).trim();
   const base = git('rev-parse', c.base).trim();
   const real = (await gitSource(ROOT, head).diff(base, head)).diff;
@@ -199,9 +239,20 @@ async function runReview(c, brief, call, work, treeAt) {
   if (Buffer.byteLength(diff) > MAX_DIFF_BYTES)
     throw new Error(`${c.id}: the diff is over ${MAX_DIFF_BYTES} bytes; pick a case the job reviews in one call`);
   const repo = await treeAt(base);
-  const prompt = buildPrompt({ brief, diff, pr: c.pr, head });
-  const text = await ask(call, { repo, prompt, schema: VERDICT_SCHEMA, question: REVIEW_ASK, out: join(work, 'answer.json') });
-  return scoreReview(c, readReviewAnswer(text));
+  const effectiveBrief = routed ? composeBrief(brief, diff) : brief;
+  const tier = routed ? reviewTier({ files: diffPaths(diff), diff }) : null;
+  const tierModel = tier && tier.name !== 'skip' ? (call.tierModels?.[tier.name] ?? call.model) : null;
+  const effectiveCall = tierModel
+    ? { ...call, model: tierModel, effort: tier.effort, turns: String(tier.maxTurns), budget: String(tier.maxBudget) }
+    : call;
+  const prompt = buildPrompt({ brief: effectiveBrief, diff, pr: c.pr, head });
+  const text = await ask(effectiveCall, { repo, prompt, schema: VERDICT_SCHEMA, question: REVIEW_ASK, out: join(work, 'answer.json') });
+  let costUSD = 0;
+  try {
+    const parsed = JSON.parse(text);
+    for (const u of Object.values(parsed?.modelUsage ?? {})) costUSD += Number(u?.costUSD ?? 0);
+  } catch {}
+  return { ...scoreReview(c, readReviewAnswer(text)), model: effectiveCall.model, tier: tier?.name ?? 'fixed', costUSD };
 }
 
 function wordsAt(clone, sha) {
@@ -255,6 +306,7 @@ async function main() {
   let brief = readFileSync(arg('--brief', JUDGES[judge].brief), 'utf8');
   if (arg('--drop')) brief = dropLine(brief, arg('--drop'));
   const call = jobCall(readFileSync(WORKFLOW, 'utf8'))[judge];
+  const routed = rest.includes('--routed');
   const only = arg('--only')?.split(',');
   const cases = JSON.parse(readFileSync(JUDGES[judge].cases, 'utf8')).cases.filter((c) => !only || only.includes(c.id));
   const clone = arg('--words', join(process.env.HOME ?? '', 'code/project-state'));
@@ -263,7 +315,7 @@ async function main() {
   const runs = Number(arg('--runs', '2'));
   if (!Number.isInteger(runs) || runs < 1) throw new Error(`--runs must be a whole number of at least 1, not ${arg('--runs')}`);
   console.log(
-    `${judge}: ${cases.length} cases, ${runs} runs each, on ${call.model} at ${call.effort}${arg('--drop') ? `, without the line holding "${arg('--drop')}"` : ''}; answers in ${out}`,
+    `${judge}: ${cases.length} cases, ${runs} runs each, on ${routed ? 'routed tiers' : `${call.model} at ${call.effort}`}${arg('--drop') ? `, without the line holding "${arg('--drop')}"` : ''}; answers in ${out}`,
   );
   const keep = arg('--trees');
   const trees = keep ?? join(out, 'trees');
@@ -278,12 +330,16 @@ async function main() {
       mkdirSync(work, { recursive: true });
       let r;
       try {
-        r = judge === 'review' ? await runReview(c, brief, call, work, treeAt) : await runRead(c, brief, call, work, clone, treeAt);
+        r =
+          judge === 'review'
+            ? await runReview(c, brief, call, work, treeAt, { routed })
+            : await runRead(c, brief, call, work, clone, treeAt);
       } catch (e) {
         r = { score: 0, got: `error: ${e.message}` };
       }
       answers.get(c.id).push(r);
-      console.log(`${c.kind.padEnd(7)} ${c.id.padEnd(24)} run ${n + 1} ${String(r.score).padEnd(3)} ${r.got}`);
+      const tag = r.tier ? ` [${r.tier}/${r.model} $${(r.costUSD ?? 0).toFixed(2)}]` : '';
+      console.log(`${c.kind.padEnd(7)} ${c.id.padEnd(24)} run ${n + 1} ${String(r.score).padEnd(3)} ${r.got}${tag}`);
     }
   };
   try {
@@ -304,6 +360,8 @@ async function main() {
   console.log(
     `spread: ${sp.disagreed.length} of ${results.length} cases disagreed${sp.disagreed.length ? ` (${sp.disagreed.join(', ')})` : ''}`,
   );
+  const totalCost = [...answers.values()].flat().reduce((n, r) => n + (r.costUSD ?? 0), 0);
+  if (totalCost > 0) console.log(`total cost: $${totalCost.toFixed(2)}`);
   console.log(`score: bad ${t.bad} of ${t.badOf}; controls passed ${t.controls} of ${t.controlsOf}`);
   console.log(scoreLine(judge, arg('--label', 'new'), t));
   console.log(NOT_COVERED[judge]);

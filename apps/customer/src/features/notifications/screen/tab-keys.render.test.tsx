@@ -1,30 +1,31 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('./use-notifications', () => ({
-  useInboxPolicy: () => ({ status: 'loading' }),
-  useInboxView: () => ({ state: { status: 'loading' }, inbox: { reload: () => undefined, readAll: async () => undefined }, markets: [] }),
-}));
-
+import { TestSessionProvider } from '../../session';
+import { setDefaultPoller } from '../../../data/poll';
 import NotificationsPage from './NotificationsPage';
+
+const sessionApi = { rest: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(null);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
 });
 afterEach(() => {
   act(() => root.unmount());
+  setDefaultPoller(null);
   host.remove();
 });
 
-const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')];
+const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tablist"][aria-label="Notification filters"] [role="tab"]')];
 const press = (key: string) =>
   act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
 const chosen = () => {
@@ -36,7 +37,13 @@ const chosen = () => {
 
 describe('the inbox tabs', () => {
   it('Right, Left, Home and End move between All and Unread, and only the chosen tab is a Tab stop', () => {
-    act(() => root.render(<NotificationsPage />));
+    act(() =>
+      root.render(
+        <TestSessionProvider value={{ userId: null, api: sessionApi }}>
+          <NotificationsPage />
+        </TestSessionProvider>,
+      ),
+    );
     act(() => tabs()[0]!.focus());
     expect(chosen()).toBe('All');
     press('ArrowRight');

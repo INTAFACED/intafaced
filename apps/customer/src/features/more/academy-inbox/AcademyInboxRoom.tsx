@@ -1,4 +1,3 @@
-// volt-room: /academy/rooms/messages
 import type { ApiResult } from '../../../shared/api';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';

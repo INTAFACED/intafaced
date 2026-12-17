@@ -27,6 +27,23 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+let testNowMs = TEST_NOW_MS;
+const tickClock = (ms = 1_000) => {
+  testNowMs += ms;
+  vi.setSystemTime(testNowMs);
+};
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(testNowMs);
+});
+beforeEach(() => {
+  tickClock(60_000);
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
+
 const a = parseAmount;
 const ETH = 'ETH-PERP';
 const USER = '11111111-1111-4111-8111-11111111d303';
@@ -37,7 +54,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 24 * 3_600_000),
 } as Principal;
 const wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade protections')));
 const owner = wallet.address.toLowerCase();
@@ -107,13 +124,13 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       slippageCapBps: 50,
       closeSlippageBps: CLOSE_BPS,
       ordersPageMax: 100,
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     } as never);
   }
 
   function build(keySeed = 'intafaced unit TEST protection seed') {
     const keys = new InMemoryServerAgentKeyStore();
-    const now = () => new Date(Date.now() + ahead);
+    const now = () => new Date(testNowMs + ahead);
     exitStore = new InMemoryEntryExitStore();
     exits = new VenueEntryExits({
       door,
@@ -140,6 +157,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   });
 
   async function long(size: string) {
+    tickClock(1_000);
     const entryKey = `order:${owner}:${id('open')}`;
     const account = await door.account(owner);
     sim.deposit(account, 'USDC', a('100000'), `chain:protections:${id('d')}`);
@@ -214,6 +232,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   }
 
   async function flat() {
+    tickClock(1_000);
     const account = await door.account(owner);
     const pos = (await sim.positions(account)).value.find((x) => x.symbol === ETH);
     if (!pos) return;
@@ -350,7 +369,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       closeSlippageBps: CLOSE_BPS,
       liveTier,
       freeze,
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     const [x, y] = await Promise.all([p.tick(), other.tick()]);
     expect(x.fired + y.fired).toBe(1);
@@ -654,7 +673,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       closeSlippageBps: null,
       liveTier,
       freeze,
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     await expect(blank.create(person, base({ kind: 'stop_loss', triggerPrice: '2900' }), REGION)).rejects.toMatchObject({
       code: 'trade.close_slippage_unset',
@@ -670,7 +689,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       slippageCapBps: 50,
       closeSlippageBps: null,
       ordersPageMax: 100,
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     } as never);
     expect(await blankDoor.status()).toMatchObject({ closeSlippageBps: null });
     expect(await door.status()).toMatchObject({ closeSlippageBps: CLOSE_BPS });
@@ -703,7 +722,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const fees = (await sim.markets(account)).value.find((m) => m.symbol === ETH)!;
     sim.setMarketFees(ETH, { makerFeeBps: { known: true, value: a('1.5') }, takerFeeBps: { known: true, value: a('4.5') } });
     try {
-      const openedFrom = new Date(Date.now() - 1);
+      const openedFrom = new Date(testNowMs + 500);
       await long('2');
       await expect(p.breakeven(person, { owner, symbol: ETH, clientOrderId: id('be') })).rejects.toMatchObject({
         code: 'trade.protection_wrong_side',
@@ -715,16 +734,17 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
 
       const clientOrderId = id('be');
       const first = await p.breakeven(person, { owner, symbol: ETH, clientOrderId });
-      expect(first.steps.map((s) => s.does)).toEqual(['cancel_stop']);
+      expect(first.steps.map((s) => s.does)).toEqual(['place_stop']);
       expect(first.replaces).toEqual([before.prepared.venueClientOrderId!.toLowerCase()]);
       expect(first.next).toBe('call_again');
       for (const step of first.steps) expect((await send(step)).outcome).toMatchObject({ definite: true, accepted: true });
       const press = await p.breakeven(person, { owner, symbol: ETH, clientOrderId });
       expect(press.triggerPrice).toBe(first.triggerPrice);
-      expect(press.steps.map((s) => s.does)).toEqual(['place_stop']);
+      expect(press.steps.map((s) => s.does)).toEqual(['cancel_stop']);
+      expect(press.replaces).toEqual(first.replaces);
       expect(press.next).toBe('done');
       for (const answer of [first, press]) expect(breakevenAnswerSchema.safeParse(encodeVenueWire(answer)).success).toBe(true);
-      expect(press.steps[0]!.prepared.intent).toMatchObject({
+      expect(first.steps[0]!.prepared.intent).toMatchObject({
         kind: 'place_order',
         side: 'sell',
         amount: a('2'),
@@ -939,7 +959,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
                   definite: true as const,
                   accepted: false as const,
                   refusal: { venueId: inner.venue.id, code: 'agent_removal_pending' as const, detail: 'User has pending agent removal' },
-                  asOf: new Date(),
+                  asOf: new Date(testNowMs),
                 };
               }
               return target.submit(prepared, signature);
@@ -955,7 +975,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       slippageCapBps: 50,
       closeSlippageBps: CLOSE_BPS,
       ordersPageMax: 100,
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
       wait: async () => undefined,
     } as never);
     const q = new VenueProtections({
@@ -966,7 +986,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       closeSlippageBps: CLOSE_BPS,
       liveTier,
       freeze,
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     const sendHeld = async (x: { actionKey: string; prepared: PreparedVenueAction }) =>
       held.submit(person, x.actionKey, await signed(x.prepared));
@@ -1035,7 +1055,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
                   code: 'venue_rejected' as const,
                   detail: 'Order could not immediately match against any resting orders.',
                 },
-                asOf: new Date(),
+                asOf: new Date(testNowMs),
               };
             return target.submit(prepared, signature);
           };
@@ -1122,7 +1142,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         definite: true,
         accepted: false,
         refusal: { venueId: 'test', code: 'venue_rejected', detail: 'TEST: the venue refused the close' },
-        asOf: new Date(),
+        asOf: new Date(testNowMs),
       });
       sim.setMark(ETH, a('2750'));
       await p.tick();

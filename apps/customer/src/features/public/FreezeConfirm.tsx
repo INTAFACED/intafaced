@@ -1,7 +1,8 @@
-// volt-room: /freeze/confirm
 import { useState } from 'react';
 import { useMounted } from '../../shared/outside';
 import { useLinkToken } from '../../shared/link-token';
+import { usePreferences } from '../../shared/preferences';
+import { dates } from '../../data';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
@@ -15,6 +16,7 @@ type Done = { since: string; firstUse: boolean; frozenNow: boolean };
 
 export function FreezeConfirm() {
   const { t } = freezeConfirmCopy.useCopy();
+  const { timeZone } = usePreferences();
   const { api } = useSession();
   const token = useLinkToken('hash');
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,7 @@ export function FreezeConfirm() {
       step={
         done ? (
           <p role="status" data-testid="freeze-link-result" data-first-use={String(done.firstUse)} data-frozen-now={String(done.frozenNow)}>
-            {done.firstUse ? t('doneBody') : t('usedBody')} <time dateTime={done.since}>{new Date(done.since).toUTCString()}</time>.{' '}
+            {done.firstUse ? t('doneBody') : t('usedBody')} <time dateTime={done.since}>{dates.stamp(done.since, timeZone)}</time>.{' '}
             {done.frozenNow ? null : <>{t('liftedNow')} </>}
             <a className="lt-link" href="/login">
               {t('signIn')}

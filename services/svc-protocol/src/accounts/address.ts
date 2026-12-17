@@ -3,7 +3,6 @@ import type { Address, Hex } from 'viem';
 
 export const MINIMAL_PROXY_PREFIX = '0x3d602d80600a3d3981f3363d3d373d3d3d363d73' as const;
 export const MINIMAL_PROXY_SUFFIX = '5af43d82803e903d91602b57fd5bf3' as const;
-export const MINIMAL_PROXY_LENGTH_BYTES = 55;
 
 export const DEFAULT_USER_SALT: Hex = `0x${'00'.repeat(32)}`;
 
@@ -29,14 +28,7 @@ export function minimalProxyInitCode(implementation: Address): Hex {
   return `${MINIMAL_PROXY_PREFIX}${impl}${MINIMAL_PROXY_SUFFIX}` as Hex;
 }
 
-/**
- * `keccak256(abi.encode(owner, userSalt))`.
- *
- * The owner is bound into the salt on purpose: it is what stops a relayer, or
- * anyone else, from deploying an account they control at an address a user has
- * already been shown and funded.
- */
-export function accountSalt(owner: Address, userSalt: Hex = DEFAULT_USER_SALT): Hex {
+function accountSalt(owner: Address, userSalt: Hex = DEFAULT_USER_SALT): Hex {
   return keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'bytes32' }], [requireAddress(owner, 'owner'), userSalt]));
 }
 

@@ -27,7 +27,7 @@ const READ_MS = 3_000;
 export function createIdentityTradingRestrictionRead(options: {
   readonly baseUrl: string;
   readonly internalSecret: string;
-  readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   readonly fetchFn?: typeof globalThis.fetch;
 }): TradingRestrictionRead {
   const sign = serviceCallSigner({

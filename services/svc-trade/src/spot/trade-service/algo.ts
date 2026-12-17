@@ -15,6 +15,7 @@ import { presentAlgoProgress, type AlgoProgressView, type CreateTwapInput, type 
 import type { PovBasis } from '../../algo/types.js';
 import type { AlgoTickReport, ChaseChildState } from '../../algo/twap-engine.js';
 import { captureAlgoPlaceGrant, parseAlgoPlaceGrant, principalFromAlgoGrant } from '../../algo/durable-principal.js';
+import { riskPass } from '../../futures/overload.js';
 import { assertBotVerification } from '../../algo/bots-verification.js';
 import { gateAlgoCreate } from '../../algo/create-gate.js';
 import { alignLookbackVolumes, sliceCount, timeframeForSliceInterval } from '../../algo/volume-plan.js';
@@ -212,7 +213,7 @@ export async function createTwap(
   const { parent, plan } = svc.algo.prepare(principal.userId, createInput, market.lotSize);
   await svc.admitAccountOperation(
     principal,
-    'strategy.start',
+    riskPass('strategy.start', 'not_an_order_on_our_book'),
     `algo:${parent.id}`,
     businessPayload({ request: input, parent, plan, grant: captureAlgoPlaceGrant(principal) }),
     undefined,
@@ -341,7 +342,7 @@ export async function resumeAlgo(svc: TradeServiceInternal, principal: Principal
   const parent = await hydrateAlgoIfMissing(svc.algo, svc.algoStore, principal.userId, parentId);
   await svc.admitAccountOperation(
     principal,
-    'strategy.start',
+    riskPass('strategy.start', 'not_an_order_on_our_book'),
     `algo.resume:${orderIdFor(principal.userId, parent.id, `${parent.nextSliceIndex}:${parent.pausedAt?.toISOString() ?? 'none'}`)}`,
     businessPayload({ parentId, nextSliceIndex: parent.nextSliceIndex, pausedAt: parent.pausedAt }),
   );

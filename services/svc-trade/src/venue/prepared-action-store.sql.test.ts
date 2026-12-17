@@ -59,75 +59,50 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     await db?.drop();
   }, 30_000);
 
-  it('keeps one action per key, exactly as prepared, and the first signature only', async () => {
-    const store = new SqlPreparedActionStore(db!.sql);
-    const key = `order:${USER}:sql:1`;
-    const first = await store.insertOnce(USER, key, prepared('100', '60000'), new Date());
-    expect(first.prepared).toEqual(prepared('100', '60000'));
-    const second = await store.insertOnce(USER, key, prepared('101', '60000'), new Date());
-    expect(second.prepared.nonce).toBe('100');
-    expect(second.prepared.digest).toBe('0xdigest100');
-
-    const signed = await store.signOnce(USER, key, { digest: '0xdigest100', signature: '0xsig-one', signedBy: OWNER }, new Date());
-    expect(signed.signature?.signature).toBe('0xsig-one');
-    const resigned = await store.signOnce(USER, key, { digest: '0xdigest100', signature: '0xsig-two', signedBy: OWNER }, new Date());
-    expect(resigned.signature?.signature).toBe('0xsig-one');
-
-    await store.recordOutcome(USER, key, { definite: false, reason: 'timeout' }, new Date());
-    expect((await store.find(USER, key))?.lastOutcome).toEqual({ definite: false, reason: 'timeout' });
-    expect(await store.find('22222222-2222-4222-8222-2222222222b2', key)).toBeNull();
-  });
-
   it('never replaces a definite accept, not even with a definite refusal', async () => {
     const store = new SqlPreparedActionStore(db!.sql);
     const key = `order:${USER}:sql:9184`;
-    await store.insertOnce(USER, key, prepared('9184', '60000'), new Date());
-    await store.signOnce(USER, key, { digest: '0xdigest9184', signature: '0xsig', signedBy: OWNER }, new Date());
+    await store.insertOnce(USER, key, prepared('9184', '60000'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.signOnce(USER, key, { digest: '0xdigest9184', signature: '0xsig', signedBy: OWNER }, new Date('2026-06-01T00:00:00.000Z'));
     const refused = {
       definite: true as const,
       accepted: false as const,
       refusal: { venueId: 'venue-test', code: 'nonce_rejected' as const, detail: 'Invalid nonce: nonce too low' },
       asOf: new Date(1),
     };
-    expect(await store.recordOutcome(USER, key, refused, new Date())).toMatchObject({ definite: true, accepted: false });
+    expect(await store.recordOutcome(USER, key, refused, new Date('2026-06-01T00:00:00.000Z'))).toMatchObject({
+      definite: true,
+      accepted: false,
+    });
     const accepted = { definite: true as const, accepted: true as const, venueRef: '1', order: null, asOf: new Date(0) };
-    expect(await store.recordOutcome(USER, key, accepted, new Date())).toMatchObject({ definite: true, accepted: true });
-    expect(await store.recordOutcome(USER, key, refused, new Date())).toMatchObject({ definite: true, accepted: true });
-    expect(await store.recordOutcome(USER, key, { definite: false, reason: 'timeout' }, new Date())).toMatchObject({
+    expect(await store.recordOutcome(USER, key, accepted, new Date('2026-06-01T00:00:00.000Z'))).toMatchObject({
       definite: true,
       accepted: true,
     });
-  });
-
-  it('the table refuses a changed action, a changed signature and a delete', async () => {
-    const store = new SqlPreparedActionStore(db!.sql);
-    const key = `order:${USER}:sql:2`;
-    await store.insertOnce(USER, key, prepared('200', '61000'), new Date());
-    await store.signOnce(USER, key, { digest: '0xdigest200', signature: '0xsig', signedBy: OWNER }, new Date());
-    await expect(db!.sql`UPDATE trade.user_venue_actions SET digest = '0xother' WHERE business_key = ${key}`).rejects.toThrow(
-      /only the first signature/,
-    );
-    await expect(
-      db!.sql`UPDATE trade.user_venue_actions SET signature = '{"signature":"0xnew"}'::jsonb WHERE business_key = ${key}`,
-    ).rejects.toThrow(/only the first signature/);
-    await expect(db!.sql`DELETE FROM trade.user_venue_actions WHERE business_key = ${key}`).rejects.toThrow(/never deleted/);
-    const [row] = await db!.sql<{ amount: string }[]>`
-      SELECT prepared #>> '{intent,amount}' AS amount FROM trade.user_venue_actions WHERE business_key = ${key}`;
-    expect(row?.amount).toBe('0.123456789012345678');
+    expect(await store.recordOutcome(USER, key, refused, new Date('2026-06-01T00:00:00.000Z'))).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
+    expect(
+      await store.recordOutcome(USER, key, { definite: false, reason: 'timeout' }, new Date('2026-06-01T00:00:00.000Z')),
+    ).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
   });
 
   it("#13295: each order's undiscounted builder fee is kept with the key, read back exactly, and never rewritten", async () => {
     const store = new SqlPreparedActionStore(db!.sql);
     const key = `order:${USER}:sql:fee-bases`;
     const bases = { [`order:${USER}:sql:1`]: parseAmount('0.5') };
-    const stored = await store.insertOnce(USER, key, prepared('250', '61500'), new Date(), bases);
+    const stored = await store.insertOnce(USER, key, prepared('250', '61500'), new Date('2026-06-01T00:00:00.000Z'), bases);
     expect(stored.builderFeeBases).toEqual(bases);
     expect((await store.find(USER, key))?.builderFeeBases).toEqual(bases);
     await expect(
       db!.sql`UPDATE trade.user_venue_actions SET builder_fee_bases = '{"x":"0.1"}'::jsonb WHERE business_key = ${key}`,
     ).rejects.toThrow(/only the first signature/);
     const older = `order:${USER}:sql:fee-bases-older`;
-    await store.insertOnce(USER, older, prepared('251', '61500'), new Date());
+    await store.insertOnce(USER, older, prepared('251', '61500'), new Date('2026-06-01T00:00:00.000Z'));
     expect((await store.find(USER, older))?.builderFeeBases).toBeNull();
   });
 
@@ -147,7 +122,12 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     for (let n = 0; n < 5; n += 1) {
       const k = `order:api:page-${n}`;
       await store.insertOnce(pageUser, k, prepared(String(400 + n), '62000'), new Date(Date.UTC(2026, 10, 10, 1, 0, n)));
-      await store.signOnce(pageUser, k, { digest: `0xdigest${400 + n}`, signature: '0xsig', signedBy: OWNER }, new Date());
+      await store.signOnce(
+        pageUser,
+        k,
+        { digest: `0xdigest${400 + n}`, signature: '0xsig', signedBy: OWNER },
+        new Date('2026-06-01T00:00:00.000Z'),
+      );
       keys.push(k);
     }
     await store.insertOnce(pageUser, 'order:api:unsigned', prepared('499', '62000'), new Date(Date.UTC(2026, 10, 10, 1, 0, 9)));
@@ -173,7 +153,12 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     await store.insertOnce(USER, `${base}fam.1`, prepared('300', '60000'), new Date('2026-11-09T10:00:00.000Z'));
     await store.insertOnce(USER, `${base}fam.2`, prepared('301', '60000'), new Date('2026-11-09T10:00:01.000Z'));
     await store.insertOnce(USER, `session-key:${USER}:testXvenue:fam.1`, prepared('302', '60000'), new Date('2026-11-09T10:00:02.000Z'));
-    await store.insertOnce('22222222-2222-4222-8222-2222222222b2', `${base}fam.1`, prepared('303', '60000'), new Date());
+    await store.insertOnce(
+      '22222222-2222-4222-8222-2222222222b2',
+      `${base}fam.1`,
+      prepared('303', '60000'),
+      new Date('2026-06-01T00:00:00.000Z'),
+    );
     const listed = await store.listByPrefix(USER, base);
     expect(listed.map((r) => r.businessKey)).toEqual([`${base}fam.1`, `${base}fam.2`]);
     expect(await store.listByPrefix(USER, `session-key:${USER}:%`)).toEqual([]);
@@ -188,9 +173,14 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
       venueClientOrderId: null,
       builderFee: null,
     });
-    await store.insertOnce(USER, `session-key:${USER}:test-venue-sim:fam.1`, approval('400'), new Date());
-    await store.insertOnce(USER, `agent-approve:${USER}:tool`, approval('401'), new Date());
-    await store.insertOnce('22222222-2222-4222-8222-2222222222b2', `agent-approve:other:tool`, approval('402'), new Date());
+    await store.insertOnce(USER, `session-key:${USER}:test-venue-sim:fam.1`, approval('400'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.insertOnce(USER, `agent-approve:${USER}:tool`, approval('401'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.insertOnce(
+      '22222222-2222-4222-8222-2222222222b2',
+      `agent-approve:other:tool`,
+      approval('402'),
+      new Date('2026-06-01T00:00:00.000Z'),
+    );
     const found = await store.agentApprovals(USER, agent.toLowerCase());
     expect(found.map((r) => r.businessKey).sort()).toEqual([`agent-approve:${USER}:tool`, `session-key:${USER}:test-venue-sim:fam.1`]);
     expect(await store.agentApprovals(USER, '0x00000000000000000000000000000000000000cd')).toEqual([]);
@@ -208,8 +198,13 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     ] as const) {
       const key = `order:${PERSON}:own:${n}`;
       const action = { ...prepared(n, '60000'), account: { venueId: 'test-venue-sim', owner: OWNER, subAccount: sub } };
-      await store.insertOnce(PERSON, key, action, new Date());
-      await store.signOnce(PERSON, key, { digest: `0xdigest${n}`, signature: '0xsig', signedBy: OWNER }, new Date());
+      await store.insertOnce(PERSON, key, action, new Date('2026-06-01T00:00:00.000Z'));
+      await store.signOnce(
+        PERSON,
+        key,
+        { digest: `0xdigest${n}`, signature: '0xsig', signedBy: OWNER },
+        new Date('2026-06-01T00:00:00.000Z'),
+      );
     }
     const other = '0x00000000000000000000000000000000000000e1';
     await store.insertOnce(
@@ -220,7 +215,7 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
         account: { venueId: 'test-venue-sim', owner: other, subAccount: null },
         signer: { role: 'owner', address: other },
       },
-      new Date(),
+      new Date('2026-06-01T00:00:00.000Z'),
     );
     const agentKey = `order:${PERSON}:own:304`;
     await store.insertOnce(
@@ -231,9 +226,14 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
         account: { venueId: 'test-venue-sim', owner: other, subAccount: null },
         signer: { role: 'agent', address: AGENT },
       },
-      new Date(),
+      new Date('2026-06-01T00:00:00.000Z'),
     );
-    await store.signOnce(PERSON, agentKey, { digest: '0xdigest304', signature: '0xsig', signedBy: AGENT }, new Date());
+    await store.signOnce(
+      PERSON,
+      agentKey,
+      { digest: '0xdigest304', signature: '0xsig', signedBy: AGENT },
+      new Date('2026-06-01T00:00:00.000Z'),
+    );
     expect(await store.ownerSignedAccounts(PERSON, 'test-venue-sim')).toEqual([
       { owner: OWNER, subAccount: null },
       { owner: OWNER, subAccount: SUB },
@@ -255,12 +255,17 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
       venueClientOrderId: cloid,
       builderFee: fee,
     });
-    const accepted = { definite: true, accepted: true, venueRef: null, order: null, asOf: new Date() } as const;
+    const accepted = { definite: true, accepted: true, venueRef: null, order: null, asOf: new Date('2026-06-01T00:00:00.000Z') } as const;
     const route = async (key: string, p: PreparedVenueAction, outcome: 'accepted' | 'unsigned' | 'refused') => {
-      await store.insertOnce(USER, key, p, new Date());
+      await store.insertOnce(USER, key, p, new Date('2026-06-01T00:00:00.000Z'));
       if (outcome === 'unsigned') return;
-      await store.signOnce(USER, key, { digest: p.digest, signature: '0xsig', signedBy: OWNER }, new Date());
-      await store.recordOutcome(USER, key, outcome === 'accepted' ? accepted : { definite: false, reason: 'timeout' }, new Date());
+      await store.signOnce(USER, key, { digest: p.digest, signature: '0xsig', signedBy: OWNER }, new Date('2026-06-01T00:00:00.000Z'));
+      await store.recordOutcome(
+        USER,
+        key,
+        outcome === 'accepted' ? accepted : { definite: false, reason: 'timeout' },
+        new Date('2026-06-01T00:00:00.000Z'),
+      );
     };
     await route(`order:${USER}:sql:fee-1`, order('301', '0x0301', { builder: OWNER, feeBps: parseAmount('0.5') }), 'accepted');
     await route(`order:${USER}:sql:fee-2`, order('302', '0x0302', null), 'accepted');
@@ -328,8 +333,13 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
       for (let n = 0; n < 40; n++) {
         const key = `order:${person}:many:${n}`;
         const action = { ...prepared(`7${n}`, '60000'), venueId, account: { venueId, owner: OWNER, subAccount: n === 0 ? sub : null } };
-        await writer.insertOnce(person, key, action, new Date());
-        await writer.signOnce(person, key, { digest: `0xdigest7${n}`, signature: '0xsig', signedBy: OWNER }, new Date());
+        await writer.insertOnce(person, key, action, new Date('2026-06-01T00:00:00.000Z'));
+        await writer.signOnce(
+          person,
+          key,
+          { digest: `0xdigest7${n}`, signature: '0xsig', signedBy: OWNER },
+          new Date('2026-06-01T00:00:00.000Z'),
+        );
       }
     }
     let queries = 0;

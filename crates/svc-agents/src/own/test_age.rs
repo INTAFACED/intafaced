@@ -84,19 +84,10 @@ fn parse(body: &str) -> Result<(String, String, i64), String> {
     let Some(Json::Number(ms)) = doc.get("ms") else {
         return Err("ms: Expected number".to_owned());
     };
-    #[allow(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        reason = "checked whole and within a day first"
-    )]
-    if ms.fract() != 0.0 || *ms < 1.0 || *ms > MAX_MS as f64 {
+    let Some(ms) = service_kit::json::whole(*ms).filter(|m| (1..=MAX_MS).contains(m)) else {
         return Err(format!("ms: must be a whole number from 1 to {MAX_MS}"));
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number within a day"
-    )]
-    Ok((subject.clone(), id, *ms as i64))
+    };
+    Ok((subject.clone(), id, ms))
 }
 
 fn age_schedule(

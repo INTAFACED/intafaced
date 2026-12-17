@@ -1,17 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
-import { TimeLine as KitTimeLine, type TimePoint } from '@intafaced/ui/lit/templates';
+import { HistoryChart, historySteps } from '../../../../shared/HistoryChart';
+import { dates } from '../../../../data/dates';
+import { Key } from '@intafaced/ui/app';
+import { TextField } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
-import { fmtUsd, navigate } from '../deps';
-import { PNL_RANGES, dayOf, lineChart, rangeFromQuery, rangeSearch, type LinePoint, type PnlRange } from '../pnl-time-model';
+import { navigate, num } from '../deps';
+import { PNL_RANGES, dayOf, lineBounds, rangeFromQuery, rangeSearch, type LinePoint, type PnlRange } from '../pnl-time-model';
 import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { Amount, Pressed } from './parts';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
-
-const LINE_W = 1000;
-const LINE_H = 240;
 
 const RANGE_COPY: Record<PnlRange, 'Range 1D' | 'Range 1W' | 'Range 1M' | 'Range 1Y' | 'Range all'> = {
   '1D': 'Range 1D',
@@ -44,29 +43,31 @@ export function RangePicker({ search, offset, copy }: { search: string; offset: 
   const [toDay, setToDay] = useState(ask.kind === 'custom' ? ask.toDay : today);
   const ready = fromDay !== '' && toDay !== '' && fromDay <= toDay;
   return (
-    <div className="lt-stack">
-      <Pressed
-        label={t('Pnl range')}
-        options={PNL_RANGES}
-        value={ask.kind === 'preset' ? ask.range : null}
-        words={(option) => t(RANGE_COPY[option])}
-        onChoose={(option) => go(rangeSearch(search, { range: option }))}
-      />
+    <>
+      <div className="app-pnl-row">
+        <Pressed
+          label={t('Pnl range')}
+          options={PNL_RANGES}
+          value={ask.kind === 'preset' ? ask.range : null}
+          words={(option) => t(RANGE_COPY[option])}
+          onChoose={(option) => go(rangeSearch(search, { range: option }))}
+        />
+      </div>
       <form
-        className="lt-actions money-range"
+        className="app-pnl-row"
         aria-label={t('Pnl custom range')}
         onSubmit={(event) => {
           event.preventDefault();
           if (ready) go(rangeSearch(search, { fromDay, toDay }));
         }}
       >
-        <Field label={t('Range from')} type="date" value={fromDay} max={today} onChange={(event) => setFromDay(event.target.value)} />
-        <Field label={t('Range to')} type="date" value={toDay} max={today} onChange={(event) => setToDay(event.target.value)} />
-        <Button type="submit" tone="secondary" disabled={!ready}>
+        <TextField label={t('Range from')} type="date" value={fromDay} max={today} onChange={(event) => setFromDay(event.target.value)} />
+        <TextField label={t('Range to')} type="date" value={toDay} max={today} onChange={(event) => setToDay(event.target.value)} />
+        <Key variant="line" type="submit" disabled={!ready}>
           {t('Show range')}
-        </Button>
+        </Key>
       </form>
-    </div>
+    </>
   );
 }
 
@@ -76,6 +77,7 @@ export function TimeLine({
   to,
   label,
   chart: id,
+  interval,
   signed,
   hidden,
   copy,
@@ -85,39 +87,56 @@ export function TimeLine({
   to: string;
   label: string;
   chart: string;
+  interval: keyof typeof historySteps;
   signed: boolean;
   hidden: boolean;
   copy: Copy;
 }) {
   const { t } = copy;
   const { timeZone } = usePreferences();
-  const ends = useMemo(() => lineChart(points, LINE_W, LINE_H), [points]);
-  const line = useMemo<TimePoint[]>(() => points.map((point) => ({ at: point.at, value: point.usd })), [points]);
-  const usd = (value: string) => fmtUsd(value, { showPlus: signed });
+  const ends = useMemo(() => lineBounds(points), [points]);
+  const line = useMemo(
+    () =>
+      points.map((p) => ({
+        time: Date.parse(p.at),
+        at: stamp(p.at, timeZone),
+        tick: Date.parse(to) - Date.parse(from) <= 86400000 ? dates.clock(p.at, timeZone, { bare: true }) : dates.day(p.at, timeZone),
+        value: p.usd,
+      })),
+    [points, timeZone, to, from],
+  );
+  const usd = (value: string) => (signed ? num.moneyChange(value) : num.money(value));
+  if (hidden)
+    return (
+      <figure className="app-pnl-plot" aria-label={label} data-hidden="true">
+        <Amount value="" hidden />
+      </figure>
+    );
+  if (!ends)
+    return (
+      <figure className="app-pnl-plot" aria-label={label} data-empty="true">
+        <p className="app-pline" role="status">
+          {t('Pnl chart none')}
+        </p>
+      </figure>
+    );
+  const sameLabel = ends.low !== ends.high && usd(ends.low) === usd(ends.high);
+  const bound = (v: string) => (sameLabel ? num.historyMoney(v, signed) : usd(v));
   return (
-    <KitTimeLine
-      label={label}
-      keys={t('Pnl chart keys')}
-      points={line}
-      readout={(point) => (
-        <>
-          {stamp(point.at, timeZone)}: {point.value === null ? t('Pnl point missing') : <Amount value={usd(point.value)} hidden={hidden} />}
-        </>
-      )}
-      empty={t('Pnl chart none')}
-      caption={
-        ends ? (
-          <>
-            <span>{stamp(from, timeZone)}</span>
-            <span>
-              {t('Pnl chart low')} <Amount value={usd(ends.low)} hidden={hidden} /> · {t('Pnl chart high')}{' '}
-              <Amount value={usd(ends.high)} hidden={hidden} />
-            </span>
-            <span>{stamp(to, timeZone)}</span>
-          </>
-        ) : undefined
-      }
-      marks={{ 'data-chart': id }}
-    />
+    <figure className="app-pnl-plot">
+      <HistoryChart interval={historySteps[interval]} points={line} kind={signed ? 'pnl' : 'balance'} chart={id} label={label} />
+      <figcaption>
+        <span>{stamp(from, timeZone)}</span>
+        <span className="app-pnl-bounds">
+          <span className="app-num">
+            {t('Pnl chart low')} <Amount value={bound(ends.low)} hidden={hidden} />
+          </span>
+          <span className="app-num">
+            {t('Pnl chart high')} <Amount value={bound(ends.high)} hidden={hidden} />
+          </span>
+        </span>
+        <span>{stamp(to, timeZone)}</span>
+      </figcaption>
+    </figure>
   );
 }

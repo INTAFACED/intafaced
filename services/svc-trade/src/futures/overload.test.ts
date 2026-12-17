@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { parseAmount } from '@intafaced/ledger-client';
+import { partial } from '@intafaced/service-kit/testing';
 import { TradeService, type PlaceOrderInput } from '../spot/trade-service.js';
 import type { MatchingClient } from '../spot/matching-client.js';
 import { StubPerks, principalFor } from '../spot/testing.js';
-import { SYSTEM_OVERLOAD, assertAdmittedUnderOverload } from './overload.js';
+import type { Sql } from 'postgres';
+import { PositionService } from '../controls/test-admission.js';
+import { MatchedFuturesOrders, type MatchedOrdersDeps } from './matched-orders.js';
+import { SYSTEM_OVERLOAD, openOrderDoor } from './overload.js';
 import type { TradeLedger } from '../trade-ledger.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -75,10 +79,68 @@ describe('TRD-0324 overload binds every order kind', () => {
     });
   }
 
+  describe('a futures open', () => {
+    const market = {
+      id: 'm1',
+      symbol: 'BTC-PERP',
+      kind: 'futures',
+      status: 'active',
+      base_asset: 'BTC',
+      lot_size: null,
+      quote_asset: 'USDT',
+      futures_contract_style: 'perpetual',
+      futures_expiry_at: null,
+      futures_settlement_fixing: null,
+    };
+    const position = { id: 'p1', market_id: 'm1', side: 'long', size: '1', leverage: '2', status: 'open' };
+    const rows: unknown = async (strings: TemplateStringsArray) => {
+      const text = strings.join('');
+      if (text.includes('FROM trade.markets')) return [market];
+      return text.includes('FROM trade.positions') ? [position] : [];
+    };
+    const sql = rows as Sql;
+    const order = { userId: USER, symbol: 'BTC-PERP', leverage: parseAmount('2') };
+    const opens: ReadonlyArray<[string, () => Promise<unknown>]> = [
+      [
+        'through the matching engine',
+        () =>
+          new MatchedFuturesOrders(partial<MatchedOrdersDeps>({ sql, enabled: true, emailProof: recording(touched, 'email') })).place(
+            principal,
+            {
+              ...order,
+              side: 'buy',
+              type: 'limit',
+              qty: parseAmount('1'),
+              limitPrice: parseAmount('100'),
+              clientOrderId: 'overload-1',
+            },
+          ),
+      ],
+      [
+        'at the mark',
+        () =>
+          new PositionService(
+            sql,
+            recording(touched, 'ledger') as never,
+            { profitSource: recording(touched, 'profit'), emailProof: recording(touched, 'email') } as never,
+          ).open({ ...order, side: 'long', size: parseAmount('1'), clientOpenId: 'overload-2' }),
+      ],
+    ];
+    // Catches: a futures open that asks the door with the wrong flags, or refuses without a status, which makes a split order drop
+    // the parts it already placed. The types only prove that the door was asked.
+    it.each(opens)('%s is refused while the switch is on, and goes on to its next check with it off', async (_name, open) => {
+      process.env.TRADE_ORDER_OVERLOAD = 'true';
+      await expect(open()).rejects.toMatchObject({ code: SYSTEM_OVERLOAD, status: 400 });
+      expect(touched).toEqual([]);
+      delete process.env.TRADE_ORDER_OVERLOAD;
+      await expect(open()).rejects.toThrow(PAST_DOOR);
+    });
+  });
+
   it('only the exact value "true" turns the switch on', () => {
-    expect(() => assertAdmittedUnderOverload({}, { TRADE_ORDER_OVERLOAD: '1' })).not.toThrow();
-    expect(() => assertAdmittedUnderOverload({}, { TRADE_ORDER_OVERLOAD: 'TRUE' })).not.toThrow();
-    expect(() => assertAdmittedUnderOverload({}, { TRADE_ORDER_OVERLOAD: 'true' })).toThrow(
+    expect(() => openOrderDoor({}, undefined, { TRADE_ORDER_OVERLOAD: '1' })).not.toThrow();
+    expect(() => openOrderDoor({}, undefined, { TRADE_ORDER_OVERLOAD: 'TRUE' })).not.toThrow();
+    expect(() => openOrderDoor({}, undefined, { TRADE_ORDER_OVERLOAD: 'true' })).toThrow(
       expect.objectContaining({ code: SYSTEM_OVERLOAD }),
     );
   });

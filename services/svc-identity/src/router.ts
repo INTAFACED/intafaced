@@ -168,6 +168,7 @@ import {
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
   IDENTITY_AUTH_CONFIRM_EMAIL,
   IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
+  IDENTITY_AUTH_DEAD_LINK,
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
@@ -277,6 +278,13 @@ function canonicalBase64(raw: string): Buffer {
 
 const kycProfileRefusal: RefusalOf = (err) =>
   err instanceof TRPCError && err.cause instanceof KycProfileError && err.cause.code !== 'kyc.profile_unreadable'
+    ? { code: err.cause.code, error: err }
+    : undefined;
+
+const keyCapRefusal: RefusalOf = (err) =>
+  err instanceof TRPCError &&
+  err.cause instanceof AuthError &&
+  (err.cause.code === 'identity.key_cap_unset' || err.cause.code === 'identity.key_cap_reached')
     ? { code: err.cause.code, error: err }
     : undefined;
 
@@ -734,6 +742,8 @@ export function toTrpcError(err: unknown): TRPCError {
       return new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     case 'auth.step_up_required':
     case 'auth.step_up_expired':
+    case 'identity.key_cap_unset':
+    case 'identity.key_cap_reached':
       return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${userCopy(err.code)} [${err.code}]`, cause: err });
     case 'pay.role_not_allowed':
       return new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
@@ -908,6 +918,307 @@ function customerPartner(a: PartnerApplication): z.infer<typeof partnerForCustom
 function operatorPartner(a: PartnerApplication): z.infer<typeof partnerForOperator> {
   return { ...customerPartner(a), userId: a.userId, decidedBy: a.decidedBy, decisionReason: a.decisionReason };
 }
+
+const inlineSchema1 = z.object({ ok: z.boolean(), service: z.literal('svc-identity') });
+const inlineSchema2 = z
+  .object({
+    emailConsent: z.boolean().optional(),
+    phoneConsent: z.boolean().optional(),
+    phone: z.string().max(32).nullable().optional(),
+  })
+  .strict()
+  .refine(
+    (value) => value.emailConsent !== undefined || value.phoneConsent !== undefined || value.phone !== undefined,
+    'Nothing to change',
+  );
+const inlineSchema3 = z.object({ emailConsent: z.boolean(), phoneConsent: z.boolean(), phoneOnFile: z.boolean() });
+const inlineSchema4 = z.object({
+  invite: z.string().min(1).max(100),
+  handle: z.string().regex(/^[a-zA-Z0-9_]{3,32}$/, 'handle must be 3-32 letters, numbers or underscores'),
+  email: z.string().email(),
+  password: z.string().min(12).max(200),
+  deviceKey: z.string().min(16).max(128).optional(),
+});
+const inlineSchema5 = z
+  .object({
+    provider: socialProviderName,
+    state: z.string().min(1).max(200),
+    code: z.string().min(1).max(2000),
+    totpCode: z.string().optional(),
+  })
+  .strict();
+const inlineSchema6 = z.object({ emailDelivery: z.enum(['on', 'off']) });
+const inlineSchema7 = z.object({
+  userId: z.string().guid(),
+  contentType: z.string().min(1).max(128),
+  bytesBase64: z.string().min(1).max(14_000_000),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema8 = z.object({
+  recordId: z.string().guid(),
+  documentId: z.string().guid(),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema9 = z.object({
+  recordId: z.string().guid(),
+  userId: z.string().guid(),
+  providerRef: z.string().guid(),
+  document: kycDocMetaOutput,
+});
+const inlineSchema10 = z.object({
+  userId: z.string().guid(),
+  sourceModule: z.string().min(1),
+  action: z.string().min(1),
+  xpDelta: z.number().int(),
+  idempotencyKey: z.string().min(8),
+  meta: z.record(z.string(), z.unknown()).optional(),
+});
+const inlineSchema11 = z.object({ rank: z.number(), xp: z.string(), applied: z.boolean(), rankChanged: z.boolean() });
+const inlineSchema12 = z.object({ key: z.string().min(8).max(200), request: requestSignWireSchema.optional() });
+const inlineSchema13 = z.object({
+  accessToken: z.string(),
+  expiresAt: z.string(),
+  userId: z.string().guid(),
+  keyId: z.string().guid(),
+  scopes: z.array(z.string()),
+  mode: z.enum(['live', 'sandbox']),
+  requireSignature: z.boolean().optional(),
+  requireNonEmptyIpAllowlist: z.boolean().optional(),
+  ipAllowlist: z.array(z.string()).optional(),
+  rateLimit: keyRateLimitSchema.nullable().optional(),
+  apiVersionDefault: z.string().nullable().optional(),
+});
+const inlineSchema14 = z.object({
+  subAccountId: z.string().guid().optional().nullable(),
+});
+const inlineSchema15 = z.object({ id: z.string().guid(), parentUserId: z.string().guid() });
+const inlineSchema16 = z.object({
+  fromSubAccountId: z.string().guid().optional().nullable(),
+  toSubAccountId: z.string().guid().optional().nullable(),
+});
+const inlineSchema17 = z.object({ fromId: z.string().guid(), toId: z.string().guid() });
+const inlineSchema18 = z.object({ referrerId: z.string().guid() });
+const inlineSchema19 = z.object({
+  userId: z.string().guid(),
+  referrerId: z.string().guid(),
+  attributedAt: z.string(),
+});
+const inlineSchema20 = z.object({ limit: z.number().int().min(1).max(100) });
+const inlineSchema21 = z.array(rebindForOperator);
+const inlineSchema22 = z.object({
+  requestId: z.string().uuid(),
+  decision: z.enum(['approve', 'reject']),
+  reason: z.string().min(3).max(500),
+});
+const inlineSchema23 = z.object({ limit: z.number().int().min(1).max(100) });
+const inlineSchema24 = z.array(partnerForOperator);
+const inlineSchema25 = z.object({
+  applicationId: z.string().uuid(),
+  decision: z.enum(['approve', 'reject']),
+  reason: z.string().min(3).max(500),
+  category: z.enum(PARTNER_REJECT_CATEGORIES).optional(),
+});
+const inlineSchema26 = z.object({ limit: z.number().int().min(1).max(100) });
+const inlineSchema27 = z.array(lapseOutput);
+const inlineSchema28 = z.object({
+  beneficiaryId: z.string().guid(),
+  reason: z.string().min(3).max(500),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema29 = z.object({
+  beneficiaryId: z.string().guid(),
+  frozenBy: z.string().guid(),
+  reason: z.string(),
+  frozenAt: z.string(),
+  honestyLine: z.string(),
+});
+const inlineSchema30 = z.object({
+  beneficiaryId: z.string().guid(),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema31 = z.object({
+  beneficiaryId: z.string().guid(),
+  frozenBy: z.string().guid(),
+  reason: z.string(),
+  frozenAt: z.string(),
+  honestyLine: z.string(),
+});
+const inlineSchema32 = z.object({ limit: z.number().int().min(1).max(500) });
+const inlineSchema33 = z.array(
+  z.object({
+    beneficiaryId: z.string().guid(),
+    frozenBy: z.string().guid(),
+    reason: z.string(),
+    frozenAt: z.string(),
+  }),
+);
+const inlineSchema34 = z.object({
+  edges: z.number().int().nonnegative(),
+  referrers: z.number().int().nonnegative(),
+  maxDepth: z.number().int().nonnegative(),
+  frozenCount: z.number().int().nonnegative(),
+  maxDepthCap: z.number().int().positive(),
+  statusLine: z.string(),
+  rateAuthorityPublished: z.boolean(),
+  rateAuthorityStatusLine: z.string(),
+});
+const inlineSchema35 = z.object({ userId: z.string().guid() });
+const inlineSchema36 = z.object({
+  userId: z.string().guid(),
+  referrerId: z.string().guid().nullable(),
+  depth: z.number().int().nonnegative(),
+  ancestors: z.array(z.string().guid()),
+  directDownline: z.array(z.string().guid()),
+  directDownlineCount: z.number().int().nonnegative(),
+  frozen: z.boolean(),
+  attributedAt: z.string().nullable(),
+});
+const inlineSchema37 = z.object({
+  rootId: z.string().guid().optional(),
+  limit: z.number().int().min(1).max(500),
+});
+const inlineSchema38 = z.object({
+  members: z.array(
+    z.object({
+      userId: z.string().guid(),
+      referrerId: z.string().guid(),
+      depth: z.number().int().nonnegative(),
+      frozen: z.boolean(),
+      attributedAt: z.string().nullable(),
+    }),
+  ),
+  total: z.number().int().nonnegative(),
+  frozenInList: z.number().int().nonnegative(),
+  maxDepthInList: z.number().int().nonnegative(),
+  rootId: z.string().guid().nullable(),
+  statusLine: z.string(),
+});
+const inlineSchema39 = z.object({
+  feeEventId: z.string().min(1).max(120).optional(),
+  beneficiaryId: z.string().guid().optional(),
+  dryRun: z.boolean().optional(),
+  confirmOperatorId: z.string().max(128).nullish(),
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
+});
+const inlineSchema40 = z.object({
+  feeEventId: z.string().min(1).max(120),
+  userId: z.string().guid(),
+  feeAmount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/),
+  asset: z.string().min(1).max(32),
+  sourceModule: z
+    .string()
+    .regex(/^[a-z][a-z0-9_-]{0,31}$/)
+    .optional(),
+  at: z.string().datetime().optional(),
+  tiers: z
+    .array(
+      z.object({
+        hop: z.number().int().min(0).max(20),
+        rate: z.string().regex(/^(0(\.\d{1,18})?|1(\.0{1,18})?)$/),
+      }),
+    )
+    .max(20)
+    .optional(),
+});
+const inlineSchema41 = z.object({
+  rows: z.array(
+    z.object({
+      feeEventId: z.string(),
+      beneficiaryId: z.string().guid(),
+      payerId: z.string().guid(),
+      hop: z.number().int(),
+      rate: z.string(),
+      feeAmount: z.string(),
+      commissionAmount: z.string(),
+      asset: z.string(),
+      accruedAt: z.string(),
+      sourceModule: z.string(),
+    }),
+  ),
+  frozenSkipped: z.number().int(),
+});
+const inlineSchema42 = z.object({
+  feeEventId: z.string().min(1).max(120),
+  userId: z.string().guid(),
+  feeAmount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/),
+  asset: z.string().min(1).max(32),
+  sourceModule: z
+    .string()
+    .regex(/^[a-z][a-z0-9_-]{0,31}$/)
+    .optional(),
+  at: z.string().datetime().optional(),
+  tiers: z
+    .array(
+      z.object({
+        hop: z.number().int().min(0).max(20),
+        rate: z.string().regex(/^(0(\.\d{1,18})?|1(\.0{1,18})?)$/),
+      }),
+    )
+    .max(20)
+    .optional(),
+});
+const inlineSchema43 = z.object({
+  inserted: z.number().int(),
+  rows: z.array(
+    z.object({
+      feeEventId: z.string(),
+      beneficiaryId: z.string().guid(),
+      payerId: z.string().guid(),
+      hop: z.number().int(),
+      rate: z.string(),
+      feeAmount: z.string(),
+      commissionAmount: z.string(),
+      asset: z.string(),
+      accruedAt: z.string(),
+      sourceModule: z.string(),
+    }),
+  ),
+  frozenSkipped: z.number().int(),
+});
+const inlineSchema44 = z.object({
+  email: z.string().email().max(320),
+  referralCode: z
+    .string()
+    .regex(/^[a-fA-F0-9]{12}$/)
+    .optional(),
+});
+const inlineSchema45 = z.object({
+  id: z.string().guid(),
+  email: z.string(),
+  position: z.number().int().positive(),
+  referralCode: z.string(),
+  referredBy: z.string().nullable(),
+  referredCount: z.number().int().min(0),
+  created: z.boolean(),
+});
+const inlineSchema46 = z.object({ referralCode: z.string().regex(/^[a-fA-F0-9]{12}$/) });
+const inlineSchema47 = z.object({
+  limit: z.number().int().min(1).max(200),
+  offset: z.number().int().min(0).default(0),
+});
+const inlineSchema48 = z.object({
+  total: z.number().int().min(0),
+  entries: z.array(
+    z.object({
+      id: z.string().guid(),
+      email: z.string(),
+      position: z.number().int().positive(),
+      referralCode: z.string(),
+      referredBy: z.string().nullable(),
+      referredCount: z.number().int().min(0),
+      createdAt: z.string(),
+    }),
+  ),
+});
 
 export function createIdentityRouter(
   auth: AuthService,
@@ -1223,9 +1534,7 @@ export function createIdentityRouter(
   }
 
   return router({
-    health: publicProcedure
-      .output(z.object({ ok: z.boolean(), service: z.literal('svc-identity') }))
-      .query(() => ({ ok: true, service: 'svc-identity' as const })),
+    health: publicProcedure.output(inlineSchema1).query(() => ({ ok: true, service: 'svc-identity' as const })),
 
     me: mountRecord(
       IDENTITY_ME,
@@ -1318,20 +1627,8 @@ export function createIdentityRouter(
       ),
 
       setPayeeSearchConsent: protectedProcedure
-        .input(
-          z
-            .object({
-              emailConsent: z.boolean().optional(),
-              phoneConsent: z.boolean().optional(),
-              phone: z.string().max(32).nullable().optional(),
-            })
-            .strict()
-            .refine(
-              (value) => value.emailConsent !== undefined || value.phoneConsent !== undefined || value.phone !== undefined,
-              'Nothing to change',
-            ),
-        )
-        .output(z.object({ emailConsent: z.boolean(), phoneConsent: z.boolean(), phoneOnFile: z.boolean() }))
+        .input(inlineSchema2)
+        .output(inlineSchema3)
         .mutation(async ({ ctx, input }) => {
           if (ctx.principal.kid) {
             throw new TRPCError({ code: 'FORBIDDEN', message: 'Payee search settings need a signed-in session' });
@@ -1434,15 +1731,7 @@ export function createIdentityRouter(
       ),
 
       registerFounder: publicProcedure
-        .input(
-          z.object({
-            invite: z.string().min(1).max(100),
-            handle: z.string().regex(/^[a-zA-Z0-9_]{3,32}$/, 'handle must be 3-32 letters, numbers or underscores'),
-            email: z.string().email(),
-            password: z.string().min(12).max(200),
-            deviceKey: z.string().min(16).max(128).optional(),
-          }),
-        )
+        .input(inlineSchema4)
         .output(sessionOutput)
         .mutation(async ({ input, ctx }) => {
           try {
@@ -1566,16 +1855,7 @@ export function createIdentityRouter(
       ),
 
       oauthComplete: publicProcedure
-        .input(
-          z
-            .object({
-              provider: socialProviderName,
-              state: z.string().min(1).max(200),
-              code: z.string().min(1).max(2000),
-              totpCode: z.string().optional(),
-            })
-            .strict(),
-        )
+        .input(inlineSchema5)
         .output(sessionOutput)
         .mutation(async ({ input, ctx }) => {
           try {
@@ -1795,9 +2075,7 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      passwordResetChannel: publicProcedure
-        .output(z.object({ emailDelivery: z.enum(['on', 'off']) }))
-        .query(() => auth.passwordResetChannel()),
+      passwordResetChannel: publicProcedure.output(inlineSchema6).query(() => auth.passwordResetChannel()),
 
       passwordResetLimits: mountRecord(IDENTITY_AUTH_PASSWORD_RESET_LIMITS, () => auth.passwordResetLimits(), kycProfileRefusal),
 
@@ -1805,8 +2083,13 @@ export function createIdentityRouter(
         IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
         async ({ input }) => {
           try {
-            await auth.completePasswordReset(input);
-            return { ok: true as const };
+            const done = await auth.completePasswordReset(input);
+            return {
+              ok: true as const,
+              sessionsEnded: done.sessionsRevoked,
+              noticeTo: done.noticeTo,
+              changedAt: done.changedAt.toISOString(),
+            };
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -1841,6 +2124,15 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
+        },
+        kycProfileRefusal,
+      ),
+
+      deadLink: mountRecord(
+        IDENTITY_AUTH_DEAD_LINK,
+        async ({ ctx, input }) => {
+          const facts = await auth.deadLink({ ...input, userId: ctx.principal?.userId });
+          return { ...facts, sentAt: facts.sentAt?.toISOString() ?? null };
         },
         kycProfileRefusal,
       ),
@@ -2591,16 +2883,7 @@ export function createIdentityRouter(
       ),
 
       storeDocument: scopedProcedure('admin:compliance')
-        .input(
-          z.object({
-            userId: z.string().guid(),
-            contentType: z.string().min(1).max(128),
-            bytesBase64: z.string().min(1).max(14_000_000),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
+        .input(inlineSchema7)
         .output(kycDocMetaOutput)
         .mutation(async ({ ctx, input }) => {
           try {
@@ -2610,8 +2893,8 @@ export function createIdentityRouter(
             let bytes: Buffer;
             try {
               bytes = Buffer.from(input.bytesBase64, 'base64');
-            } catch {
-              throw new TRPCError({ code: 'BAD_REQUEST', message: 'bytesBase64 is not valid base64' });
+            } catch (cause) {
+              throw new TRPCError({ code: 'BAD_REQUEST', message: 'bytesBase64 is not valid base64', cause });
             }
             if (bytes.toString('base64') !== input.bytesBase64) {
               throw new TRPCError({ code: 'BAD_REQUEST', message: 'bytesBase64 is not valid base64' });
@@ -2689,23 +2972,8 @@ export function createIdentityRouter(
       ),
 
       bindDocument: scopedProcedure('admin:compliance')
-        .input(
-          z.object({
-            recordId: z.string().guid(),
-            documentId: z.string().guid(),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            recordId: z.string().guid(),
-            userId: z.string().guid(),
-            providerRef: z.string().guid(),
-            document: kycDocMetaOutput,
-          }),
-        )
+        .input(inlineSchema8)
+        .output(inlineSchema9)
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
@@ -2761,17 +3029,8 @@ export function createIdentityRouter(
       ),
 
       awardXp: serviceProcedure
-        .input(
-          z.object({
-            userId: z.string().guid(),
-            sourceModule: z.string().min(1),
-            action: z.string().min(1),
-            xpDelta: z.number().int(),
-            idempotencyKey: z.string().min(8),
-            meta: z.record(z.string(), z.unknown()).optional(),
-          }),
-        )
-        .output(z.object({ rank: z.number(), xp: z.string(), applied: z.boolean(), rankChanged: z.boolean() }))
+        .input(inlineSchema10)
+        .output(inlineSchema11)
         .mutation(async ({ input }) => {
           const result = await rank.awardXp(input);
           return {
@@ -2785,22 +3044,8 @@ export function createIdentityRouter(
 
     apiKeys: router({
       exchange: publicProcedure
-        .input(z.object({ key: z.string().min(8).max(200), request: requestSignWireSchema.optional() }))
-        .output(
-          z.object({
-            accessToken: z.string(),
-            expiresAt: z.string(),
-            userId: z.string().guid(),
-            keyId: z.string().guid(),
-            scopes: z.array(z.string()),
-            mode: z.enum(['live', 'sandbox']),
-            requireSignature: z.boolean().optional(),
-            requireNonEmptyIpAllowlist: z.boolean().optional(),
-            ipAllowlist: z.array(z.string()).optional(),
-            rateLimit: keyRateLimitSchema.nullable().optional(),
-            apiVersionDefault: z.string().nullable().optional(),
-          }),
-        )
+        .input(inlineSchema12)
+        .output(inlineSchema13)
         .mutation(async ({ input, ctx }) => {
           try {
             assertEdgeSignedRequest(ctx.service, input.request);
@@ -2863,7 +3108,7 @@ export function createIdentityRouter(
             throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
           }
         },
-        kycProfileRefusal,
+        keyCapRefusal,
       ),
 
       list: mountRecord(
@@ -2958,12 +3203,8 @@ export function createIdentityRouter(
       ),
 
       assertOwned: scopedProcedure('identity:write')
-        .input(
-          z.object({
-            subAccountId: z.string().guid().optional().nullable(),
-          }),
-        )
-        .output(z.object({ id: z.string().guid(), parentUserId: z.string().guid() }))
+        .input(inlineSchema14)
+        .output(inlineSchema15)
         .mutation(async ({ ctx, input }) => {
           try {
             return await auth.assertSubAccountOwned(ctx.principal.userId, input.subAccountId);
@@ -2973,13 +3214,8 @@ export function createIdentityRouter(
         }),
 
       assertTransferDoor: scopedProcedure('identity:write')
-        .input(
-          z.object({
-            fromSubAccountId: z.string().guid().optional().nullable(),
-            toSubAccountId: z.string().guid().optional().nullable(),
-          }),
-        )
-        .output(z.object({ fromId: z.string().guid(), toId: z.string().guid() }))
+        .input(inlineSchema16)
+        .output(inlineSchema17)
         .mutation(async ({ ctx, input }) => {
           try {
             return await auth.assertSubAccountTransferDoor(ctx.principal.userId, input.fromSubAccountId, input.toSubAccountId);
@@ -2993,14 +3229,8 @@ export function createIdentityRouter(
       policy: publicProcedure.query(() => describeAffiliatesPolicy()),
 
       attribute: scopedProcedure('identity:write')
-        .input(z.object({ referrerId: z.string().guid() }))
-        .output(
-          z.object({
-            userId: z.string().guid(),
-            referrerId: z.string().guid(),
-            attributedAt: z.string(),
-          }),
-        )
+        .input(inlineSchema18)
+        .output(inlineSchema19)
         .mutation(async ({ ctx, input }) => {
           try {
             const edge = await requireReferral().attribute(
@@ -3220,8 +3450,8 @@ export function createIdentityRouter(
       ),
 
       rebindQueue: scopedProcedure('admin:compliance')
-        .input(z.object({ limit: z.number().int().min(1).max(100) }))
-        .output(z.array(rebindForOperator))
+        .input(inlineSchema20)
+        .output(inlineSchema21)
         .query(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
@@ -3232,7 +3462,7 @@ export function createIdentityRouter(
         }),
 
       decideRebind: scopedProcedure('admin:compliance')
-        .input(z.object({ requestId: z.string().uuid(), decision: z.enum(['approve', 'reject']), reason: z.string().min(3).max(500) }))
+        .input(inlineSchema22)
         .output(rebindForOperator)
         .mutation(async ({ ctx, input }) => {
           try {
@@ -3283,8 +3513,8 @@ export function createIdentityRouter(
       ),
 
       partnerQueue: scopedProcedure('admin:compliance')
-        .input(z.object({ limit: z.number().int().min(1).max(100) }))
-        .output(z.array(partnerForOperator))
+        .input(inlineSchema23)
+        .output(inlineSchema24)
         .query(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
@@ -3295,14 +3525,7 @@ export function createIdentityRouter(
         }),
 
       decidePartner: scopedProcedure('admin:compliance')
-        .input(
-          z.object({
-            applicationId: z.string().uuid(),
-            decision: z.enum(['approve', 'reject']),
-            reason: z.string().min(3).max(500),
-            category: z.enum(PARTNER_REJECT_CATEGORIES).optional(),
-          }),
-        )
+        .input(inlineSchema25)
         .output(partnerForOperator)
         .mutation(async ({ ctx, input }) => {
           try {
@@ -3353,8 +3576,8 @@ export function createIdentityRouter(
       ),
 
       lapseLog: scopedProcedure('admin:compliance')
-        .input(z.object({ limit: z.number().int().min(1).max(100) }))
-        .output(z.array(lapseOutput))
+        .input(inlineSchema26)
+        .output(inlineSchema27)
         .query(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
@@ -3404,24 +3627,8 @@ export function createIdentityRouter(
       ),
 
       freeze: scopedProcedure('admin:write')
-        .input(
-          z.object({
-            beneficiaryId: z.string().guid(),
-            reason: z.string().min(3).max(500),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            beneficiaryId: z.string().guid(),
-            frozenBy: z.string().guid(),
-            reason: z.string(),
-            frozenAt: z.string(),
-            honestyLine: z.string(),
-          }),
-        )
+        .input(inlineSchema28)
+        .output(inlineSchema29)
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
@@ -3457,23 +3664,8 @@ export function createIdentityRouter(
         }),
 
       unfreeze: scopedProcedure('admin:write')
-        .input(
-          z.object({
-            beneficiaryId: z.string().guid(),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            beneficiaryId: z.string().guid(),
-            frozenBy: z.string().guid(),
-            reason: z.string(),
-            frozenAt: z.string(),
-            honestyLine: z.string(),
-          }),
-        )
+        .input(inlineSchema30)
+        .output(inlineSchema31)
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
@@ -3506,17 +3698,8 @@ export function createIdentityRouter(
         }),
 
       freezes: scopedProcedure('admin:read')
-        .input(z.object({ limit: z.number().int().min(1).max(500) }))
-        .output(
-          z.array(
-            z.object({
-              beneficiaryId: z.string().guid(),
-              frozenBy: z.string().guid(),
-              reason: z.string(),
-              frozenAt: z.string(),
-            }),
-          ),
-        )
+        .input(inlineSchema32)
+        .output(inlineSchema33)
         .query(async ({ input }) => {
           try {
             const rows = await requireFreeze().list(input.limit);
@@ -3532,18 +3715,7 @@ export function createIdentityRouter(
         }),
 
       treeStatus: scopedProcedure('admin:read')
-        .output(
-          z.object({
-            edges: z.number().int().nonnegative(),
-            referrers: z.number().int().nonnegative(),
-            maxDepth: z.number().int().nonnegative(),
-            frozenCount: z.number().int().nonnegative(),
-            maxDepthCap: z.number().int().positive(),
-            statusLine: z.string(),
-            rateAuthorityPublished: z.boolean(),
-            rateAuthorityStatusLine: z.string(),
-          }),
-        )
+        .output(inlineSchema34)
         .query(async () => {
           try {
             const frozen = freeze ? await requireFreeze().frozenIds() : new Set<string>();
@@ -3560,19 +3732,8 @@ export function createIdentityRouter(
         }),
 
       node: scopedProcedure('admin:read')
-        .input(z.object({ userId: z.string().guid() }))
-        .output(
-          z.object({
-            userId: z.string().guid(),
-            referrerId: z.string().guid().nullable(),
-            depth: z.number().int().nonnegative(),
-            ancestors: z.array(z.string().guid()),
-            directDownline: z.array(z.string().guid()),
-            directDownlineCount: z.number().int().nonnegative(),
-            frozen: z.boolean(),
-            attributedAt: z.string().nullable(),
-          }),
-        )
+        .input(inlineSchema35)
+        .output(inlineSchema36)
         .query(async ({ input }) => {
           try {
             const frozen = freeze ? await requireFreeze().frozenIds() : new Set<string>();
@@ -3593,30 +3754,8 @@ export function createIdentityRouter(
         }),
 
       members: scopedProcedure('admin:read')
-        .input(
-          z.object({
-            rootId: z.string().guid().optional(),
-            limit: z.number().int().min(1).max(500),
-          }),
-        )
-        .output(
-          z.object({
-            members: z.array(
-              z.object({
-                userId: z.string().guid(),
-                referrerId: z.string().guid(),
-                depth: z.number().int().nonnegative(),
-                frozen: z.boolean(),
-                attributedAt: z.string().nullable(),
-              }),
-            ),
-            total: z.number().int().nonnegative(),
-            frozenInList: z.number().int().nonnegative(),
-            maxDepthInList: z.number().int().nonnegative(),
-            rootId: z.string().guid().nullable(),
-            statusLine: z.string(),
-          }),
-        )
+        .input(inlineSchema37)
+        .output(inlineSchema38)
         .query(async ({ input }) => {
           try {
             const frozen = freeze ? await requireFreeze().frozenIds() : new Set<string>();
@@ -3642,16 +3781,7 @@ export function createIdentityRouter(
         }),
 
       payout: scopedProcedure('admin:write')
-        .input(
-          z.object({
-            feeEventId: z.string().min(1).max(120).optional(),
-            beneficiaryId: z.string().guid().optional(),
-            dryRun: z.boolean().optional(),
-            confirmOperatorId: z.string().max(128).nullish(),
-            approvalId: z.string().max(128).nullish(),
-            operationId: z.string().max(128).nullish(),
-          }),
-        )
+        .input(inlineSchema39)
         .mutation(async ({ ctx, input }) => {
           try {
             await requireLiveStaffSession(ctx.principal);
@@ -3732,47 +3862,8 @@ export function createIdentityRouter(
         }),
 
       accrueDryRun: scopedProcedure('admin:read')
-        .input(
-          z.object({
-            feeEventId: z.string().min(1).max(120),
-            userId: z.string().guid(),
-            feeAmount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/),
-            asset: z.string().min(1).max(32),
-            sourceModule: z
-              .string()
-              .regex(/^[a-z][a-z0-9_-]{0,31}$/)
-              .optional(),
-            at: z.string().datetime().optional(),
-            tiers: z
-              .array(
-                z.object({
-                  hop: z.number().int().min(0).max(20),
-                  rate: z.string().regex(/^(0(\.\d{1,18})?|1(\.0{1,18})?)$/),
-                }),
-              )
-              .max(20)
-              .optional(),
-          }),
-        )
-        .output(
-          z.object({
-            rows: z.array(
-              z.object({
-                feeEventId: z.string(),
-                beneficiaryId: z.string().guid(),
-                payerId: z.string().guid(),
-                hop: z.number().int(),
-                rate: z.string(),
-                feeAmount: z.string(),
-                commissionAmount: z.string(),
-                asset: z.string(),
-                accruedAt: z.string(),
-                sourceModule: z.string(),
-              }),
-            ),
-            frozenSkipped: z.number().int(),
-          }),
-        )
+        .input(inlineSchema40)
+        .output(inlineSchema41)
         .query(async ({ input }) => {
           try {
             const maxDepth = requireProgrammeDepth(programmeDepth);
@@ -3816,48 +3907,8 @@ export function createIdentityRouter(
         }),
 
       accrue: scopedProcedure('admin:write')
-        .input(
-          z.object({
-            feeEventId: z.string().min(1).max(120),
-            userId: z.string().guid(),
-            feeAmount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/),
-            asset: z.string().min(1).max(32),
-            sourceModule: z
-              .string()
-              .regex(/^[a-z][a-z0-9_-]{0,31}$/)
-              .optional(),
-            at: z.string().datetime().optional(),
-            tiers: z
-              .array(
-                z.object({
-                  hop: z.number().int().min(0).max(20),
-                  rate: z.string().regex(/^(0(\.\d{1,18})?|1(\.0{1,18})?)$/),
-                }),
-              )
-              .max(20)
-              .optional(),
-          }),
-        )
-        .output(
-          z.object({
-            inserted: z.number().int(),
-            rows: z.array(
-              z.object({
-                feeEventId: z.string(),
-                beneficiaryId: z.string().guid(),
-                payerId: z.string().guid(),
-                hop: z.number().int(),
-                rate: z.string(),
-                feeAmount: z.string(),
-                commissionAmount: z.string(),
-                asset: z.string(),
-                accruedAt: z.string(),
-                sourceModule: z.string(),
-              }),
-            ),
-            frozenSkipped: z.number().int(),
-          }),
-        )
+        .input(inlineSchema42)
+        .output(inlineSchema43)
         .mutation(async ({ ctx, input }) => {
           try {
             await requireLiveStaffSession(ctx.principal);
@@ -3908,26 +3959,8 @@ export function createIdentityRouter(
 
     waitlist: router({
       enroll: publicProcedure
-        .input(
-          z.object({
-            email: z.string().email().max(320),
-            referralCode: z
-              .string()
-              .regex(/^[a-fA-F0-9]{12}$/)
-              .optional(),
-          }),
-        )
-        .output(
-          z.object({
-            id: z.string().guid(),
-            email: z.string(),
-            position: z.number().int().positive(),
-            referralCode: z.string(),
-            referredBy: z.string().nullable(),
-            referredCount: z.number().int().min(0),
-            created: z.boolean(),
-          }),
-        )
+        .input(inlineSchema44)
+        .output(inlineSchema45)
         .mutation(async ({ input }) => {
           try {
             const out = await requireWaitlist().enroll(input);
@@ -3946,7 +3979,7 @@ export function createIdentityRouter(
         }),
 
       position: publicProcedure
-        .input(z.object({ referralCode: z.string().regex(/^[a-fA-F0-9]{12}$/) }))
+        .input(inlineSchema46)
         .output(waitlistPlaceOutput)
         .query(async ({ input }) => {
           try {
@@ -4008,28 +4041,8 @@ export function createIdentityRouter(
       }),
 
       list: scopedProcedure('admin:read')
-        .input(
-          z.object({
-            limit: z.number().int().min(1).max(200),
-            offset: z.number().int().min(0).default(0),
-          }),
-        )
-        .output(
-          z.object({
-            total: z.number().int().min(0),
-            entries: z.array(
-              z.object({
-                id: z.string().guid(),
-                email: z.string(),
-                position: z.number().int().positive(),
-                referralCode: z.string(),
-                referredBy: z.string().nullable(),
-                referredCount: z.number().int().min(0),
-                createdAt: z.string(),
-              }),
-            ),
-          }),
-        )
+        .input(inlineSchema47)
+        .output(inlineSchema48)
         .query(async ({ input }) => {
           try {
             const out = await requireWaitlist().list(input);

@@ -8,6 +8,10 @@ import { DeskViewProvider } from '../futures/desk-view';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import type { Resource } from '../../../../shared/resource';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,72 +51,69 @@ const candle = (hour: number, open: string, close: string) => ({
   baseVolume: '3',
 });
 
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: {} } }),
-}));
 let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_load: unknown, key: string) => {
-    asked.push(key);
-    if (failing.has(key))
-      return {
-        data: null,
-        failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
-        reload: vi.fn(),
-      };
-    const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
-    return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
-  },
-}));
 let chartMarketsRead: VenueMarketsRead;
-let ownerReads: Array<{ symbol: string | null; enabled: boolean }>;
-vi.mock('../../../charts/screen/venue-charts', async (original) => ({
-  ...(await original<typeof import('../../../charts')>()),
-  useVenueChartMarkets: () => chartMarketsRead,
-}));
-vi.mock('../../../charts/screen/owner-values', async (original) => ({
-  ...(await original<typeof import('../../../charts')>()),
-  useChartOwnerValues: (symbol: string, enabled = true) => {
-    ownerReads.push({ symbol, enabled });
-    return { status: 'loading' };
-  },
-  useChartOwnerCounts: (enabled = true) => {
-    ownerReads.push({ symbol: null, enabled });
-    return { status: 'loading' };
-  },
-}));
-vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
-});
-const sent = vi.fn();
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () =>
-    new Proxy(
-      {},
-      {
-        get:
-          (_, name) =>
-          (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+const LOADING = { status: 'loading' as const };
+const VENUE_OFF = { status: 'ready' as const, data: { kind: 'off' as const }, asOf: 0 };
+const EMPTY_TICKERS = { status: 'ready' as const, asOf: 0, data: { value: {} } };
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function stableSnap(slot: string, value: unknown) {
+  const sig = JSON.stringify(value);
+  const prev = snapCache.get(slot);
+  if (prev && prev.sig === sig) return prev.value;
+  snapCache.set(slot, { sig, value });
+  return value;
+}
+function marketsSnap() {
+  if (chartMarketsRead.status === 'loading') return LOADING;
+  if (chartMarketsRead.status === 'off') return VENUE_OFF;
+  if (chartMarketsRead.status === 'error') return chartMarketsRead;
+  const d = chartMarketsRead.data;
+  return stableSnap('markets', {
+    status: 'ready',
+    data: {
+      kind: 'venue',
+      read: {
+        venueId: d.venueId,
+        venueName: d.venueName,
+        test: d.test,
+        intervals: d.intervals,
+        asOf: new Date(d.asOf).toISOString(),
+        value: d.markets,
       },
-    ),
-}));
+    },
+    asOf: d.asOf,
+  });
+}
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key === 'venue-tickers') return EMPTY_TICKERS;
+      if (key === 'venue-chart-markets') return marketsSnap();
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const reload = vi.fn();
+const loadingResource = <T,>() => ({ resource: LOADING as Resource<T>, reload });
+const sent = vi.fn();
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
+  snapCache.clear();
   localStorage.clear();
   asked = [];
   failing = new Set();
   chartMarketsRead = { status: 'off' };
-  ownerReads = [];
   sent.mockReset();
   reads = {
     'venue-candles:BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')],
@@ -141,6 +142,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setDefaultPoller(null);
 });
 
 const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
@@ -207,21 +209,48 @@ const onAlertAt = vi.fn();
 const draw = (testId = 'perps-chart') =>
   act(() =>
     root.render(
-      <div data-palette="lime-a">
-        <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-          <DeskViewProvider value={{ hideBalances: false }}>
-            <PerpsChart
-              market={BTC}
-              test
-              venueName="TEST Venue"
-              layers={layers()}
-              testId={testId}
-              onAlertAt={onAlertAt}
-              head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-            />
-          </DeskViewProvider>
-        </DeskSettingsProvider>
-      </div>,
+      <TestVenueProvider
+        resource={loadingResource}
+        read={(_load: unknown, key: string) => {
+          asked.push(key);
+          if (failing.has(key))
+            return {
+              data: null,
+              failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+              reload: vi.fn(),
+            };
+          const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+          return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+        }}
+        api={
+          new Proxy(
+            {},
+            {
+              get:
+                (_, name) =>
+                (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+            },
+          )
+        }
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <div data-palette="lime-a">
+            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+              <DeskViewProvider value={{ hideBalances: false }}>
+                <PerpsChart
+                  market={BTC}
+                  test
+                  venueName="TEST Venue"
+                  layers={layers()}
+                  testId={testId}
+                  onAlertAt={onAlertAt}
+                  head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                />
+              </DeskViewProvider>
+            </DeskSettingsProvider>
+          </div>
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;

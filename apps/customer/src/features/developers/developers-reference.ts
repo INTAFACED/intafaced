@@ -870,7 +870,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/status',
     product: 'accounts',
 
-    summary: 'Whether the venue your own wallet trades on is switched on here, which venue it is, and whether it is TEST',
+    summary: 'Whether the venue your own wallet trades on is switched on here, which venue it is, and whether it runs in sandbox mode',
   },
   {
     name: 'venueDemo',
@@ -879,7 +879,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary:
-      'The demo environment: the TEST venue a bot trades in with the same doors and its venueId, TEST assets only, nothing in our ledger; refused where there is none',
+      'The demo environment: the sandbox venue a bot trades in with the same doors and its venueId, paper assets only, nothing in our ledger; refused where there is none',
   },
   {
     name: 'venueMarkets',
@@ -1906,7 +1906,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/quant/live-runs/:id/test/kill-process',
     product: 'accounts',
 
-    summary: 'TEST venue only: stop the run’s process heartbeat, so the supervisor reconciles and restarts it within its attempt limit',
+    summary: 'Sandbox venue only: stop the run’s process heartbeat, so the supervisor reconciles and restarts it within its attempt limit',
   },
   {
     name: 'ownAgentOrderPreview',
@@ -1933,6 +1933,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary: 'Your own agent’s orders, each read back from the venue by its client order id',
+  },
+  {
+    name: 'ownAgentPnl',
+    method: 'GET',
+    path: '/api/v1/venue/own-agents/:agentId/pnl',
+    product: 'accounts',
+
+    summary:
+      'What your own agent made or lost: the venue’s realised profit and loss on the fills of the orders it placed, day by day for 30 days, in its allowance’s asset',
   },
   {
     name: 'ownAgentRebalances',

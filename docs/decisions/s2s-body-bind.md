@@ -13,6 +13,6 @@ v1 HMAC signed `service\ntimestamp`, not the body, so a captured signature repla
 
 ## Traps
 
-- The digest is sha256 of the raw wire bytes, never a re-serialised object; no body signs the empty digest.
+- The digest is sha256 of the raw wire bytes, never a re-serialised object; no body signs the empty digest rather than omitting the header, so a body cannot be bolted onto a bodyless call (matching's cancel is a DELETE). The digest header's presence is the v1/v2 marker; there is no version header.
 - A bodyless signature binds no method or path: for 300 s it is valid against every bodyless S2S route and tRPC GET. Binding the target is the deferred v3, needing a proxy and mount topology survey.
 - All services share one secret, so any can mint another's signature; per-service keypairs are a separate design.

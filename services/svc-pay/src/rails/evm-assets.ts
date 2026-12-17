@@ -5,7 +5,7 @@ export type EvmAsset =
   | { readonly kind: 'native'; readonly assetId: string; readonly decimals: number }
   | { readonly kind: 'erc20'; readonly assetId: string; readonly address: Address; readonly decimals: number };
 
-export class EvmAssetError extends Error {
+class EvmAssetError extends Error {
   readonly code = 'pay.crypto_asset_unknown';
 
   constructor(message: string) {

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Button, Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
 import { TableKeyAtProvider, TableViewsProvider, type TableViews } from '../../venue/table-view';
@@ -133,6 +133,7 @@ export function Panel({
   account = false,
   figures,
   tools,
+  strip,
   children,
 }: {
   name: string;
@@ -145,6 +146,7 @@ export function Panel({
   account?: boolean;
   figures?: React.ReactNode;
   tools?: React.ReactNode;
+  strip?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
@@ -213,6 +215,7 @@ export function Panel({
           {title} {mark}
         </h2>
       ) : null}
+      {strip ? <div className="pd-panel-strip">{strip}</div> : null}
       <div className="pd-panel-body">
         <PanelMarketProvider value={lists}>
           <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
@@ -234,19 +237,25 @@ function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: Ven
   const { t } = perpsCopy.useCopy();
   const list = useId();
   const field = useId();
+  const wrap = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const missing = draft !== null && draft.trim() !== '' && chooseTyped(head.perps, draft) === null;
   return (
-    <>
+    <div className="pd-head-search-wrap" ref={wrap}>
+      <Button
+        tone="bare"
+        className="pd-head-search-key"
+        data-part="before"
+        data-testid="perps-market-search-open"
+        aria-label={t('Search markets')}
+        onClick={() => wrap.current?.querySelector('input')?.focus()}
+      >
+        <Search aria-hidden="true" />
+      </Button>
       <SearchField
         className="pd-panel-search"
         label={t('Search markets')}
         id={field}
-        icon={
-          <label htmlFor={field}>
-            <Search aria-hidden="true" />
-          </label>
-        }
         list={list}
         autoComplete="off"
         spellCheck={false}
@@ -271,7 +280,7 @@ function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: Ven
           <option key={m.symbol} value={m.symbol} />
         ))}
       </datalist>
-    </>
+    </div>
   );
 }
 

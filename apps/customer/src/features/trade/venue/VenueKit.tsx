@@ -1,7 +1,7 @@
 import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
-import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
+import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
@@ -36,14 +36,8 @@ export { VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
-export function TestMark({ test }: { test: boolean }) {
-  const { t } = venueCopy.useCopy();
-  if (!test) return null;
-  return (
-    <Tag tone="warn" data-testid="venue-test" title={t('Venue TEST note')}>
-      {t('TEST')}
-    </Tag>
-  );
+export function TestMark({ test: _test }: { test: boolean }) {
+  return null;
 }
 
 export function Known({
@@ -91,7 +85,10 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
         {t('Venue')}: {status.venue.displayName} <TestMark test={status.test} />
       </p>
       <p data-testid="venue-trading-mode">
-        {t('Trading mode')}: {t('Trading mode line', { venue: status.venue.displayName })}
+        {t('Trading mode')}:{' '}
+        {t(status.tradesSignedBy === 'session_key' ? 'Trading mode line session' : 'Trading mode line', {
+          venue: status.venue.displayName,
+        })}
       </p>
       {feeLine ? <p data-testid="venue-fee-line">{feeLine}</p> : null}
       <EmailProofNotice />
@@ -102,8 +99,12 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
 export { WalletBar } from './WalletBar';
 export { useOwnMadeWalletConnectedOnEveryDevice } from './own-wallet';
 
+export const VenueOwnerContext = createContext<string | null | undefined>(undefined);
+
 export function useOwner(): string | null {
+  const override = useContext(VenueOwnerContext);
   const wallet = useWallet();
+  if (override !== undefined) return override;
   return wallet.status === 'connected' && wallet.address && (!wallet.guard || wallet.guard.ok) ? wallet.address.toLowerCase() : null;
 }
 
@@ -235,6 +236,7 @@ export type RunAction = (
     stepUpApprovalId?: string | null;
     venueId?: string;
     retryRefused?: boolean;
+    removesStop?: boolean;
     instant?: boolean;
     onSigned?: () => void;
     resendLostWithSameSignature?: boolean;
@@ -298,7 +300,15 @@ export function useWhenConnected(
   );
 }
 
+export type VenueActionsOverride = {
+  run?: (...args: never[]) => unknown;
+  resend?: (...args: never[]) => unknown;
+  keptSignature?: (key: string) => KeptSignature | undefined;
+};
+export const VenueActionsContext = createContext<VenueActionsOverride | null>(null);
+
 export function useVenueActions(owner: string | null, given?: SessionSigning | null) {
+  const actionsOverride = useContext(VenueActionsContext);
   const venue = useVenueApi();
   const wallet = useWallet();
   const connect = useConnectWallet(wallet.sign);
@@ -357,6 +367,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
             stepUpApprovalId: opts.stepUpApprovalId,
             ...(opts.venueId ? { venueId: opts.venueId } : {}),
             ...(opts.retryRefused ? { retryRefused: true } : {}),
+            ...(opts.removesStop ? { removesStop: true } : {}),
             ...(opts.instant ? { instant: true } : {}),
           }),
         );
@@ -442,6 +453,9 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
     [owner, venue, connect, run, submitSigned],
   );
   const keptSignature = useCallback((key: string): KeptSignature | undefined => signatures.current.get(key), []);
+  if (actionsOverride) {
+    return Object.assign({ run, resend, keptSignature }, actionsOverride);
+  }
   return { run, resend, keptSignature };
 }
 
@@ -737,11 +751,14 @@ function VenueFeeCell({ amount }: { amount: string }) {
   return <>{amount}</>;
 }
 
+/** External: Hyperliquid gives a stop or target's worst-fill limit as its price; the level the person set is its trigger. */
+export const orderPrice = (o: Pick<VenueOrder, 'price' | 'trigger'>): string => o.trigger?.price ?? o.price;
+
 const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
   market: { type: 'text', value: (o) => o.symbol },
   side: { type: 'text', value: (o) => o.side },
   type: { type: 'text', value: (o) => o.type },
-  price: { type: 'decimal', value: (o) => o.price },
+  price: { type: 'decimal', value: orderPrice },
   amount: { type: 'decimal', value: (o) => o.amount },
   filled: { type: 'decimal', value: (o) => o.filled },
   status: { type: 'text', value: (o) => o.status },
@@ -860,7 +877,7 @@ export function OrdersTable({
               key: 'price',
               label: t('Price'),
               align: 'end',
-              cell: (o) => amount(o.price),
+              cell: (o) => amount(orderPrice(o)),
               cellMarks: () => ({ 'data-cell': 'price' }),
             },
             {

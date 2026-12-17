@@ -1,4 +1,3 @@
-// volt-room: /bank/business/books
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { z, ZodType } from 'zod';
 import { Button, Checkbox } from '@intafaced/ui/lit';
@@ -14,6 +13,7 @@ import {
 import { defineCopy } from '../../../shared/i18n';
 import type { ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
+import { utcMonth } from '../../../shared/time';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../StepUpConfirm';
 import { useHeldId } from '../business-team/held-id';
@@ -79,8 +79,8 @@ const copy = defineCopy('money.business-books', {
   scaCode: 'Authenticator code',
   scaHint: 'The 6-digit code from your authenticator app',
   scaShort: 'Enter the 6-digit code',
-  scaNoFactor: 'You have no authenticator app or passkey, so no fresh confirmation can be given.',
-  scaSendWithout: 'Export without it',
+  scaNoFactor:
+    'This export needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this export goes on.',
   scaDone: 'Confirmed for this month’s export.',
 });
 type T = ReturnType<typeof copy.useCopy>['t'];
@@ -185,7 +185,7 @@ export function BusinessBooksRoom() {
 function Books({ overview: o, reloadTop, t }: { overview: z.infer<typeof businessBooksOverviewSchema>; reloadTop: () => void; t: T }) {
   const { api } = useSession();
   const accountId = o.account.id;
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => utcMonth(Date.now()));
   const [rev, setRev] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);
@@ -562,7 +562,7 @@ function Statements({
 }) {
   const { api } = useSession();
   const [exportId] = useState(() => crypto.randomUUID());
-  const [approval, setApproval] = useState<string | null | undefined>(undefined);
+  const [approval, setApproval] = useState<string | undefined>(undefined);
   const [files, setFiles] = useState<BusinessBookStatement[]>([]);
   const confirmed = !needsSca || approval !== undefined;
   return (
@@ -582,7 +582,6 @@ function Statements({
             codeHint: t('scaHint'),
             codeShort: t('scaShort'),
             noFactor: t('scaNoFactor'),
-            sendWithout: t('scaSendWithout'),
           }}
           disabled={busy}
           onApproved={(id) => setApproval(id)}

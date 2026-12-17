@@ -80,6 +80,8 @@ function fakeTestNetwork(): FetchLike {
         return resting ? { status: 'order', order: { status: 'open', statusTimestamp: 1, order: open } } : { status: 'unknownOid' };
       case 'activeAssetData':
         return { leverage: { type: 'cross', value: 10 } };
+      case 'userAbstraction':
+        return 'default';
       case 'frontendOpenOrders':
         return resting ? [{ ...open, timestamp: 1 }] : [];
       default:
@@ -238,6 +240,47 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     const account = accountOf(replayKey);
     for (let i = 0; i < 3; i++) expect((await venue.balances(account)).value.find((b) => b.asset === 'USDC')!.locked).toEqual(a('0'));
     await expect(venue.openOrders(account)).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+  });
+
+  // Catches: a replayed run's own fill kept out of every read from the moment it sent the order: no fee posted, no close counted. The stamps are plain numbers, so no type or lint sees which clock they are on.
+  it("the run's own fill is stamped after the order this replay sent, history keeps its stamp, and a position read names now", async () => {
+    const signed = 1_797_302_500_000;
+    const trader = replayKey.address.toLowerCase();
+    const info = (request: Record<string, unknown>, answer: unknown): HlRecordedCall => ({
+      path: '/info',
+      request: { ...request, user: '<trader>' },
+      status: 200,
+      answer,
+      source: 'testnet',
+    });
+    const action = { type: 'updateLeverage', asset: 3, isCross: false, leverage: 5 };
+    const fills = { type: 'userFillsByTime', startTime: 0, aggregateByTime: false };
+    const replay = replayRecording(
+      {
+        label: 'TEST',
+        note: 'TEST',
+        trader: '<trader>',
+        calls: [
+          { path: '/exchange', request: { action, nonce: signed }, status: 200, answer: { status: 'ok' }, source: 'testnet' },
+          info(fills, [
+            { tid: 1, time: signed - 86_400_000 },
+            { tid: 2, time: signed + 700 },
+          ]),
+          info({ type: 'clearinghouseState' }, { assetPositions: [], time: signed + 900 }),
+        ],
+      },
+      { trader, now: () => signed + 5_000_000 },
+    );
+    const ask = async (path: string, body: unknown) => {
+      const init = { method: 'POST' as const, headers: {}, body: JSON.stringify(body), signal: AbortSignal.timeout(1_000) };
+      return JSON.parse(await (await replay(`https://api.hyperliquid-testnet.xyz${path}`, init)).text()) as unknown;
+    };
+    await ask('/exchange', { action, nonce: signed + 4_000_000 });
+    expect(await ask('/info', { ...fills, user: trader })).toEqual([
+      { tid: 1, time: signed - 86_400_000 },
+      { tid: 2, time: signed + 4_000_700 },
+    ]);
+    expect(await ask('/info', { type: 'clearinghouseState', user: trader })).toEqual({ assetPositions: [], time: signed + 5_000_000 });
   });
 
   it("a recording made for <trader> refuses to replay without the run's trader address", async () => {

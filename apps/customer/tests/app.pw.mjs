@@ -141,7 +141,7 @@ test('Money holding opens filtered asset activity and inspects exact records at 
     await expect(details.getByRole('link', { name: /Open Support/ })).toBeFocused();
     const reachable = await details.getByRole('link', { name: /Open Support/ }).evaluate((el) => {
       const r = el.getBoundingClientRect();
-      const bar = document.querySelector('.mobile-doors')?.getBoundingClientRect();
+      const bar = document.querySelector('.app-tabbar')?.getBoundingClientRect();
       return { hit: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)), bottom: r.bottom, barTop: bar?.top };
     });
     expect(reachable.hit).toBe(true);

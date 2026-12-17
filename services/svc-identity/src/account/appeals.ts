@@ -75,7 +75,7 @@ const COLUMNS =
   'id, user_id, restriction, restriction_ref, restricted_by, restriction_approved_by, client_request_id, text, status, decision_reason_code, decided_by, decided_at, version::text, created_at';
 const DAY_MS = 86_400_000;
 
-export function appealLiftRequestId(appealId: string, approvalId: string): string {
+function appealLiftRequestId(appealId: string, approvalId: string): string {
   const h = createHash('sha256').update(`appeal-lift:${appealId.toLowerCase()}:${approvalId}`).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h.slice(16, 18), 16) & 0x3f) | 0x80).toString(16)}${h.slice(18, 20)}-${h.slice(20, 32)}`;
 }

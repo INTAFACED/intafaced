@@ -1,4 +1,3 @@
-// volt-room: /agents/connect
 import { useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList } from '@intafaced/contracts/api-keys';
 import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
@@ -39,6 +38,7 @@ import {
 import { agentConnectCopy as copy } from './agent-connect-copy';
 import { STEP_KEY, refusalText, type Words } from './agent-connect-shared';
 import { AccountControls, Connections } from './AgentAccountControls';
+import { carriedAccount, carryAccount } from './agents-room/carried';
 
 type Ready =
   | { off: true }
@@ -93,7 +93,6 @@ const stepUpWords = (t: Words, why: 'stepUpWhy' | 'connectStepUpWhy') => ({
   codeHint: t('stepUpCodeHint'),
   codeShort: t('stepUpCodeShort'),
   noFactor: t('stepUpNoFactor'),
-  sendWithout: t('stepUpSendWithout'),
 });
 
 export function AgentConnect() {
@@ -190,7 +189,7 @@ function Room({ data, reload }: { data: Extract<Ready, { off: false }>; reload: 
               return (
                 <tr key={a.accountId} data-account={a.accountId}>
                   <td>
-                    <bdi lang="und">{a.name}</bdi> {a.test ? <Tag tone="neutral">{t('testLabel')}</Tag> : null}
+                    <bdi lang="und">{a.name}</bdi>
                   </td>
                   <td data-testid="agent-connect__status">{STATUS_KEY[a.status] ? t(STATUS_KEY[a.status]!) : a.status}</td>
                   <td data-testid="agent-connect__balance">{total === null ? t('notOpened') : `${total} ${a.asset}`}</td>
@@ -235,7 +234,8 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
   const { t } = copy.useCopy();
   const { api } = useSession();
   const wallet = useWallet();
-  const [formOpen, setFormOpen] = useState(false);
+  const [carried] = useState(carriedAccount);
+  const [formOpen, setFormOpen] = useState(carried !== null);
   const [ask, setAsk] = useState<CreateAsk | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
@@ -263,6 +263,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
     if (!alive.current) return;
     if (!made.ok && made.code === STEP_UP_REQUIRED) return setAsk(next);
     if (!made.ok) return setMessage({ text: refusalText(t, made), failed: true });
+    carryAccount(null);
     setFormOpen(false);
     try {
       await signAll(made.data);
@@ -303,7 +304,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
     setMessage({ text: t('created', { balance: total, cap: view.cap, asset: view.asset }), failed: false });
   }
 
-  async function confirmed(stepUpApprovalId: string | null) {
+  async function confirmed(stepUpApprovalId: string) {
     if (!ask || busy) return;
     setBusy(t('connecting'));
     setMessage(null);
@@ -315,6 +316,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
         return;
       }
       setAsk(null);
+      carryAccount(null);
       setFormOpen(false);
       await signAll(made.data);
     } finally {
@@ -338,8 +340,22 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
         <form className="lt-stack" noValidate onSubmit={(event) => void start(event)}>
           <p className="lt-muted">{t('createIntro')}</p>
           <PermissionReach permission={terms.agentPermission ?? null} />
-          <Field label={t('cap', { asset })} hint={t('capHint')} name="cap" inputMode="decimal" autoComplete="off" />
-          <Field label={t('fund', { asset })} hint={t('fundHint')} name="fund" inputMode="decimal" autoComplete="off" />
+          <Field
+            label={t('cap', { asset })}
+            hint={t('capHint')}
+            name="cap"
+            inputMode="decimal"
+            autoComplete="off"
+            defaultValue={carried?.cap}
+          />
+          <Field
+            label={t('fund', { asset })}
+            hint={t('fundHint')}
+            name="fund"
+            inputMode="decimal"
+            autoComplete="off"
+            defaultValue={carried?.fund}
+          />
           {!owner && (
             <p className="lt-muted">
               {t('walletNeeded')}{' '}
@@ -352,7 +368,14 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
             <Button tone="primary" type="submit" disabled={busy !== null}>
               {t('create')}
             </Button>
-            <Button tone="secondary" disabled={busy !== null} onClick={() => setFormOpen(false)}>
+            <Button
+              tone="secondary"
+              disabled={busy !== null}
+              onClick={() => {
+                carryAccount(null);
+                setFormOpen(false);
+              }}
+            >
               {t('cancel')}
             </Button>
           </div>
@@ -449,7 +472,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
     }
   }
 
-  async function bind(stepUpApprovalId: string | null) {
+  async function bind(stepUpApprovalId: string) {
     if (!pending || busy) return;
     setBusy(true);
     setRefusal(null);

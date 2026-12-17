@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashTypedData, keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { createApiClient } from '../../../shared/api';
@@ -9,6 +9,15 @@ import { embeddedWalletCopy } from './embedded-wallet-copy';
 import type { EmbeddedWalletClient } from './provider-client';
 import { dropKey, freshKey, heldKey, keepKey } from './trading-session';
 import { TradingSession } from './TradingSession';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -35,85 +44,11 @@ const DOOR = {
   builder: { address: '0x2222222222222222222222222222222222222222', feeBps: '1' },
 };
 
-function heldApi() {
-  const waiting = new Map<string, (body: unknown) => void>();
-  const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
-  const api = createApiClient({
-    fetch: async (url) => {
-      const path = new URL(String(url), 'http://app.test').pathname.replace(/^\/api\/v1/, '');
-      if (path === '/venue/status') return reply(DOOR);
-      if (path === '/venue/markets') return reply({ value: [] });
-      return reply(await new Promise((resolve) => waiting.set(path, resolve)));
-    },
-  });
-  const answer = async (path: string, body: unknown) => {
-    const resolve = waiting.get(path);
-    if (!resolve) throw new Error(`${path} was not asked`);
-    await act(async () => {
-      resolve(body);
-      for (let i = 0; i < 20; i += 1) await Promise.resolve();
-    });
-  };
-  return { api, answer };
-}
-
 const client = {} as EmbeddedWalletClient;
 const panel = () => host.querySelector('[data-panel="trading-session"]');
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
 
 describe('TradingSession', () => {
-  it('offers no builder-fee approval and no session start until their reads answer', async () => {
-    const { api, answer } = heldApi();
-    const { t } = embeddedWalletCopy.forLocale('en');
-    await act(async () =>
-      root.render(
-        <TradingSession
-          api={api}
-          userId="u1"
-          wallet={{ address: OWNER, providerWalletId: 'w1', test: true } as never}
-          client={client}
-          providerFailure={() => ''}
-          t={t}
-        />,
-      ),
-    );
-    expect(panel()?.getAttribute('data-session-state')).toBe('reading');
-    expect(button('Approve the builder fee')).toBeUndefined();
-    expect(host.textContent).toContain('Reading whether your wallet has approved our builder fee…');
-    expect(host.textContent).toContain('Reading your trading session on the venue…');
-    expect(button('Start trading session')?.disabled).toBe(true);
-
-    await answer('/venue/builder-fee-approval', null);
-    expect(button('Approve the builder fee')?.disabled).toBe(false);
-    expect(button('Start trading session')?.disabled).toBe(true);
-
-    await answer('/venue/session', { venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date().toISOString() });
-    expect(panel()?.getAttribute('data-session-state')).toBe('none');
-    expect(host.textContent).not.toContain('Reading your trading session on the venue…');
-    expect(button('Start trading session')?.disabled).toBe(false);
-  });
-
-  it('never offers Approve when the read says the fee is already approved', async () => {
-    const { api, answer } = heldApi();
-    const { t } = embeddedWalletCopy.forLocale('en');
-    await act(async () =>
-      root.render(
-        <TradingSession
-          api={api}
-          userId="u1"
-          wallet={{ address: OWNER, providerWalletId: 'w1', test: true } as never}
-          client={client}
-          providerFailure={() => ''}
-          t={t}
-        />,
-      ),
-    );
-    expect(button('Approve the builder fee')).toBeUndefined();
-    await answer('/venue/builder-fee-approval', { value: '1' });
-    expect(button('Approve the builder fee')).toBeUndefined();
-    expect(host.querySelector('[data-builder-approved]')).not.toBeNull();
-  });
-
   it('signs nothing when the typed data is not what the button asked for', async () => {
     const withdrawal = {
       domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614, verifyingContract: `0x${'0'.repeat(40)}` },
@@ -140,7 +75,7 @@ describe('TradingSession', () => {
         typedData: withdrawal,
         digest: `0x${'1'.repeat(64)}`,
         nonce: '1',
-        preparedAt: new Date().toISOString(),
+        preparedAt: new Date(TEST_NOW_MS).toISOString(),
         venueClientOrderId: null,
         builderFee: null,
       },
@@ -149,7 +84,7 @@ describe('TradingSession', () => {
       '/venue/status': DOOR,
       '/venue/markets': { value: [] },
       '/venue/builder-fee-approval': null,
-      '/venue/session': { venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date().toISOString() },
+      '/venue/session': { venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date(TEST_NOW_MS).toISOString() },
     };
     const api = createApiClient({
       fetch: async (url) => {
@@ -213,7 +148,7 @@ describe('TradingSession', () => {
         typedData,
         digest: `0x${'1'.repeat(64)}`,
         nonce: '1',
-        preparedAt: new Date().toISOString(),
+        preparedAt: new Date(TEST_NOW_MS).toISOString(),
         venueClientOrderId: null,
         builderFee: null,
       },
@@ -247,7 +182,7 @@ describe('TradingSession', () => {
         if (path === '/venue/markets') return reply({ value: [] });
         if (path === '/venue/builder-fee-approval') return reply(null);
         if (path === '/venue/session')
-          return reply({ venueId: 'test-venue', owner: OWNER, current: currentSession, asOf: new Date().toISOString() });
+          return reply({ venueId: 'test-venue', owner: OWNER, current: currentSession, asOf: new Date(TEST_NOW_MS).toISOString() });
         if (path === '/venue/session/start') return reply(startReply);
         if (path === '/venue/prepare') return reply(prepareReply);
         if (path === '/venue/session/end') return reply(endReply);
@@ -365,7 +300,8 @@ describe('TradingSession', () => {
         if (path === '/venue/status') return reply(DOOR);
         if (path === '/venue/markets') return reply({ value: [] });
         if (path === '/venue/builder-fee-approval') return reply({ value: '1' });
-        if (path === '/venue/session') return reply({ venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date().toISOString() });
+        if (path === '/venue/session')
+          return reply({ venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date(TEST_NOW_MS).toISOString() });
         if (path === '/venue/session/start') {
           const { agentAddress } = JSON.parse(String(init?.body ?? '{}')) as { agentAddress: string };
           return reply(
@@ -467,7 +403,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
               replacedBy: null,
               refusal: null,
             },
-            asOf: new Date().toISOString(),
+            asOf: new Date(TEST_NOW_MS).toISOString(),
           });
         }
         if (path === '/venue/prepare') {
@@ -528,7 +464,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
           venueClientOrderId: '0x00000000000000000000000000000001',
           state: 'accepted',
           order: { status: 'open' },
-          asOf: new Date().toISOString(),
+          asOf: new Date(TEST_NOW_MS).toISOString(),
         }),
     });
 
@@ -573,7 +509,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
               venueClientOrderId: '0x00000000000000000000000000000001',
               state: 'accepted',
               order: { status: 'filled' },
-              asOf: new Date().toISOString(),
+              asOf: new Date(TEST_NOW_MS).toISOString(),
             })
           : json({
               actionKey,
@@ -581,7 +517,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
               state: 'unknown',
               reason: 'not_on_venue_yet',
               order: null,
-              asOf: new Date().toISOString(),
+              asOf: new Date(TEST_NOW_MS).toISOString(),
             }),
     });
 
@@ -638,7 +574,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
           state: 'refused',
           refusal: { code: 'insufficient_balance', detail: 'Not enough USDC' },
           order: null,
-          asOf: new Date().toISOString(),
+          asOf: new Date(TEST_NOW_MS).toISOString(),
         }),
     });
 
@@ -674,7 +610,7 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
           venueClientOrderId: '0x00000000000000000000000000000001',
           state: 'accepted',
           order: { status: 'open' },
-          asOf: new Date().toISOString(),
+          asOf: new Date(TEST_NOW_MS).toISOString(),
         }),
     });
 

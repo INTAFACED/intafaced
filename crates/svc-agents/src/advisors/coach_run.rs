@@ -479,7 +479,6 @@ fn answered_from(row: &RunRow, asset_id: &str, charge: Charge, replayed: bool) -
     }
 }
 
-/// What a run answers over, made once the engine is known and before anything is charged.
 struct Grounds {
     system: String,
     citations: Vec<Lesson>,
@@ -487,7 +486,6 @@ struct Grounds {
     journal: Option<Json>,
 }
 
-/// Why a run had nothing to answer over: nothing was opened or charged.
 enum Ungrounded {
     NotCovered,
     Refused(&'static str),
@@ -554,10 +552,10 @@ pub struct JournalAsk<'a> {
     pub request_id: &'a str,
     pub question: &'a str,
     pub owner: &'a str,
+    /// The person's signed principal, forwarded to svc-trade so the journal is read as them.
+    pub forwarded: &'a [(String, String)],
 }
 
-/// The Coach asked from Journal (J-portfolio-19 #7): it answers over the person's own trades opened after a losing close,
-/// read from svc-trade before anything is charged, and never makes a trade call.
 pub fn run_coach_journal(
     x: &Rt<'_>,
     store: &dyn RunStore,
@@ -581,7 +579,7 @@ pub fn run_coach_journal(
             return Err(Ungrounded::Refused(JOURNAL_UNAVAILABLE));
         };
         let journal = reader
-            .after_loss(ask.user_id, &owner)
+            .after_loss(ask.forwarded, &owner)
             .map_err(Ungrounded::Refused)?;
         Ok(Grounds {
             system: journal_system_prompt(&journal),

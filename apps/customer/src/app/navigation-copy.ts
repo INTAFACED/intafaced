@@ -9,7 +9,7 @@ import { personCopy } from './rooms/person';
 import { teamCopy } from './rooms/team';
 import { web3Copy } from './rooms/web3';
 
-export const sharedNavigationCopy = {
+const sharedNavigationCopy = {
   en: {
     'API keys': 'API keys',
     Home: 'Home',

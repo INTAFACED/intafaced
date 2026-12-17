@@ -17,6 +17,7 @@ import { useResource } from '../../shared/resource';
 import { decimalSchema, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { Button, Field, Select, Text } from '@intafaced/ui/lit';
 import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { Details, Limit } from './catalogue-parts';
@@ -46,7 +47,8 @@ const instantsRead = (p: Proposal) =>
   [p.opensAt, p.closesAt, p.createdAt, ...(p.cancel ? [p.cancel.at] : [])].every((at) => iso.safeParse(at).success);
 const homeReads = (h: Home) => h.proposal.minStake === null || decimalSchema.safeParse(h.proposal.minStake).success;
 function When({ at }: { at: string }) {
-  return <time dateTime={at}>{`${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`}</time>;
+  const { timeZone } = usePreferences();
+  return <time dateTime={at}>{stamp(at, timeZone)}</time>;
 }
 const instant = (local: string) => (local ? new Date(local).toISOString() : undefined);
 function localValue(at: string) {

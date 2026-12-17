@@ -11,9 +11,10 @@ One account, one verification, one rank (§4.1): owns accounts, credentials, ses
 - Refresh reuse revokes every session; that revocation commits outside the detecting transaction, or throwing would roll it back.
 - API keys cannot carry `trade:withdraw`, `admin:treasury`, `bank:card` or `agents:execute` (running an agent spends the person's own money, OWNER 107); `pay:payout` only through `auth.stepUpPay` (D-145).
 - A standing customer instruction grants only for an active, unfrozen user, the authenticated trade owner, one `order.place`. `ownerService` is a label, not proof: svc-trade must accept the call only from an authenticated svc-bank.
+- `REGISTRATION_OPEN=false` closes registration; `REGISTRATION_EMAIL_ALLOWLIST` opens it to listed addresses only, all others get `identity.registration_closed`. Signed-out reset and handle recovery answer `{accepted:true}` for every address, so none can be probed.
 - Production refuses to boot without argon2id and without `IDENTITY_TOTP_SECRET_KEY`; `IDENTITY_MAIL_TRANSPORT=local-outbox` works only in `dev` or `test`.
 - Not built: mailed code for in-session freeze, the `identity.security.self_frozen` event, TOTP and refresh-hash key rotation.
-- `operationAdmission.decide` is owner-only (svc-trade or svc-pay); the owning service must drain pending requests before committing a local restriction.
+- `operationAdmission.decide` is owner-only (svc-trade or svc-pay); the owning service must drain pending requests before committing a local restriction. Decisions are immutable: `resolve_or_cancel` returns the prior decision or a tombstone that blocks a delayed first grant, and after a freeze a grant resolves only its original payload.
 - Governed action types are approved under owner rows in `IDENTITY_ACTION_APPROVAL_POLICIES`, read at boot (a changed row refuses older requests `action_approval.policy_changed`).
 - Signing-key rotation (I-signin-sessions-31) is founder-only with four-eyes approval; configure the same key ring in other services before rotating.
 - `accountControls.currentAuthority` snapshots expire within five seconds; consumers must enforce the returned expiry and never cache enabled operator entitlements.
@@ -21,7 +22,7 @@ One account, one verification, one rank (§4.1): owns accounts, credentials, ses
 
 ## Founder controls
 
-Set `IDENTITY_FOUNDER_NITRO_USER_ID` and `IDENTITY_FOUNDER_PHANTOM_USER_ID` to two distinct active users with verified TOTP or WebAuthn, or controls stay unconfigured. The first verified pair is pinned in Postgres; env changes cannot replace it. Enrolment before pinning uses `pnpm --filter @intafaced/svc-identity founder:invites` and `auth.registerFounder`; once pinned the door is shut for good.
+Set `IDENTITY_FOUNDER_NITRO_USER_ID` and `IDENTITY_FOUNDER_PHANTOM_USER_ID` to two distinct active users with verified TOTP or WebAuthn, or controls stay unconfigured. The first verified pair is pinned in Postgres; env changes cannot replace it. Enrolment before pinning uses `pnpm --filter @intafaced/svc-identity founder:invites` and `auth.registerFounder`; once pinned the door is shut for good. Restore only reactivates the user: revoked sessions, API keys and sub-accounts stay revoked.
 
 ## Events
 

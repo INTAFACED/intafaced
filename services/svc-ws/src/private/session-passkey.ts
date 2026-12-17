@@ -25,7 +25,7 @@ function nonEmptyString(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-export function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
+function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
   const rec = data as Record<string, unknown>;
@@ -34,7 +34,7 @@ export function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
   return raw;
 }
 
-export function optionalLastVerifiedAt(body: unknown): string | undefined {
+function optionalLastVerifiedAt(body: unknown): string | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
   const rec = data as Record<string, unknown>;
@@ -68,7 +68,7 @@ function missing(): never {
   throw new SessionPasskeyError('No enrolled passkey', 'auth.passkey_missing');
 }
 
-export function assertSessionPasskey(body: unknown): void {
+function assertSessionPasskey(body: unknown): void {
   if (optionalPasskeyVerified(body) === true) return;
   const lastVerifiedAt = optionalLastVerifiedAt(body);
   if (lastVerifiedAt) return;
@@ -83,7 +83,7 @@ export interface LoadSessionPasskeyOptions {
   readonly userId: string;
   readonly identityOwnershipSecret: string;
   readonly fetch?: typeof globalThis.fetch;
-  readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }
 
 export async function assertIdentitySessionPasskey(options: LoadSessionPasskeyOptions): Promise<void> {

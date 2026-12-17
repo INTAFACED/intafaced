@@ -34,11 +34,7 @@ const schema = serviceEnvSchema
 
       NOTIFY_INCIDENT_SILENCE: bool(false),
 
-      /**
-       * Explicit all-clear for the incident-silence latch. Never invents
-       * recovered: halt-all / one-market halt / missing matching source still
-       * refuse allFine.
-       */
+      /** Explicit all-clear for the incident-silence latch. Never invents recovered: halt-all / one-market halt / missing matching source still refuse allFine. */
       NOTIFY_INCIDENT_ALL_CLEAR: bool(false),
 
       NOTIFY_EMAIL_GATEWAY_URL: blankAsAbsent(z.string().url().optional()),
@@ -71,15 +67,10 @@ const schema = serviceEnvSchema
 
       NOTIFY_EMAIL_TEST_OUTBOX: blankAsAbsent(z.string().optional()),
       NOTIFY_PUSH_TEST_OUTBOX: blankAsAbsent(z.string().optional()),
-      /**
-       * Ports an alert webhook may post to, comma separated (`443`). NO DEFAULT. Blank refuses every webhook save
-       * (`notify.alert_webhook_ports_unset`).
-       */
+      /** Ports an alert webhook may post to, comma separated (`443`). NO DEFAULT. Blank refuses every webhook save (`notify.alert_webhook_ports_unset`). */
       NOTIFY_ALERT_WEBHOOK_PORTS: blankAsAbsent(z.string().optional()),
-      /**
-       * Seconds to wait before each resend of a failed alert webhook, comma separated (`5,5,5` resends three times, 5 s apart).
-       * NO DEFAULT. Blank resends nothing, and each failed attempt says so.
-       */
+      /** Seconds to wait before each resend of a failed alert webhook, comma separated (`5,5,5` resends three times, 5 s apart).
+       * NO DEFAULT */
       NOTIFY_ALERT_WEBHOOK_RETRY_SECONDS: blankAsAbsent(z.string().optional()),
       NOTIFY_ALERT_WEBHOOK_TEST_LOOPBACK: blankAsAbsent(z.string().optional()),
       NOTIFY_STATUS_MAIL_TRANSPORT: blankAsAbsent(z.string().optional()),
@@ -91,71 +82,40 @@ const schema = serviceEnvSchema
 
       TRADE_URL: blankAsAbsent(z.string().url().optional()),
 
-      /**
-       * The launch desk's read-only Telegram alerts (telegram/desk.ts). The bot token is a secret; blank or unset turns the
-       * channel off with `notify.telegram_token_unset`. The webhook secret (32+ characters) is the header the bot API sends
-       * with every update; without it the webhook refuses every update. svc-trade's `venue.deskSnapshot` is read at TRADE_URL.
-       */
+      /** The launch desk's read-only Telegram alerts (telegram/desk.ts). The bot token is a secret; blank or unset turns the channel off with `notify.telegram_token_unset`. The webhook secret (32+ characters) is the header the bot API sends with every update; without it the webhook refuses every update. svc-trade's `venue.deskSnapshot` is read at TRADE_URL. */
       NOTIFY_TELEGRAM_BOT_TOKEN: blankAsAbsent(z.string().min(1).optional()),
       NOTIFY_TELEGRAM_WEBHOOK_SECRET: blankAsAbsent(z.string().min(32).optional()),
       NOTIFY_TELEGRAM_BOT_NAME: blankAsAbsent(z.string().max(64).optional()),
       NOTIFY_TELEGRAM_TEST_OUTBOX: blankAsAbsent(z.string().optional()),
 
-      /**
-       * Owner-published page size for live mark `GET /api/v1/markets?limit=`.
-       * Blank / unset is unpublished — never 50. Trade cap is 500. Owner may
-       * set 500 explicitly. Omit with TRADE_URL set refuses
-       * `notify.markets_list_limit_unset` rather than dumping the listing.
-       */
+      /** Owner-published page size for live mark `GET /api/v1/markets?limit=`.
+       * NO DEFAULT notify.markets_list_limit_unset */
       NOTIFY_MARKETS_LIST_LIMIT: blankAsAbsent(z.coerce.number().int().min(1).max(500).optional()),
 
-      /**
-       * Notification centre page size `notify.list` is asked for (list door caps at 100).
-       * NO DEFAULT. Blank / unset reports `notify.list_limit_unset` — never invent 20.
-       */
+      /** Notification centre page size `notify.list` is asked for (list door caps at 100).
+       * NO DEFAULT notify.list_limit_unset */
       NOTIFY_INBOX_PAGE_SIZE: blankAsAbsent(z.coerce.number().int().min(1).max(100).optional()),
 
-      /**
-       * The bell's "<cap>+" ceiling. NO DEFAULT. Blank / unset reports
-       * `notify.unread_cap_unset` — never invent 99; the bell shows the exact count.
-       */
+      /** The bell's "<cap>+" ceiling. NO DEFAULT. Blank / unset reports `notify.unread_cap_unset` — never invent 99; the bell shows the exact count. */
       NOTIFY_INBOX_UNREAD_CAP: blankAsAbsent(z.coerce.number().int().min(1).max(10000).optional()),
 
-      /**
-       * Consecutive terminal send failures to one address before it is quarantined.
-       * NO DEFAULT. Blank / unset quarantines nobody, and the operator page says
-       * `notify.quarantine_threshold_unset` — never invent 3.
-       */
+      /** Consecutive terminal send failures to one address before it is quarantined.
+       * NO DEFAULT notify.quarantine_threshold_unset */
       NOTIFY_QUARANTINE_FAILURE_THRESHOLD: blankAsAbsent(z.coerce.number().int().min(1).max(100).optional()),
 
-      /**
-       * Furthest, in days, an alert may be set to expire. NO DEFAULT. Blank / unset refuses an alert that names an expiry
-       * (`notify.alert_expiry_max_unset`); an alert with no expiry is unaffected. Never invent 90.
-       */
+      /** Furthest, in days, an alert may be set to expire. NO DEFAULT. Blank / unset refuses an alert that names an expiry (`notify.alert_expiry_max_unset`); an alert with no expiry is unaffected. Never invent 90. */
       NOTIFY_ALERT_MAX_EXPIRY_DAYS: blankAsAbsent(z.coerce.number().int().min(1).max(3650).optional()),
 
-      /**
-       * Longest, in characters, an alert's name or message may be. NO DEFAULT. Blank / unset refuses an alert that has either
-       * (`notify.alert_text_limit_unset`).
-       */
+      /** Longest, in characters, an alert's name or message may be. NO DEFAULT. Blank / unset refuses an alert that has either (`notify.alert_text_limit_unset`). */
       NOTIFY_ALERT_TEXT_MAX_LENGTH: blankAsAbsent(z.coerce.number().int().min(1).max(2000).optional()),
 
-      /**
-       * Most conditions one alert may hold, the main one included. NO DEFAULT. Blank / unset refuses an alert that adds a
-       * condition (`notify.alert_conditions_limit_unset`); an alert with one condition is unaffected.
-       */
+      /** Most conditions one alert may hold, the main one included. NO DEFAULT. Blank / unset refuses an alert that adds a condition (`notify.alert_conditions_limit_unset`); an alert with one condition is unaffected. */
       NOTIFY_ALERT_MAX_CONDITIONS: blankAsAbsent(z.coerce.number().int().min(2).max(20).optional()),
 
-      /**
-       * Most price alerts one person may hold open, active or paused. NO DEFAULT. Blank / unset refuses every price alert create
-       * (`notify.alert_quota_unset`); at the cap a create is refused `alert.quota_reached`.
-       */
+      /** Most price alerts one person may hold open, active or paused. NO DEFAULT. Blank / unset refuses every price alert create (`notify.alert_quota_unset`); at the cap a create is refused `alert.quota_reached`. */
       NOTIFY_ALERT_MAX_ACTIVE_PRICE: blankAsAbsent(z.coerce.number().int().min(1).max(10000).optional()),
 
-      /**
-       * Repeating frequencies an alert may choose, comma separated (`every_crossing`). NO DEFAULT. Blank / unset leaves every
-       * alert one-shot and refuses a repeating one (`notify.alert_frequency_unset`).
-       */
+      /** Repeating frequencies an alert may choose, comma separated (`every_crossing`). NO DEFAULT. Blank / unset leaves every alert one-shot and refuses a repeating one (`notify.alert_frequency_unset`). */
       NOTIFY_ALERT_FREQUENCIES: blankAsAbsent(
         z
           .string()
@@ -169,30 +129,17 @@ const schema = serviceEnvSchema
           .optional(),
       ),
 
-      /**
-       * Burst auto-stop window, in minutes. NO DEFAULT. The rule is armed only when this and the count are both set; blank leaves it
-       * off and the alerts page says so.
-       */
+      /** Burst auto-stop window, in minutes. NO DEFAULT. The rule is armed only when this and the count are both set; blank leaves it off and the alerts page says so. */
       NOTIFY_ALERT_BURST_WINDOW_MINUTES: blankAsAbsent(z.coerce.number().int().min(1).max(1440).optional()),
 
-      /**
-       * Most triggers one alert may have inside the burst window. NO DEFAULT. An alert that triggers more often is stopped with the
-       * reason `burst`; blank leaves the rule off.
-       */
+      /** Most triggers one alert may have inside the burst window. NO DEFAULT. An alert that triggers more often is stopped with the reason `burst`; blank leaves the rule off. */
       NOTIFY_ALERT_BURST_MAX_TRIGGERS: blankAsAbsent(z.coerce.number().int().min(1).max(1000).optional()),
 
-      /**
-       * Days an alert's trigger-log row is kept. NO DEFAULT. Blank / unset writes no log and the trigger log read refuses
-       * (`notify.alert_trigger_log_retention_unset`); alerts still fire.
-       */
+      /** Days an alert's trigger-log row is kept. NO DEFAULT. Blank / unset writes no log and the trigger log read refuses (`notify.alert_trigger_log_retention_unset`); alerts still fire. */
       NOTIFY_ALERT_TRIGGER_LOG_DAYS: blankAsAbsent(z.coerce.number().int().min(1).max(3650).optional()),
 
-      /**
-       * The owner's account plan table (BK-acct-04): the one owner value svc-bank also reads, set once for both.
-       * `{ "defaultPlanId", "plans": [{ "id", "name", … }] }`. Alert quotas are set per plan on the charts settings page
-       * (J-charts-desk-18 #6). NO DEFAULT: blank or not in shape, no plan quota applies, the page says the plans are not set,
-       * and the deployment's NOTIFY_ALERT_MAX_ACTIVE_PRICE still holds.
-       */
+      /** The owner's account plan table (BK-acct-04): the one owner value svc-bank also reads, set once for both.
+       * NO DEFAULT */
       BANK_PLANS_JSON: z.string().optional(),
 
       NOTIFY_INBOX_RETENTION_DAYS: blankAsAbsent(z.coerce.number().int().min(1).max(3650).optional()),

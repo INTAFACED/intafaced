@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countCall } from './api-count.mjs';
+import { runGh } from './api-budget.mjs';
 import { runJobsSync } from './run-jobs.mjs';
 import { readSeconds, splitOf } from './test-shards.mjs';
 
@@ -101,10 +100,7 @@ export function secondsByDir(jobs) {
   return out;
 }
 
-function gh(args) {
-  countCall();
-  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 256 << 20 });
-}
+const gh = (args) => runGh(args);
 
 function packageNames() {
   const names = {};
@@ -118,8 +114,25 @@ function packageNames() {
   return names;
 }
 
+const SHARD_JOB = /^Tests (a year ahead )?\((\d+)\/(\d+)\)$/;
+
+export function pickFullShardRuns(candidates, count, jobsOf) {
+  const picked = [];
+  for (const run of candidates) {
+    const all = jobsOf(run);
+    if (!all) throw new Error(`run ${run}: no jobs list`);
+    const shards = all.filter((j) => SHARD_JOB.test(j.name ?? ''));
+    const tests = shards.filter((j) => !SHARD_JOB.exec(j.name)[1]);
+    const total = tests.length ? Number(SHARD_JOB.exec(tests[0].name)[3]) : 0;
+    if (!total || tests.length < total) continue;
+    picked.push({ run, jobs: shards });
+    if (picked.length >= count) break;
+  }
+  return picked;
+}
+
 function measure(count) {
-  const runs = JSON.parse(
+  const candidates = JSON.parse(
     gh([
       'run',
       'list',
@@ -134,20 +147,23 @@ function measure(count) {
       '-s',
       'success',
       '-L',
-      String(count),
+      String(Math.max(count * 10, 40)),
       '--json',
       'databaseId',
     ]),
   ).map((r) => r.databaseId);
+  const picked = pickFullShardRuns(candidates, count, (run) =>
+    runJobsSync(`repos/${REPO}/actions/runs/${run}/jobs`, (page) => JSON.parse(gh(['api', page]))),
+  );
+  if (picked.length === 0) throw new Error(`no full-shard ci.yml main run in the latest ${candidates.length} runs`);
+  const runs = picked.map((p) => p.run);
   const jobs = [];
-  for (const run of runs) {
-    const all = runJobsSync(`repos/${REPO}/actions/runs/${run}/jobs`, (page) => JSON.parse(gh(['api', page])));
-    if (!all) throw new Error(`run ${run}: no jobs list`);
-    for (const { id, name } of all) {
-      const m = /^Tests (a year ahead )?\((\d+\/\d+)\)$/.exec(name ?? '');
+  for (const { run, jobs: shards } of picked) {
+    for (const { id, name } of shards) {
+      const m = SHARD_JOB.exec(name ?? '');
       if (!m) continue;
       const log = gh(['api', `repos/${REPO}/actions/jobs/${id}/logs`, '--allow-escape-sequences']);
-      jobs.push({ run, kind: m[1] ? 'ahead' : 'tests', shard: m[2], durations: parseLog(log), files: parseFiles(log) });
+      jobs.push({ run, kind: m[1] ? 'ahead' : 'tests', shard: `${m[2]}/${m[3]}`, durations: parseLog(log), files: parseFiles(log) });
     }
   }
   return { runs, jobs };

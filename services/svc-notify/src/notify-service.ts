@@ -56,9 +56,9 @@ export interface NotifyServiceOptions {
   readonly targetRateLimiter?: TargetRateLimiterPort;
 }
 
-export const NOTIFY_VERIFY_TTL_UNSET = 'notify.verify_ttl_unset' as const;
+const NOTIFY_VERIFY_TTL_UNSET = 'notify.verify_ttl_unset' as const;
 
-export const NOTIFY_ANNOUNCEMENT_UNSET = 'notify.announcement_unset' as const;
+const NOTIFY_ANNOUNCEMENT_UNSET = 'notify.announcement_unset' as const;
 
 export class NotifyAnnouncementUnsetError extends Error {
   readonly code = NOTIFY_ANNOUNCEMENT_UNSET;
@@ -75,7 +75,7 @@ export function readPublicAnnouncement(): never {
   throw new NotifyAnnouncementUnsetError();
 }
 
-export const NOTIFY_LIST_LIMIT_UNSET = 'notify.list_limit_unset' as const;
+const NOTIFY_LIST_LIMIT_UNSET = 'notify.list_limit_unset' as const;
 
 export class NotifyListLimitUnsetError extends Error {
   readonly code = NOTIFY_LIST_LIMIT_UNSET;
@@ -125,14 +125,14 @@ export class NotifyVerifyTtlUnsetError extends Error {
   }
 }
 
-export function publishedVerifyTtlMinutes(minutes: number | null | undefined): number {
+function publishedVerifyTtlMinutes(minutes: number | null | undefined): number {
   if (minutes == null || !Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
     throw new NotifyVerifyTtlUnsetError();
   }
   return minutes;
 }
 
-export const NOTIFY_VERIFY_CODE_PEPPER_UNSET = 'notify.verify_code_pepper_unset' as const;
+const NOTIFY_VERIFY_CODE_PEPPER_UNSET = 'notify.verify_code_pepper_unset' as const;
 
 export class NotifyVerifyCodePepperUnsetError extends Error {
   readonly code = NOTIFY_VERIFY_CODE_PEPPER_UNSET;
@@ -142,7 +142,7 @@ export class NotifyVerifyCodePepperUnsetError extends Error {
   }
 }
 
-export function publishedVerifyCodePepper(pepper: string | null | undefined): string {
+function publishedVerifyCodePepper(pepper: string | null | undefined): string {
   if (typeof pepper !== 'string' || pepper.trim() === '') {
     throw new NotifyVerifyCodePepperUnsetError();
   }
@@ -198,7 +198,10 @@ export class NotifyService {
       span.setAttribute('intafaced.notify.fanout_enabled', true);
 
       const { outOfApp = true, askedChannels, onlyAsked, ...rowInput } = input;
-      const result = await this.store.insert(rowInput);
+      const categories = this.deps?.categories;
+      const inboxHidden = categories ? !(await categories.allows(input.userId, input.kind, 'in_app')) : false;
+      span.setAttribute('intafaced.notify.inbox_hidden', inboxHidden);
+      const result = await this.store.insert(inboxHidden ? { ...rowInput, inboxHidden } : rowInput);
       span.setAttribute('intafaced.notify.inserted', result.inserted);
       span.setAttribute('intafaced.notify.out_of_app', outOfApp);
 

@@ -1,8 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import * as webauthnLib from '@simplewebauthn/server';
 import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { PlaceDoor } from './place-door.js';
 import { newlyEnrolledPasskeyOpensSession, openLiveSessionAfterNewlyEnrolledPasskey } from './enroll-after-last-session-open.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
@@ -44,7 +53,7 @@ function fakeSql(creds: unknown[] | null, session?: { id: string; user_id: strin
           id: session.id,
           user_id: session.user_id,
           revoked: session.revoked,
-          expires_at: new Date(Date.now() + 60_000),
+          expires_at: new Date(TEST_NOW_MS + 60_000),
         },
       ];
     }

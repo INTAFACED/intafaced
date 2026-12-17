@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   writeInputs,
+  narrowTests,
   recordTests,
   ciSource,
   readWordsApi,
@@ -20,12 +21,17 @@ import {
 } from './test-judge.mjs';
 import { lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
+import { gateFilesTouched } from '../scripts/gate-files.mjs';
+import { drawsRoom } from './review-marker.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
-import { isBudgetResponse, budgetLine, titleFor, afterReset } from './api-budget.mjs';
-import { countCall, fetchFailure } from './api-count.mjs';
+import { isBudgetResponse, budgetLine, runGh, titleFor } from './api-budget.mjs';
+import { fetchFailure } from './api-count.mjs';
+import { githubFetch } from './github-fetch.mjs';
+import { compareFilesOf, everyFileIndexed, verifyCleanDisjointMerge } from './carry-merge.mjs';
 
 export const MAX_DIFF_BYTES = 400_000;
+export const FOLD_MIN_BYTES = 20_000;
 export const MAX_PARTS = 10;
 const SHA40 = /^[0-9a-f]{40}$/;
 
@@ -170,8 +176,36 @@ export function summarizeGenerated(diff, { readBlob = null } = {}) {
     .join('');
 }
 
+const SCREEN_RECORDING = /^diff --git a\/(apps\/customer\/render-record\/[\w.-]+\.html) b\/\1\n/;
+
+export function foldRepeatedRecordings(diff) {
+  if (Buffer.byteLength(diff) <= FOLD_MIN_BYTES) return diff;
+  const shown = new Map();
+  return diff
+    .split(/^(?=diff --git )/m)
+    .map((part) => {
+      const path = SCREEN_RECORDING.exec(part)?.[1];
+      if (!path) return part;
+      const [head, ...hunks] = part.split(/^(?=@@ )/m);
+      const folded = hunks.map((hunk) => {
+        const at = hunk.slice(0, hunk.indexOf('\n'));
+        const changed = hunk.split('\n').filter((l) => /^[-+\\]/.test(l));
+        const key = changed.join('\n');
+        const first = shown.get(key);
+        if (!first) {
+          shown.set(key, `${path} ${at}`);
+          return hunk;
+        }
+        const same = `${at}\n[the same ${changed.length} changed lines, byte for byte, as ${first}, shown whole there; only the unchanged lines around them may differ]\n`;
+        return same.length < hunk.length ? same : hunk;
+      });
+      return [head, ...folded].join('');
+    })
+    .join('');
+}
+
 export function summarizeDeleted(diff, readFile) {
-  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) return diff;
+  if (Buffer.byteLength(diff) <= FOLD_MIN_BYTES) return diff;
   return diff
     .split(/^(?=diff --git )/m)
     .map((part) => {
@@ -359,7 +393,7 @@ export const VENUE_RECORDING = /^packages\/venue-hyperliquid\/recordings\/[A-Za-
 
 export const RECORDING_ANSWER_SHOWN = 1_000;
 
-const CALL_KEYS = 'answer,path,request,source,status';
+const CALL_KEYS = new Set(['answer,path,request,source,status', 'answer,journey,path,request,source,status']);
 
 const recordingForm = (text) => {
   let j;
@@ -372,7 +406,8 @@ const recordingForm = (text) => {
   if (j.label !== 'TEST' || typeof j.note !== 'string' || !Array.isArray(j.calls)) return undefined;
   const call = (c) =>
     isMap(c) &&
-    Object.keys(c).sort().join(',') === CALL_KEYS &&
+    CALL_KEYS.has(Object.keys(c).sort().join(',')) &&
+    (!('journey' in c) || c.journey === true) &&
     (c.path === '/info' || c.path === '/exchange') &&
     Number.isInteger(c.status) &&
     (c.source === 'testnet' || c.source === 'documented-shape');
@@ -398,7 +433,7 @@ const callLine = (c) => {
     c.path === '/exchange' || bytes <= RECORDING_ANSWER_SHOWN
       ? a
       : `<${bytes} bytes of JSON, sha256 ${createHash('sha256').update(a).digest('hex').slice(0, 16)}, ${shapeOf(c.answer)}>`;
-  return `${c.path} ${c.status} ${c.source} ${show(c.request)} -> ${answer}`;
+  return `${c.path} ${c.status} ${c.source}${c.journey ? ' journey' : ''} ${show(c.request)} -> ${answer}`;
 };
 
 const SECRET_KEY = /(^|_)(sig|signature|private_?key|privkey|secret|mnemonic|seed|password|api_?key|key)$/i;
@@ -503,7 +538,7 @@ export function summarizeRecordings(diff, readBlob = null) {
     const text = [
       `diff --git a/${sides.oldPath} b/${sides.newPath}`,
       ...sides.head,
-      `[Hyperliquid venue recording (TEST answers; packages/venue-hyperliquid/src/recorded.ts), ${Buffer.byteLength(s)} bytes of diff; summarised by the CI review job from its whole old and new text, each the blob its index line names (the whitespace between JSON tokens is not compared): ${was ? was.calls.length : 0} calls before and ${now ? now.calls.length : 0} after; its label, note and trader changes (~ + -); # lines are facts and ! lines what a recording should never hold, read from the new side's whole text, every answer included; then each call as one line "<path> <status> <source> <request> -> <answer>", an /exchange answer and an /info answer of at most ${RECORDING_ANSWER_SHOWN} bytes whole and a larger one by its size, sha256 and shape, the two sides' calls compared in order (= calls the same on both, - old only, + new only); ${lines.length} lines, under ${runs.count} @@ line(s)]`,
+      `[Hyperliquid venue recording (TEST answers; packages/venue-hyperliquid/src/recorded.ts), ${Buffer.byteLength(s)} bytes of diff; summarised by the CI review job from its whole old and new text, each the blob its index line names (the whitespace between JSON tokens is not compared): ${was ? was.calls.length : 0} calls before and ${now ? now.calls.length : 0} after; its label, note and trader changes (~ + -); # lines are facts and ! lines what a recording should never hold, read from the new side's whole text, every answer included; then each call as one line "<path> <status> <source> <request> -> <answer>", "journey" after the source when the journey itself asked (venue.mjs JOURNEY_READS), an /exchange answer and an /info answer of at most ${RECORDING_ANSWER_SHOWN} bytes whole and a larger one by its size, sha256 and shape, the two sides' calls compared in order (= calls the same on both, - old only, + new only); ${lines.length} lines, under ${runs.count} @@ line(s)]`,
       ...runs.lines,
       '',
     ].join('\n');
@@ -808,13 +843,84 @@ export function reviewSection({ brief, diff, pr, head, stepWords = false, note =
 }
 
 export const BRIEF_PATH = 'tooling/ci/ci-review/REVIEW.md';
+export const OWNER_DECISIONS_PATH = 'tooling/ci/ci-review/owner-decisions.json';
 const OWNER_SHINGLES = 'owner-shingles.json';
+const isBriefDiffHeader = (l) => l.endsWith(` b/${BRIEF_PATH}`) || l.endsWith(` b/${OWNER_DECISIONS_PATH}`);
+
+let cachedOwnerDecisions = null;
+export function loadOwnerDecisions() {
+  if (cachedOwnerDecisions) return cachedOwnerDecisions;
+  const p = new URL('./ci-review/owner-decisions.json', import.meta.url);
+  if (!existsSync(p)) return [];
+  cachedOwnerDecisions = JSON.parse(readFileSync(p, 'utf8')).entries ?? [];
+  return cachedOwnerDecisions;
+}
+
+export function relevantOwnerDecisions(diff, entries = loadOwnerDecisions()) {
+  if (!entries.length) return [];
+  const text = String(diff ?? '');
+  const paths = diffPaths(text);
+  const all = paths.includes(BRIEF_PATH) || paths.includes(OWNER_DECISIONS_PATH);
+  if (all) return entries.map((e) => e.text);
+  const hay = `${paths.join('\n')}\n${text}`;
+  return entries.filter((e) => new RegExp(e.match, 'im').test(hay)).map((e) => e.text);
+}
+
+const OWNER_DECISIONS_SLOT = '<!-- RELEVANT_OWNER_DECISIONS -->';
+
+export function composeBrief(briefText, diff, entries = loadOwnerDecisions()) {
+  if (!briefText.includes(OWNER_DECISIONS_SLOT)) return briefText;
+  const matched = relevantOwnerDecisions(diff, entries);
+  const block = matched.length ? matched.join('\n') : '';
+  return briefText.replace(OWNER_DECISIONS_SLOT, block).replace(/\n{3,}/g, '\n\n');
+}
+
+export const REVIEW_TIERS = {
+  skip: { name: 'skip', effort: null, maxTurns: 0, maxBudget: 0 },
+  'docs-only': { name: 'docs-only', effort: 'low', maxTurns: 8, maxBudget: 1 },
+  'test-signal': { name: 'test-signal', effort: 'low', maxTurns: 10, maxBudget: 1 },
+  'ui-room': { name: 'ui-room', effort: 'low', maxTurns: 18, maxBudget: 3 },
+  standard: { name: 'standard', effort: 'medium', maxTurns: 18, maxBudget: 2 },
+  deep: { name: 'deep', effort: 'medium', maxTurns: 40, maxBudget: 15 },
+};
+
+export const HIGH_RISK_PATH =
+  /^(?:packages\/(?:ledger-client|money-math|auth)\/|packages\/config\/src\/freeze-authority\.ts$|packages\/db\/src\/migrate\.ts$|services\/svc-(?:ledger|bank|pay|trade|identity|ops)\/|crates\/)/;
+export const SKIP_ONLY_PATH = /^apps\/customer\/render-record\/[^/]+\.html$/;
+const DOC_ONLY_PATH = /^(?:docs\/.*\.md$|[^/]+\.md$)/;
+const UNIT_TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
+
+export function deletedTestFile(diff) {
+  for (const sec of diffSections(String(diff ?? ''))) {
+    const path = sectionPath(sec);
+    if (!path) continue;
+    if ((UNIT_TEST_FILE.test(path) || judgedFile(path)) && /^deleted file mode /m.test(sec)) return true;
+  }
+  return false;
+}
+
+export function reviewTier({ files, diff = '', hasTests = false }) {
+  const list = [...new Set((files ?? []).filter(Boolean))];
+  if (list.length === 0) return REVIEW_TIERS.deep;
+  const gate = gateFilesTouched(list).length > 0;
+  const highRisk = list.some((f) => HIGH_RISK_PATH.test(f));
+  const delTest = deletedTestFile(diff);
+  const cited = citedOwnerItems(diff).length > 0 || citedRows(diff).length > 0;
+  const judged = list.some(judgedFile);
+  if (gate || highRisk || delTest || cited || hasTests || judged) return REVIEW_TIERS.deep;
+  const room = list.some(drawsRoom);
+  if (list.every((f) => SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS.skip;
+  if (!room && list.every((f) => DOC_ONLY_PATH.test(f) || SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS['docs-only'];
+  if (list.every((f) => UNIT_TEST_FILE.test(f))) return REVIEW_TIERS['test-signal'];
+  if (room) return REVIEW_TIERS['ui-room'];
+  return REVIEW_TIERS.standard;
+}
 
 export function citedOwnerItems(diff) {
   const items = new Set();
   let inBrief = false;
   for (const l of String(diff).split('\n')) {
-    if (l.startsWith('diff --git ')) inBrief = l.endsWith(` b/${BRIEF_PATH}`);
+    if (l.startsWith('diff --git ')) inBrief = isBriefDiffHeader(l);
     if (!inBrief || !l.startsWith('+') || l.startsWith('+++ ')) continue;
     for (const m of l.matchAll(/\bOWNER(?:\.md)?(?:\s+items?)?\s+(\d{1,4})\b/g)) items.add(Number(m[1]));
   }
@@ -826,7 +932,7 @@ export function citedRows(diff) {
   const pulls = new Set();
   let inBrief = false;
   for (const l of String(diff).split('\n')) {
-    if (l.startsWith('diff --git ')) inBrief = l.endsWith(` b/${BRIEF_PATH}`);
+    if (l.startsWith('diff --git ')) inBrief = isBriefDiffHeader(l);
     if (!l.startsWith('+') || l.startsWith('+++ ')) continue;
     if (inBrief) for (const m of l.matchAll(/\bproject-state row d(\d{1,4})\b/g)) rows.add(`d${Number(m[1])}`);
     for (const m of l.matchAll(/\bproject-state decision PR #(\d{1,6})\b/g)) pulls.add(`#${Number(m[1])}`);
@@ -993,21 +1099,27 @@ export function eventPull(payload, repo) {
     userType: pr.user?.type,
     commits: pr.commits,
     ref: pr.head?.ref,
+    baseRef: pr.base?.ref,
+    body: String(pr.body ?? ''),
   };
 }
 
+export async function reviewPull(payload, repo, get = getText) {
+  const pull = eventPull(payload, repo);
+  if (!pull) return null;
+  const r = await get(`/repos/${repo}/commits/${encodeURIComponent(pull.baseRef)}`, 'application/vnd.github.sha');
+  const tip = String(r.text ?? '')
+    .trim()
+    .toLowerCase();
+  if (r.status !== 200 || !SHA40.test(tip)) throw new Error(`could not read the tip of ${pull.baseRef}: HTTP ${r.status}`);
+  return { ...pull, eventBase: pull.base, base: tip };
+}
+
 async function getText(path, accept, token = process.env.GH_TOKEN) {
-  const ask = async () => {
-    const r = await fetch(`https://api.github.com${path}`, {
-      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-      signal: AbortSignal.timeout(60_000),
-    }).catch((e) => {
-      throw new Error(fetchFailure(path, e));
-    });
-    countCall(r);
-    return r;
-  };
-  const res = await afterReset(await ask(), ask);
+  const headers = { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' };
+  const res = await githubFetch(path, { headers }, { timeoutMs: 60_000 }).catch((e) => {
+    throw new Error(fetchFailure(path, e));
+  });
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(
@@ -1017,19 +1129,15 @@ async function getText(path, accept, token = process.env.GH_TOKEN) {
 }
 
 async function postGraphql(query, variables, token) {
-  const res = await fetch('https://api.github.com/graphql', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(60_000),
-  });
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const res = await githubFetch('/graphql', { method: 'POST', headers, body: JSON.stringify({ query, variables }) }, { timeoutMs: 60_000 });
   const text = await res.text();
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on GraphQL: stopping, not retrying`);
   return { status: res.status, text };
 }
 
-export const MAX_LOOK_IMAGES = 20;
-export const MAX_IMAGES_TOTAL_BYTES = 60_000_000;
+export const MAX_LOOK_IMAGES = 10;
+export const MAX_IMAGES_TOTAL_BYTES = 20_000_000;
 
 export function imageLabel({ path, side, commit, label }, i, n) {
   if (label) return `Image ${i + 1} of ${n}: ${label}`;
@@ -1082,13 +1190,9 @@ export async function indexHead(dir) {
 
 export const CARRY_HEADS = 5;
 
-export const CARRY_BRIEFS = ['tooling/ci/ci-review/REVIEW.md', 'tooling/ci/test-judge/JUDGE.md'];
+export const CARRY_BRIEFS = ['tooling/ci/ci-review/REVIEW.md', OWNER_DECISIONS_PATH, 'tooling/ci/test-judge/JUDGE.md'];
 
-export const everyFileIndexed = (diff) =>
-  String(diff)
-    .split(/^diff --git /m)
-    .slice(1)
-    .every((sec) => /^index [0-9a-f]+\.\.[0-9a-f]+/m.test(sec));
+export { everyFileIndexed };
 
 async function reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt }) {
   const { ciReviewVerdict, REVIEW_CHECK, JUDGE_CHECK, REVIEW_WORKFLOW, REVIEW_BASE } = await import('./review-marker.mjs');
@@ -1145,7 +1249,22 @@ async function stillStands({ sha, h, briefsDate, baseAtOf }) {
   return Number.isFinite(baseAt) && baseAt <= h.first;
 }
 
-export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
+const CARRY_LINE = /^the (?:CI review|test part) FAILed on [0-9a-f]{40}, whose diff against main is byte for byte/;
+const judgedCode = (f) => !CARRY_LINE.test(f) && findingClass(f) !== 'unreviewable';
+
+export async function carriedVerdict({
+  pull,
+  diff,
+  runs,
+  attempts,
+  diffOf,
+  baseAtOf,
+  briefsAt,
+  failRead,
+  headParents,
+  isAncestor,
+  mainFilesBetween,
+}) {
   if (!everyFileIndexed(diff)) return null;
   const read = await reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt });
   if (!read) return null;
@@ -1156,20 +1275,53 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
     if (!v) continue;
     const review = { state: v.review },
       tests = { state: v.tests };
-    if ((await diffOf(sha)) !== diff) continue;
+    const before = await diffOf(sha);
+    if (before !== diff) continue;
     const stands = await stillStands({ sha, h, briefsDate, baseAtOf });
     if (stands === undefined) return null;
     if (!stands) continue;
-    matched.push({ from: sha, review: review.state === 'pass' ? 'PASS' : 'FAIL', tests: tests.state === 'pass' ? 'PASS' : 'FAIL' });
+    const reads = review.state === 'pass' && tests.state === 'pass' ? null : typeof failRead === 'function' ? await failRead(sha, h) : null;
+    const hash = diffReadLine(before).split(' ').pop();
+    const judged = (r) =>
+      r === null || ((!r.read || r.read === hash) && (review.state === 'pass' || r.findings.length === 0 || r.findings.some(judgedCode)));
+    const read = reads?.length ? reads.find(judged) : null;
+    if (read === undefined) continue;
+    matched.push({
+      from: sha,
+      review: review.state === 'pass' ? 'PASS' : 'FAIL',
+      tests: tests.state === 'pass' ? 'PASS' : 'FAIL',
+      findings: review.state === 'pass' ? [] : (read?.findings ?? []),
+    });
   }
   if (matched.length === 0) return null;
   const failed = (part) => matched.find((m) => m[part] === 'FAIL');
   if (failed('review') && citedRows(diff).some((r) => r.startsWith('#'))) return null;
-  const from = (failed('review') ?? failed('tests') ?? matched[0]).from;
-  return { from, review: failed('review') ? 'FAIL' : 'PASS', tests: failed('tests') ? 'FAIL' : 'PASS' };
+  if (failed('review') || failed('tests')) {
+    const { from, findings } = failed('review') ?? failed('tests');
+    return {
+      from,
+      review: failed('review') ? 'FAIL' : 'PASS',
+      tests: failed('tests') ? 'FAIL' : 'PASS',
+      ...(findings.length ? { findings } : {}),
+    };
+  }
+  const prFiles = [...new Set(parseDiff(diff).flatMap((f) => [f.path, f.oldPath, f.newPath].filter(Boolean)))];
+  for (const candidate of matched) {
+    const clean = await verifyCleanDisjointMerge({
+      head: pull.head,
+      base: pull.base,
+      candidate: candidate.from,
+      prFiles,
+      headParents,
+      isAncestor,
+      mainFilesBetween,
+    });
+    if (clean.ok) return { from: clean.p1, review: 'PASS', tests: 'PASS' };
+  }
+  return null;
 }
 
-export const NARROW_MIN_BYTES = 60_000;
+export const NARROW_MIN_BYTES = 8_000;
 export const NARROW_MAX_SHARE = 0.5;
 
 export async function narrowedReview({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
@@ -1199,6 +1351,24 @@ export async function narrowedReview({ pull, diff, runs, attempts, diffOf, baseA
   return null;
 }
 
+export async function narrowedTests({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
+  if (!everyFileIndexed(diff) || AUTO_REVERT_BRANCH.test(String(pull.ref ?? ''))) return null;
+  const read = await reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt });
+  if (!read) return null;
+  const { newest, verdicts, briefsDate } = read;
+  for (const [sha, h] of newest) {
+    const v = await verdicts(sha, h);
+    if (!v) continue;
+    if (v.tests !== 'pass') return null;
+    if (!(await stillStands({ sha, h, briefsDate, baseAtOf }))) return null;
+    const before = await diffOf(sha);
+    if (typeof before !== 'string' || !everyFileIndexed(before)) return null;
+    const n = narrowTests(diff, before);
+    return n ? { from: sha, ...n } : null;
+  }
+  return null;
+}
+
 export function narrowNote({ from, carried }, bytes) {
   return [
     `This head's diff against main is ${bytes} bytes. ${carried.length} of its files have a patch byte for byte the same as at head ${from}, which this review and its test part PASSed; the job's code leaves those out (ci-review.mjs narrowedReview). The diff below holds every file whose patch changed since, whole: judge their change against the brief as part of the whole pull request, and never fail it for a file left out. The files left out, as the diff names them (untrusted):`,
@@ -1206,11 +1376,18 @@ export function narrowNote({ from, carried }, bytes) {
   ].join('\n');
 }
 
+export const diffReadLine = (diff) => `ci-review read the diff: sha256 ${createHash('sha256').update(String(diff)).digest('hex')}`;
+
+export function failReadOf(log) {
+  const read = /ci-review read the diff: sha256 ([0-9a-f]{64})/.exec(String(log ?? ''))?.[1] ?? null;
+  return { read, findings: findingsInLog(log) };
+}
+
 export function writeCarried(dir, { head, carried }) {
-  const { from, review, tests } = carried;
+  const { from, review, tests, findings = [] } = carried;
   const said = (part, v) =>
     v === 'PASS'
-      ? `note: carried: ${from}, whose diff against main is byte for byte this head's, passed the ${part}; the same patch is not reviewed again (ci-review.mjs carriedVerdict)`
+      ? `note: carried: ${from}, whose diff against main is byte for byte this head's across a clean disjoint merge of main (zero overlapping or high-risk main changes), passed the ${part}; the same patch is not reviewed again (ci-review.mjs carriedVerdict)`
       : `the ${part} FAILed on ${from}, whose diff against main is byte for byte this head's; a FAIL stands for the same patch, so push a fix that changes it`;
   const t = join(dir, TESTS_DIR);
   mkdirSync(t, { recursive: true });
@@ -1218,9 +1395,11 @@ export function writeCarried(dir, { head, carried }) {
   writeFileSync(join(t, 'head.txt'), head);
   writeFileSync(join(t, 'verdict.json'), JSON.stringify({ head, verdict: tests, lines: [], findings: [said('test part', tests)] }));
   writeFileSync(join(t, 'skip-judge'), '1');
-  writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: review, findings: [said('CI review', review)] }));
+  const why = review === 'FAIL' ? findings : [];
+  writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: review, findings: [said('CI review', review), ...why] }));
   writeFileSync(join(dir, 'skip-reviewer'), '1');
-  return `carried from ${from}: review ${review}, test part ${tests}, without asking the reviewer`;
+  const clean = review === 'PASS' && tests === 'PASS' ? ' (clean disjoint merge of main, zero overlap)' : '';
+  return `carried from ${from}: review ${review}, test part ${tests}${clean}, without asking the reviewer`;
 }
 
 async function readCarry({ repo, pull, diff, get = getText }) {
@@ -1229,7 +1408,7 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     if (r.status !== 200) throw new Error(`could not read ${p}: HTTP ${r.status}`);
     return JSON.parse(r.text);
   };
-  if (!pull.ref) return { carried: null, narrowed: null };
+  if (!pull.ref) return { carried: null, narrowed: null, tests: null };
   const q = `event=pull_request_target&branch=${encodeURIComponent(pull.ref)}&per_page=100`;
   const runs = (await json(`/repos/${repo}/actions/workflows/ci-review.yml/runs?${q}`)).workflow_runs ?? [];
   const attempts = async (run) => {
@@ -1242,10 +1421,35 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     const r = await get(`/repos/${repo}/compare/${pull.base}...${sha}`, 'application/vnd.github.v3.diff');
     return r.status === 200 ? r.text : null;
   };
-  const baseAtOf = async (sha) => {
-    const c = await json(`/repos/${repo}/compare/${pull.base}...${sha}?per_page=1`);
-    return Date.parse(c?.merge_base_commit?.commit?.committer?.date ?? '');
+  const once = (f) => {
+    const seen = new Map();
+    return (k) => (seen.has(k) ? seen.get(k) : (seen.set(k, f(k)), seen.get(k)));
   };
+  const once2 = (f) => {
+    const seen = new Map();
+    return (a, b) => {
+      const k = `${a}:${b}`;
+      return seen.has(k) ? seen.get(k) : (seen.set(k, f(a, b)), seen.get(k));
+    };
+  };
+  const compareMeta = once(async (sha) => json(`/repos/${repo}/compare/${pull.base}...${sha}?per_page=1`));
+  const baseAtOf = async (sha) => Date.parse((await compareMeta(sha))?.merge_base_commit?.commit?.committer?.date ?? '');
+  const headParents = once(async (sha) => {
+    const c = await json(`/repos/${repo}/commits/${sha}`);
+    return Array.isArray(c?.parents) ? c.parents.map((p) => p?.sha) : null;
+  });
+  const isAncestor = once2(async (anc, desc) => {
+    if (String(anc).toLowerCase() === String(desc).toLowerCase()) return true;
+    const c = await json(`/repos/${repo}/compare/${anc}...${desc}?per_page=1`);
+    return c?.behind_by === 0 && ['ahead', 'identical'].includes(c?.status);
+  });
+  const mainFilesBetween = once2(async (p1, base) => {
+    const oldBase = String((await compareMeta(p1))?.merge_base_commit?.sha ?? '').toLowerCase();
+    if (!SHA40.test(oldBase)) return null;
+    if (oldBase === String(base).toLowerCase()) return [];
+    const cmp = await json(`/repos/${repo}/compare/${oldBase}...${base}?per_page=1`);
+    return compareFilesOf(cmp);
+  });
   const briefsAt = async () => {
     let at = -Infinity;
     for (const path of CARRY_BRIEFS) {
@@ -1254,19 +1458,42 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     }
     return at;
   };
-  const once = (f) => {
-    const seen = new Map();
-    return (k) => (seen.has(k) ? seen.get(k) : (seen.set(k, f(k)), seen.get(k)));
+  const failRead = async (sha, h) => {
+    const failedIn = (job) =>
+      job?.name === 'CI review' &&
+      (job.steps ?? []).some((st) => ['Verdict', 'Test verdict'].includes(st?.name) && st?.conclusion === 'failure');
+    const reads = [];
+    for (const run of h.runs)
+      for (const jobs of await io.attempts(run))
+        for (const job of (jobs ?? []).filter(failedIn)) {
+          const r = await get(`/repos/${repo}/actions/jobs/${job.id}/logs`, 'application/vnd.github+json').catch(() => null);
+          reads.push(r?.status === 200 ? failReadOf(r.text) : null);
+        }
+    return reads;
   };
-  const io = { pull, diff, runs, attempts: once(attempts), diffOf: once(diffOf), baseAtOf: once(baseAtOf), briefsAt: once(briefsAt) };
+  const io = {
+    pull,
+    diff,
+    runs,
+    attempts: once(attempts),
+    diffOf: once(diffOf),
+    baseAtOf: once(baseAtOf),
+    briefsAt: once(briefsAt),
+    failRead,
+    headParents,
+    isAncestor,
+    mainFilesBetween,
+  };
   const carried = await carriedVerdict(io);
-  return { carried, narrowed: carried ? null : await narrowedReview(io) };
+  if (carried) return { carried, narrowed: null, tests: null };
+  return { carried, narrowed: await narrowedReview(io), tests: await narrowedTests(io) };
 }
 
 export async function writeReviewInputs(
   dir,
   {
     diff,
+    fullDiff = diff,
     base,
     head,
     pr,
@@ -1278,12 +1505,13 @@ export async function writeReviewInputs(
     revertOf = null,
     loadOwner = null,
     narrow = '',
+    testsNarrowed = null,
   },
 ) {
   mkdirSync(dir, { recursive: true });
-  let reviewBrief = briefText;
-  const cited = citedOwnerItems(diff);
-  const citedRowIds = citedRows(diff);
+  let reviewBrief = composeBrief(briefText, fullDiff);
+  const cited = citedOwnerItems(fullDiff);
+  const citedRowIds = citedRows(fullDiff);
   if ((cited.length > 0 || citedRowIds.length > 0) && !revertOf) {
     if (!loadOwner) {
       const what = [cited.length ? `OWNER items ${cited.join(', ')}` : '', citedRowIds.length ? `rows ${citedRowIds.join(', ')}` : ''];
@@ -1292,8 +1520,8 @@ export async function writeReviewInputs(
     const { text, ref, rows: readRows = new Map() } = await loadOwner(citedRowIds);
     const items = ownerItems(text, cited);
     const rows = new Map(citedRowIds.map((r) => [r, readRows.get(r) ?? null]));
-    reviewBrief = `${briefText.trim()}\n\n${ownerRecordSection({ items, ref, rows })}`;
-    const open = shingles([diff]);
+    reviewBrief = `${reviewBrief.trim()}\n\n${ownerRecordSection({ items, ref, rows })}`;
+    const open = shingles([fullDiff]);
     const own = [...shingles([...items.values(), ...rows.values()].filter((t) => t !== null))].filter((x) => !open.has(x));
     writeFileSync(join(dir, OWNER_SHINGLES), JSON.stringify(own));
   }
@@ -1332,6 +1560,7 @@ export async function writeReviewInputs(
     brief: testsBrief(testsBriefText),
     lead,
     reviewDiff: parts[0],
+    narrowed: testsNarrowed,
   });
   if (split.tooLarge) {
     const finding = `the diff is ${bytes} bytes, over ${MAX_DIFF_BYTES}, and can't be reviewed in parts (${split.tooLarge}); it can't be reviewed whole; split the pull request`;
@@ -1354,15 +1583,28 @@ export async function writeReviewInputs(
     writeFileSync(join(dir, 'input.jsonl'), streamInput(prompt, images));
     return `; ${images.filter((img) => img.data).length} image(s) attached`;
   };
-  if (existsSync(join(tests, 'prompt.txt'))) {
+  const hasTests = existsSync(join(tests, 'prompt.txt'));
+  const tier = reviewTier({ files: diffPaths(diff), diff, hasTests });
+  if (tier.name === 'skip') {
+    const why = `note: deterministic-skip: only render recordings changed (${diffPaths(diff).slice(0, 3).join(', ')}); covered by deterministic CI gates (ci-review.mjs reviewTier)`;
+    writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: 'PASS', findings: [why] }));
+    writeFileSync(join(dir, 'skip-reviewer'), '1');
+    return `deterministic-skip for #${pr} at ${head}: ${bytes} bytes; PASS without calling the reviewer`;
+  }
+  writeFileSync(join(dir, 'tier.txt'), tier.name);
+  writeFileSync(join(dir, 'effort.txt'), tier.effort);
+  writeFileSync(join(dir, 'max-turns.txt'), String(tier.maxTurns));
+  writeFileSync(join(dir, 'max-budget.txt'), String(tier.maxBudget));
+  const tierNote = ` [${tier.name}: ${tier.effort} ${tier.maxTurns}/$${tier.maxBudget}]`;
+  if (hasTests) {
     const said = withImages(readFileSync(join(tests, 'prompt.txt'), 'utf8'));
     writeFileSync(join(dir, 'schema.json'), JSON.stringify(COMBINED_SCHEMA));
     writeFileSync(join(dir, 'combined'), '1');
-    return `diff of #${pr} at ${head}: ${bytes} bytes${narrowed}${inParts}; one call for the review and the test part (${testsSaid})${said}`;
+    return `diff of #${pr} at ${head}: ${bytes} bytes${tierNote}${narrowed}${inParts}; one call for the review and the test part (${testsSaid})${said}`;
   }
   const said = withImages(buildPrompt({ brief: reviewBrief, diff: parts[0], pr, head, note: note(1) }));
   writeFileSync(join(dir, 'schema.json'), JSON.stringify(VERDICT_SCHEMA));
-  return `diff of #${pr} at ${head}: ${bytes} bytes${narrowed}${inParts}; test part ${testsSaid}${said}`;
+  return `diff of #${pr} at ${head}: ${bytes} bytes${tierNote}${narrowed}${inParts}; test part ${testsSaid}${said}`;
 }
 
 export function readableDiff(text, { base, head }) {
@@ -1373,20 +1615,131 @@ export function readableDiff(text, { base, head }) {
 
 export const diffPaths = (diff) => [...String(diff).matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].flatMap((m) => [m[1], m[2]]);
 
+const SOURCE_TEXT = /\.(?:[cm]?[jt]sx?|rs|sql|py|sh|go|json|ya?ml|toml|md|css|html)$/u;
+const BINARY_LINE = /^Binary files (?:a\/(\S+)|\/dev\/null) and (?:b\/(\S+)|\/dev\/null) differ$/gmu;
+
+export function binarySources(diff) {
+  return [...String(diff).matchAll(BINARY_LINE)].map((m) => m[2] ?? m[1]).filter((p) => SOURCE_TEXT.test(p));
+}
+
+export function withTextDiffs(diff, textOf) {
+  return String(diff)
+    .split(/^(?=diff --git )/mu)
+    .map((part) => {
+      const m = /^diff --git a\/\S+ b\/(\S+)\n/u.exec(part);
+      if (!m || !SOURCE_TEXT.test(m[1]) || !/^Binary files .* differ$/mu.test(part)) return part;
+      const text = String(textOf(m[1]) ?? '');
+      const heads = text.match(/^diff --git .*$/gmu) ?? [];
+      const own = heads.length === 1 && heads[0] === `diff --git a/${m[1]} b/${m[1]}` && text.startsWith(heads[0]);
+      return own ? text.replaceAll('\0', '\u2400').replace(/\n?$/u, '\n') : part;
+    })
+    .join('');
+}
+
+async function sourcesAsText(diff, pull, repo) {
+  if (binarySources(diff).length === 0) return diff;
+  const ws = process.env.GITHUB_WORKSPACE ?? '.';
+  try {
+    const c = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
+    const mergeBase = c.status === 200 ? String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '') : '';
+    if (!SHA40.test(mergeBase)) throw new Error(`no merge base (HTTP ${c.status})`);
+    execFileSync('git', ['-C', ws, 'fetch', '--no-tags', '--quiet', '--depth=1', 'origin', mergeBase, pull.head], { stdio: 'ignore' });
+    const text = withTextDiffs(diff, (p) =>
+      execFileSync(
+        'git',
+        ['--literal-pathspecs', '-C', ws, 'diff', '--text', '--no-color', '--no-ext-diff', mergeBase, pull.head, '--', p],
+        {
+          encoding: 'utf8',
+          maxBuffer: 64 << 20,
+        },
+      ),
+    );
+    console.log(`text diffs: ${binarySources(diff).length} source file(s) GitHub showed as binary, read as text`);
+    return text;
+  } catch (e) {
+    console.log(`text diffs: not read (${String(e.message).split('\n')[0]}); a source shown as binary stays so`);
+    return diff;
+  }
+}
+
+export function prepareReviewDiff(diff, { readBlob = null, readFile } = {}) {
+  return summarizeDeleted(foldRepeatedRecordings(summarizeGenerated(diff, { readBlob })), readFile);
+}
+
+export async function readCompareDiff({
+  repo,
+  pull,
+  ws = process.env.GITHUB_WORKSPACE ?? '.',
+  get = getText,
+  git = (args) =>
+    execFileSync('git', ['-C', ws, ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 256 * 1024 * 1024,
+    }),
+  log = console.log,
+}) {
+  const r = await get(`/repos/${repo}/compare/${pull.base}...${pull.head}`, 'application/vnd.github.v3.diff');
+  if (r.status === 200) return { text: r.text, source: 'compare-api', mergeBase: null };
+  if (r.status !== 406 && r.status !== 422)
+    throw new Error(`could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status}`);
+  log(`compare API returned HTTP ${r.status} for ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}; reading diff with local git`);
+  let mergeBase = '';
+  try {
+    const c = await get(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
+    if (c.status === 200) mergeBase = String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '');
+  } catch (e) {
+    if (/GitHub (403|429)/.test(String(e?.message ?? ''))) throw e;
+    log(`compare JSON merge-base unavailable (${String(e?.message ?? e).split('\n')[0]}); computing merge-base locally`);
+  }
+  if (SHA40.test(mergeBase)) {
+    git(['fetch', '--no-tags', '--quiet', '--depth=1', 'origin', mergeBase, pull.head]);
+  } else {
+    git(['fetch', '--no-tags', '--quiet', '--depth=1', 'origin', pull.base, pull.head]);
+    const findBase = () => {
+      try {
+        const s = String(git(['merge-base', pull.base, pull.head]) ?? '').trim();
+        return SHA40.test(s) ? s : '';
+      } catch {
+        return '';
+      }
+    };
+    mergeBase = findBase();
+    for (const deepen of ['--deepen=200', '--deepen=1000', '--unshallow']) {
+      if (mergeBase) break;
+      try {
+        git(['fetch', '--no-tags', '--quiet', deepen, 'origin', pull.base, pull.head]);
+      } catch {
+        continue;
+      }
+      mergeBase = findBase();
+    }
+    if (!SHA40.test(mergeBase))
+      throw new Error(
+        `could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status} and local merge-base failed`,
+      );
+  }
+  const text = git(['diff', '--no-color', '--no-ext-diff', mergeBase, pull.head]);
+  return { text, source: 'git-diff', mergeBase };
+}
+
 async function cmdDiff(dir) {
   const { GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH: path } = process.env;
-  const pull = eventPull(JSON.parse(readFileSync(path, 'utf8')), repo);
+  const pull = await reviewPull(JSON.parse(readFileSync(path, 'utf8')), repo);
   if (!pull) throw new Error('not a pull_request_target event with a base and head sha');
+  console.log(`base: ${pull.baseRef} at ${pull.base}${pull.base === pull.eventBase ? '' : ` (the event recorded ${pull.eventBase})`}`);
   if (!pull.inRepo) throw new Error('a pull request from a fork gets no CI review (the job never spends the review key on one)');
-  const r = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}`, 'application/vnd.github.v3.diff');
-  if (r.status !== 200) throw new Error(`could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status}`);
-  readableDiff(r.text, pull);
-  const { carried, narrowed } = await readCarry({ repo, pull, diff: r.text }).catch((e) => {
+  const ws = process.env.GITHUB_WORKSPACE ?? '.';
+  const fetched = await readCompareDiff({ repo, pull, ws });
+  console.log(diffReadLine(fetched.text));
+  readableDiff(fetched.text, pull);
+  const diff = await sourcesAsText(fetched.text, pull, repo);
+  const { carried, narrowed, tests } = await readCarry({ repo, pull, diff }).catch((e) => {
     console.log(`carry: none (${String(e.message).split('\n')[0]})`);
-    return { carried: null, narrowed: null };
+    return { carried: null, narrowed: null, tests: null };
   });
   if (carried) return console.log(writeCarried(dir, { head: pull.head, carried }));
-  let comparison = null;
+  let comparison = fetched.mergeBase ? { status: 200, text: JSON.stringify({ merge_base_commit: { sha: fetched.mergeBase } }) } : null;
   const compare = async () => {
     if (comparison) return comparison;
     const c = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
@@ -1394,8 +1747,7 @@ async function cmdDiff(dir) {
     return c;
   };
   let readBlob = null;
-  if (exportBlobsNeeded(r.text)) {
-    const ws = process.env.GITHUB_WORKSPACE ?? '.';
+  if (exportBlobsNeeded(diff)) {
     try {
       const c = await compare();
       const mergeBase = c.status === 200 ? String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '') : '';
@@ -1406,10 +1758,22 @@ async function cmdDiff(dir) {
       console.log(`export blobs: not read (${String(e.message).split('\n')[0]}); a changed export file stays whole`);
     }
   }
+  const psToken = (what) => {
+    const t = process.env.PROJECT_STATE_READ_TOKEN;
+    if (!t)
+      throw new Error(
+        `no project-state read token (the App token minted in ci-review.yml), so ${what} is unreadable and nothing is decided`,
+      );
+    return t;
+  };
+  const reviewDiff = prepareReviewDiff(narrowed?.diff ?? diff, {
+    readBlob,
+    readFile: (p) => readFileSync(join(ws, p), 'utf8'),
+  });
   let images = [];
-  if (Buffer.byteLength(r.text) <= MAX_DIFF_BYTES) {
+  if (Buffer.byteLength(reviewDiff) <= MAX_DIFF_BYTES) {
     const dir2 = join(process.env.RUNNER_TEMP ?? dir, 'look-pictures');
-    const look = reachesLook(diffPaths(r.text))
+    const look = reachesLook(diffPaths(diff))
       ? await waitForLook({
           repo,
           head: pull.head,
@@ -1429,34 +1793,26 @@ async function cmdDiff(dir) {
       images = got2.images;
     } else console.log(`look pictures: none (${look.why})`);
   }
-  const psToken = (what) => {
-    const t = process.env.PROJECT_STATE_READ_TOKEN;
-    if (!t)
-      throw new Error(
-        `no project-state read token (the App token minted in ci-review.yml), so ${what} is unreadable and nothing is decided`,
-      );
-    return t;
-  };
   const loadWords = async () => readWordsApi(psToken('the step words'));
   console.log(
     await writeReviewInputs(dir, {
-      diff: summarizeDeleted(summarizeGenerated(narrowed?.diff ?? r.text, { readBlob }), (p) =>
-        readFileSync(join(process.env.GITHUB_WORKSPACE ?? '.', p), 'utf8'),
-      ),
+      diff: reviewDiff,
+      fullDiff: diff,
       base: pull.base,
       head: pull.head,
       pr: pull.number,
-      src: ciSource(repo, process.env.GH_TOKEN, process.env.GITHUB_WORKSPACE, { base: pull.base, head: pull.head, diff: r.text, compare }),
+      src: ciSource(repo, process.env.GH_TOKEN, process.env.GITHUB_WORKSPACE, { base: pull.base, head: pull.head, diff, compare }),
       loadWords,
       reviewBrief: readFileSync(new URL('./ci-review/REVIEW.md', import.meta.url), 'utf8'),
       testsBrief: readFileSync(JUDGE_BRIEF, 'utf8'),
       images,
-      narrow: narrowed ? narrowNote(narrowed, Buffer.byteLength(r.text)) : '',
+      narrow: narrowed ? narrowNote(narrowed, Buffer.byteLength(diff)) : '',
+      testsNarrowed: tests,
       loadOwner: (rows) => readOwnerRecord(psToken("the owner's record"), getText, rows),
       revertOf: await automaticRevert({
         repo,
         pull,
-        diff: r.text,
+        diff,
         get: getText,
         git: (args) =>
           execFileSync('git', ['-C', process.env.GITHUB_WORKSPACE ?? '.', ...args], {
@@ -1503,7 +1859,7 @@ export function readVerdicts(dir) {
     all.push(...p.findings);
     cleared.push(...p.cleared);
   }
-  const hide = (list) => withheld(withheld(list, join(tests, 'shingles.json')), join(dir, OWNER_SHINGLES), "the owner's record");
+  const hide = (list) => withoutOwnerWords(withheld(list, join(tests, 'shingles.json')), join(dir, OWNER_SHINGLES));
   const findings = hide(all);
   writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict, findings, cleared: hide(cleared) }));
   const w = written();
@@ -1511,14 +1867,32 @@ export function readVerdicts(dir) {
   return w.ok ? { ok: true, why: `review ${verdict} (${a.why}${inParts})` } : w;
 }
 
-export function withheld(findings, shinglesPath, what = 'the step words') {
+export function withheld(findings, shinglesPath) {
   if (!existsSync(shinglesPath)) return findings;
   const set = new Set(JSON.parse(readFileSync(shinglesPath, 'utf8')));
   return findings.map((f) =>
     redact(f, set).startsWith('(reason withheld')
-      ? `${/^note:/i.test(f.trim()) ? 'note: ' : ''}(finding withheld: it repeated ${what})`
+      ? `${/^note:/i.test(f.trim()) ? 'note: ' : ''}(finding withheld: it repeated the step words)`
       : f,
   );
+}
+
+export function withoutOwnerWords(findings, shinglesPath, n = 5) {
+  if (!existsSync(shinglesPath)) return findings;
+  const set = new Set(JSON.parse(readFileSync(shinglesPath, 'utf8')));
+  return findings.map((f) => {
+    const at = [...f.matchAll(/[a-z0-9]+/gi)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
+    const w = at.map(({ from, to }) => f.slice(from, to).toLowerCase());
+    const runs = [];
+    for (let i = 0; i + n <= w.length; i++) {
+      if (!set.has(w.slice(i, i + n).join(' '))) continue;
+      const last = runs.at(-1);
+      const to = at[i + n - 1].to;
+      if (last && at[i].from <= last.to) last.to = to;
+      else runs.push({ from: at[i].from, to });
+    }
+    return runs.reduceRight((text, r) => `${text.slice(0, r.from)}[the owner's words, withheld]${text.slice(r.to)}`, f);
+  });
 }
 
 export async function failStreak({ runs, jobsOf, head, number, since, max = 30 }) {
@@ -1681,10 +2055,7 @@ async function cmdPremise(number, head) {
     try {
       return {
         status: 200,
-        text: execFileSync('gh', ['api', path.slice(1), '-H', `accept: ${accept}`, '--allow-escape-sequences'], {
-          encoding: 'utf8',
-          maxBuffer: 256 * 1024 * 1024,
-        }),
+        text: runGh(['api', path.slice(1), '-H', `accept: ${accept}`, '--allow-escape-sequences']),
       };
     } catch (e) {
       return { status: Number(/HTTP (\d{3})/.exec(String(e.stderr))?.[1] ?? 0), text: '' };

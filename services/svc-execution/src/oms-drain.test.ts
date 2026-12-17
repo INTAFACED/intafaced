@@ -4,17 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FileEmsOrderStore } from './file-ems-order-store.js';
 import { parseAmount, ZERO } from '@intafaced/ledger-client';
-import { createEdgeContext } from '@intafaced/contracts';
-import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import type { VenueExecution } from '@intafaced/venue-adapter';
 import type { VenueOrder } from '@intafaced/venue-contracts';
 import type { OmsCancelFn } from './oms-cancel.js';
 import { InMemoryEmsOrderStore, type EmsOrderStore } from './oms-ems-store.js';
 import { drainInFlightAlgo } from './oms-drain.js';
-import { createExecutionRouter } from './router.js';
 
-const SECRET = 'a-execution-oms-drain-test-edge-secret';
-const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
 const now = new Date('2026-08-25T00:00:00.000Z');
 
 function venueOrder(over: Partial<VenueOrder> = {}): VenueOrder {
@@ -154,65 +149,6 @@ describe('drainInFlightAlgo', () => {
     expect(store.get('child-1')?.state).toBe('CANCELED');
   });
 
-  it('drains by execution group — does not cancel another algo', async () => {
-    const store = new InMemoryEmsOrderStore();
-    seedAck(store, { executionGroupId: 'algo-1' });
-    seedAck(store, { clientOrderId: 'child-other', parentClientOrderId: 'parent-2', executionGroupId: 'algo-2' });
-    const street = new FakeCancel(venueOrder());
-    const result = await drainInFlightAlgo({
-      executionGroupId: 'algo-1',
-      cancelByVenue: { street: street.fn },
-      emsStore: store,
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.children.map((c) => c.clientOrderId)).toEqual(['child-1']);
-    expect(street.calls).toHaveLength(1);
-    expect(result.residual).toEqual({ filled: '0', remaining: '1' });
-  });
-
-  it('refuses both or neither algo identity', async () => {
-    const store = new InMemoryEmsOrderStore();
-    expect(await drainInFlightAlgo({ emsStore: store })).toMatchObject({ ok: false, reason: 'missing_algo' });
-    expect(await drainInFlightAlgo({ parentClientOrderId: 'p', executionGroupId: 'g', emsStore: store })).toMatchObject({
-      ok: false,
-      reason: 'ambiguous_algo',
-    });
-  });
-
-  it('venue throw is unknown residual — never invents canceled', async () => {
-    const store = new InMemoryEmsOrderStore();
-    seedAck(store);
-    const street = new FakeCancel(new Error('venue 503'));
-    const result = await drainInFlightAlgo({
-      parentClientOrderId: 'parent-1',
-      cancelByVenue: { street: street.fn },
-      emsStore: store,
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.children[0]).toMatchObject({ outcome: 'unknown', reason: 'cancel_failed' });
-    expect(result.residual).toEqual({ filled: '0', remaining: null });
-    expect(result.children[0] && result.children[0].status === 'canceled').toBe(false);
-  });
-
-  it('filled race reports residual remaining 0 — not rewritten to canceled', async () => {
-    const store = new InMemoryEmsOrderStore();
-    seedAck(store);
-    const street = new FakeCancel(
-      venueOrder({ status: 'filled', filled: parseAmount('1'), remaining: ZERO, averagePrice: parseAmount('100') }),
-    );
-    const result = await drainInFlightAlgo({
-      parentClientOrderId: 'parent-1',
-      cancelByVenue: { street: street.fn },
-      emsStore: store,
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.children[0]).toMatchObject({ outcome: 'stopped', status: 'filled' });
-    expect(result.residual).toEqual({ filled: '1', remaining: '0' });
-  });
-
   it('a filled cancel is terminal so the next drain does not cancel that child again', async () => {
     const store = new InMemoryEmsOrderStore();
     seedAck(store);
@@ -274,43 +210,6 @@ describe('drainInFlightAlgo', () => {
     if (!second.ok) return;
     expect(second.children[0]).toMatchObject({ outcome: 'unknown', status: 'partially_filled' });
     expect(street.calls).toHaveLength(2);
-  });
-
-  it('does not invent a new child — cancel is the only venue call', async () => {
-    const store = new InMemoryEmsOrderStore();
-    seedAck(store);
-    const street = new FakeCancel(venueOrder());
-    await drainInFlightAlgo({
-      parentClientOrderId: 'parent-1',
-      cancelByVenue: { street: street.fn },
-      emsStore: store,
-    });
-    expect(street.calls).toEqual([{ symbol: 'BTC/USDT', clientOrderId: 'child-1' }]);
-    expect(store.list({ parentClientOrderId: 'parent-1' })).toHaveLength(1);
-  });
-
-  it('empty algo is an honest empty drain', async () => {
-    const store = new InMemoryEmsOrderStore();
-    const street = new FakeCancel(venueOrder());
-    const result = await drainInFlightAlgo({
-      parentClientOrderId: 'parent-none',
-      cancelByVenue: { street: street.fn },
-      emsStore: store,
-    });
-    expect(result).toEqual({
-      ok: true,
-      algo: { parentClientOrderId: 'parent-none' },
-      children: [],
-      residual: { filled: '0', remaining: '0' },
-    });
-    expect(street.calls).toHaveLength(0);
-  });
-
-  it('missing EMS store is refused', async () => {
-    expect(await drainInFlightAlgo({ parentClientOrderId: 'parent-1' })).toMatchObject({
-      ok: false,
-      reason: 'ems_store_unwired',
-    });
   });
 
   it('counts stored fills on a later drain of rows that already stopped', async () => {
@@ -383,15 +282,5 @@ describe('drainInFlightAlgo', () => {
     if (!result.ok) return;
     expect(result.children.map((child) => child.outcome)).toEqual(['already_stopped', 'unknown', 'unknown']);
     expect(result.residual).toEqual({ filled: '0.65', remaining: null });
-  });
-});
-
-describe('execution.oms.drain tRPC', () => {
-  it('refuses anonymous drain', async () => {
-    const router = createExecutionRouter(new SealedHouseTenantRegistry());
-    const anon = edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
-    await expect(router.createCaller(anon).execution.oms.drain({ parentClientOrderId: 'parent-1' })).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
   });
 });

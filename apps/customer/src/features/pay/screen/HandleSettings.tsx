@@ -73,7 +73,7 @@ export function HandleSettings({ handle, onRenamed }: { handle: string; onRename
         return payCopy.t('Changes not open');
       case 'identity.handle_change_cap_reached':
         return settings?.changeCap != null
-          ? payCopy.t('Changes used up {n}', { n: String(settings.changeCap) })
+          ? payCopy.t('Changes used up {n}', { count: String(settings.changeCap) })
           : payCopy.t('Handle change failed');
       default:
         return payCopy.t('Handle change failed');
@@ -117,7 +117,7 @@ export function HandleSettings({ handle, onRenamed }: { handle: string; onRename
       : settings.changeCap === null || settings.changesLeft === null
         ? payCopy.t('Changes not open')
         : settings.changesLeft === 0
-          ? payCopy.t('Changes used up {n}', { n: String(settings.changeCap) })
+          ? payCopy.t('Changes used up {n}', { count: String(settings.changeCap) })
           : settings.changesLeft === 1
             ? payCopy.t('Changes left one')
             : payCopy.t('Changes left {n}', { n: String(settings.changesLeft) });

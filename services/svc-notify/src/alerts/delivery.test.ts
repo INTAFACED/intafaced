@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { NotificationChannel, OutboundMessage } from '../channels/channel.js';
 import { InAppChannel, UnconfiguredChannel } from '../channels/gateway.js';
 import { ChannelRegistry } from '../channels/registry.js';
@@ -13,6 +13,15 @@ import { TEST_ALERT_LIMITS } from './test-limits.js';
 import type { MarkSource } from './types.js';
 import { MemoryAlertWebhookStore, type AlertWebhookPolicy, type Resolve } from './webhook.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const USER = '11111111-1111-4111-8111-111111111111';
 const BTC = '22222222-2222-4222-8222-222222222222';
 const publicHost: Resolve = async () => [{ address: '93.184.216.34', family: 4 }];
@@ -22,7 +31,7 @@ function marks(price: string | { price: string }): MarkSource {
   return {
     kind: 'live',
     async quote() {
-      return { kind: 'ok', price: typeof price === 'string' ? price : price.price, at: new Date() };
+      return { kind: 'ok', price: typeof price === 'string' ? price : price.price, at: new Date(TEST_NOW_MS) };
     },
     async marketIdsBySymbol() {
       return new Map([['BTC/USDT', BTC]]);
@@ -63,9 +72,9 @@ async function harness(
       address: 'person@example.test',
       locale: 'en',
       verifyTokenHash: 'h',
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
     });
-    await targets.markVerified(USER, 'email', 'h', new Date());
+    await targets.markVerified(USER, 'email', 'h', new Date(TEST_NOW_MS));
   }
   const deliveries = new MemoryDeliveryStore();
   const store = new MemoryNotifyStore();
@@ -174,6 +183,61 @@ describe('per-alert channels', () => {
     expect(email.attempts).toBe(1);
     expect(email.sent).toHaveLength(0);
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('cancelled');
+  });
+
+  it("two checks racing, each holding the other's channel, mark the alert fired once both sends are in (#11768)", async () => {
+    const gate = () => {
+      let open!: () => void;
+      let entered!: () => void;
+      const opened = new Promise<void>((r) => (open = r));
+      const waiting = new Promise<void>((r) => (entered = r));
+      return { open, waiting, opened, entered };
+    };
+    const inappGate = gate();
+    const emailGate = gate();
+    class GatedInApp extends InAppChannel {
+      calls = 0;
+      override async deliver(message: OutboundMessage) {
+        if (++this.calls === 1) {
+          inappGate.entered();
+          await inappGate.opened;
+        }
+        return super.deliver(message);
+      }
+    }
+    class GatedEmail extends SentEmail {
+      calls = 0;
+      override async deliver(message: OutboundMessage) {
+        if (++this.calls === 1) {
+          emailGate.entered();
+          await emailGate.opened;
+        }
+        return super.deliver(message);
+      }
+    }
+    const email = new GatedEmail();
+    const h = await harness({ email, inapp: new GatedInApp(), confirmedEmail: true });
+    const alert = await h.alerts.create({ ...rule, channels: ['email'] });
+    const first = h.alerts.evaluateAlert(USER, alert.id);
+    await inappGate.waiting;
+    const second = h.alerts.evaluateAlert(USER, alert.id);
+    await emailGate.waiting;
+    inappGate.open();
+    const one = await first;
+    expect(one.outcome.kind).toBe('fire');
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('active');
+    emailGate.open();
+    await second;
+    expect(email.sent).toHaveLength(1);
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
+    const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
+    expect(triggers).toHaveLength(1);
+    expect(await h.deliveries.listForNotification(triggers[0]!.notificationId!)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ channel: 'inapp', status: 'accepted', attempts: 1 }),
+        expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 1 }),
+      ]),
+    );
   });
 
   it('a one-shot alert whose email failed permanently is marked fired and never tried again', async () => {

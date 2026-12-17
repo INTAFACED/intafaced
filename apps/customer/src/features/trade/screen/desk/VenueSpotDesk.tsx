@@ -114,7 +114,7 @@ export function VenueSpotDesk({
   ]);
   const filledIds = [
     ...new Set([
-      ...(account.fills.data?.value ?? [])
+      ...(account.fills.data ? account.fills.data.value : [])
         .filter((f) => f.symbol === market.symbol && f.venueClientOrderId)
         .sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt))
         .map((f) => f.venueClientOrderId!),
@@ -151,7 +151,7 @@ export function VenueSpotDesk({
       const id = order.venueClientOrderId;
       const batch = await run(
         { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
-        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`) },
+        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`), removesStop: true },
       );
       setLastResult(batch);
       if (batch.kind === 'outcome' && batch.outcome.accepted) setCancelledElsewhere((now) => (now.includes(id) ? now : [...now, id]));
@@ -167,7 +167,11 @@ export function VenueSpotDesk({
   }
   const { timeZone, quickSizes } = usePreferences();
   const [dom, setDom] = useDeviceSetting<DomSetting>('trade-desk-dom', DEFAULT_DOM, isDomSetting);
-  const toggleDom = () => setDom((now) => ({ ...now, open: !now.open }));
+  const [domRevealed, setDomRevealed] = useState(false);
+  const toggleDom = () => {
+    if (!dom.open) setDomRevealed(true);
+    setDom((now) => ({ ...now, open: !now.open }));
+  };
   const closeDom = () => setDom((now) => ({ ...now, open: false }));
   const instant = useInstantPlacement();
   const [clickAmount, setClickAmount] = useState('');
@@ -177,7 +181,7 @@ export function VenueSpotDesk({
   const shown = useMemo(() => ({ ...market, tickSize: shownStep }), [market, shownStep]);
   const flowMarket = useMemo(() => flowMarketOf(shown), [shown]);
   const hasBest = best.data !== null;
-  const reference = useMemo(() => (hasBest ? { bestBid, bestAsk } : null), [hasBest, bestBid, bestAsk]); // a new read with the same prices keeps the same reference, so the chart group does not redraw
+  const reference = useMemo(() => (hasBest ? { bestBid, bestAsk } : null), [hasBest, bestBid, bestAsk]);
   const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string, instantOk = true) => {
     if (!offeredTypes.includes(kind)) return;
     setType(kind);
@@ -313,6 +317,7 @@ export function VenueSpotDesk({
       }
       cancelOne={cancel}
       onCancelled={account.reload}
+      reveal={domRevealed}
     />
   ) : null;
   const chartColumn = (
@@ -435,7 +440,7 @@ export function VenueSpotDesk({
         }}
         withdrawal={owner && withdrawalNonce ? <WithdrawalTracker owner={owner} nonce={withdrawalNonce} /> : null}
       />
-      {owner && <SubAccountsPanel owner={owner} balances={account.balances.data} test={status.test} run={run} onMoved={account.reload} />}
+      {owner && <SubAccountsPanel owner={owner} status={status} balances={account.balances.data} run={run} onMoved={account.reload} />}
     </>
   );
   const pendingPart =
@@ -481,8 +486,7 @@ export function VenueSpotDesk({
       {dialog === 'withdraw' && owner ? (
         <WithdrawDialog
           owner={owner}
-          asset={market.quoteAsset}
-          test={status.test}
+          status={status}
           onClose={() => setDialog(null)}
           onSigned={(nonce) => {
             setWithdrawalNonce(nonce);

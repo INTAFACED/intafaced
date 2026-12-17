@@ -1,13 +1,13 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
+import { Key, Row, Rows } from '@intafaced/ui/app';
 import { SUPPORT_EVENTS } from '@intafaced/contracts/support-customer-procedures';
 import type { SupportTicketEvent } from '@intafaced/contracts/support';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
 import { supportEventsCopy } from './support-events-copy';
-import { EmptyNote, FailureNote, Waiting } from './volt-parts';
-import { localeDateTime } from '@intafaced/i18n/display';
-import { Stamp } from '../../shared/Stamp';
+import { usePreferences } from '../../shared/preferences';
+import { AppRead } from './agents-room/app-parts';
+import { whenWords } from './support-when';
 
 export type SupportEvent = SupportTicketEvent;
 
@@ -28,128 +28,59 @@ function hasSupportEventGap(rows: SupportEvent[]) {
   return rows.some((row, index) => row.sequence !== (index === 0 ? 1 : rows[index - 1]!.sequence + 1));
 }
 
+const DESK_NOTE = /^(assign:|unclaim$)/;
+
 export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string; ticketUpdatedAt: string }) {
   const { api, userId } = useSession();
-  const { t, Copy, requestedLocale, languageFor } = supportEventsCopy.useCopy();
-  const headingId = useId();
+  const { timeZone } = usePreferences();
+  const { t } = supportEventsCopy.useCopy();
   const [limit, setLimit] = useState(50);
   const { resource, reload } = useResource(async (signal) => {
     if (!userId) return { ok: false, reason: 'unauthorized', message: t('signIn') };
     return api.call(SUPPORT_EVENTS, { ticketId, limit }, { signal, accept: supportEventsAccepted(ticketId, limit, userId) });
   }, `support-events:${userId}:${ticketId}:${ticketUpdatedAt}:${limit}`);
+  const who = (event: SupportTicketEvent) => t(event.actorRole === 'operator' ? 'operator' : event.actorId === userId ? 'you' : 'user');
 
   return (
-    <section className="lt-stack" aria-labelledby={headingId} lang={languageFor('history')}>
-      <header className="lt-toolbar">
-        <h3 id={headingId}>
-          <Copy k="history" />
-        </h3>
-        <Button tone="secondary" onClick={reload} disabled={resource.status === 'loading'}>
-          <Copy k="refresh" />
-        </Button>
-      </header>
-      <p className="lt-hint">
-        <Copy k="description" />
-      </p>
-      {resource.status === 'loading' ? (
-        <Waiting label={t('loading')} />
-      ) : resource.status === 'failed' ? (
-        <div lang="und">
-          <FailureNote result={resource.failure} retry={reload} />
-        </div>
-      ) : (
-        <>
-          {resource.data.length === 0 ? (
-            <EmptyNote title={t('empty')}>
-              <Copy k="emptyDetail" />
-            </EmptyNote>
-          ) : (
-            <>
-              {hasSupportEventGap(resource.data) && (
-                <p role="status">
-                  <Copy k="gap" />
-                </p>
-              )}
-              <ol className="lt-stack" aria-label={t('history')}>
-                {resource.data.map((event) => (
-                  <li className="lt-toolbar" key={event.id}>
-                    <span className="lt-mono" aria-label={t('sequence')}>
-                      {event.sequence}
-                    </span>
-                    <div className="lt-stack">
-                      <h4>
-                        <Copy k={event.kind} />
-                      </h4>
-                      <p className="lt-hint">
-                        <Copy k={event.actorRole === 'operator' ? 'operator' : event.actorId === userId ? 'you' : 'user'} />
-                        {' · '}
-                        <time dateTime={event.occurredAt} lang={requestedLocale}>
-                          {localeDateTime(new Date(event.occurredAt), undefined, requestedLocale)}
-                        </time>
-                      </p>
-                      {event.kind === 'status_changed' && event.fromStatus && event.toStatus && (
-                        <p>{t('transition', { from: t(event.fromStatus), to: t(event.toStatus) })}</p>
-                      )}
-                      {event.note !== null && (
-                        <p className="lt-pre-wrap" lang="und">
-                          {event.note}
-                        </p>
-                      )}
-                      <details>
-                        <summary>
-                          <Copy k="showReference" params={{ sequence: event.sequence }} />
-                        </summary>
-                        <dl className="lt-kv">
-                          <div>
-                            <dt>
-                              <Copy k="eventReference" />
-                            </dt>
-                            <dd lang="zxx">{event.id}</dd>
-                          </div>
-                          <div>
-                            <dt>
-                              <Copy k="actorReference" />
-                            </dt>
-                            <dd lang="zxx">{event.actorId}</dd>
-                          </div>
-                          <div>
-                            <dt>
-                              <Copy k="recordedAt" />
-                            </dt>
-                            <dd lang="zxx">
-                              <Stamp at={event.occurredAt} />
-                            </dd>
-                          </div>
-                        </dl>
-                      </details>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </>
-          )}
-          <div className="lt-stack">
-            <p>
-              <Copy k="returned" params={{ count: resource.data.length, limit }} />
-            </p>
-            {resource.data.length >= limit &&
-              (limit < 500 ? (
-                <>
-                  <p>
-                    <Copy k="more" />
-                  </p>
-                  <Button tone="secondary" onClick={() => setLimit(Math.min(500, limit + 50))}>
-                    <Copy k="loadMore" params={{ limit: Math.min(500, limit + 50) }} />
-                  </Button>
-                </>
-              ) : (
-                <p>
-                  <Copy k="cap" />
-                </p>
+    <div className="app-box">
+      <AppRead resource={resource} retry={reload} empty={t('empty')}>
+        {(rows) => (
+          <>
+            {hasSupportEventGap(rows) && (
+              <p className="app-label app-t2" role="status">
+                {t('gap')}
+              </p>
+            )}
+            <Rows label={t('history')}>
+              {rows.map((event) => (
+                <li key={event.id}>
+                  <Row
+                    name={
+                      event.kind === 'status_changed' && event.fromStatus && event.toStatus
+                        ? t('transition', { from: t(event.fromStatus), to: t(event.toStatus) })
+                        : t(event.kind)
+                    }
+                    sub={
+                      <>
+                        {who(event)} · <time dateTime={event.occurredAt}>{whenWords(event.occurredAt, timeZone)}</time>
+                        {event.note !== null && !DESK_NOTE.test(event.note) && <span lang="und"> · {event.note}</span>}
+                      </>
+                    }
+                  />
+                </li>
               ))}
-          </div>
-        </>
-      )}
-    </section>
+            </Rows>
+            {rows.length >= limit &&
+              (limit < 500 ? (
+                <Key variant="quiet" onClick={() => setLimit(Math.min(500, limit + 50))}>
+                  {t('loadMore', { limit: Math.min(500, limit + 50) })}
+                </Key>
+              ) : (
+                <p className="app-label app-t2">{t('cap')}</p>
+              ))}
+          </>
+        )}
+      </AppRead>
+    </div>
   );
 }

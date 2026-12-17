@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import {
   createEdgeContext,
@@ -52,6 +52,14 @@ import { createPortfolioRouter } from './amm/portfolio-router.js';
 import { createTokensRouter } from './amm/tokens-router.js';
 import { createVenueFundsRouter } from './venue/router.js';
 import { createWalletTxRouters } from './wallet-tx/router.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-protocol-samples-edge-secret-long-enough';
 const INTERNAL_SECRET = 'a-protocol-samples-internal-secret-long-enough';
@@ -148,7 +156,7 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
     addressBook: createAddressBookRouter(addressBook),
     addressRisk: createAddressRiskRouter(risk),
     addressReports: createAddressReportsRouter(risk),
-    compliance: createComplianceRouter({ chainId, store: unwired(), trustDesk: unwired(), now: () => new Date() }),
+    compliance: createComplianceRouter({ chainId, store: unwired(), trustDesk: unwired(), now: () => new Date(TEST_NOW_MS) }),
     venueWallet: createVenueWalletRouter(venue),
     embeddedWallet: createEmbeddedWalletRouter({ store: unwiredEmbeddedWalletStore, setting: () => ({ kind: 'unset' as const }) }),
   });

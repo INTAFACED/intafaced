@@ -25,7 +25,7 @@ const READ_MS = 3_000;
 export function createIdentityKycGatesRead(options: {
   readonly baseUrl: string;
   readonly internalSecret: string;
-  readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   readonly fetchFn?: typeof globalThis.fetch;
 }): KycGatesRead {
   const sign = serviceCallSigner({

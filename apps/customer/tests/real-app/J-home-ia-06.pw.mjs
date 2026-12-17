@@ -13,6 +13,8 @@ import {
 import { expectServiceOff } from './service-off.mjs';
 import { api, ORIGIN, restartWith, tool } from './stack.mjs';
 import { answerAfterNavigation, answersAfterNavigation } from './navigation.mjs';
+import { openSecurity } from './security-room.mjs';
+import { DAY, utcDay } from './clock.mjs';
 
 // J-home-ia-06, in the running app (docs/roadmap/journeys.json): I see announcements and maintenance on Home. Tests titled
 // "J-home-ia-06 #<n>" prove a whole step. The stack's two TEST founders draft and publish through the notice board's own
@@ -109,16 +111,20 @@ async function withNotifyStopped(run) {
   if (failure) throw failure;
 }
 
-/** "23 Oct, 05:00", as Home words an end time in the browser's own zone (UTC here). */
-const dayTime = (iso) =>
-  new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
-  }).format(Date.parse(iso));
+/** "Today, 05:00" or "23 Oct, 05:00", as Home words an end time in the browser's own zone (UTC here). */
+const dayTime = (iso) => {
+  const at = Date.parse(iso);
+  const now = Date.now();
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(at);
+  if (utcDay(at) === utcDay(now)) return `Today, ${time}`;
+  if (utcDay(at) === utcDay(now - DAY)) return `Yesterday, ${time}`;
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+      .formatToParts(at)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.day} ${p.month}${p.year === String(new Date(now).getUTCFullYear()) ? '' : ` ${p.year}`}, ${time}`;
+};
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout((NOTICE_DRAIN_MINUTES + 2) * 60_000);
@@ -295,6 +301,7 @@ test(`${J} #5 an action the shell cannot run because an outside service is off s
   // Security: linking a social account is a live button; pressing it reaches identity, which answers that the outside
   // sign-in provider is off, and the card says the same sentence with that code.
   await person.goto('/uc/safe');
+  await openSecurity(person, 'methods');
   const signin = person.getByTestId('security__signin-methods');
   const social = signin
     .getByRole('listitem', { name: 'Social account', exact: true })
@@ -338,7 +345,7 @@ test(`${J} #5 an action the shell cannot run because an outside service is off s
   await person.goto('/home');
   await person.getByTestId('tb-bell').click();
   const pop = person.locator('.nf-pop__inner');
-  const empty = pop.locator('[data-slot="state-block"][data-kind="empty"]', { hasText: "You're all caught up." });
+  const empty = pop.getByText("You're all caught up.", { exact: true });
   const rows = pop.getByTestId('nf-row');
   await expect(empty.or(rows.first())).toBeVisible();
   const inbox = async () =>

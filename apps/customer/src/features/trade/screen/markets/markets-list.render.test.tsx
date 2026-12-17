@@ -1,17 +1,22 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import { TestSessionProvider } from '../../../session';
 import type { Entry } from './select';
-
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('./deps', async (original) => {
-  const real = await original<typeof import('./deps')>();
-  return { ...real, useSparklines: () => ({ status: 'empty' }), useVenueDays: () => ({ status: 'empty' }) };
-});
-
 import { MarketsList } from './MarketsList';
+
+const EMPTY = { status: 'empty' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => EMPTY })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const sessionApi = { rest: () => new Promise(() => undefined) };
+
+beforeEach(() => setDefaultPoller(testPoller));
+afterEach(() => setDefaultPoller(null));
 
 const entry = (base: string, orderable: boolean): Entry => ({
   market: {
@@ -29,18 +34,20 @@ const entry = (base: string, orderable: boolean): Entry => ({
 
 const list = (entries: Entry[]) =>
   renderToStaticMarkup(
-    <MarketsList
-      entries={entries}
-      mode="simple"
-      density="comfortable"
-      sort={null}
-      onSortChange={() => {}}
-      favorite={() => ({ signInHref: '/login' })}
-      signedIn={false}
-      loading={false}
-      empty="No markets"
-      label="Markets"
-    />,
+    <TestSessionProvider value={{ userId: null, api: sessionApi }}>
+      <MarketsList
+        entries={entries}
+        mode="simple"
+        density="comfortable"
+        sort={null}
+        onSortChange={() => {}}
+        favorite={() => ({ signInHref: '/login' })}
+        signedIn={false}
+        loading={false}
+        empty="No markets"
+        label="Markets"
+      />
+    </TestSessionProvider>,
   );
 
 describe('the paused note on the markets list', () => {
@@ -55,13 +62,13 @@ describe('J-cex-spot-14 #1', () => {
   it('a market past its delisting date names it, with the date, and its button says it is being delisted', () => {
     const delisted: Entry = {
       ...entry('BTC', false),
-      market: { ...entry('BTC', false).market, listing: 'delisted', delistsAt: '2026-12-05T10:00:00.000Z' },
+      market: { ...entry('BTC', false).market, listing: 'delisted', delistsAt: '2025-12-05T10:00:00.000Z' },
     };
     const html = list([entry('PURR', true), delisted]);
     const row = html.slice(html.indexOf('data-symbol="BTC-USDC"'));
     expect(row).toContain('data-listing="delisted"');
     expect(row).toContain('Delisting');
-    expect(row).toContain('No new orders since 5 Dec 2026; open orders can still be cancelled');
+    expect(row).toContain('No new orders since 5 Dec 2025; open orders can still be cancelled');
     expect(row).toContain('title="This market is being delisted"');
     expect(html).not.toContain('Orders are paused on this market');
   });

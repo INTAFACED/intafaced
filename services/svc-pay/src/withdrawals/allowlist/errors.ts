@@ -1,27 +1,7 @@
-import { TRPCError } from '@intafaced/contracts/trpc';
+import type { TRPCError } from '@intafaced/contracts/trpc';
+import { mapPayDomainError, PayDetailedDomainError } from '../../namespaces/trpc-domain-error.js';
 
-export type AllowlistErrorCode =
-  | 'pay.destination_not_allowlisted'
-  | 'allowlist.quorum_unset'
-  | 'allowlist.conflict'
-  | 'allowlist.not_found'
-  | 'allowlist.not_waiting'
-  | 'allowlist.hash_mismatch'
-  | 'allowlist.requester_cannot_approve'
-  | 'allowlist.approver_not_eligible'
-  | 'allowlist.eligibility_unavailable'
-  | 'allowlist.eligibility_unwired'
-  | 'allowlist.address_invalid'
-  | 'allowlist.address_listed'
-  | 'allowlist.label_taken'
-  | 'allowlist.entry_not_found'
-  | 'allowlist.entry_not_removable'
-  | 'allowlist.mode_already_off'
-  | 'allowlist.mode_already_on'
-  | 'allowlist.policy_unchanged'
-  | 'allowlist.list_limit_unset';
-
-const KIND: Record<AllowlistErrorCode, TRPCError['code']> = {
+const KIND = {
   'pay.destination_not_allowlisted': 'FORBIDDEN',
   'allowlist.quorum_unset': 'PRECONDITION_FAILED',
   'allowlist.conflict': 'CONFLICT',
@@ -41,23 +21,8 @@ const KIND: Record<AllowlistErrorCode, TRPCError['code']> = {
   'allowlist.mode_already_on': 'CONFLICT',
   'allowlist.policy_unchanged': 'CONFLICT',
   'allowlist.list_limit_unset': 'BAD_REQUEST',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-export class AllowlistError extends Error {
-  constructor(
-    readonly code: AllowlistErrorCode,
-    message: string,
-    readonly detail: Record<string, unknown> = {},
-  ) {
-    super(message);
-    this.name = 'AllowlistError';
-  }
-}
-
-export function allowlistToTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof AllowlistError) {
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}`, cause: error });
-  }
-  return error;
-}
+export type AllowlistErrorCode = keyof typeof KIND;
+export class AllowlistError extends PayDetailedDomainError<AllowlistErrorCode> {}
+export const allowlistToTrpcError = mapPayDomainError(AllowlistError, KIND);

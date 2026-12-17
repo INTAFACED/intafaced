@@ -276,7 +276,28 @@ function cloidsIn(value: unknown, into: Set<string>, key: string | null = null):
   else if (isRecord(value)) Object.entries(value).forEach(([k, v]) => cloidsIn(v, into, k));
 }
 
-export function replayRecording(recording: HlRecording, opts: { trader?: string } = {}): ReplayFetch {
+interface SignedAt {
+  readonly recorded: number;
+  readonly now: number;
+}
+
+const STAMP_KEYS = new Set(['time', 'timestamp', 'statusTimestamp']);
+
+const nonceOf = (request: unknown): number | null => (isRecord(request) && typeof request.nonce === 'number' ? request.nonce : null);
+
+// External: Hyperliquid stamps a fill or an order after the millisecond nonce of the write that made it.
+function onThisRunsClock(value: unknown, writes: readonly SignedAt[], key: string | null = null): unknown {
+  if (typeof value === 'number') {
+    if (key === null || !STAMP_KEYS.has(key)) return value;
+    const after = writes.findLast((w) => w.recorded <= value);
+    return after ? after.now + (value - after.recorded) : value;
+  }
+  if (Array.isArray(value)) return value.map((v) => onThisRunsClock(v, writes));
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, onThisRunsClock(v, writes, k)]));
+  return value;
+}
+
+export function replayRecording(recording: HlRecording, opts: { trader?: string; now?: () => number } = {}): ReplayFetch {
   if (String(recording.label) !== 'TEST') throw new Error('hl-recorded: a recording must be labelled TEST');
   const trader = opts.trader?.toLowerCase() ?? null;
   if (recording.trader === TRADER && (trader === null || !ADDRESS_RE.test(trader)))
@@ -311,6 +332,8 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   const toCurrent = new Map<string, string>();
   const toRecorded = new Map<string, string>();
   const expiryNow = new Map<number, number>();
+  const signedAt: SignedAt[] = [];
+  const clock = opts.now ?? Date.now;
   const misses: ReplayMiss[] = [];
   const earlier = new Set<string>();
   const sentCloids = new Set<string>();
@@ -369,6 +392,8 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
           misses.splice(misses.indexOf(miss), 1);
           askedBeforeSent.delete(miss);
         }
+        const [recordedNonce, sentNonce] = [nonceOf(next.call.request), nonceOf(request)];
+        if (recordedNonce !== null && sentNonce !== null) signedAt.push({ recorded: recordedNonce, now: sentNonce });
         const sentOrders = ordersOf(request);
         const oids = answeredOids(next.call.answer);
         ordersOf(next.call.request).forEach((was, i) => {
@@ -414,7 +439,14 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
       ),
       (n) => expiryNow.get(n) ?? n,
     );
-    return answer({ ...found, answer: show(swapped) });
+    const type = isRecord(request) ? request.type : undefined;
+    const timed =
+      type === 'clearinghouseState' && isRecord(swapped) && typeof swapped.time === 'number'
+        ? { ...swapped, time: clock() }
+        : user === TRADER
+          ? onThisRunsClock(swapped, signedAt)
+          : swapped;
+    return answer({ ...found, answer: show(timed) });
   };
   const replaying: ReplayFetch = Object.assign(replay, { misses });
   return replaying;
@@ -464,19 +496,59 @@ export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): Record
   return Object.assign(fetch, { streamed });
 }
 
+function dedupeRecordedCalls(calls: readonly HlRecordedCall[]): HlRecordedCall[] {
+  const seen = new Set<string>();
+  let epoch = 0;
+  const tagged = calls.map((call, index) => {
+    const key = requestKey(call.path, call.request, (c) => (seen.has(c) ? c : undefined));
+    if (call.path === '/exchange') {
+      const entry = { index, epoch, kind: 'write' as const, key, call };
+      cloidsIn(call.request, seen);
+      epoch += 1;
+      return entry;
+    }
+    const rtype = isRecord(call.request) ? call.request.type : undefined;
+    const kind = call.journey === true ? ('journey' as const) : rtype === 'l2Book' ? ('book' as const) : ('read' as const);
+    return { index, epoch, kind, key, call };
+  });
+  const lastRead = new Map<string, number>();
+  const lastBook = new Map<string, number>();
+  for (const t of tagged) {
+    if (t.kind === 'read') lastRead.set(`${t.epoch}\0${t.key}`, t.index);
+    else if (t.kind === 'book') lastBook.set(`${t.epoch}\0${t.key}\0${canonicalJson(t.call.answer)}`, t.index);
+  }
+  const prevSig = new Map<string, string>();
+  const out: HlRecordedCall[] = [];
+  for (const t of tagged) {
+    if (t.kind === 'write' || t.kind === 'journey') {
+      out.push(t.call);
+    } else if (t.kind === 'book') {
+      if (lastBook.get(`${t.epoch}\0${t.key}\0${canonicalJson(t.call.answer)}`) === t.index) out.push(t.call);
+    } else if (lastRead.get(`${t.epoch}\0${t.key}`) === t.index) {
+      const sig = canonicalJson([t.call.status, t.call.source, t.call.answer]);
+      if (prevSig.get(t.key) !== sig) {
+        prevSig.set(t.key, sig);
+        out.push(t.call);
+      }
+    }
+  }
+  return out;
+}
+
 export function traderRecording(calls: readonly HlRecordedCall[], trader: string, note: string): HlRecording {
   if (!ADDRESS_RE.test(trader)) throw new Error(`hl-recorded: the trader must be an address, got ${JSON.stringify(trader)}`);
   const unsigned = (request: unknown) =>
     isRecord(request) ? Object.fromEntries(Object.entries(request).filter(([k]) => k !== 'signature')) : request;
+  const cleaned = calls.map((c) => ({
+    ...c,
+    request: hideTrader(unsigned(c.request), trader),
+    answer: hideTrader(withoutTokenIds(c.request, c.answer), trader),
+  }));
   return {
     label: 'TEST',
     note,
     trader: TRADER,
-    calls: calls.map((c) => ({
-      ...c,
-      request: hideTrader(unsigned(c.request), trader),
-      answer: hideTrader(withoutTokenIds(c.request, c.answer), trader),
-    })),
+    calls: dedupeRecordedCalls(cleaned),
   };
 }
 

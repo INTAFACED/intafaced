@@ -3,6 +3,8 @@ import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { countCall } from './api-count.mjs';
+import { parseSync } from 'oxc-parser';
+import { caseSources } from './test-diff-guard.mjs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -74,37 +76,6 @@ export function casesInAnnotations(ann) {
   return out;
 }
 
-export function casesAdded(patch) {
-  const out = new Map();
-  let file = null;
-  for (const l of String(patch).split('\n')) {
-    const d = /^diff --git a\/(\S+) b\/(\S+)/.exec(l);
-    if (d) {
-      file = TEST_FILE.test(d[2]) ? d[2] : null;
-      continue;
-    }
-    if (!file) continue;
-    if (l.startsWith('new file mode')) {
-      out.set(file, null);
-      file = null;
-      continue;
-    }
-    const m = /^\+\s*(?:it|test)(?:\.\w+)*(?:\([^)]*\))?\s*\(\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(l);
-    if (!m) {
-      if (/^\+\s*(?:it|test)(?:\.\w+)*(?:\([^)]*\))?\s*\(/.test(l)) out.set(file, null);
-      continue;
-    }
-    if (out.has(file) && out.get(file) === null) continue;
-    if (m[1] === '`' && m[2].includes('${')) {
-      out.set(file, null);
-      continue;
-    }
-    if (!out.has(file)) out.set(file, new Set());
-    out.get(file).add(m[2].replace(/\\(.)/g, '$1'));
-  }
-  return out;
-}
-
 export function casesOf(found) {
   const by = new Map();
   for (const { file, cases } of found) {
@@ -126,8 +97,20 @@ export function newest(catches) {
   return Object.fromEntries(
     Object.entries(out)
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([f, c]) => [f, `${c.at} ${c.kind} #${c.pr}${c.run ? ` run ${c.run}` : ''}${c.issue ? ` bug #${c.issue}` : ''}`]),
+      .map(([f, c]) => [
+        f,
+        `${c.at} ${c.kind} ${c.pr ? `#${c.pr}` : c.sha.slice(0, 10)}${c.run ? ` run ${c.run}` : ''}${c.issue ? ` bug #${c.issue}` : ''}`,
+      ]),
   );
+}
+
+export function renamedNow(renames) {
+  const later = new Map(renames);
+  return (f) => {
+    let n = f;
+    for (let i = 0; later.has(n) && i < 100; i++) n = later.get(n);
+    return n;
+  };
 }
 
 export function forward(list, renames) {
@@ -287,32 +270,69 @@ async function nodesOf(query, ids, size, opt, tag) {
   return out;
 }
 
-export function mergeCommits(git) {
-  const out = new Map();
-  for (const l of git(['log', '--first-parent', '--format=%H %s', 'origin/main']).split('\n')) {
-    const m = /^(\w+) .*\(#(\d+)\)$/.exec(l);
-    if (m && !out.has(Number(m[2]))) out.set(Number(m[2]), m[1]);
+const PURGE = /delete \d+ tests|test files? that caught no bug|90-day rule|Theo's rule|test purge/i;
+const FIX = /^(fix|revert)\b|\bregress|\bbug\b/i;
+const TAG_FIX = /^[A-Z][A-Z0-9-]{2,}:/;
+export const isFixSubject = (s) => !PURGE.test(s) && (FIX.test(s) || TAG_FIX.test(s));
+
+export function testPatches(log) {
+  const out = [];
+  let commit = null;
+  let cur = null;
+  for (const l of String(log).split('\n')) {
+    let m;
+    if ((m = /^\0(\w{40}) (\S+) (.*)$/.exec(l))) {
+      commit = { sha: m[1], at: m[2], subject: m[3], pr: Number(/\(#(\d+)\)$/.exec(m[3])?.[1]) || null };
+      cur = null;
+      continue;
+    }
+    if (!commit) continue;
+    if (l.startsWith('diff --git ')) {
+      cur = null;
+      continue;
+    }
+    if ((m = /^--- (?:a\/(.+)|\/dev\/null)$/.exec(l))) {
+      cur = { ...commit, created: !m[1], file: null, ranges: [] };
+      continue;
+    }
+    if (cur && (m = /^\+\+\+ (?:b\/(.+)|\/dev\/null)$/.exec(l))) {
+      if (m[1] && TEST_FILE.test(m[1])) {
+        cur.file = m[1];
+        out.push(cur);
+      } else cur = null;
+      continue;
+    }
+    if (cur?.file && (m = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(l))) {
+      const a = Number(m[1]);
+      const n = m[2] === undefined ? 1 : Number(m[2]);
+      cur.ranges.push(n ? [a, a + n - 1] : [a, a + 1]);
+    }
   }
   return out;
 }
 
-export function testsAdded(patch) {
-  const out = new Set();
-  let file = null;
-  let added = false;
-  for (const l of String(patch).split('\n')) {
-    const d = /^diff --git a\/(\S+) b\/(\S+)/.exec(l);
-    if (d) {
-      file = TEST_FILE.test(d[2]) ? d[2] : null;
-      added = false;
-      continue;
+export function casesFixed(file, src, ranges) {
+  const cases = caseSources(file, src);
+  if (!cases) return null;
+  const lineOf = (offset) => src.slice(0, offset).split('\n').length;
+  const setup = parseSync(file, src, { sourceType: 'module' })
+    .program.body.filter((s) => s.type === 'ImportDeclaration' || /^vi\.(?:mock|hoisted)\b/.test(src.slice(s.start, s.start + 11)))
+    .map((s) => [lineOf(s.start), lineOf(s.end - 1)]);
+  const lines = src.split('\n');
+  const spans = cases.map((c) => ({ c, from: lineOf(c.start), to: lineOf(c.end - 1) }));
+  const names = new Set();
+  let outside = false;
+  for (const [a, b] of ranges) {
+    const hit = spans.filter((s) => s.from <= b && s.to >= a);
+    for (let l = a; l <= Math.min(b, lines.length); l++)
+      if (!hit.some((s) => s.from <= l && l <= s.to) && !setup.some(([x, y]) => x <= l && l <= y) && /\S/.test(lines[l - 1]))
+        outside = true;
+    for (const s of hit) {
+      if (s.c.title === null) return null;
+      names.add([...s.c.path, s.c.title].join(' > '));
     }
-    if (!file) continue;
-    if (l === 'new file mode 100644' || l.startsWith('new file mode')) added = true;
-    if (added && l.startsWith('+') && !l.startsWith('+++')) out.add(file);
-    if (/^\+\s*(?:it|test)(?:\.\w+)*(?:\([^)]*\))?\s*\(\s*['"`]/.test(l)) out.add(file);
   }
-  return [...out];
+  return outside && !names.size ? null : names;
 }
 
 const gitIn = (dir) => (args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 });
@@ -387,39 +407,63 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
     }
   });
 
-  const fixes = merged.filter((p) => p.bugs.length);
-  const commits = mergeCommits(git);
-  let unread = 0;
-  for (const p of fixes) {
-    const sha = commits.get(p.number);
-    if (!sha) {
-      unread++;
-      continue;
-    }
-    const patch = git(['show', '--format=', '--no-renames', '-U0', sha]);
-    const added = casesAdded(patch);
-    for (const file of testsAdded(patch)) {
-      catches.push({ file, at: p.mergedAt, kind: 'regression', pr: p.number, issue: p.bugs[0] });
-      found.push({ file, cases: added.has(file) ? added.get(file) : null });
-    }
-  }
-  log(`merged fixes of bugs: ${fixes.length}; ${unread} with no squash commit on main to read`);
-
-  const have = new Set(git(['ls-files']).split('\n'));
-  const renames = renamesOf(
+  const fixes = new Map(merged.filter((p) => p.bugs.length).map((p) => [p.number, p]));
+  const read = new Set();
+  let fixed = 0;
+  for (const p of testPatches(
     git([
-      '-c',
-      'core.quotePath=false',
       'log',
-      '--reverse',
-      '-M',
-      '--diff-filter=R',
-      '--name-status',
-      '--format=',
+      '--first-parent',
+      '--no-renames',
+      '--diff-filter=AM',
+      '-U0',
+      '-p',
+      '--format=%x00%H %cI %s',
       `--since=${new Date(since).toISOString()}`,
       'HEAD',
+      '--',
+      '*.test.*',
+      '*.spec.*',
+      '*__tests__*',
     ]),
+  )) {
+    const bug = fixes.get(p.pr);
+    if (!bug && !isFixSubject(p.subject)) continue;
+    if (bug) read.add(p.pr);
+    else if (/\bput back\b|^test\(purge\)/i.test(p.subject)) continue;
+    const cases = casesFixed(p.file, git(['show', `${p.sha}:${p.file}`]), p.ranges);
+    if (cases && !cases.size) continue;
+    fixed++;
+    catches.push(
+      bug
+        ? { file: p.file, at: bug.mergedAt, kind: 'regression', pr: p.pr, issue: bug.bugs[0] }
+        : { file: p.file, at: p.at, kind: 'fix', pr: p.pr, sha: p.sha },
+    );
+    found.push({ file: p.file, cases });
+  }
+  const unread = [...fixes.keys()].filter((n) => !read.has(n)).length;
+  log(
+    `merged fixes of bugs: ${fixes.size}; ${unread} with no test change on main's first-parent history; fix commits read: ${fixed} test file edit(s)`,
   );
+
+  const have = new Set(git(['ls-files']).split('\n'));
+  const nameNow = renamedNow(
+    renamesOf(
+      git([
+        '-c',
+        'core.quotePath=false',
+        'log',
+        '--reverse',
+        '-M',
+        '--diff-filter=R',
+        '--name-status',
+        '--format=',
+        `--since=${new Date(since).toISOString()}`,
+        'HEAD',
+      ]),
+    ),
+  );
+  for (const c of [...catches, ...found]) c.file = nameNow(c.file);
   return {
     repo,
     workflow,
@@ -433,11 +477,11 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
       fixedHeads: candidates.length,
       flakes,
       logsRead: logJobs.length,
-      bugFixes: fixes.length,
+      bugFixes: fixes.size,
       bugFixesUnread: unread,
     },
-    catches: Object.fromEntries(Object.entries(forward(newest(catches), renames)).filter(([f]) => have.has(f))),
-    cases: Object.fromEntries(Object.entries(forward(casesOf(found), renames)).filter(([f]) => have.has(f))),
+    catches: Object.fromEntries(Object.entries(newest(catches)).filter(([f]) => have.has(f))),
+    cases: Object.fromEntries(Object.entries(casesOf(found)).filter(([f]) => have.has(f))),
   };
 }
 

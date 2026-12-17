@@ -6,6 +6,7 @@ import { OrderRequest } from '@nktkas/hyperliquid/api/exchange';
 import { createL1ActionHash } from '@nktkas/hyperliquid/signing';
 import { abs, formatAmount, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
+  withdrawalAssetOf,
   VenueRefusalError,
   encodeVenueWire,
   venueClientOrderId,
@@ -50,6 +51,7 @@ import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { HYPERLIQUID_NOT_OFFERED } from './refuses.js';
 import type { VenueWeightMinute } from './core.js';
+import { BOX_WEIGHT_BUDGET } from './budget.js';
 
 const a = parseAmount;
 const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
@@ -131,6 +133,7 @@ function fakeVenue(): Fake {
       }),
       activeAssetData: () => ({ leverage: { type: 'cross', value: 10 } }),
       clearinghouseState: () => ({ marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: [], time: NOW }),
+      userAbstraction: () => 'default',
       frontendOpenOrders: () => [],
     },
     fetch: async (url, init) => {
@@ -217,7 +220,8 @@ describe('testnet only', () => {
     }
     const v = new HyperliquidTestnetUserVenue({ appEnv: 'dev' });
     expect(v.venue.proofLevel).toBe('partner-sandbox');
-    expect(v.venue.displayName).toMatch(/^TEST /);
+    expect(v.venue.id).toBe(HL_TESTNET_VENUE_ID);
+    expect(v.venue.displayName).toBe('Hyperliquid testnet');
   });
 });
 
@@ -416,7 +420,7 @@ describe('prepare builds exactly what the wallet signs', () => {
     await refusedWith(venue.prepare(account, agentSigner, order()), 'signer_not_authorised');
     const withdraw: VenueIntent = {
       kind: 'withdraw',
-      asset: 'USDC',
+      asset: withdrawalAssetOf({}, 'USDC'),
       amount: a('10'),
       destination: OWNER,
       withdrawalKey: 'withdraw:test-user:1',
@@ -450,7 +454,7 @@ describe('prepare builds exactly what the wallet signs', () => {
     const venue = venueWith(fakeVenue());
     const withdraw = {
       kind: 'withdraw',
-      asset: PERP_COLLATERAL_ASSET,
+      asset: withdrawalAssetOf({}, PERP_COLLATERAL_ASSET),
       amount: a('12.5'),
       destination: OWNER,
       withdrawalKey: 'withdraw:test-user:2',
@@ -465,9 +469,47 @@ describe('prepare builds exactly what the wallet signs', () => {
       venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, withdraw),
       'not_offered',
     );
-    await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'PURR' }), 'not_offered');
-    await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'USDC' }), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: withdrawalAssetOf({}, 'PURR') }), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: withdrawalAssetOf({}, 'USDC') }), 'not_offered');
     await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, amount: a('1.0000001') }), 'venue_rejected');
+  });
+
+  // Catches: Pay yourself on a unified or portfolio-margin account refused at prepare, since balances reports only USDC
+  // there and withdraw took only USDC-PERP; both are plain asset strings, so types pass it.
+  it('withdraw3 (#15182): a unified or portfolio-margin account withdraws the USDC its balances report; standard still refuses it', async () => {
+    const fake = fakeVenue();
+    fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '50.1', hold: '10', entryNtl: '0' }] });
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '0', totalMarginUsed: '0' },
+      crossMaintenanceMarginUsed: '0',
+      withdrawable: '0',
+      assetPositions: [],
+    });
+    const withdraw = {
+      kind: 'withdraw',
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount: a('12.5'),
+      destination: OWNER,
+      withdrawalKey: 'withdraw:test-user:15182',
+    } as const;
+    for (const reported of ['unifiedAccount', 'portfolioMargin']) {
+      fake.info.userAbstraction = () => reported;
+      const venue = venueWith(fake);
+      const listed = (await venue.balances(account)).value.map((row) => row.asset);
+      expect(listed).toContain(withdraw.asset);
+      expect(listed).not.toContain(PERP_COLLATERAL_ASSET);
+      expect((await venue.accountSummary(account)).value.asset).toBe(withdraw.asset);
+      const signed = await venue.prepare(account, ownerSigner, withdraw).then(
+        (prepared) => (prepared.typedData as UserSignedTypedData).message,
+        (error: unknown) => (error instanceof VenueRefusalError ? error.refusal : error),
+      );
+      expect(signed).toEqual({ hyperliquidChain: 'Testnet', destination: OWNER, amount: '12.5', time: BigInt(NOW) });
+      await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: withdrawalAssetOf({}, 'PURR') }), 'not_offered');
+    }
+    for (const reported of ['default', 'dexAbstraction']) {
+      fake.info.userAbstraction = () => reported;
+      await refusedWith(venueWith(fake).prepare(account, ownerSigner, withdraw), 'not_offered');
+    }
   });
 
   // External: The customer's wallet is held on the app chain (Base Sepolia, 84532: apps/customer eip1193.ts APP_CHAIN_ID), and
@@ -478,7 +520,13 @@ describe('prepare builds exactly what the wallet signs', () => {
     const intents = [
       { kind: 'approve_agent', agentAddress: AGENT, agentName: 'TEST bot', validUntil: null },
       { kind: 'approve_builder_fee', builder: AGENT, maxFeeBps: a('1') },
-      { kind: 'withdraw', asset: PERP_COLLATERAL_ASSET, amount: a('12.5'), destination: OWNER, withdrawalKey: 'withdraw:test-user:9' },
+      {
+        kind: 'withdraw',
+        asset: withdrawalAssetOf({}, PERP_COLLATERAL_ASSET),
+        amount: a('12.5'),
+        destination: OWNER,
+        withdrawalKey: 'withdraw:test-user:9',
+      },
     ] as const;
     for (const [walletChainId, hex] of [
       [undefined, '0x14a34'],
@@ -647,7 +695,7 @@ describe('prepare builds exactly what the wallet signs', () => {
         kind: 'sub_account_transfer',
         subAccount: '0x00000000000000000000000000000000000000c3',
         direction: 'into_sub_account',
-        asset: 'USDC',
+        asset: subAccountTransferAssetOf({}, 'USDC'),
         amount: 1n,
         moveKey: 'move:owner:1',
       }),
@@ -1200,7 +1248,7 @@ describe('submit verifies before anything is sent', () => {
     await refusedWith(venue.submit(edited, await sign(ownerKey, prepared)), 'signature_mismatch');
     const withdraw = await venue.prepare(account, ownerSigner, {
       kind: 'withdraw',
-      asset: PERP_COLLATERAL_ASSET,
+      asset: withdrawalAssetOf({}, PERP_COLLATERAL_ASSET),
       amount: a('1'),
       destination: OWNER,
       withdrawalKey: 'withdraw:test-user:3',
@@ -1515,6 +1563,29 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       if (m.kind === 'spot') expect(m.marginBalance).toBeNull();
       else expect(b.value.filter((row) => row.asset === m.marginBalance).map((row) => row.free)).toEqual([a('800.25')]);
     }
+  });
+
+  // Catches: a unified or portfolio-margin account's perp read listed again as USDC-PERP beside its spot USDC, so Assets
+  // counts the same dollars twice; the types and schemas take both rows as valid and no other case sets a mode.
+  it('balances (#14919): a unified account holds one USDC balance, never its perp read beside it; standard keeps both', async () => {
+    const recorded = JSON.parse(readFileSync(new URL('./fixtures/liquidation-positions.json', import.meta.url), 'utf8')) as {
+      accounts: { userAbstraction: string; clearinghouseState: unknown; spotClearinghouseState: unknown }[];
+    };
+    const unified = recorded.accounts.find((held) => held.userAbstraction === 'unifiedAccount')!;
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => unified.clearinghouseState as never;
+    fake.info.spotClearinghouseState = () => unified.spotClearinghouseState as never;
+    for (const reported of ['unifiedAccount', 'portfolioMargin']) {
+      fake.info.userAbstraction = () => reported;
+      expect((await venueWith(fake).balances(account)).value).toEqual([
+        { asset: 'USDC', free: a('8158475.2284826'), locked: a('39852.779196'), total: a('8198328.0076786') },
+      ]);
+    }
+    fake.info.userAbstraction = () => 'default';
+    expect((await venueWith(fake).balances(account)).value.map((row) => [row.asset, row.total])).toEqual([
+      ['USDC', a('8198328.0076786')],
+      [PERP_COLLATERAL_ASSET, a('39846.626755')],
+    ]);
   });
 
   it("balances: an empty perp account is listed at zero, the venue's answer, so its margin never reads as unread (#13861)", async () => {
@@ -2106,35 +2177,40 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venueWith(fake).positions(account)).value[0]!.liquidationPrice).toEqual({ known: false });
   });
 
-  it('a withdrawal by its nonce, with the venue fee; a miss is null', async () => {
+  // Catches: a paid withdrawal read as not found, or another one taken for it; the venue's answer is untyped JSON, so only its recorded shape shows the nonce is the signed one times 1000.
+  it('a withdrawal the bridge paid, by the exact nonce it was signed with and its payout transaction; a miss is null', async () => {
     const fake = fakeVenue();
+    const payout = `0x${'0b'.repeat(32)}`;
     fake.info.userNonFundingLedgerUpdates = () => [
       { time: NOW + 5, hash: '0x01', delta: { type: 'deposit', usdc: '100' } },
-      { time: NOW + 9, hash: '0x02', delta: { type: 'withdraw', usdc: '12.5', nonce: NOW, fee: '1' } },
+      { time: NOW + 8, hash: `0x${'0a'.repeat(32)}`, delta: { type: 'withdraw', usdc: '12.5', nonce: NOW * 1000 + 1, fee: '1' } },
+      { time: NOW + 9, hash: payout, delta: { type: 'withdraw', usdc: '12.5', nonce: NOW * 1000, fee: '1' } },
     ];
     const venue = venueWith(fake);
     const w = (await venue.withdrawal(account, String(NOW))).value;
     expect(w).toEqual({
       nonce: String(NOW),
       asset: PERP_COLLATERAL_ASSET,
-      amount: a('12.5'),
+      amount: a('13.5'),
       destination: null,
-      status: 'pending',
-      fee: { known: true, value: a('1') },
-      networkFee: { known: false },
+      status: 'done',
+      fee: { known: false },
+      networkFee: { known: true, value: a('1') },
+      txHash: payout,
+      requestedAt: new Date(NOW),
     });
     expect((await venue.withdrawal(account, String(NOW + 1))).value).toBeNull();
   });
 
-  it('J-cex-spot-10 #2: withdrawal terms the venue does not publish read not known, never 0; another asset is refused', async () => {
+  it('J-cex-spot-10 #2: withdrawal terms carry the $1 the venue docs say is taken from what arrives and the 5 minutes, the fee on top not known, never 0; another asset is refused', async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
     for (const asset of ['USDC', PERP_COLLATERAL_ASSET]) {
       expect((await venue.withdrawalTerms(asset)).value).toEqual({
         asset,
         fee: { known: false },
-        networkFee: { known: false },
-        arrivalSeconds: null,
+        networkFee: { known: true, value: a('1') },
+        arrivalSeconds: 300,
       });
     }
     await expect(venue.withdrawalTerms('BTC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
@@ -2621,18 +2697,22 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
     const venue = venueWith(fake);
     const prepared = await venue.prepare(account, ownerSigner, {
       kind: 'withdraw',
-      asset: PERP_COLLATERAL_ASSET,
+      asset: withdrawalAssetOf({}, PERP_COLLATERAL_ASSET),
       amount: a('12.5'),
       destination: OWNER,
       withdrawalKey: 'withdraw:test-user:9',
     });
     await venue.submit(prepared, await sign(ownerKey, prepared));
     fake.info.userNonFundingLedgerUpdates = () => [
-      { time: NOW + 9, hash: '0x02', delta: { type: 'withdraw', usdc: '12.5', nonce: Number(prepared.nonce), fee: '1' } },
+      {
+        time: NOW + 9,
+        hash: `0x${'0b'.repeat(32)}`,
+        delta: { type: 'withdraw', usdc: '12.5', nonce: Number(prepared.nonce) * 1000, fee: '1' },
+      },
     ];
     const w = (await venue.withdrawal(account, prepared.nonce)).value!;
     expect([w.asset, w.destination]).toEqual([PERP_COLLATERAL_ASSET, OWNER]);
-    expect(w.networkFee).toEqual({ known: false });
+    expect([w.amount, w.networkFee]).toEqual([a('13.5'), { known: true, value: a('1') }]);
   });
 });
 
@@ -2964,6 +3044,48 @@ describe("public market data: best prices, prints and candles, no account (the d
     await refusedWith(venueWith(fake).trades('DOGE-PERP', 10), 'unknown_market');
   });
 
+  // Catches: a journal's 720 one-minute bars from a trip days back asking the venue for every bar since then, each read
+  // spending ~67 of the box's minute while the answer keeps the same newest 720; types and the result's own test miss it.
+  it('candles from a time older than the limit ask only the newest limit bars', async () => {
+    const fake = fakeVenue();
+    let asked: Record<string, unknown> = {};
+    fake.info.candleSnapshot = (b) => ((asked = b), []);
+    await venueWith(fake).candles('ETH-PERP', '1m', { limit: 720, since: new Date(NOW - 2 * 86_400_000) });
+    const end = NOW + 60_000;
+    expect(asked).toEqual({
+      type: 'candleSnapshot',
+      req: { coin: 'ETH', interval: '1m', startTime: end - 720 * 60_000, endTime: end - 1 },
+    });
+  });
+
+  // Catches: a candle read admitted at its base weight though its window answers thousands of bars, so the budget lets
+  // through more than the venue's minute and every desk read after it times out; the budget's tests use flat weights.
+  it('the box admits a candle read at the weight its window can answer', async () => {
+    const fake = fakeVenue();
+    let sent = 0;
+    fake.info.candleSnapshot = () => ((sent += 1), []);
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      timeoutMs: 50,
+      readBackGapMs: 0,
+      budget: BOX_WEIGHT_BUDGET,
+      lane: () => 'background',
+    });
+    const reads = [];
+    for (let i = 0; i < 10; i += 1)
+      reads.push(
+        await venue.candles('ETH-PERP', '1m', 3_000).then(
+          () => 'sent',
+          () => 'refused',
+        ),
+      );
+    expect(sent).toBeGreaterThan(0);
+    expect(sent * 70).toBeLessThanOrEqual(BOX_WEIGHT_BUDGET.background);
+    expect(reads.filter((r) => r === 'refused')).toHaveLength(10 - sent);
+  });
+
   it('a failed read is venue_down: nothing changed', async () => {
     const fake = fakeVenue();
     await refusedWith(venueWith(fake).trades('BTC-PERP', 10), 'venue_down');
@@ -3007,6 +3129,27 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     });
     return { fake, venue };
   }
+
+  // Catches: one HIP-3 dex's failed read throwing away every perpetual's price, so BTC-PERP shows no price; each read alone passes its own test.
+  it("perpetual prices: a named DEX whose read fails is left out, and the main DEX's prices still come (intafaced#15401)", async () => {
+    const { fake, venue } = hip3Venue();
+    await venue.markets(null);
+    const listed = fake.info.metaAndAssetCtxs!;
+    fake.info.metaAndAssetCtxs = (b) => {
+      if (b.dex === 'xyz') throw new Error('xyz down');
+      return listed(b);
+    };
+    const read = await venue.perpetualPrices();
+    expect(read.value.map((p) => [p.symbol, formatAmount(p.markPrice)])).toEqual([
+      ['BTC-PERP', '60000'],
+      ['ETH-PERP', '2010'],
+      ['ISO-PERP', '1'],
+    ]);
+    fake.info.metaAndAssetCtxs = () => {
+      throw new Error('all down');
+    };
+    await expect(venue.perpetualPrices()).rejects.toBeDefined();
+  });
 
   it('lists each live market of a named DEX under its dex prefix, and no delisted or untraded one', async () => {
     const { venue } = hip3Venue();
@@ -3235,6 +3378,28 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     expect(symbols.some((s) => s.includes(':'))).toBe(false);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/^venue listing: the perp DEXs xyz are left out: /);
+  });
+
+  // Catches: a rate-limited DEX read dropping markets the venue still lists, so a person's open position there loses its market for five minutes; types pass.
+  it('a DEX read that fails after one that answered keeps the markets last read', async () => {
+    const { fake } = hip3Venue();
+    const warnings: string[] = [];
+    let now = NOW;
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(now),
+      timeoutMs: 50,
+      perpDexs: ['xyz'],
+      warn: (message) => warnings.push(message),
+    });
+    const listed = async () => (await venue.markets(null)).value.map((m) => m.symbol).filter((s) => s.startsWith('xyz:'));
+    const before = await listed();
+    expect(before).toContain('xyz:TSLA-PERP');
+    delete fake.info.perpDexs;
+    now += 6 * 60_000;
+    expect(await listed()).toEqual(before);
+    expect(warnings[0]).toMatch(/^venue listing: the perp DEXs xyz are kept as last read: /);
   });
 
   it('with no DEX named, nothing beyond the main listing is read', async () => {
@@ -3608,6 +3773,7 @@ describe("our builder address's account mode (J-ops-console-28)", () => {
     const { fake } = withBuilder('somethingNew');
     expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: false });
     const down = fakeVenue();
+    delete down.info.userAbstraction;
     await expect(venueWith(down).builderAccountMode(BUILDER)).rejects.toBeInstanceOf(VenueRefusalError);
     await expect(venueWith(fakeVenue()).builderAccountMode('not-an-address')).rejects.toMatchObject({
       refusal: { code: 'venue_rejected' },
@@ -4103,7 +4269,7 @@ describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and
     kind: 'sub_account_transfer',
     subAccount: SUB,
     direction: 'into_sub_account',
-    asset: PERP_COLLATERAL_ASSET,
+    asset: subAccountTransferAssetOf({}, PERP_COLLATERAL_ASSET),
     amount: a('250'),
     moveKey: 'own:move:test-user:1',
   } as const;
@@ -4167,7 +4333,10 @@ describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and
 
   it('refuses spot USDC, a move finer than a millionth, a malformed sub-account and a session key before anything is signed', async () => {
     const venue = venueWith(fakeVenue());
-    const spot = await refusedWith(venue.prepare(account, ownerSigner, { ...into, asset: 'USDC' }), 'not_offered');
+    const spot = await refusedWith(
+      venue.prepare(account, ownerSigner, { ...into, asset: subAccountTransferAssetOf({}, 'USDC') }),
+      'not_offered',
+    );
     expect(spot.refusal.detail).toBe("only USDC-PERP (the perpetual account's USDC) moves between the main account and a sub-account here");
     expect(subAccountTransferAssetOf(venue.venue, 'USDC')).toBe(into.asset);
     await refusedWith(venue.prepare(account, ownerSigner, { ...into, amount: a('1.0000001') }), 'venue_rejected');

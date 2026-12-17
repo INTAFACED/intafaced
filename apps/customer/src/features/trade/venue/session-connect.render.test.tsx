@@ -17,16 +17,7 @@ const world = vi.hoisted(() => ({
   started: [] as unknown[],
 }));
 const sign = vi.fn();
-
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../../protocol', async (original) => ({
-  ...(await original<typeof import('../../protocol')>()),
-  useWallet: () => ({ status: 'connected', address: OWNER, guard: null, sign }),
-}));
+const wallet = { status: 'connected' as const, address: OWNER, guard: null, sign };
 
 const ok = (data: unknown) => Promise.resolve({ ok: true, data });
 const no = (code: string, message: string) => Promise.resolve({ ok: false, reason: 'error', code, message });
@@ -94,12 +85,12 @@ const api = {
     return ok({ connections: [] });
   },
 };
-vi.mock('../../session/session', () => ({ useSession: () => ({ userId: 'u-12802', api }) }));
-
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { useVenueActions } from './VenueKit';
 import { ProtectDialog } from '../screen/futures/VenueProtect';
+import { TestSessionProvider } from '../../session';
+import { TestWalletProvider } from '../../protocol';
 
 const STATUS = {
   enabled: true,
@@ -130,9 +121,13 @@ beforeEach(async () => {
   root = createRoot(host);
   await act(async () =>
     root.render(
-      <DeskSessionProvider owner={OWNER} status={STATUS}>
-        <DeskSessionLine />
-      </DeskSessionProvider>,
+      <TestSessionProvider value={{ userId: 'u-12802', api }}>
+        <TestWalletProvider value={wallet}>
+          <DeskSessionProvider owner={OWNER} status={STATUS}>
+            <DeskSessionLine />
+          </DeskSessionProvider>
+        </TestWalletProvider>
+      </TestSessionProvider>,
     ),
   );
 });
@@ -207,7 +202,15 @@ describe('a wallet whose connection to the account ran out during a trading sess
     return null;
   }
   const place = async () => {
-    await act(async () => root.render(<Desk />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ userId: 'u-12802', api }}>
+          <TestWalletProvider value={wallet}>
+            <Desk />
+          </TestWalletProvider>
+        </TestSessionProvider>,
+      ),
+    );
     world.calls = [];
     return act(() => actions.run(order));
   };
@@ -254,7 +257,15 @@ describe('a take profit from a wallet whose connection to the account ran out', 
   beforeEach(async () => {
     const none = () => undefined;
     const props = { market, position, side: 'long', owner: OWNER, venueName: 'TEST venue', run: vi.fn(), onClose: none } as const;
-    await act(async () => root.render(<ProtectDialog {...props} />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ userId: 'u-12802', api }}>
+          <TestWalletProvider value={wallet}>
+            <ProtectDialog {...props} />
+          </TestWalletProvider>
+        </TestSessionProvider>,
+      ),
+    );
     const price = host.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(price, '3000');

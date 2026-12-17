@@ -6,36 +6,13 @@ import type { ApiClient, ApiResult } from '../../../../shared/api';
 import { venueApi, type VenueMarket, type VenuePosition } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { ProtectDialog } from './VenueProtect';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 
-const { rest } = vi.hoisted(() => ({ rest: vi.fn() }));
-
-vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useConnectWallet: () => async () => ({ ok: true }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => ({
-    data: key.startsWith('protection-agent:')
-      ? { owner: OWNER, agentAddress: '0x2222222222222222222222222222222222222222', approved: true, validUntil: null }
-      : { protections: [] },
-    failure: null,
-    reload: vi.fn(),
-  }),
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    useVenueApi: () => venueApi({ rest: rest as ApiClient['rest'] } as ApiClient),
-    useExitSignerChoice: () => () => ({ signer: { role: 'owner', address: OWNER } }),
-    useDeskSigning: () => null,
-  };
-});
+const rest = vi.fn();
 
 const MARKET: VenueMarket = {
   symbol: 'ETH-PERP',
@@ -151,15 +128,26 @@ function renderStop() {
   const mounted = root;
   act(() =>
     mounted.render(
-      <ProtectDialog
-        market={MARKET}
-        position={position}
-        side="long"
-        owner={OWNER}
-        venueName="TEST Venue"
-        run={vi.fn()}
-        onClose={() => undefined}
-      />,
+      <TestVenueProvider
+        api={venueApi({ rest: rest as ApiClient['rest'] } as ApiClient)}
+        read={(_fn: unknown, key: string) => ({
+          data: key.startsWith('protection-agent:')
+            ? { owner: OWNER, agentAddress: '0x2222222222222222222222222222222222222222', approved: true, validUntil: null }
+            : { protections: [] },
+          failure: null,
+          reload: vi.fn(),
+        })}
+      >
+        <ProtectDialog
+          market={MARKET}
+          position={position}
+          side="long"
+          owner={OWNER}
+          venueName="TEST Venue"
+          run={vi.fn()}
+          onClose={() => undefined}
+        />
+      </TestVenueProvider>,
     ),
   );
   act(() => button('Stop market').click());

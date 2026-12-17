@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -14,6 +14,15 @@ import { BankStatementReconciliation } from './socket.js';
 import type { B2bCreditInput, B2bCreditResult } from './socket.js';
 import type { B2bRampAccess } from './access.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const id = () => randomUUID();
 const merchantId = id();
 const userId = id();
@@ -26,7 +35,7 @@ const base: Principal = {
   scopes: ['pay:read', 'pay:write'],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date(TEST_NOW_MS + 60_000),
 };
 
 const ctxOf = (principal: Principal | null): Context => ({
@@ -95,7 +104,7 @@ const off = { PAY_B2B_RAMP: 'off', APP_ENV: 'prod' };
 const on = { PAY_B2B_RAMP: 'on', APP_ENV: 'test' };
 
 describe('b2b ramp routes while the flag is off', () => {
-  const authority = createFounderAuthority({ ...identity, fetcher: vi.fn(async () => entitlement('enabled')) });
+  const authority = createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn(async () => entitlement('enabled')) });
   const access = accessFor('owner');
   const port = portSpy();
   const caller = createB2bRampRouter({ founderAuthority: authority, env: off, access, port }).createCaller(ctxOf(base));
@@ -124,7 +133,7 @@ describe('b2b ramp routes while the flag is off', () => {
 
   it('refuses founder status for a live founder, with no merchant payload', async () => {
     const founder = createB2bRampRouter({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher: vi.fn(async () => entitlement('enabled')) }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn(async () => entitlement('enabled')) }),
       env: off,
       access,
       port,
@@ -153,7 +162,7 @@ describe('b2b ramp routes while the flag is on', () => {
     const secret = 'do-not-echo-this-attestation';
     const fetcher = vi.fn<typeof fetch>(async () => entitlement('enabled'));
     const ramp = createB2bRampRouter({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }),
       env: { PAY_B2B_RAMP: 'on', APP_ENV: 'prod', PAY_B2B_RAMP_LICENCE_ATTESTATION: secret },
     });
     const founder = ramp.createCaller(ctxOf(base));
@@ -172,7 +181,7 @@ describe('b2b ramp routes while the flag is on', () => {
   it('a non-founder is refused, and an API key is refused before identity is asked', async () => {
     const denied = vi.fn<typeof fetch>(async () => new Response('{}', { status: 403 }));
     const ramp = createB2bRampRouter({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher: denied }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher: denied }),
       env: on,
     });
     const error = await call(() => ramp.createCaller(ctxOf(base)).b2bRamp.founderStatus());
@@ -181,7 +190,7 @@ describe('b2b ramp routes while the flag is on', () => {
 
     const keyed = vi.fn<typeof fetch>(async () => entitlement('enabled'));
     const keys = createB2bRampRouter({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher: keyed }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher: keyed }),
       env: on,
     });
     const keyError = await call(() => keys.createCaller(ctxOf({ ...base, kid: id() })).b2bRamp.founderStatus());
@@ -191,7 +200,7 @@ describe('b2b ramp routes while the flag is on', () => {
 
   it('status is tenant-scoped: a stranger and a missing merchant are the same not-found', async () => {
     const ramp = createB2bRampRouter({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher: vi.fn() }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn() }),
       env: on,
       access: {
         async roleFor() {
@@ -212,7 +221,7 @@ describe('b2b ramp routes while the flag is on', () => {
     };
     const port = portSpy();
     const ramp = createB2bRampRouter({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher: vi.fn() }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn() }),
       env: on,
       access,
       port,
@@ -258,7 +267,7 @@ describe('b2b ramp routes while the flag is on', () => {
       },
     };
     const ramp = createB2bRampRouter({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher: vi.fn() }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn() }),
       env: on,
       access: {
         async roleFor() {
@@ -278,7 +287,7 @@ describe('b2b ramp routes while the flag is on', () => {
 
   it('enabling in prod without an attestation refuses the request closed if the process is somehow up', async () => {
     const ramp = createB2bRampRouter({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher: vi.fn(async () => entitlement('enabled')) }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn(async () => entitlement('enabled')) }),
       env: { PAY_B2B_RAMP: 'on', APP_ENV: 'prod' },
       access: accessFor('owner'),
     });
@@ -290,7 +299,7 @@ describe('b2b ramp routes while the flag is on', () => {
 describe('b2b ramp route inventory', () => {
   it('exposes only status, credit, get and founder status — no intake, batch, or bank-line write', () => {
     const ramp = createB2bRampRouter({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher: vi.fn() }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn() }),
       env: off,
     });
     const paths = Object.keys((ramp as { _def: { procedures: Record<string, unknown> } })._def.procedures).sort();
@@ -298,7 +307,7 @@ describe('b2b ramp route inventory', () => {
   });
 
   it('is mounted on the pay namespaces, and founder status is guarded ahead of input', () => {
-    const r = createPayNamespaces({ founderAuthority: createFounderAuthority({ ...identity, fetcher: vi.fn() }) });
+    const r = createPayNamespaces({ founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn() }) });
     expect(findUnguardedFounderProcedures(r, ['b2bRamp.founderStatus'])).toEqual([]);
     const paths = Object.keys(r._def.procedures);
     expect(paths.filter((path) => path.startsWith('b2bRamp.')).sort()).toEqual([
@@ -316,7 +325,7 @@ describe('b2b ramp route inventory', () => {
       amount: '12345678901234567.89',
       asset: 'USD',
       reference: 'ref-1',
-      posted_at: new Date(),
+      posted_at: new Date(TEST_NOW_MS),
     };
     const { sql, calls } = scriptedSql<Sql>((call) => {
       if (call.text.includes('INSERT INTO pay.b2b_ramp_bank_lines')) return [{ id: line.id }];

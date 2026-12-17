@@ -33,8 +33,8 @@ export function claimFromRun(input: {
   if (!pnl) throw new QuantError(QUANT_CLAIM_PNL_UNSET, 'pnl is unset on the stored run — a client pnl is not accepted');
   try {
     parseAmount(pnl);
-  } catch {
-    throw new QuantError(QUANT_CLAIM_PNL_UNSET, 'stored pnl is not a decimal string');
+  } catch (cause) {
+    throw new QuantError(QUANT_CLAIM_PNL_UNSET, 'stored pnl is not a decimal string', { cause });
   }
   return { ok: true, runId: run.id, pnl, ...stamp };
 }

@@ -1,4 +1,3 @@
-// volt-room: /protocol/contracts/:address
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import type { ContractFunction, ContractSource, ProtocolContractInspect } from '@intafaced/contracts/protocol-contract-source';
 import { navigate } from '../../../app/location';
@@ -169,7 +168,7 @@ function WriteFunction({ address, fn, api, t }: { address: string; fn: ContractF
         result.status === 'rejected' ? t('writeRejected') : t('writeFailed', { message: result.status === 'failed' ? result.message : '' }),
       );
     setOutcome(t('writeSent', { hash: result.hash }));
-    const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hash, 120_000);
+    const mined = await waitMined(wallet.receipt, result.hash, 120_000);
     settle();
     setOutcome(
       mined.status === 'success'

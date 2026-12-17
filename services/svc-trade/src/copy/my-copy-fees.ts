@@ -27,7 +27,7 @@ export interface MyCopyFeesDeps {
   readonly now: () => Date;
 }
 
-export function feeShareState(fill: VenueCopyFill, share: StoredCopyShare | undefined): FeeShareState {
+function feeShareState(fill: VenueCopyFill, share: StoredCopyShare | undefined): FeeShareState {
   if (fill.fill.builderFee <= 0n) return { state: 'none' };
   if (!share) return { state: 'recording' };
   if (share.skippedReason !== null) return { state: 'not_owed', reason: share.skippedReason };

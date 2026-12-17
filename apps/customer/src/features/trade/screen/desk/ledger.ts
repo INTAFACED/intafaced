@@ -1,5 +1,6 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { LedgerEntry } from '../../trade-api';
+import { isCalendarDay } from '../../../../shared/time';
 
 export type LedgerKindKey =
   | 'Ledger kind fill'
@@ -43,10 +44,8 @@ export function sameAmount(a: string, b: string): boolean {
   return parseAmount(a) === parseAmount(b);
 }
 
-export function dayStart(day: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  const at = new Date(`${day}T00:00:00.000Z`);
-  return Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== day ? null : at;
+function dayStart(day: string): Date | null {
+  return isCalendarDay(day) ? new Date(`${day}T00:00:00.000Z`) : null;
 }
 
 export type StatementRange = { from: string; to: string; requestKey: string; endsToday: boolean };

@@ -1,4 +1,3 @@
-// volt-room: /blueprint/crew
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { t as copyText } from '../copy';
 import { moreRoomRoutesCopy } from '../more-room-routes-copy';
@@ -11,7 +10,7 @@ export function BlueprintCrewRoom({ path }: { path: string }) {
       title={routes.t('crew')}
       description={copyText('moreroutes.a.profile.you.can.keep.private.share')}
       state={{ kind: 'ready' }}
-      list={<BlueprintBody path={path} focusCrew />}
+      list={<BlueprintBody path={path} />}
     />
   );
 }

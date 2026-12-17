@@ -17,5 +17,6 @@ export const helpArticle = z
     body: z.string().min(1).optional(),
     language: z.string().min(2).optional(),
     sectionId: z.string().min(1).optional(),
+    updatedAt: z.string().datetime().optional(),
   })
   .refine((article) => article.published !== false);

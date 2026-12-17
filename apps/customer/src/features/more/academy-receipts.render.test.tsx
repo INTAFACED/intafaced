@@ -3,24 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
 const { account, certId, grantKey } = vi.hoisted(() => {
   const account = '11111111-1111-4111-8111-111111111111';
   return { account, certId: 'TEST-foundations', grantKey: `cert:${account}:TEST-foundations` };
 });
 
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  return {
-    ...real,
-    useSession: () => ({ ...real.useSession(), userId: account }),
-    useApi: () => ({ call: () => new Promise(() => undefined), canWrite: () => true }),
-  };
-});
 vi.mock('./academy-reader/academy-action-kit', async (original) => {
   const real = await original<typeof import('./academy-reader/academy-action-kit')>();
   const grant = {
@@ -47,14 +34,15 @@ vi.mock('./academy-reader/academy-action-kit', async (original) => {
   };
 });
 
-import { SessionProvider } from '../session';
+import { TestSessionProvider } from '../session';
 import { AcademyCertificatesRoom } from './academy-catalogue/AcademyCertificatesRoom';
 import { LessonArticle } from './academy-reader/LessonReader';
 import type { LearningState } from './academy-learning-state';
 import type { AcademyLocalizedItem } from '@intafaced/contracts/academy-learner-procedures';
 
 const partial = <T,>(fields: Partial<T>): T => fields as T;
-const html = (node: ReactNode) => renderToStaticMarkup(<SessionProvider>{node}</SessionProvider>);
+const api = { call: () => new Promise(() => undefined), canWrite: () => true };
+const html = (node: ReactNode) => renderToStaticMarkup(<TestSessionProvider value={{ userId: account, api }}>{node}</TestSessionProvider>);
 const loading = { resource: { status: 'loading' as const }, reload: () => undefined };
 
 describe('academy receipts', () => {

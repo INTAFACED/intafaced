@@ -1,4 +1,3 @@
-// volt-room: /dex/venue
 import { useState, type FormEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';

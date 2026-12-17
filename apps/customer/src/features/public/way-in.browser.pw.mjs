@@ -27,6 +27,13 @@ async function setup(page) {
   return { calls, errors, called: (name) => calls.filter((call) => call.path.endsWith(`/trpc/${name}`)) };
 }
 
+async function openSignedOutRegistration(page) {
+  await page.route('**/api/identity/trpc/auth.refresh', (route) =>
+    route.fulfill({ status: 401, json: { error: { message: 'Session not found', data: { intafacedCode: 'auth.session_invalid' } } } }),
+  );
+  await page.goto('/register');
+}
+
 async function fillAboutYou(sheet) {
   await sheet.getByLabel('Legal name', { exact: true }).fill('TEST Person');
   await sheet.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
@@ -95,9 +102,27 @@ for (const [size, viewport] of [
       expect(errors).toEqual([]);
     });
 
+    // Catches: a temporary restore outage opens signup over Desk before a returning visitor can reach Money.
+    test('registration waits for an unavailable session and restores the requested room on retry', async ({ page }) => {
+      const { errors, called } = await setup(page);
+      const path = '/register?redirect=%2Fmoney';
+      await page.goto(path);
+      const retry = page.getByRole('button', { name: 'Retry', exact: true });
+      await expect(retry).toBeVisible();
+      expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(path);
+      await expect(page.getByTestId('way-in')).toHaveCount(0);
+      await page.route('**/api/identity/trpc/auth.refresh', (route) => reply(route, session));
+      await retry.click();
+      await expect(page).toHaveURL(/\/money$/);
+      await expect(page.getByTestId('way-in')).toHaveCount(0);
+      expect(called('auth.loginCodeRequest')).toHaveLength(0);
+      expect(called('auth.signUpFinish')).toHaveLength(0);
+      expect(errors).toEqual([]);
+    });
+
     test('create account: every control of the sheet does what its label says, through the code and "About you"', async ({ page }) => {
       const { errors, called } = await setup(page);
-      await page.goto('/register');
+      await openSignedOutRegistration(page);
       const sheet = page.getByTestId('way-in');
       await expect(sheet.getByRole('heading', { name: 'Sign in or create your account' })).toBeVisible();
       const name = sheet.getByLabel('Email or phone number', { exact: true });
@@ -111,13 +136,14 @@ for (const [size, viewport] of [
       await expect(sheet).toContainText('Type your email first, then press Use a passkey.');
 
       await page.route('**/api/identity/trpc/auth.loginCodeRequest', (route) =>
-        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 1 }),
+        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 1, expiresAt: '2027-01-01T00:10:00.000Z' }),
       );
       await name.fill('walk@example.invalid');
       await next.click();
       await expect.poll(() => called('auth.loginCodeRequest').length).toBe(1);
       expect(called('auth.loginCodeRequest')[0].body).toEqual({ identifier: 'walk@example.invalid' });
       await expect(sheet.getByText('We sent 6 digits to walk@example.invalid', { exact: true })).toBeVisible();
+      await expect(sheet.locator('.app-lines').first()).toContainText(/Works until\s*\d{2}:\d{2}, once/);
       const code = sheet.getByLabel('Code', { exact: true });
 
       await next.click();
@@ -125,7 +151,7 @@ for (const [size, viewport] of [
       expect(called('auth.loginWithCode')).toHaveLength(0);
 
       await page.route('**/api/identity/trpc/auth.loginCodeResend', (route) =>
-        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 30 }),
+        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 30, expiresAt: '2027-01-01T00:10:00.000Z' }),
       );
       const resend = sheet.getByRole('button', { name: 'Send a new code', exact: true });
       await expect(resend).toBeEnabled({ timeout: 5000 });
@@ -154,7 +180,13 @@ for (const [size, viewport] of [
       await page.route('**/api/identity/trpc/auth.signUpFinish', (route) =>
         reply(route, { ...session, accountType: 'individual', trading: { state: 'not_run' } }),
       );
+      const province = sheet.getByLabel('Province or territory you live in', { exact: true });
+      await sheet.getByLabel('Country you live in', { exact: true }).selectOption('ID');
+      await province.selectOption('ID-BA');
+      await expect(province.locator('option:checked')).toHaveText('Bali');
       await fillAboutYou(sheet);
+      await expect(province).toBeDisabled();
+      await expect(province.locator('option:checked')).toHaveText('None to choose');
       await next.click();
       await expect.poll(() => called('auth.signUpFinish').length).toBe(1);
       expect(called('auth.signUpFinish')[0].body).toMatchObject({
@@ -168,6 +200,61 @@ for (const [size, viewport] of [
         accountType: 'individual',
       });
       await expect(sheet).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+
+    test('your wallet: Back shows About you as sent, read only, and Continue comes back to the wallet card', async ({ page }) => {
+      const { errors, called } = await setup(page);
+      const json = (route, body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+      await page.route('**/api/v1/venue/status**', (route) =>
+        json(route, {
+          enabled: true,
+          available: true,
+          venue: { id: 'hyperliquid', displayName: 'Hyperliquid', proofLevel: 'partner-sandbox' },
+          test: true,
+          label: 'TEST',
+          chainId: 998,
+        }),
+      );
+      await page.route('**/api/protocol/trpc/embeddedWallet.status**', (route) =>
+        reply(route, {
+          provider: { id: 'test', displayName: 'TEST wallet provider', test: true, capabilities: { export: true, recovery: true } },
+          wallet: null,
+          gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
+        }),
+      );
+      await page.route('**/api/protocol/trpc/venueWallet.status**', (route) => reply(route, { connections: [], made: null }));
+      await page.route('**/api/identity/trpc/auth.loginCodeRequest', (route) =>
+        reply(route, { accepted: true, flowId: FLOW, resendAfterSeconds: 30, expiresAt: '2027-01-01T00:10:00.000Z' }),
+      );
+      await page.route('**/api/identity/trpc/auth.loginWithCode', (route) =>
+        reply(route, { next: 'about_you', flowId: FLOW, ticket: 'way-in-walk-ticket' }),
+      );
+      await page.route('**/api/identity/trpc/auth.signUpFinish', (route) =>
+        reply(route, { ...session, accountType: 'individual', trading: { state: 'cleared' } }),
+      );
+      await openSignedOutRegistration(page);
+      const sheet = page.getByTestId('way-in');
+      const next = sheet.getByRole('button', { name: 'Continue', exact: true });
+      await sheet.getByLabel('Email or phone number', { exact: true }).fill('walk@example.invalid');
+      await next.click();
+      await sheet.getByLabel('Code', { exact: true }).fill('123456');
+      await next.click();
+      await fillAboutYou(sheet);
+      await next.click();
+      const wallet = page.getByRole('dialog', { name: 'Your wallet', exact: true });
+      await expect(wallet.getByRole('radio', { name: /Create with a passkey/ })).toBeChecked();
+      await expect(wallet.getByText('TEST wallet provider', { exact: true })).toBeVisible();
+
+      await wallet.getByRole('button', { name: 'Back', exact: true }).click();
+      const about = page.getByRole('dialog', { name: 'About you', exact: true });
+      await expect(about.getByLabel('Legal name', { exact: true })).toHaveValue('TEST Person');
+      await expect(about.getByLabel('Legal name', { exact: true })).toBeDisabled();
+      await expect(about.getByLabel('Country you live in', { exact: true })).toHaveValue('GB');
+      await expect(about.getByRole('radio', { name: 'I am not a US person', exact: true })).toBeChecked();
+      await about.getByRole('button', { name: 'Continue', exact: true }).click();
+      await expect(wallet.getByRole('radio', { name: /Create with a passkey/ })).toBeVisible();
+      expect(called('auth.signUpFinish')).toHaveLength(1);
       expect(errors).toEqual([]);
     });
   });

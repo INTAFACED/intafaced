@@ -1,4 +1,3 @@
-// volt-room: /chain/address/:address
 import { useState, type FormEvent } from 'react';
 import { upsertAddressWatch, WATCH_NOTE_MAX, WATCH_TAG_MAX, type AddressWatch } from '@intafaced/contracts/protocol-watch-preferences';
 import { Button } from '@intafaced/ui/lit';

@@ -24,11 +24,11 @@ import type { EngineDepth } from './matching-client.js';
 import type { Market, OrderSide } from './types.js';
 import { TradeError } from './types.js';
 
-export function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
+function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
   return `history:${symbol}:${kind}:${day}`;
 }
 
-export function correctionDatasetKeyFor(input: {
+function correctionDatasetKeyFor(input: {
   readonly symbol: string;
   readonly kind: HistoryDatasetKind;
   readonly day: string;
@@ -341,7 +341,7 @@ export interface HistoryDatasetDownload {
   readonly payloadGzip: Buffer;
 }
 
-export function safeDownloadFileName(input: {
+function safeDownloadFileName(input: {
   readonly symbol: string;
   readonly kind: HistoryDatasetKind;
   readonly day: string;
@@ -360,6 +360,9 @@ export interface HistoryDatasetsPort {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const inlineSchema1 = z.object({ sequence: pgBigint }).array();
+const inlineSchema2 = z.object({ day: z.string(), need_trades: z.boolean(), need_candles: z.boolean() }).array();
 
 export class SqlHistoryDatasets implements HistoryDatasetsPort {
   readonly bookIntervalMs: number | null;
@@ -558,11 +561,8 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
   }
 
   private async recordedTradeSequences(marketId: string, windowStart: Date, windowEnd: Date): Promise<number[]> {
-    const rows = z
-      .object({ sequence: pgBigint })
-      .array()
-      .parse(
-        await this.sql`
+    const rows = inlineSchema1.parse(
+      await this.sql`
           SELECT f.sequence
             FROM trade.fills f
             INNER JOIN trade.orders o ON o.id = f.order_id
@@ -574,7 +574,7 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
              AND f.ts >= ${windowStart}
              AND f.ts < ${windowEnd}
         `,
-      );
+    );
     return rows.map((r) => r.sequence);
   }
 
@@ -687,7 +687,7 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
           `
         : Promise.resolve([]),
     ]);
-    const tradeRows = z.object({ day: z.string(), need_trades: z.boolean(), need_candles: z.boolean() }).array().parse(rawTrades);
+    const tradeRows = inlineSchema2.parse(rawTrades);
     const bookRows = dayRecordSchema.array().parse(rawBooks);
     return {
       tradeDays: tradeRows.filter((r) => r.need_trades).map((r) => r.day),

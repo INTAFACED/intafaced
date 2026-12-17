@@ -4,6 +4,8 @@ import {
   RECURRING_CREATE,
   RECURRING_GET,
   RECURRING_LIST,
+  RECURRING_PAUSE,
+  RECURRING_RESUME,
   RECURRING_SUBMIT_PERMISSION,
   RECURRING_TERMINATE,
   RECURRING_UPDATE,
@@ -232,7 +234,7 @@ export function createRoomApi(api: ApiClient) {
     closePosition: (followId: string, positionId: string, qty?: string) =>
       api.call(TRADE_COPY_CLOSE_COPIED_POSITION, { followId, positionId, ...(qty ? { qty } : {}) }),
     skipLog: (followId: string, signal?: AbortSignal) => api.call(TRADE_COPY_SKIP_LOG, { followId }, { signal }),
-    flatten: (input: { followId: string; requestId: string; stepUpApprovalId: string | null }) =>
+    flatten: (input: { followId: string; requestId: string; stepUpApprovalId: string }) =>
       callAs(api, TRADE_COPY_FLATTEN, input, copyAckSchema.passthrough()),
     algoPolicy: (signal?: AbortSignal) => api.call(TRADE_ALGO_POLICY, undefined, { signal }),
     webhooks: (signal?: AbortSignal) => callAs(api, TRADE_SIGNALS_WEBHOOKS_LIST, undefined, z.array(signalWebhookSchema), { signal }),
@@ -283,6 +285,8 @@ export function createRoomApi(api: ApiClient) {
     recurringList: (signal?: AbortSignal) => api.call(RECURRING_LIST, {}, { signal }),
     recurringUpdate: (input: z.input<typeof RECURRING_UPDATE.input>) => api.call(RECURRING_UPDATE, input),
     recurringTerminate: (ruleId: string) => api.call(RECURRING_TERMINATE, { ruleId }),
+    recurringPause: (ruleId: string) => api.call(RECURRING_PAUSE, { ruleId }),
+    recurringResume: (ruleId: string) => api.call(RECURRING_RESUME, { ruleId }),
     studio: (signal?: AbortSignal) => api.call(QUANT_STUDIO_LIST, { limit: 50 }, { signal, accept: parsesAs(studioListSchema) }),
   };
 }

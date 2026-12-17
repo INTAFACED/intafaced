@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
-import { stepUpApprovalField } from './bank-cards-procedures.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const stepUpApprovalField = z.string().min(1).max(128).optional();
+
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BUSINESS_ROLES = ['admin', 'maker', 'checker', 'signer', 'editor', 'viewer', 'security_auditor', 'non_signing_admin'] as const;
 
@@ -23,7 +24,6 @@ export const BANK_BUSINESS_PENDING = defineProcedure({
   kind: 'query',
   path: 'business.pending',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     accountId: z.string().guid(),
     limit: z.number().int().min(1).max(200).optional(),
@@ -62,7 +62,6 @@ export const BANK_BUSINESS_MY_ROLE = defineProcedure({
   kind: 'query',
   path: 'business.myRole',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId: z.string().guid() }),
   output: z.object({ role: z.enum(BUSINESS_ROLES) }),
   samples: [
@@ -77,7 +76,6 @@ export const BANK_BUSINESS_LIST = defineProcedure({
   kind: 'query',
   path: 'business.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       limit: z.number().int().min(1).max(200).optional(),
@@ -96,7 +94,6 @@ export const BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE = defineProcedure({
   kind: 'query',
   path: 'business.resolveRecipientSpace',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({
     accountId: z.string().guid(),
     assetId: assetIdSchema.min(1).max(16),
@@ -124,7 +121,6 @@ export const BANK_BUSINESS_MEMBERS = defineProcedure({
   kind: 'query',
   path: 'business.members',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ accountId: z.string().guid() }),
   output: z.object({
     members: z.array(
@@ -157,7 +153,6 @@ export const BANK_BUSINESS_SET_MEMBER_ROLE = defineProcedure({
   kind: 'mutation',
   path: 'business.setMemberRole',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     accountId: z.string().guid(),
     userId: z.string().min(1),
@@ -186,7 +181,6 @@ export const BANK_BUSINESS_REMOVE_MEMBER = defineProcedure({
   kind: 'mutation',
   path: 'business.removeMember',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     accountId: z.string().guid(),
     userId: z.string().min(1),
@@ -209,7 +203,6 @@ export const BANK_BUSINESS_ADD_MEMBER = defineProcedure({
   kind: 'mutation',
   path: 'business.addMember',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     accountId: z.string().guid(),
     userId: z.string().min(1),
@@ -229,7 +222,6 @@ export const BANK_BUSINESS_APPROVE = defineProcedure({
   kind: 'mutation',
   path: 'business.approve',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ approvalId: z.string().guid(), stepUpApprovalId: stepUpApprovalField }),
   output: z.object({ transferId: z.string(), ledgerTxId: z.string() }),
   samples: [
@@ -244,7 +236,6 @@ export const BANK_BUSINESS_REJECT = defineProcedure({
   kind: 'mutation',
   path: 'business.reject',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ approvalId: z.string().guid() }),
   output: z.object({ ok: z.literal(true) }),
   samples: [
@@ -259,7 +250,6 @@ export const BANK_BUSINESS_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'business.cancel',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ approvalId: z.string().guid() }),
   output: z.object({ ok: z.literal(true) }),
   samples: [
@@ -274,8 +264,6 @@ export const BANK_BUSINESS_POLICY = defineProcedure({
   kind: 'query',
   path: 'business.policy',
   access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     roles: z.array(z.string()),
     dualControlOverThreshold: z.boolean(),
@@ -293,5 +281,4 @@ export const BANK_BUSINESS_POLICY = defineProcedure({
     memberHandlesFromIdentity: z.boolean(),
     approvalHistoryUsesHandles: z.boolean(),
   }),
-  samples: [{ verdict: 'accept' }],
 });

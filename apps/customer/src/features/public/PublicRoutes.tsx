@@ -3,11 +3,8 @@ import { BrandLockup, BrandWordmark } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Page, EmptyState } from '../../shared/ui';
 import { AuthForm } from './AuthForm';
-import { CannotSignIn } from './CannotSignIn';
 import { ConfirmEmail } from './ConfirmEmail';
-import { RecoverAccount } from './RecoverAccount';
 import { FreezeConfirm } from './FreezeConfirm';
-import { AppealSignedOut } from './AppealSignedOut';
 import { Invitation } from './Invitation';
 import { DevelopersRoutes } from '../developers';
 import { PublicHelp as Help } from './PublicHelp';
@@ -18,19 +15,14 @@ import { publicAuthContext, publicAuthHref } from './auth-context';
 import './public.css';
 import { publicCopy } from './public-copy';
 import { PasswordRecovery } from './PasswordRecovery';
-import { NoticeRoom } from './notices/NoticeRoom';
 import { AboutPage } from './AboutPage';
-import { AppPage } from './AppPage';
 import { PartnerPage } from './PartnerPage';
 import { LabPage } from './LabPage';
-import { OfficialChannelsRoom } from './help/OfficialChannelsRoom';
-import { MulePolicyRoom } from './help/MulePolicyRoom';
-import { FeesPage } from './FeesPage';
-import { MyTierPage } from './MyTierPage';
+import { helpPart } from './help/help-part';
+import { FeesPage, feesPart } from './FeesPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
 import { SecurityRoom } from './security/SecurityRoom';
-import { StatusRoom } from './status-room/StatusRoom';
-import { StatusSubscriptionPage } from './StatusSubscription';
+import { StatusRoom, statusRoomPart } from './status-room/StatusRoom';
 import { GuestChat, GuestNewRequest, GuestRequest, GuestVerify } from '../more';
 import { isHiddenPath } from '../../app/feature-registry';
 
@@ -94,10 +86,12 @@ export function PublicHeader({ path }: { path: string }) {
 }
 export function PublicRoutes({
   path,
+  search = '',
   SharedResult,
   framed = false,
 }: {
   path: string;
+  search?: string;
   SharedResult: ComponentType<{ path: string }>;
   framed?: boolean;
 }) {
@@ -105,44 +99,28 @@ export function PublicRoutes({
   const auth = path.startsWith('/login') || path === '/register';
   const library = helpLibraryPath(path);
   const Body = framed ? 'div' : 'main';
+  if (path === '/findPwd') return <PasswordRecovery search={search} />;
+  if (path === '/confirm-email') return <ConfirmEmail />;
   return (
     <div className="public-shell">
       {!framed && <PublicHeader path={path} />}
       <Body id={framed ? undefined : 'main'}>
-        {path === '/confirm-email' ? (
-          <ConfirmEmail />
-        ) : path === '/cannot-sign-in' ? (
-          <CannotSignIn />
-        ) : path === '/recover-account' ? (
-          <RecoverAccount />
-        ) : path === '/freeze/confirm' ? (
+        {path === '/freeze/confirm' ? (
           <FreezeConfirm />
-        ) : path === '/appeal' ? (
-          <AppealSignedOut />
         ) : auth ? (
           <AuthForm register={false} />
         ) : path === '/invite' ? (
           <Invitation />
-        ) : path === '/help/official-channels' ? (
-          <OfficialChannelsRoom />
-        ) : path === '/help/mule-policy' ? (
-          <MulePolicyRoom />
         ) : path === '/help' || path === '/helpdetail' ? (
-          <Help />
+          <Help at={path === '/help' ? helpPart(search) : undefined} />
         ) : library ? (
           <HelpLibraryRoom at={library} />
-        ) : path === '/findPwd' ? (
-          <PasswordRecovery />
-        ) : path === '/completePasswordReset' ? (
-          <PasswordRecovery linkCode={new URLSearchParams(window.location.search).get('code') ?? undefined} />
         ) : path === '/about-us' ? (
           <AboutPage />
         ) : path === '/developers' || path.startsWith('/developers/') ? (
-          <DevelopersRoutes path={path} />
+          <DevelopersRoutes path={path} search={search} />
         ) : path === '/status' ? (
-          <StatusRoom />
-        ) : path === '/status/confirm' || path === '/status/manage' || path === '/status/unsubscribe' ? (
-          <StatusSubscriptionPage mode={path.slice('/status/'.length) as 'confirm' | 'manage' | 'unsubscribe'} />
+          <StatusRoom at={statusRoomPart(search)} />
         ) : path === '/support/guest/verify' ? (
           <GuestVerify />
         ) : path === '/support/guest/request' ? (
@@ -153,24 +131,20 @@ export function PublicRoutes({
           <GuestNewRequest />
         ) : path === '/partner' ? (
           <PartnerPage />
-        ) : path === '/notice' || path === '/announcement' ? (
-          <NoticeRoom />
-        ) : path.startsWith('/notice/') || path.startsWith('/announcement/') ? (
-          <NoticeRoom detail id={path.split('/')[2] ?? null} />
+        ) : path === '/notice' ? (
+          <StatusRoom at="notices" />
+        ) : path.startsWith('/notice/') ? (
+          <StatusRoom at="notices" noticeId={path.split('/')[2] ?? ''} />
         ) : path.startsWith('/quant/share/') ? (
           <Suspense fallback={null}>
             <SharedResult path={path} />
           </Suspense>
         ) : path === '/fees' ? (
-          <FeesPage />
-        ) : path === '/fees/my-tier' ? (
-          <MyTierPage />
+          <FeesPage at={feesPart(search)} />
         ) : path === '/rulebook' ? (
           <RulebookRoom />
         ) : path === '/security' ? (
           <SecurityRoom />
-        ) : path === '/app' ? (
-          <AppPage />
         ) : path === '/lab' ? (
           <LabPage />
         ) : path.startsWith('/lab/detail/') ? (
@@ -179,17 +153,27 @@ export function PublicRoutes({
           <PublicInformation path={path} />
         )}
       </Body>
-      <footer className="public-footer">
-        <Brand footer />
-        <div>
-          {FOOTER.filter(([href]) => !isHiddenPath(href)).map(([href, label]) => (
-            <a key={href} href={href}>
-              {t(label)}
-            </a>
-          ))}
-        </div>
-        <p>{t('Your money. Your decisions.')}</p>
-      </footer>
+      {!framed &&
+        path !== '/help' &&
+        path !== '/helpdetail' &&
+        !library &&
+        path !== '/fees' &&
+        path !== '/status' &&
+        path !== '/developers' &&
+        !path.startsWith('/developers/') &&
+        !path.startsWith('/support/') && (
+          <footer className="public-footer">
+            <Brand footer />
+            <div>
+              {FOOTER.filter(([href]) => !isHiddenPath(href)).map(([href, label]) => (
+                <a key={href} href={href}>
+                  {t(label)}
+                </a>
+              ))}
+            </div>
+            <p>{t('Your money. Your decisions.')}</p>
+          </footer>
+        )}
     </div>
   );
 }

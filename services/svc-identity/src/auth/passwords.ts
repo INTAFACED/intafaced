@@ -1,4 +1,5 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import type { Reservation } from './attempt-lockout.js';
 
 function scrypt(password: string, salt: Buffer, keylen: number, options: ScryptOptions): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -82,7 +83,11 @@ export async function verifyRecoveryCodeHash(storedHash: string, candidate: stri
   return false;
 }
 
-export async function indexOfVerifiedRecoveryCode(storedHashes: readonly string[], candidate: string): Promise<number> {
+export async function indexOfVerifiedRecoveryCode(
+  _mfa: Reservation<'mfa'>,
+  storedHashes: readonly string[],
+  candidate: string,
+): Promise<number> {
   const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
   if (!trimmed || storedHashes.length === 0) return -1;
   const results = await Promise.all(storedHashes.map((stored) => verifyRecoveryCodeHash(stored, trimmed)));

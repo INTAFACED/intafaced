@@ -9,6 +9,9 @@ import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
+import { copyCoins } from '../../packages/ui/vite-coins.mjs';
+import { copyArt } from '../../packages/ui/vite-art.mjs';
+import { stripContracts } from './scripts/strip-contracts.mjs';
 
 export function assertLocalTestBuildAllowed(mode: string, env: Record<string, string | undefined>): void {
   if (mode !== 'production') return;
@@ -122,7 +125,7 @@ export function signingPage(env: Record<string, string | undefined>): Plugin {
         publicDir: false,
         logLevel: 'error',
         esbuild: { jsx: 'automatic' },
-        plugins: [copyLanguages(), noNodeBuiltins(), tailwindcss(), testBanner(env)],
+        plugins: [copyLanguages(), stripContracts(env), noNodeBuiltins(), tailwindcss(), testBanner(env)],
         build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input: 'sign.html' } },
       });
     },
@@ -171,14 +174,22 @@ export async function betaVoltDefine(env: Record<string, string | undefined> = p
 }
 
 export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
+const UI_DIST = /\/packages\/ui\/dist\/.+\.js$/;
+const EXCHANGE_CONTRACT = /\/packages\/exchange-contract\/dist\/.+\.js$/;
+
+const SETTLE_IMPORTS = fileURLToPath(new URL('./scripts/settle-imports-setup.mjs', import.meta.url));
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
+  const clock = clockTests('app');
   return {
     esbuild: { jsx: 'automatic' },
     plugins: [
       copyLanguages(),
+      copyCoins(),
+      copyArt(),
+      stripContracts(env),
       noNodeBuiltins(),
       tailwindcss(),
       homeBoot(),
@@ -199,11 +210,27 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false,
       assetsInlineLimit,
-      rolldownOptions: { treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) ? false : undefined) } },
+      rolldownOptions: {
+        treeshake: {
+          moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) || UI_DIST.test(id) || EXCHANGE_CONTRACT.test(id) ? false : undefined),
+        },
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'entry-core',
+                tags: ['$initial'],
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
     },
     test: {
       ...TEST_BUDGET,
-      ...clockTests('app'),
+      ...clock,
+      setupFiles: [SETTLE_IMPORTS, ...('setupFiles' in clock ? clock.setupFiles : [])],
       pool: workerPool(),
     },
   };

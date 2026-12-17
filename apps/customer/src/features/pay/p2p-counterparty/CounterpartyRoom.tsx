@@ -1,4 +1,3 @@
-// volt-room: /checkuser
 import { Fragment } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';

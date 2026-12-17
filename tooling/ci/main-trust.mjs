@@ -5,12 +5,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { JOB_PROBES, RED_LABELS } from './bisect-main.mjs';
 import { refusalDetail } from './refusal.mjs';
-import { countCall } from './api-count.mjs';
-import { afterReset } from './api-budget.mjs';
+import { githubFetch } from './github-fetch.mjs';
 
 const GROUPS = ['apps', 'services', 'packages'];
 export const LAST_GREEN_BRANCH = 'last-green';
-const FAIL_LINE = /\bFAIL\s+(\S+\.(?:test|spec)\.[cm]?[jt]sx?)/g;
+const FAIL_LINE = /\bFAIL\s+(\S+\.(?:test|spec|compare)\.[cm]?[jt]sx?)/g;
 
 export function failingTestPaths(stepNames, resolveDir) {
   const out = new Set();
@@ -52,24 +51,19 @@ export function decide({ conclusion, attempt }) {
   return 'ignore';
 }
 
-export const API = 'https://api.github.com';
 export const budget = { sleep: undefined };
 async function gh(method, path, body) {
-  const ask = async () => {
-    const r = await fetch(`${API}${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${process.env.GH_TOKEN}`,
-        accept: 'application/vnd.github+json',
-        'x-github-api-version': '2022-11-28',
-        'content-type': 'application/json',
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    countCall(r);
-    return r;
+  const init = {
+    method,
+    headers: {
+      authorization: `Bearer ${process.env.GH_TOKEN}`,
+      accept: 'application/vnd.github+json',
+      'x-github-api-version': '2022-11-28',
+      'content-type': 'application/json',
+    },
+    body: body ? JSON.stringify(body) : undefined,
   };
-  const res = await afterReset(await ask(), ask, budget.sleep ? { sleep: budget.sleep } : {});
+  const res = await githubFetch(path, init, { sleep: budget.sleep });
   const text = await res.text();
   if (res.status === 403 || res.status === 429) {
     throw new Error(`GitHub ${res.status} on ${method} ${path}: stopping, not retrying${refusalDetail(res.headers, text)}`);

@@ -1,6 +1,6 @@
 import { DEFAULT_MAX_REFERRAL_DEPTH } from './referral-tree.js';
 
-export const AFFILIATE_PROGRAMME_DEPTH_UNSET = 'affiliate.programme_depth_unset' as const;
+const AFFILIATE_PROGRAMME_DEPTH_UNSET = 'affiliate.programme_depth_unset' as const;
 const AFFILIATE_PROGRAMME_DEPTH_INVALID = 'affiliate.programme_depth_invalid' as const;
 
 export class AffiliateProgrammeDepthUnsetError extends Error {

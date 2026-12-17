@@ -35,7 +35,7 @@ export interface VerificationGateViewProps {
   readonly onRead: (what: Disclosure) => void;
 }
 
-export function VerificationGateView(p: VerificationGateViewProps) {
+function VerificationGateView(p: VerificationGateViewProps) {
   const part = p.view?.checks;
   const current = part?.kind === 'ok' ? part.data : null;
   const emailOk = isCheckValue('email', p.email);

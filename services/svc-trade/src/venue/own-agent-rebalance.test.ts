@@ -1,12 +1,13 @@
 import http from 'node:http';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import {
+  subAccountTransferAssetOf,
   VenueRefusalError,
   type PreparedVenueAction,
   type UserVenue,
@@ -24,6 +25,14 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111f1';
@@ -35,7 +44,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade own agent trading')));
@@ -139,11 +148,18 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
       slippageCapBps: null,
       closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     });
     store = new InMemoryAllowanceStore();
-    trading = new OwnAgentTrading({ door, store, policy: p, values: VALUES, freeze: new MemoryFreezeRead(), now: () => new Date() });
-    planner = new OwnAgentRebalance({ trading, store: new InMemoryRebalanceStore(), now: () => new Date() });
+    trading = new OwnAgentTrading({
+      door,
+      store,
+      policy: p,
+      values: VALUES,
+      freeze: new MemoryFreezeRead(),
+      now: () => new Date(TEST_NOW_MS),
+    });
+    planner = new OwnAgentRebalance({ trading, store: new InMemoryRebalanceStore(), now: () => new Date(TEST_NOW_MS) });
   }
 
   let runs = 0;
@@ -160,7 +176,7 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
       kind: 'sub_account_transfer',
       subAccount: subA.subAccount!,
       direction: 'into_sub_account',
-      asset: 'USDC',
+      asset: subAccountTransferAssetOf({}, 'USDC'),
       amount: a('100'),
       moveKey: `own:${runs}:fund`,
     });
@@ -169,7 +185,7 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
       kind: 'sub_account_transfer',
       subAccount: subA.subAccount!,
       direction: 'into_sub_account',
-      asset: 'BTC',
+      asset: subAccountTransferAssetOf({}, 'BTC'),
       amount: a('0.001'),
       moveKey: `own:${runs}:fund-btc`,
     });

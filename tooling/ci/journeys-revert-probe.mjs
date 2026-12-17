@@ -80,6 +80,8 @@ export function stepsPresent(report, steps) {
   return steps.filter((s) => seen.has(s));
 }
 
+export const failingStepsOf = (report, steps) => stepsPresent(report, steps).filter((s) => stepsFail(report, [s]));
+
 export function filesLoaded(report) {
   if (report?.errors?.length) return false;
   let any = false;
@@ -192,7 +194,9 @@ function main(mode = null) {
   if (!files.length || !files.every((f) => FILE.test(f))) throw new Error('FILES: journey file names');
   if (!steps.length || !steps.every((s) => STEP.test(s))) throw new Error('STEPS: journey steps');
   if (!PROBE_SH || !JOURNEY_REPORT) throw new Error('PROBE_SH and JOURNEY_REPORT are required');
+  let lastReport = null;
   const isBad = (sha) => {
+    lastReport = null;
     rmSync(JOURNEY_REPORT, { force: true });
     const there = files.filter(
       (f) => spawnSync('git', ['cat-file', '-e', `${sha}:apps/customer/tests/real-app/${f}`], { stdio: 'ignore' }).status === 0,
@@ -207,6 +211,7 @@ function main(mode = null) {
     console.log('::endgroup::');
     if (r.status !== 0) throw new Error(`the stack did not start on ${sha.slice(0, 10)} (exit ${r.status}), so the search stops`);
     const report = existsSync(JOURNEY_REPORT) ? JSON.parse(readFileSync(JOURNEY_REPORT, 'utf8')) : null;
+    lastReport = report;
     const verdict = probeVerdict(report, steps);
     if (verdict === 'error') throw new Error(`the failing steps did not run on ${sha.slice(0, 10)}, so the search stops`);
     const bad = verdict === 'bad';
@@ -217,10 +222,14 @@ function main(mode = null) {
   if (process.env.CONFIRM === 'true') {
     if (commits.length !== 1) throw new Error("CONFIRM: exactly one commit, main's head");
     const back = !isBad(commits[0]);
-    const text = `### Journeys revert: confirm\n\n${steps.join(', ')} ${back ? 'pass' : 'still fail'} on \`${commits[0].slice(0, 10)}\`, run alone.\n`;
+    const failing = back ? [] : failingStepsOf(lastReport, steps);
+    const passing = steps.filter((s) => !failing.includes(s));
+    const text = `### Journeys revert: confirm\n\n${
+      back ? `${steps.join(', ')} pass` : `${failing.join(', ')} still fail${passing.length ? `; ${passing.join(', ')} pass` : ''}`
+    } on \`${commits[0].slice(0, 10)}\`, run alone.\n`;
     process.stdout.write(text);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `back=${back}\n`);
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `back=${back}\nfailing=${failing.join(',')}\n`);
     return;
   }
   if (mode === 'leg') {

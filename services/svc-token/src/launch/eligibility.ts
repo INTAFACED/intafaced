@@ -84,7 +84,7 @@ export function unwiredParticipants(): ParticipantSource {
 export function createParticipantClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): ParticipantSource {
   const url = baseUrl.replace(/\/$/, '');
   const sign = serviceCallSigner({ service: 'svc-token', audience: 'svc-identity', legacySecret: internalSecret, s2s });

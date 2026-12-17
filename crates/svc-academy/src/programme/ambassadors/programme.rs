@@ -115,12 +115,9 @@ pub fn assert_programme_page_limit(limit: Option<f64>) -> Result<usize, AcademyE
     if n < 1.0 {
         return Err(refuse());
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a finite whole number of at least one"
-    )]
-    Ok(if n > 200.0 { 200 } else { n as usize })
+    service_kit::json::whole(n.min(200.0))
+        .and_then(|w| usize::try_from(w).ok())
+        .ok_or_else(refuse)
 }
 
 const COLUMNS: &str =

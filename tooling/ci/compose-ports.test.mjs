@@ -104,12 +104,7 @@ test('the parser reads both list forms and catches an unbound port', () => {
   );
 });
 
-/**
- * Every pg_isready health check, in a compose file or a workflow's service container, names a host (`-h`). Without
- * one it asks over the local socket, and on a fresh volume the postgres image runs its init on a temporary server
- * that listens on the socket alone: the check reads healthy while a service connecting over TCP is refused, so a
- * migrate that waits on `service_healthy` exits 1 with "error connecting to server" (#13003).
- */
+/** External: pg_isready without -h checks the local socket, and the postgres image's init server listens on the socket alone, so it reads healthy while TCP is refused (#13003). */
 export function socketOnlyPgChecks(text) {
   return text
     .split('\n')

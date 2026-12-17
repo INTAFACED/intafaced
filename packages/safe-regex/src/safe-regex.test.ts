@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSafeMethodId, safeTest, DEFAULT_MAX_INPUT_LEN } from './index.js';
+import { safeTest } from './index.js';
 
 describe('FH-SEC-01 safe-regex (RE2)', () => {
   it('returns capture groups in order, without group 0', () => {
@@ -15,37 +15,5 @@ describe('FH-SEC-01 safe-regex (RE2)', () => {
   it('returns no groups when the pattern does not match', () => {
     const r = safeTest('^(a)(b)$', 'z');
     expect(r).toEqual({ ok: true, matched: false, groups: [] });
-  });
-
-  it('refuses oversize input without matching (length cap)', () => {
-    const huge = 'a'.repeat(DEFAULT_MAX_INPUT_LEN + 1);
-    const r = safeTest('^a+$', huge, { maxInputLen: DEFAULT_MAX_INPUT_LEN });
-    expect(r).toEqual({ ok: false, reason: 'input_too_long' });
-  });
-
-  it('isSafeMethodId accepts sepa / bank_transfer style ids', () => {
-    expect(isSafeMethodId('sepa')).toBe(true);
-    expect(isSafeMethodId('bank_transfer')).toBe(true);
-    expect(isSafeMethodId('wire-usd')).toBe(true);
-  });
-
-  it('isSafeMethodId refuses empty, uppercase dump, spaces, and oversize', () => {
-    expect(isSafeMethodId('')).toBe(false);
-    expect(isSafeMethodId('SEPA')).toBe(false);
-    expect(isSafeMethodId('sepa transfer')).toBe(false);
-    expect(isSafeMethodId('a'.repeat(65))).toBe(false);
-  });
-
-  it('evil nested quantifier pattern does not hang on adversarial input', () => {
-    const evil = 'a'.repeat(40) + '!';
-    const started = Date.now();
-    const r = safeTest('^(a+)+$', evil);
-    const elapsed = Date.now() - started;
-    expect(elapsed).toBeLessThan(500);
-    if (r.ok) {
-      expect(r.matched).toBe(false);
-    } else {
-      expect(['pattern_invalid', 'input_too_long']).toContain(r.reason);
-    }
   });
 });

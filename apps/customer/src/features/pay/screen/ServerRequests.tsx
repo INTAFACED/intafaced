@@ -44,11 +44,11 @@ function useRefusal() {
   };
 }
 
-export function askExpiry(now: Date, days: number): string {
+function askExpiry(now: Date, days: number): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days + 1) - 1000).toISOString();
 }
 
-export async function askKey(payerUserId: string, asset: string, amount: string, note: string | null, expiresAt: string): Promise<string> {
+async function askKey(payerUserId: string, asset: string, amount: string, note: string | null, expiresAt: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode([asset, amount, note ?? '', expiresAt].join('\n')));
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
   return `ask:${payerUserId}:${hex.slice(0, 16)}`;

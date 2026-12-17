@@ -11,7 +11,7 @@ import { createTestDb } from './fixture-truncate.testkit.js';
 import { AuthService } from './auth/auth-service.js';
 import { RankService } from './rank/rank-service.js';
 import { createWorkItemsRouter } from './work-items.js';
-import { queueFactorChangedNotice } from './auth/factor-changed-notice.js';
+import { recordFactorChange } from './auth/factor-changed-notice.js';
 import { TRADING_CHECKS_REVIEWER } from './kyc/trading-checks.js';
 import { trustDevice } from './auth/trusted-devices.js';
 
@@ -111,9 +111,15 @@ if (!available) {
 
   async function newDeviceSignIn(userId: string, label: string) {
     return db.sql.begin(async (tx) => {
-      const now = new Date();
+      const now = new Date('2026-06-01T00:00:00.000Z');
       const device = await trustDevice(tx, { check: true }, { userId, label, now, trustedBy: 'approval' });
-      const noticeKey = await queueFactorChangedNotice(tx, { userId, change: 'new_device', now, trustedDeviceId: device.id });
+      const { noticeKey } = await recordFactorChange(tx, {
+        userId,
+        change: 'new_device',
+        signIns: { endNone: 'no_way_in_changed' },
+        now,
+        trustedDeviceId: device.id,
+      });
       return { deviceId: device.id, noticeKey };
     });
   }
@@ -135,13 +141,19 @@ if (!available) {
 
     const desk = (
       await db.sql.begin((tx) =>
-        trustDevice(tx, { check: true }, { userId: me, label: 'TEST desk', now: new Date(), trustedBy: 'sign-up' }),
+        trustDevice(
+          tx,
+          { check: true },
+          { userId: me, label: 'TEST desk', now: new Date('2026-06-01T00:00:00.000Z'), trustedBy: 'sign-up' },
+        ),
       )
     ).id;
     const fromDesk = await sessionOn(me, desk);
     const laptop = await newDeviceSignIn(me, 'TEST laptop');
     const phone = await newDeviceSignIn(me, 'TEST phone');
-    await db.sql.begin((tx) => queueFactorChangedNotice(tx, { userId: me, change: 'totp_added', now: new Date() }));
+    await db.sql.begin((tx) =>
+      recordFactorChange(tx, { userId: me, change: 'totp_added', signIns: { endAllBut: null }, now: new Date('2026-06-01T00:00:00.000Z') }),
+    );
     expect(await kinds()).toEqual([
       {
         id: `new_device:${phone.noticeKey}`,
@@ -168,8 +180,14 @@ if (!available) {
     expect((await auth.trustedDevices(me, null)).find((d) => d.id === phone.deviceId)?.newSignIn).toBe(false);
     expect((await kinds()).map((item) => item.id)).toEqual([`new_device:${laptop.noticeKey}`]);
 
-    const again = await db.sql.begin((tx) =>
-      queueFactorChangedNotice(tx, { userId: me, change: 'new_device', now: new Date(), trustedDeviceId: laptop.deviceId }),
+    const { noticeKey: again } = await db.sql.begin((tx) =>
+      recordFactorChange(tx, {
+        userId: me,
+        change: 'new_device',
+        signIns: { endNone: 'no_way_in_changed' },
+        now: new Date('2026-06-01T00:00:00.000Z'),
+        trustedDeviceId: laptop.deviceId,
+      }),
     );
     expect((await kinds()).map((item) => item.id)).toEqual([`new_device:${again}`]);
 

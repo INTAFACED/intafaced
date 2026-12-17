@@ -17,6 +17,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import { chainRecordPath, GATE_URL } from '../../../../tooling/scripts/local-test-chain.mjs';
 import { test, expect } from './journey.mjs';
+import { openBrowserWallet } from './wallet-page.mjs';
 import {
   CHAIN_ID,
   TOKEN_A,
@@ -335,7 +336,12 @@ test(`${J} #6 creates a claim link for TEST tokens and shares it: a link with th
     expect(held.expiresAt - block.timestamp, 'expires one minute after the block that locked it').toBe(60n);
     const row = links.locator(`tr[data-claim-link="${getAddress(id)}"]`);
     await expect(row).toContainText(`${amount} TEST Token A`, { timeout: 15_000 });
-    await expect(row).toContainText(new Date(Number(held.expiresAt) * 1000).getFullYear().toString());
+    // The expiry as the page writes a moment: `Today, 14:57`, in the person's zone (the device's by default).
+    const expiryClock = await page.evaluate(
+      (at) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(at),
+      Number(held.expiresAt) * 1000,
+    );
+    await expect(row).toContainText(new RegExp(`You can take these back after [^,]+, ${expiryClock}\\.`));
     await expect(row).toContainText('Waiting to be claimed');
     return { url, id, key, row };
   };
@@ -672,7 +678,7 @@ test(`${J} #9 opens Withdraw from the exchange with a wallet connected: destinat
 
   // With the wallet disconnected, nothing is filled and the chip says how to use it.
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await (await openBrowserWallet(page)).getByRole('button', { name: 'Disconnect', exact: true }).click();
   await page.goto('/uc/withdraw?to=wallet');
   await expect(page.getByTestId('withdraw-wallet')).toContainText('Connect a wallet to use it');
   await expect(form.getByRole('textbox', { name: /^Your wallet/ })).toHaveCount(0);

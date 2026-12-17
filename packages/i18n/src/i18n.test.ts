@@ -192,9 +192,6 @@ describe('missing key policy', () => {
     expect(t.renderedLocale).toBe('en');
     expect(t.locale).toBe('ar');
 
-    // The day a catalog lands, both flip back with no code change here. The
-    // marker is ASCII on purpose — same as the `ar` fixture above, and this repo
-    // does not carry invented translations even in a test.
     const withCatalog = createTranslator('ar', { 'wallet.deposit': 'AR-DEPOSIT' }, { mode: 'prod', onMissing: () => {} });
     expect(withCatalog.dir).toBe('rtl');
     expect(withCatalog.renderedLocale).toBe('ar');

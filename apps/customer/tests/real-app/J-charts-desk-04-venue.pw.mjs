@@ -1,7 +1,7 @@
 // World: gates, restart
 import { test, expect } from './journey.mjs';
 import { EDGE } from './stack.mjs';
-import { MINUTE, minuteStart } from './clock.mjs';
+import { MINUTE, minuteStart, shownStamp } from './clock.mjs';
 import { atTick, shownText } from './charts-desk-studies.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { testVenue, venueForThisFile } from './venue.mjs';
@@ -88,7 +88,7 @@ test('J-charts-desk-04 #6 adds open interest, funding and an on-chain series: dr
   expect(funding.value.length).toBeGreaterThan(0);
   const perpetual = funding.symbol;
   const per = funding.intervalSeconds % 3600 === 0 ? `${funding.intervalSeconds / 3600}h` : `${funding.intervalSeconds}s`;
-  const lineName = `${funding.test ? 'TEST ' : ''}Funding rate ${perpetual} (% per ${per})`;
+  const lineName = `Funding rate ${perpetual} (% per ${per})`;
   const rows = funding.value.map((r) => ({ t: Date.parse(r.fundingAt), rate: r.rate })).sort((a, b) => a.t - b.t);
   // Percent per interval, to two fewer decimals than the rate carries (never fewer than two).
   const digits = Math.max(2, Math.max(...rows.map((r) => (r.rate.split('.')[1] ?? '').length)) - 2);
@@ -115,7 +115,12 @@ test('J-charts-desk-04 #6 adds open interest, funding and an on-chain series: dr
   const latestText = shown['Latest settled'];
   const [rateText, at] = latestText.split('% at ');
   expect(atTick(rateText, pct(latest.rate), digits)).toBe(true);
-  expect(Date.parse(`${at.replace(' UTC', '').replace(' ', 'T')}:00Z`)).toBeGreaterThanOrEqual(latest.t);
+  // The time is written as every stamp is (`Today, 14:00`, in the viewer's zone): that of the newest settled rate the
+  // route published, or of one it published since the read above.
+  const again = await (await fundingRoute('BTC', since)).json();
+  const settledSince = again.value.map((r) => Date.parse(r.fundingAt)).filter((t) => t >= latest.t);
+  const allowed = await Promise.all(settledSince.map((t) => shownStamp(page, t)));
+  expect(allowed).toContain(at);
   await expect(row(page, 'funding-1')).not.toContainText('is not published');
 
   // Open interest and the on-chain series are published by no source the chart reads: each is refused by name on this

@@ -4,6 +4,7 @@ import {
   MAX_LEGS,
   SEARCH,
   decideCulprit,
+  failingStepsOf,
   firstBad,
   leavesOut,
   mergeReports,
@@ -91,6 +92,27 @@ test('the parallel plan and the decision from every candidate', () => {
   eq(decideCulprit(c, res('P', 'P', 'F', 'F')).culprit, null, 'a missing result: no one is blamed');
   eq(decideCulprit([c[0]], res('F')).culprit, c[0], 'a lone candidate that fails is blamed');
   eq(decideCulprit([c[0]], res('P')).culprit, null, 'a lone candidate that passes is not');
+});
+
+// Catches: a confirm run that carries several break issues' steps writing one result for all of them again, so a step that
+// passed alone is told "still fail" on its issue (#15216, run 48904188543). Types and lint can't see which steps a
+// report holds, and probeVerdict's tests only check the one verdict for the whole run.
+test("a confirm run of several steps names each one still red, not the run's result (failingStepsOf)", () => {
+  const report = {
+    suites: [
+      { specs: [{ title: 'J-cex-spot-15 #1 the desk', tests: [{ status: 'expected' }] }] },
+      { specs: [{ title: 'J-copy-bots-otc-06 #1 the bot', tests: [{ status: 'unexpected' }] }] },
+      { specs: [{ title: 'J-copy-bots-otc-24 #9 the copy', tests: [{ status: 'unexpected' }] }] },
+    ],
+  };
+  const steps = ['J-cex-spot-15#1', 'J-copy-bots-otc-06#1', 'J-copy-bots-otc-24#9', 'J-new-01#1'];
+  assert.equal(probeVerdict(report, steps), 'bad');
+  assert.deepEqual(
+    failingStepsOf(report, steps),
+    ['J-copy-bots-otc-06#1', 'J-copy-bots-otc-24#9'],
+    'the passing step and the absent one are not named',
+  );
+  assert.deepEqual(failingStepsOf(rep('flaky'), ['J-a-01#2']), [], 'a pass on the retry is not still red');
 });
 
 test('a commit leaves tests out only when its own journeys run runs the leave-out planner', () => {

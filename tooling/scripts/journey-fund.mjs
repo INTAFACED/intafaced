@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const fromRepo = (...parts) => import(pathToFileURL(path.join(REPO, ...parts)).href);
 
-export async function journeyDepositWire({ userId, assetId, amount }) {
+async function journeyDepositWire({ userId, assetId, amount }) {
   const { formatAmount, parseAmount, recipes } = await fromRepo('packages', 'ledger-client', 'dist', 'index.js');
   const request = recipes.deposit({
     userId,

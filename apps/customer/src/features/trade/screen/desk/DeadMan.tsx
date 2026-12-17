@@ -18,6 +18,9 @@ const SWEEP_CHECK_MS = 2000;
 const SWEEP_CHECKS = 15;
 
 type Sweep = { trigger: number | null; tries: number; wait: number | null };
+const triggerClock = (s: CancelAllAfter, timeZone: Parameters<typeof clockSeconds>[1]): string =>
+  s.triggerTime ? clockSeconds(Date.parse(s.triggerTime), timeZone) : '';
+
 const sweepFor = (trigger: number | null): Sweep => ({
   trigger,
   tries: 0,
@@ -55,48 +58,46 @@ export function DeadMan({ onChanged: onChangedProp }: { onChanged: () => void })
   const armedTimeout = state?.armed ? state.timeout : 0;
   const picked = choice === 'other' ? otherSeconds(other) : (choice ?? (armedTimeout || choices[0] || null));
 
-  const send = useCallback(
-    async (timeout: number, quiet = false): Promise<boolean> => {
-      if (quiet) {
-        if (busyRef.current || quietRef.current) return false;
-        const pending = api.armCancelAllAfter(timeout);
-        quietRef.current = pending;
-        const answer = await pending;
-        quietRef.current = null;
-        if (busyRef.current || !answer.ok) return false;
-        setState((prev) => ({ ...answer.data, timeouts: answer.data.timeouts ?? prev?.timeouts ?? null }));
-        onChanged();
-        return true;
-      }
-      if (busyRef.current) return false;
-      busyRef.current = true;
-      setBusy(true);
-      if (quietRef.current) await quietRef.current.catch(() => undefined);
-      const result = await api.armCancelAllAfter(timeout);
-      busyRef.current = false;
-      setBusy(false);
-      if (result.ok) {
-        setState((prev) => ({ ...result.data, timeouts: result.data.timeouts ?? prev?.timeouts ?? null }));
-        setNote({ tone: 'good', text: timeout === 0 ? t('Dead man disarmed') : t('Dead man armed', { time: at(result.data) }) });
-        onChanged();
-        return true;
-      }
-      const kind = deadManRefusal(result.code, timeout, state?.timeouts);
-      const text =
-        kind === 'timeout'
-          ? t('Dead man refused timeout', { list: choices.join(', ') })
-          : kind === 'session'
-            ? t('Dead man refused session')
-            : kind === 'unset'
-              ? t('Dead man refused unset')
-              : t('Dead man refused other', { reason: result.code ? refusalCopy(result.code).title : result.message });
-      setNote({ tone: 'bad', text });
-      return false;
-    },
-    // `at` reads the zone; `choices` and `state` are read for the refusal words only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [api, onChanged, state?.timeouts, timeZone],
-  );
+  const send = async (timeout: number, quiet = false): Promise<boolean> => {
+    if (quiet) {
+      if (busyRef.current || quietRef.current) return false;
+      const pending = api.armCancelAllAfter(timeout);
+      quietRef.current = pending;
+      const answer = await pending;
+      quietRef.current = null;
+      if (busyRef.current || !answer.ok) return false;
+      setState((prev) => ({ ...answer.data, timeouts: answer.data.timeouts ?? prev?.timeouts ?? null }));
+      onChanged();
+      return true;
+    }
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    if (quietRef.current) await quietRef.current.catch(() => undefined);
+    const result = await api.armCancelAllAfter(timeout);
+    busyRef.current = false;
+    setBusy(false);
+    if (result.ok) {
+      setState((prev) => ({ ...result.data, timeouts: result.data.timeouts ?? prev?.timeouts ?? null }));
+      setNote({
+        tone: 'good',
+        text: timeout === 0 ? t('Dead man disarmed') : t('Dead man armed', { time: triggerClock(result.data, timeZone) }),
+      });
+      onChanged();
+      return true;
+    }
+    const kind = deadManRefusal(result.code, timeout, state?.timeouts);
+    const text =
+      kind === 'timeout'
+        ? t('Dead man refused timeout', { list: deadManChoices(state?.timeouts).join(', ') })
+        : kind === 'session'
+          ? t('Dead man refused session')
+          : kind === 'unset'
+            ? t('Dead man refused unset')
+            : t('Dead man refused other', { reason: result.code ? refusalCopy(result.code).title : result.message });
+    setNote({ tone: 'bad', text });
+    return false;
+  };
 
   useInterval(() => void send(armedTimeout, true), keepAlive && armedTimeout > 0 ? refreshEveryMs(armedTimeout) : null);
 
@@ -119,9 +120,7 @@ export function DeadMan({ onChanged: onChangedProp }: { onChanged: () => void })
   };
   useTimeout(() => void check(sweep), sweep.wait, sweep);
 
-  function at(s: CancelAllAfter): string {
-    return s.triggerTime ? clockSeconds(Date.parse(s.triggerTime), timeZone) : '';
-  }
+  const at = (s: CancelAllAfter) => triggerClock(s, timeZone);
   const passed = trigger !== null && trigger <= Date.now();
   const label =
     state === null

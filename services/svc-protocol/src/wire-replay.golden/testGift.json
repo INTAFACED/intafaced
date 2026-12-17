@@ -1,0 +1,39 @@
+{
+  "inputs": {
+    "testGift.status": { "sample": "null", "sample-nulls": "null" }
+  },
+  "bodies": [
+    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"testGift.status\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"Scope \\\"protocol:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"testGift.status\",\"requestId\":\"req-replay\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
+    "{\"result\":{\"data\":{\"gift\":null}}}",
+    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"testGift.status\",\"requestId\":\"req-replay\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}"
+  ],
+  "answers": {
+    "testGift.status": {
+      "absent anon": [401, 0],
+      "absent no-scope": [403, 1],
+      "absent all": [200, 2],
+      "absent all-US": [403, 3],
+      "null anon": [401, 0],
+      "null no-scope": [403, 1],
+      "null all": [200, 2],
+      "null all-US": [403, 3],
+      "wrong-type anon": [401, 0],
+      "wrong-type no-scope": [403, 1],
+      "wrong-type all": [200, 2],
+      "wrong-type all-US": [403, 3],
+      "empty anon": [401, 0],
+      "empty no-scope": [403, 1],
+      "empty all": [200, 2],
+      "empty all-US": [403, 3],
+      "sample anon": [401, 0],
+      "sample no-scope": [403, 1],
+      "sample all": [200, 2],
+      "sample all-US": [403, 3],
+      "sample-nulls anon": [401, 0],
+      "sample-nulls no-scope": [403, 1],
+      "sample-nulls all": [200, 2],
+      "sample-nulls all-US": [403, 3]
+    }
+  }
+}

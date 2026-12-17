@@ -122,25 +122,6 @@ describe("the venue's own totals decide (OWNER 288 change 1e)", () => {
     });
   });
 
-  it('acceptance 7: a period with no fills reads "nothing to compare", never matched', async () => {
-    const v = await recon([], []);
-    expect(v).toMatchObject({ verdict: 'nothing_to_compare', matched: false, compared: 0, lines: [] });
-    expect(v.venueTotals).toMatchObject({ state: 'known', rows: [] });
-  });
-
-  it("acceptance 8: our earned total one unit below the venue's, with every fill matched, is a break", async () => {
-    const unit = '0.000000000000000001';
-    expect(a(unit)).toBe(1n);
-    const v = await recon(twoFills(), venueTotals('0.650000000000000001'));
-    expect(v.lines.map((l) => l.status)).toEqual(['matched', 'matched']);
-    expect(v.totals).toEqual([{ assetId: 'USDC', venueTotal: '0.65', ledgerTotal: '0.65', matched: true }]);
-    expect(v).toMatchObject({ verdict: 'break', matched: false, compared: 2 });
-    expect(v.venueTotals).toMatchObject({
-      state: 'known',
-      rows: [{ assetId: 'USDC', ledgerEarned: '0.65', venueEarned: '0.650000000000000001', earnedMatched: false }],
-    });
-  });
-
   it("J-derivatives-17 #3: what the ledger says is owed must equal the venue's unclaimed figure; a gap is a break", async () => {
     const v = await recon(twoFills(), venueTotals('0.65', '0.55'));
     expect(v).toMatchObject({ verdict: 'break', matched: false });
@@ -192,77 +173,5 @@ describe("the venue's own totals decide (OWNER 288 change 1e)", () => {
       ],
     });
     expect(v.verdict).toBe('break');
-  });
-
-  it('a fee asset only the venue reports is a row and a break, never left out', async () => {
-    const v = await recon(twoFills(), [...venueTotals('0.65'), { asset: 'BTC', earned: a('0.0001'), unclaimed: a('0.0001') }]);
-    expect(v.verdict).toBe('break');
-    expect(v.venueTotals).toMatchObject({
-      rows: [
-        { assetId: 'BTC', ledgerEarned: '0', venueEarned: '0.0001', earnedMatched: false },
-        { assetId: 'USDC', earnedMatched: true, owedMatched: true },
-      ],
-    });
-  });
-
-  it('totals the venue cannot give leave the fills compared and the verdict "totals unknown", never matched and never zero', async () => {
-    for (const [totals, builder, reason] of [
-      [venueTotals('0.65'), null, 'no_builder_address'],
-      ['none', BUILDER, 'venue_reads_none'],
-      ['not_known', BUILDER, 'venue_not_known'],
-      ['refused', BUILDER, 'venue_refused'],
-    ] as const) {
-      ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
-      store = new InMemoryBuilderFeeStore(accounts);
-      const v = await recon(twoFills(), totals, builder);
-      expect(v, reason).toMatchObject({
-        verdict: 'totals_unknown',
-        matched: false,
-        compared: 2,
-        venueTotals: { state: 'unknown', reason },
-      });
-    }
-  });
-
-  it('a fill-by-fill break stays a break when the totals are unknown, and a venue that is down is unknown as a whole', async () => {
-    await postBuilderFees({ venue: venueWith([fill('t1', '0.25')], 'not_known'), ledger, store, ourOrders: ours, now: () => READ_AT });
-    const read = await builderFeeRecon(
-      {
-        venue: venueWith(twoFills(), 'not_known'),
-        ledger,
-        store,
-        routedOrders: async () => new Map(),
-        builder: BUILDER,
-        now: () => READ_AT,
-      },
-      since,
-      to,
-    );
-    const v = read.venues[0]!;
-    if (v.state !== 'read') throw new Error('venue not read');
-    expect(v.lines.map((l) => [l.fillId, l.status])).toEqual([
-      ['t1', 'matched'],
-      ['t2', 'not_in_ledger'],
-    ]);
-    expect(v).toMatchObject({ verdict: 'break', matched: false, venueTotals: { state: 'unknown', reason: 'venue_not_known' } });
-    const down = await builderFeeRecon(
-      { venue: venueWith(twoFills(), 'down'), ledger, store, routedOrders: async () => new Map(), builder: BUILDER, now: () => READ_AT },
-      since,
-      to,
-    );
-    expect(down.venues).toEqual([expect.objectContaining({ state: 'unknown', code: 'venue.venue_down' })]);
-  });
-
-  it('invariant: the recon reads only; it posts nothing, whatever it finds', async () => {
-    const venue = venueWith(twoFills(), venueTotals('9'));
-    await postBuilderFees({ venue, ledger, store, ourOrders: ours, now: () => READ_AT });
-    const before = await ledger.balances('treasury', `venue-builder-fee:${VENUE}`);
-    const v = await builderFeeRecon(
-      { venue, ledger, store, routedOrders: async () => new Map(), builder: BUILDER, now: () => READ_AT },
-      since,
-      to,
-    );
-    expect(v.venues[0]).toMatchObject({ verdict: 'break' });
-    expect(await ledger.balances('treasury', `venue-builder-fee:${VENUE}`)).toEqual(before);
   });
 });

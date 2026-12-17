@@ -1,780 +1,208 @@
-// volt-room: /money/activity
-import { useMemo, useRef, useState } from 'react';
-import { useRestart } from '../../../shared/chart-binding';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { BANK_ACTIVITY_NOTES } from '@intafaced/contracts/bank-activity-procedures';
+import { Grid, PageHead, Skel } from '@intafaced/ui/app';
 import { useWhenSet } from '../../../shared/outside';
+import { useResource } from '../../../shared/resource';
 import { useDebouncedValue } from '../../../shared/use-debounced';
-import {
-  ArrowDownLeft,
-  ArrowDownToLine,
-  ArrowLeftRight,
-  ArrowUpFromLine,
-  ArrowUpRight,
-  CircleDot,
-  CreditCard,
-  Check,
-  Download,
-  Gift,
-  Lock,
-  LockOpen,
-  Receipt,
-  Repeat,
-  X,
-  type LucideIcon,
-  PiggyBank,
-} from 'lucide-react';
-import {
-  assetFromSearch,
-  fillFromSearch,
-  groupActivityPages,
-  groupInAsset,
-  inTab,
-  isLedgerTab,
-  isLineTab,
-  lineGroups,
-  ledgerEmpty,
-  tabFromSearch,
-  tabHref,
-  titleOf,
-  type Money,
-  TABS,
-  type ActivityGroup,
-  type LedgerTab,
-  type Tab,
-} from './activity-view';
-import { OrdersPanel, TradesPanel } from './TradeTabs';
+import { APP_CHAIN_ID, WalletProvider } from '../../protocol';
+import { useSession } from '../../session';
+import { useVenueMode, VenueReconnecting, type VenueMode, type VenueUp } from '../../trade';
+import { AppFrame } from './activity-app';
+import { ActivityBoard, type BoardRead } from './ActivityBoard';
+import { ActivityView } from './ActivityViews';
+import { activityCsv, sourceCsv, sourceCsvCount } from './activity-csv';
+import { ledgerEntries, sourceEntries, type Entry } from './activity-entries';
+import { askedOfTheBank, NO_FILTERS, serverOptions, type ActivityFilters } from './activity-filter';
+import { activityPageCopy } from './activity-page-copy';
+import { useActivityReading } from './activity-reading';
+import { fillFromSearch, groupActivityPages, lineGroups, titleOf, viewFromSearch } from './activity-view';
 import { moneyCopy } from './copy';
-import { Amount, Button, Checkbox, Field, Select, StateBlock } from '@intafaced/ui/lit';
-import { RecordListTemplate, SelectField, Skeleton, TabList } from '@intafaced/ui/lit/templates';
-import {
-  fmtAmount,
-  isHiddenPath,
-  navigate,
-  quotePlaces,
-  refusalCopy,
-  useActivity,
-  type ActivityFeed,
-  type ActivityKind,
-  type Loadable,
-} from './deps';
-import { buyHref } from './links';
-import { detailHref } from './activity-detail';
-import {
-  ADDRESS_MAX,
-  ADDRESS_MIN,
-  askedOfTheBank,
-  groupMatches,
-  hasFilters,
-  LINE_TYPES,
-  NO_FILTERS,
-  rangeProblem,
-  serverOptions,
-  type ActivityFilters,
-} from './activity-filter';
-import { useNamedAccounts } from './portfolio-source';
-import { activityCsv, csvFileName } from './activity-csv';
-import { StatementPanel } from './StatementPanel';
-import { PeriodTotals } from './PeriodTotals';
-import { DormancyNotice } from './DormancyNotice';
-import { TaxEffects } from './TaxEffects';
-import { stamp } from '../../../shared/time';
-import { currentPreferences, usePreferences } from '../../../shared/preferences';
-import { useVenueMode } from '../../trade';
-import { SourceActivity } from './SourceActivity';
-import { VENUE_ACCOUNT, WALLET_ACCOUNT } from './activity-sources';
+import { useActivity, type ActivityItem } from './deps';
 
-type Copy = ReturnType<typeof moneyCopy.useCopy>;
-
-const ICON: Record<ActivityKind, LucideIcon> = {
-  deposit: ArrowDownToLine,
-  welcome_funds: Gift,
-  transfer_in: ArrowDownLeft,
-  transfer_out: ArrowUpRight,
-  trade: Repeat,
-  convert: Repeat,
-  fee: Receipt,
-  payment: CreditCard,
-  withdrawal: ArrowUpFromLine,
-  space_move: ArrowLeftRight,
-  earn: PiggyBank,
-  staking: Lock,
-  reward: Gift,
-  order_hold: Lock,
-  order_release: LockOpen,
-  other: CircleDot,
-};
-
-const ICON_TONE = { in: 'lt-up', out: 'lt-muted' } as const;
-const AMOUNT_TONE = { in: 'lt-up', out: 'lt-down' } as const;
-
-const WANT_ROWS = 10;
-const AUTO_PAGES = 4;
-
-const TAB_LABEL: Record<Tab, 'All' | 'Deposits' | 'Transfers' | 'Trades' | 'Orders' | 'Fees' | 'Entries'> = {
-  trades: 'Trades',
-  orders: 'Orders',
-  all: 'All',
-  deposits: 'Deposits',
-  transfers: 'Transfers',
-  fees: 'Fees',
-  ledger: 'Entries',
-};
-const TAB_EMPTY: Record<Exclude<LedgerTab, 'all'>, 'No deposits yet' | 'No transfers yet' | 'No fees yet' | 'No entries yet'> = {
-  deposits: 'No deposits yet',
-  transfers: 'No transfers yet',
-  fees: 'No fees yet',
-  ledger: 'No entries yet',
-};
-const TAB_LATEST: Record<
-  Exclude<LedgerTab, 'all'>,
-  'No deposits in the latest items' | 'No transfers in the latest items' | 'No fees in the latest items' | 'No entries in the latest items'
-> = {
-  deposits: 'No deposits in the latest items',
-  transfers: 'No transfers in the latest items',
-  fees: 'No fees in the latest items',
-  ledger: 'No entries in the latest items',
-};
-
-function groupTitle(group: ActivityGroup, copy: Copy): string {
-  const { t } = copy;
-  return group.kind === 'cancelled' ? t('Order cancelled · nothing spent') : titleOf(group.main, t, (key, handle) => t(key, { handle }));
+function useSavedNotes() {
+  const [saved, setSaved] = useState<ReadonlyMap<string, string>>(new Map());
+  const onNote = useCallback((id: string, text: string) => setSaved((was) => new Map(was).set(id, text)), []);
+  return { saved, onNote };
 }
 
-const LINE_TYPE_WORD = {
-  trade: 'Line type trade',
-  deposit: 'Line type deposit',
-  withdrawal: 'Line type withdrawal',
-  convert: 'Line type convert',
-  transfer: 'Line type transfer',
-  other: 'Line type other',
-} as const;
-
-function FilterBar({
-  filters,
-  onChange,
-  copy,
-  bySource = false,
-}: {
-  filters: ActivityFilters;
-  onChange: (next: ActivityFilters) => void;
-  copy: Copy;
-  bySource?: boolean;
-}) {
-  const { t } = copy;
-  const { timeZone } = usePreferences();
-  const problem = rangeProblem(filters, timeZone);
-  const accounts = useNamedAccounts();
-  const thisYear = new Date().getUTCFullYear();
-  const years = Array.from({ length: 6 }, (_, back) => thisYear - back);
+export default function Activity({ search }: { search: string }) {
+  const venue = useVenueMode();
+  const [filters, setFilters] = useState<ActivityFilters>(NO_FILTERS);
+  const status = venue.mode === 'on' && venue.status.available ? venue.status : null;
+  const fillOnLedger = venue.mode !== 'checking' && !status && fillFromSearch(search) !== null;
+  const view = viewFromSearch(search) ?? (fillOnLedger ? 'trades' : null);
+  const inWallet = (children: ReactNode) =>
+    status ? (
+      <WalletProvider chainId={status.chainId ?? APP_CHAIN_ID} scope="activity">
+        {children}
+      </WalletProvider>
+    ) : (
+      children
+    );
+  const page = { search, filters, onFilters: setFilters };
   return (
-    <form className="lt-stack" role="search" aria-label={t('Search activity')} onSubmit={(event) => event.preventDefault()}>
-      <div className="lt-toolbar money-filters">
-        <Field
-          type="search"
-          label={t('Search activity')}
-          value={filters.q}
-          placeholder={t('Search activity hint')}
-          autoComplete="off"
-          onChange={(event) => onChange({ ...filters, q: event.target.value })}
-        />
-        <Select
-          label={t('Money in or out')}
-          value={filters.dir}
-          options={[
-            { value: 'all', label: t('All') },
-            { value: 'in', label: t('Money in') },
-            { value: 'out', label: t('Money out') },
-          ]}
-          onChange={(value) => onChange({ ...filters, dir: value as ActivityFilters['dir'] })}
-        />
-        <Field
-          type="date"
-          label={t('From date')}
-          value={filters.from}
-          onChange={(event) => onChange({ ...filters, from: event.target.value })}
-        />
-        <Field type="date" label={t('To date')} value={filters.to} onChange={(event) => onChange({ ...filters, to: event.target.value })} />
-        <Select
-          label={t('Order')}
-          value={filters.sort}
-          options={[
-            { value: 'desc', label: t('Newest first') },
-            { value: 'asc', label: t('Oldest first') },
-          ]}
-          onChange={(value) => onChange({ ...filters, sort: value as ActivityFilters['sort'] })}
-        />
-        {bySource ? (
-          <Select
-            label={t('Type')}
-            value={filters.type}
-            options={[{ value: '', label: t('Any type') }, ...LINE_TYPES.map((type) => ({ value: type, label: t(LINE_TYPE_WORD[type]) }))]}
-            onChange={(value) => onChange({ ...filters, type: value as ActivityFilters['type'] })}
-          />
-        ) : null}
-        {bySource ? (
-          <Select
-            label={t('Account')}
-            value={filters.accountId}
-            options={[
-              { value: '', label: t('All accounts') },
-              { value: WALLET_ACCOUNT, label: t('Account wallet') },
-              { value: VENUE_ACCOUNT, label: t('Account venue') },
-              { value: 'main', label: t('Account partner') },
-              ...(accounts.status === 'ready' ? accounts.data.map((account) => ({ value: account.id, label: account.name })) : []),
-            ]}
-            onChange={(value) => onChange({ ...filters, accountId: value })}
-          />
-        ) : accounts.status === 'ready' && accounts.data.length > 0 ? (
-          <Select
-            label={t('Account')}
-            value={filters.accountId}
-            options={[
-              { value: '', label: t('All accounts') },
-              { value: 'main', label: t('Main account') },
-              ...accounts.data.map((account) => ({ value: account.id, label: account.name })),
-            ]}
-            onChange={(value) => onChange({ ...filters, accountId: value })}
-          />
-        ) : null}
-        <SelectField
-          label={t('Year')}
-          value={filters.year}
-          options={[
-            { value: '', label: t('Any year') },
-            ...years.map((year) => ({ value: String(year), label: String(year) })),
-            { value: 'tax-year', label: t('Tax year not set up'), disabled: true },
-          ]}
-          onChange={(value) => onChange({ ...filters, year: value })}
-        />
-        <Field
-          type="search"
-          label={t('Withdrawal address')}
-          value={filters.address}
-          placeholder={t('Address hint', { min: ADDRESS_MIN })}
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={ADDRESS_MAX}
-          onChange={(event) => onChange({ ...filters, address: event.target.value })}
-        />
-        <Checkbox checked={filters.hasNote} onCheckedChange={(checked) => onChange({ ...filters, hasNote: checked })}>
-          {t('Only lines with a note')}
-        </Checkbox>
-        {hasFilters(filters) && (
-          <Button type="button" tone="secondary" onClick={() => onChange(NO_FILTERS)}>
-            {t('Clear filters')}
-          </Button>
-        )}
+    <AppFrame>
+      <div data-testid="if-money">
+        <Grid>
+          {inWallet(
+            view ? (
+              <ActivityView view={view} search={search} status={status} />
+            ) : venue.mode === 'checking' ? (
+              <Reading mode={venue} />
+            ) : status ? (
+              <VenueActivity {...page} status={status} />
+            ) : (
+              <LedgerActivity {...page} />
+            ),
+          )}
+        </Grid>
       </div>
-      <p className="lt-hint">{t('Tax year note')}</p>
-      {filters.address.trim() !== '' && filters.address.trim().length < ADDRESS_MIN ? (
-        <p className="lt-hint" role="status">
-          {t('Address too short', { min: ADDRESS_MIN })}
-        </p>
-      ) : null}
-      {problem && (
-        <p className="lt-hint lt-error" role="alert">
-          {problem === 'order' ? t('Date range order') : t('Date range invalid')}
-        </p>
-      )}
-    </form>
+    </AppFrame>
   );
 }
 
-const EXPORT_MAX_PAGES = 100;
-function ExportButton({ feed, rows, copy, sort }: { feed: ActivityFeed; rows: ActivityGroup[]; copy: Copy; sort: 'desc' | 'asc' }) {
-  const { t } = copy;
-  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'nothing' | 'failed'>('idle');
-  const [count, setCount] = useState(0);
-  const pages = useRef(0);
-  const latest = useRef({ feed, rows, sort });
-  latest.current = { feed, rows, sort };
-
-  function download() {
-    const lines = latest.current.rows.flatMap((group) => group.lines);
-    if (lines.length === 0) {
-      setState('nothing');
-      return;
-    }
-    const seen = new Set<string>();
-    const unique = lines.filter((line) => (seen.has(line.id) ? false : (seen.add(line.id), true)));
-    const asc = latest.current.sort === 'asc';
-    unique.sort((a, b) => (asc ? Date.parse(a.postedAt) - Date.parse(b.postedAt) : Date.parse(b.postedAt) - Date.parse(a.postedAt)));
-    try {
-      const csv = activityCsv(unique, (line) => titleOf(line, t, (key) => t(key === 'Sent to {handle}' ? 'Sent' : 'Received')));
-      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = csvFileName(new Date());
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      setCount(unique.length);
-      setState('done');
-    } catch {
-      setState('failed');
-    }
-  }
-
-  useWhenSet(state === 'loading' ? feed : null, (feed) => {
-    if (feed.moreFailed) {
-      setState('failed');
-      return;
-    }
-    if (feed.loadingMore) return;
-    if (feed.hasMore && pages.current < EXPORT_MAX_PAGES) {
-      pages.current += 1;
-      feed.loadMore();
-      return;
-    }
-    if (feed.hasMore) {
-      setState('failed');
-      return;
-    }
-    download();
-  });
-
-  return (
-    <div className="lt-row">
-      <Button
-        tone="secondary"
-        onClick={() => {
-          pages.current = 0;
-          setState('loading');
-        }}
-        disabled={state === 'loading'}
-      >
-        <Download size={16} aria-hidden="true" />
-        {t('Export CSV')}
-      </Button>
-      <p className="lt-hint" role="status" aria-live="polite">
-        {state === 'loading'
-          ? t('Exporting', { count: feed.items.length })
-          : state === 'done'
-            ? t('Export done', { count })
-            : state === 'nothing'
-              ? t('Export nothing')
-              : state === 'failed'
-                ? t('Export failed')
-                : t('Export note')}
-      </p>
-      {state === 'loading' && (
-        <Button tone="secondary" onClick={() => setState('idle')}>
-          {t('Export cancel')}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function Row({ group, copy, hidden }: { group: ActivityGroup; copy: Copy; hidden: boolean }) {
-  const { t } = copy;
-  const { timeZone } = usePreferences();
-  const item = group.main;
-  const Icon = ICON[item.kind];
-  const cancelled = group.kind === 'cancelled';
-  const title = cancelled ? t('Order cancelled · nothing spent') : titleOf(item, t, (key, handle) => t(key, { handle }));
-  const up = item.direction === 'in';
-  const amount = fmtAmount(item.amount);
-  const holding = item.kind === 'order_hold';
-  const places = (money: { asset: string; amount: string }) => fmtAmount(money.amount, { places: quotePlaces(money.asset), fixed: true });
-  const say = (money: Money, key: 'Fee {amount} {asset}' | 'Set aside {amount} {asset}' | 'Returned {amount} {asset}') =>
-    t(key, { amount: places(money), asset: money.asset });
-  let sub: string | null = item.spaceName ? t('In account {name}', { name: item.spaceName }) : null;
-  if (group.kind === 'trade') {
-    const { counter } = group;
-    const parts = [
-      counter
-        ? t(
-            counter.direction === 'out'
-              ? counter.asset === 'USDT' || counter.asset === 'USDC'
-                ? 'Paid {amount} {asset}'
-                : 'Gave {amount} {asset}'
-              : 'Got {amount} {asset}',
-            { amount: places(counter), asset: counter.asset },
-          )
-        : null,
-      ...group.notes.map((note) => say(note, note.direction === 'out' ? 'Set aside {amount} {asset}' : 'Returned {amount} {asset}')),
-      ...group.fees.map((fee) => say(fee, 'Fee {amount} {asset}')),
-    ].filter((part): part is string => part !== null);
-    sub = parts.length > 0 ? parts.join(' · ') : null;
-  }
-  const fees = item.fees
-    ? [
-        item.fees.fee === null
-          ? t('Fee not recorded')
-          : ZERO.test(item.fees.fee)
-            ? t('No fee')
-            : t('Fee {amount} {asset}', { amount: fmtAmount(item.fees.fee), asset: item.asset }),
-        item.fees.networkFee === null
-          ? t('Network fee not known')
-          : ZERO.test(item.fees.networkFee)
-            ? t('No network fee')
-            : t('Network fee {amount} {asset}', { amount: fmtAmount(item.fees.networkFee), asset: item.asset }),
-      ].join(' · ')
-    : null;
-  return (
-    <tr data-testid="money-act" data-kind={item.kind} data-ref={item.txId} data-source={item.heldAt ? 'partner' : undefined}>
-      <td data-label={t('Activity')}>
-        <div className="lt-row lt-row-nowrap">
-          <span className={ICON_TONE[item.direction]} data-direction={item.direction} aria-hidden="true">
-            <Icon size={18} />
-          </span>
-          <span className="lt-stack lt-stack-tight">
-            <a data-testid="money-act__title" className="lt-link lt-strong" href={detailHref(group)}>
-              {title}
-            </a>
-            {sub ? (
-              <span data-testid="money-act__sub" className="lt-hint">
-                {sub}
-              </span>
-            ) : null}
-            {fees ? (
-              <span data-testid="money-act__fees" className="lt-hint">
-                {fees}
-              </span>
-            ) : null}
-          </span>
-        </div>
-      </td>
-      <td data-testid="money-act__time" data-label={t('Date')} className="lt-nowrap">
-        <time className="lt-nowrap" dateTime={item.postedAt}>
-          {stamp(item.postedAt, timeZone)}
-        </time>
-      </td>
-      <td data-testid="money-act__amount" data-label={t('Amount')} className="lt-end">
-        <Amount
-          value={cancelled ? `${amount} ${item.asset}` : `${up ? '+' : '−'}${amount} ${item.asset}`}
-          hidden={hidden}
-          className={holding || cancelled ? undefined : AMOUNT_TONE[item.direction]}
-          data-direction={item.direction}
-        />
-      </td>
-      <td data-testid="money-act__status" data-label={t('Status')}>
-        {holding ? (
-          <span data-testid="money-act__hold" className="lt-muted lt-nowrap">
-            {t('Set aside')}
-          </span>
-        ) : (
-          <span data-testid="money-act__done" className="lt-row lt-row-nowrap lt-nowrap">
-            <Check size={14} aria-hidden="true" />
-            {t('Completed')}
-          </span>
-        )}
-      </td>
-    </tr>
-  );
-}
-
-const ZERO = /^0+(\.0+)?$/;
-
-function SkeletonRows({ count, label }: { count: number; label: string }) {
-  return (
-    <div aria-busy="true" role="status" aria-label={label}>
-      {Array.from({ length: count }, (_, index) => (
-        <div data-testid="money-act-skeleton__row" key={index}>
-          <Skeleton shape="rows" count={1} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function emptyAction(copy: Copy) {
-  const { t } = copy;
-  const buy = buyHref(null, null, false, currentPreferences().layoutMode === 'pro' ? 'pro' : 'simple');
-  if (buy) return { label: t('Buy crypto'), href: buy };
-  return isHiddenPath('/pay/receive') ? undefined : { label: t('Receive'), href: '/pay/receive' };
-}
-
-function Body({
-  feed,
-  tab,
-  asset,
-  copy,
-  hidden,
-  filters,
-}: {
-  feed: ActivityFeed;
-  tab: LedgerTab;
-  asset: string | null;
-  copy: Copy;
-  hidden: boolean;
-  filters: ActivityFilters;
-}) {
-  const { t } = copy;
-  const { timeZone } = usePreferences();
-  const groups = useMemo(
-    () => (isLineTab(tab) ? lineGroups(feed.items, tab) : groupActivityPages(feed.items, feed.pageStarts, filters.sort).groups),
-    [feed.items, feed.pageStarts, tab, filters.sort],
-  );
-  const filtered = hasFilters(filters) && rangeProblem(filters, timeZone) === null;
-  const rows = groups.filter(
-    (group) =>
-      inTab(group.main, tab) &&
-      (!asset || groupInAsset(group, asset)) &&
-      (!filtered || groupMatches(group, filters, timeZone, groupTitle(group, copy))),
-  );
-  const pages = useRef(0);
-  const everyLine = tab === 'all' || tab === 'ledger';
-
-  const [narrowed, setNarrowed] = useState({ tab, asset, filters });
-  if (narrowed.tab !== tab || narrowed.asset !== asset || narrowed.filters !== filters) {
-    setNarrowed({ tab, asset, filters });
-    pages.current = 0;
-  }
-  const lookedFor = useRef(0);
-  useWhenSet(useRestart([tab, everyLine, asset, filtered, rows.length, feed]), (generation) => {
-    if (lookedFor.current === generation) return;
-    lookedFor.current = generation;
-    if ((everyLine && !asset && !filtered) || !feed.hasMore || feed.loadingMore || feed.moreFailed) return;
-    if (rows.length >= WANT_ROWS || pages.current >= AUTO_PAGES) return;
-    pages.current += 1;
-    feed.loadMore();
-  });
-
-  const searching =
-    (!everyLine || asset !== null || filtered) && rows.length === 0 && feed.hasMore && pages.current < AUTO_PAGES && !feed.moreFailed;
-  const more = feed.hasMore ? (
-    <div data-testid="money-more" className="lt-row">
-      {feed.moreFailed ? (
-        <p data-testid="money-more__note" className="lt-hint">
-          {t('Couldn’t load more')}
-        </p>
-      ) : null}
-      <Button tone="secondary" busy={feed.loadingMore} onClick={feed.loadMore}>
-        {feed.moreFailed ? t('Try again') : t('Load more')}
-      </Button>
-    </div>
-  ) : null;
-  if (rows.length === 0 && !searching && filtered) {
-    return (
-      <>
-        <StateBlock
-          kind="empty"
-          testId="money-state"
-          title={t('No matches')}
-          body={feed.hasMore ? t('No matches more body') : t('No matches body')}
-        />
-        {more}
-      </>
-    );
-  }
-  if (rows.length === 0 && !searching) {
-    const why = ledgerEmpty(tab, asset, feed.hasMore);
-    const block =
-      why === 'more' ? (
-        <StateBlock
-          kind="empty"
-          testId="money-state"
-          title={asset ? t('No {asset} activity in the latest items', { asset }) : t(TAB_LATEST[tab as Exclude<LedgerTab, 'all'>])}
-          body={t('Load more to look further back')}
-        />
-      ) : why === 'asset' && asset ? (
-        <StateBlock
-          kind="empty"
-          testId="money-state"
-          title={t('No {asset} activity', { asset })}
-          body={t('No {asset} activity body', { asset })}
-        />
-      ) : (
-        <StateBlock
-          kind="empty"
-          testId="money-state"
-          title={t(tab === 'all' ? 'No activity yet' : TAB_EMPTY[tab as Exclude<LedgerTab, 'all'>])}
-          body={tab === 'all' ? t('No activity yet body') : t('Nothing of this kind yet body')}
-          action={tab === 'all' ? emptyAction(copy) : undefined}
-        />
-      );
-    return (
-      <>
-        {block}
-        {more}
-      </>
-    );
-  }
-  if (rows.length === 0) return <SkeletonRows count={4} label={t('Searching your history')} />;
-
+function Reading({ mode }: { mode: VenueMode }) {
+  const { t } = activityPageCopy.useCopy();
   return (
     <>
-      <ExportButton feed={feed} rows={rows} copy={copy} sort={filters.sort} />
-      <PeriodTotals filters={filters} />
-      <StatementPanel />
-      <TaxEffects />
-      <div className="lt-table-scroll">
-        <table data-testid="money-table" className="lt-table">
-          <thead>
-            <tr>
-              <th scope="col">
-                <span className="lt-nowrap">{t('Activity')}</span>
-              </th>
-              <th scope="col">
-                <span className="lt-nowrap">{t('Date')}</span>
-              </th>
-              <th scope="col" className="lt-end">
-                {t('Amount')}
-              </th>
-              <th scope="col">
-                <span className="lt-nowrap">{t('Status')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((group) => (
-              <Row key={group.id} group={group} copy={copy} hidden={hidden} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {more}
+      <PageHead title={t('Activity')} words={t('Words')} lede={t('Lede')} />
+      <section className="app-c8 app-panel" aria-label={t('All activity')}>
+        <div className="app-panel__head">
+          <h2 className="app-head">{t('All activity')}</h2>
+        </div>
+        <VenueReconnecting mode={mode} />
+        <Skel rows={8} label={t('Reading')} />
+      </section>
     </>
   );
 }
 
-function Content({
-  activity,
-  tab,
-  asset,
-  copy,
-  hidden,
-  filters,
-  asked,
-}: {
-  activity: Loadable<ActivityFeed>;
-  tab: LedgerTab;
-  asset: string | null;
-  copy: Copy;
-  hidden: boolean;
-  filters: ActivityFilters;
-  asked: boolean;
-}) {
-  const { t } = copy;
-  switch (activity.status) {
-    case 'loading':
-      return <SkeletonRows count={8} label={t('Loading activity')} />;
-    case 'error':
-      return (
-        <StateBlock
-          kind="error"
-          testId="money-state"
-          title={t('Couldn’t load your activity')}
-          onRetry={activity.retry}
-          retryLabel={t('Try again')}
-        />
-      );
-    case 'refused': {
-      const words = refusalCopy(activity.code);
-      return (
-        <StateBlock
-          kind="refused"
-          testId="money-state"
-          title={words.title}
-          body={words.body}
-          code={words.reference}
-          action={words.action}
-        />
-      );
-    }
-    case 'empty':
-      if (asked) return <StateBlock kind="empty" testId="money-state" title={t('No matches')} body={t('No matches body')} />;
-      return (
-        <StateBlock
-          kind="empty"
-          testId="money-state"
-          title={t('No activity yet')}
-          body={t('No activity yet body')}
-          action={emptyAction(copy)}
-        />
-      );
-    case 'ready':
-      return <Body feed={activity.data} tab={tab} asset={asset} copy={copy} hidden={hidden} filters={filters} />;
-  }
-}
+type Page = { search: string; filters: ActivityFilters; onFilters: (next: ActivityFilters) => void };
 
-function LedgerTabs({
-  tab,
-  asset,
-  copy,
-  hidden,
-  filters,
-}: {
-  tab: LedgerTab;
-  asset: string | null;
-  copy: Copy;
-  hidden: boolean;
-  filters: ActivityFilters;
-}) {
-  const address = useDebouncedValue(filters.address, 400);
-  const asked = serverOptions({ ...filters, address });
-  const activity = useActivity(asked);
+function VenueActivity({ search, filters, onFilters, status }: Page & { status: VenueUp }) {
+  const { t } = activityPageCopy.useCopy();
+  const { t: bank } = moneyCopy.useCopy();
+  const { api, userId } = useSession();
+  const { saved, onNote } = useSavedNotes();
+  const reading = useActivityReading({ status, chainId: status.chainId ?? APP_CHAIN_ID, filters });
+  const kept = useResource((signal) => api.call(BANK_ACTIVITY_NOTES, {}, { signal }), `activity-notes:${userId}`);
+  const read = kept.resource.status === 'ready' ? kept.resource.data.notes : null;
+  const notes = useMemo(() => {
+    const all = new Map<string, string>();
+    for (const note of read ?? []) if (note.text) all.set(note.id, note.text);
+    for (const { entry } of reading.lines) if (entry?.note) all.set(entry.id, entry.note);
+    for (const [id, text] of saved) all.set(id, text);
+    return all;
+  }, [read, reading.lines, saved]);
+  const { owner, lines, venueOrders, asked } = reading;
+  const entries = useMemo(
+    () => sourceEntries(lines, { owner, orders: venueOrders, notes, t, bank }),
+    [lines, owner, venueOrders, notes, t, bank],
+  );
+  const is = (state: string) => asked.some((part) => part.state === state);
+  const refused = asked.flatMap((part) => (part.state === 'refused' ? [part.code] : []))[0] ?? null;
+  const board: BoardRead = {
+    entries,
+    state: is('reading')
+      ? 'reading'
+      : refused !== null && entries.length === 0
+        ? { refused }
+        : is('read') || !is('unread')
+          ? 'ready'
+          : 'unread',
+    refused,
+    part: is('unread') || asked.some((part) => part.state === 'read' && part.missing === true),
+    retry: reading.retry,
+    feed: reading.bank.status === 'ready' ? reading.bank.data : null,
+    asOf: reading.asOf,
+    narrowed: filters.accountId !== '' || filters.year !== '',
+    connect: owner === null,
+  };
   return (
-    <Content
-      activity={activity}
-      tab={tab}
-      asset={asset}
-      copy={copy}
-      hidden={hidden}
+    <ActivityBoard
+      search={search}
+      read={board}
       filters={filters}
-      asked={askedOfTheBank({ ...filters, address })}
+      onFilters={onFilters}
+      bySource
+      test={status.test}
+      unit="USDC"
+      onNote={onNote}
+      csv={(rows) => {
+        const named = new Map(rows.flatMap((entry) => (entry.line ? [[entry.line, entry] as const] : [])));
+        const chosen = [...named.keys()];
+        return {
+          count: sourceCsvCount(chosen),
+          make: () =>
+            sourceCsv(
+              chosen,
+              (line) => named.get(line)!.title,
+              (line) => named.get(line)!.status,
+            ),
+        };
+      }}
     />
   );
 }
 
-export default function Activity({ search }: { search: string }) {
-  const copy = moneyCopy.useCopy();
-  const { t } = copy;
-  const { hideBalances, layoutMode } = usePreferences();
-  const [filters, setFilters] = useState<ActivityFilters>(NO_FILTERS);
-  const tab = tabFromSearch(search);
-  const venue = useVenueMode();
-  const bySource = venue.mode === 'on' && venue.status.available ? venue.status : null;
-  const asset = tab === 'orders' ? null : assetFromSearch(search);
-  const section = (
-    <div className="lt-stack">
-      <div data-testid="money-tabs">
-        <TabList
-          items={TABS.map((id) => ({ value: id, label: t(TAB_LABEL[id]) }))}
-          value={tab}
-          onChange={(next) => navigate(tabHref(next, assetFromSearch(search)))}
-          label={t('Activity filters')}
-        />
-      </div>
-      {asset ? (
-        <div className="lt-row">
-          <Button tone="secondary" size="sm" aria-label={t('Remove {asset} filter', { asset })} onClick={() => navigate(tabHref(tab))}>
-            {asset}
-            <X size={14} aria-hidden="true" />
-          </Button>
-        </div>
-      ) : null}
-    </div>
-  );
+function LedgerActivity({ search, filters, onFilters }: Page) {
+  const { t } = activityPageCopy.useCopy();
+  const { t: bank } = moneyCopy.useCopy();
+  const { saved, onNote } = useSavedNotes();
+  const address = useDebouncedValue(filters.address, 400);
+  const asked = { ...filters, address };
+  const activity = useActivity(serverOptions(asked));
+  const feed = activity.status === 'ready' ? activity.data : null;
+  const { entries, fees } = useMemo(() => {
+    if (!feed) return { entries: [] as Entry[], fees: [] as Entry[] };
+    const from = { t, bank };
+    const own = (list: Entry[]) =>
+      list.map((entry) => (saved.has(entry.group!.main.id) ? { ...entry, note: saved.get(entry.group!.main.id)! } : entry));
+    return {
+      entries: own(ledgerEntries(groupActivityPages(feed.items, feed.pageStarts, filters.sort).groups, from)),
+      fees: own(ledgerEntries(lineGroups(feed.items, 'fees'), from)),
+    };
+  }, [feed, filters.sort, saved, t, bank]);
+  const [asOf, setAsOf] = useState<string | null>(null);
+  useWhenSet(feed, () => setAsOf(new Date().toISOString()));
+  const board: BoardRead = {
+    entries,
+    fees,
+    state:
+      activity.status === 'loading'
+        ? 'reading'
+        : activity.status === 'error'
+          ? 'unread'
+          : activity.status === 'refused'
+            ? { refused: activity.code }
+            : 'ready',
+    part: false,
+    retry: activity.status === 'error' ? activity.retry : () => undefined,
+    feed,
+    asOf,
+    narrowed: askedOfTheBank(asked) || filters.sort === 'asc',
+    connect: false,
+  };
   return (
-    <div data-testid="if-money" data-density={layoutMode === 'pro' ? 'pro' : undefined}>
-      <RecordListTemplate
-        title={t('Activity')}
-        state={{ kind: 'ready' }}
-        mode={layoutMode === 'pro' ? 'pro' : 'simple'}
-        section={section}
-        filters={
-          isLedgerTab(tab) ? (
-            <FilterBar filters={filters} onChange={setFilters} copy={copy} bySource={tab === 'all' && bySource !== null} />
-          ) : undefined
-        }
-        summary={<DormancyNotice />}
-        list={
-          <section data-testid="money-card" className="lt-stack" aria-label={t('Activity')}>
-            {tab === 'trades' ? (
-              <TradesPanel asset={asset} fill={fillFromSearch(search)} />
-            ) : tab === 'orders' ? (
-              <OrdersPanel />
-            ) : tab === 'all' && bySource ? (
-              <SourceActivity status={bySource} filters={filters} asset={asset} hidden={hideBalances} />
-            ) : isLedgerTab(tab) ? (
-              <LedgerTabs tab={tab} asset={asset} copy={copy} hidden={hideBalances} filters={filters} />
-            ) : null}
-          </section>
-        }
-      />
-    </div>
+    <ActivityBoard
+      search={search}
+      read={board}
+      filters={filters}
+      onFilters={onFilters}
+      bySource={false}
+      test={false}
+      unit="USDT"
+      onNote={onNote}
+      csv={(rows) => {
+        const lines = new Map<string, ActivityItem>();
+        for (const row of rows) for (const line of row.group?.lines ?? []) lines.set(line.id, line);
+        const at = (line: ActivityItem) => Date.parse(line.postedAt);
+        const sorted = [...lines.values()].sort((a, b) => (filters.sort === 'asc' ? at(a) - at(b) : at(b) - at(a)));
+        return {
+          count: sorted.length,
+          make: () => activityCsv(sorted, (line) => titleOf(line, bank, (key) => bank(key === 'Sent to {handle}' ? 'Sent' : 'Received'))),
+        };
+      }}
+    />
   );
 }

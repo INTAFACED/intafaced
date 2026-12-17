@@ -15,14 +15,12 @@ import { cooldownCopy } from './cooldown-copy';
 type T = ReturnType<typeof cooldownCopy.useCopy>['t'];
 const MINUTES_RE = /^[0-9]{1,4}$/;
 
-/** The minutes, said in the plural form their count needs. */
 const span = (t: T, minutes: number) => t('span', { count: String(minutes) });
 
 function termsText(t: T, terms: CoolDownTerms) {
   return t(terms.mode === 'advisory' ? 'termsAdvisory' : 'termsBlocking', { span: span(t, terms.minutes) });
 }
 
-/** "Cool down after a loss" on Risk rules (J-derivatives-35 #7): off until set; the losing close and its end while it runs. */
 export function LossCooldownRule({ owner }: { owner: string }) {
   const { t } = cooldownCopy.useCopy();
   const view = useCoolDown(owner);
@@ -185,7 +183,6 @@ function RuleForm({
   );
 }
 
-/** The review's confirm while a "Warn me" cool-down runs: the opening order goes only once ticked. */
 export function CooldownConfirm({
   view,
   accepted,
@@ -215,7 +212,6 @@ export function CooldownConfirm({
   );
 }
 
-/** What the review shows when svc-trade refused an opening order under a "Stop new trades" cool-down. */
 export function CooldownRefused({ view, code }: { view: CoolDownView | null; code: string }) {
   const { t } = cooldownCopy.useCopy();
   const when = useWhen();

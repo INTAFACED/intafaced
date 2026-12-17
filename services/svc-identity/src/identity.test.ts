@@ -10,6 +10,7 @@ import { checkAccess, screeningFailClosedFromEnv, UNSET_SCREENING_LIST } from '@
 import { createHash, generateKeyPairSync, randomBytes, sign as cryptoSign, type KeyObject } from 'node:crypto';
 import { createTestDb } from './fixture-truncate.testkit.js';
 import { AuthService, AuthError } from './auth/auth-service.js';
+import { TRADING_CHECKS_REVIEWER } from './kyc/trading-checks.js';
 import { bindApiKeyOriginAllowlist } from './auth/auth-service-origin.js';
 import { mintApiKeyWithOriginAllowlist } from './auth/mint-api-key-origin.js';
 import { bindApiKeyProductScope, installApiKeyProductExchange, requestProductAls } from './auth/auth-service-product.js';
@@ -740,7 +741,7 @@ if (!available) {
       await expect(
         db.sql`
           INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes)
-          VALUES (${session.userId}, 'x', ${'h' + Date.now()}, 'ifc_x', ARRAY['trade:withdraw'])
+          VALUES (${session.userId}, 'x', 'h-withdraw-ck', 'ifc_x', ARRAY['trade:withdraw'])
         `,
       ).rejects.toThrow(/api_keys_no_withdraw_ck/);
 
@@ -755,7 +756,7 @@ if (!available) {
 
       await db.sql`
         INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes)
-        VALUES (${session.userId}, 'pay_x', ${'hp' + Date.now()}, 'ifc_p', ARRAY['pay:payout'])
+        VALUES (${session.userId}, 'pay_x', 'hp-payout-ck', 'ifc_p', ARRAY['pay:payout'])
       `;
 
       await expect(
@@ -784,7 +785,7 @@ if (!available) {
         await expect(
           db.sql`
             INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes)
-            VALUES (${session.userId}, ${'desk_' + scope}, ${'hd' + scope + Date.now()}, 'ifc_d', ${[scope]})
+            VALUES (${session.userId}, ${'desk_' + scope}, ${'hd-' + scope}, 'ifc_d', ${[scope]})
           `,
         ).rejects.toThrow(/api_keys_no_withdraw_ck/);
       }
@@ -808,7 +809,7 @@ if (!available) {
         name: 'expiring',
         scopes: ['trade:read'],
         grantorScopes: SESSION_SCOPES,
-        expiresAt: new Date(Date.now() - 1000),
+        expiresAt: new Date('2020-01-01T00:00:00Z'),
       });
       expect(await auth.verifyApiKey(other.key)).toBeNull();
     });
@@ -1693,8 +1694,18 @@ if (!available) {
           userId: session.userId,
           status: 'active',
           kycTier: 'none',
+          tradingCleared: false,
           archived: false,
         });
+      });
+
+      // Catches: account state dropping the trading-checks clearance, so every engine order for that person is refused at tier none; the field is optional on the wire.
+      it('reports a person cleared by the trading checks alone, so an engine trading for them trades at basic (#15697)', async () => {
+        const session = await register();
+        await db.sql`
+          INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_by, reviewed_at)
+          VALUES (${session.userId}, 'basic', 'DE', 'approved', ${TRADING_CHECKS_REVIEWER}, now())`;
+        expect(await auth.accountState(session.userId)).toMatchObject({ kycTier: 'none', tradingCleared: true });
       });
 
       it('reports a freeze — the fact a desk exists to be able to see', async () => {
@@ -1715,10 +1726,10 @@ if (!available) {
         expect(await auth.accountState(session.userId)).toMatchObject({ kycTier: 'basic' });
       });
 
-      it('carries no balance, no document and no name — four keys and no more', async () => {
+      it('carries no balance, no document and no name — five keys and no more', async () => {
         const session = await register();
         const state = await auth.accountState(session.userId);
-        expect(Object.keys(state!).sort()).toEqual(['archived', 'kycTier', 'status', 'userId']);
+        expect(Object.keys(state!).sort()).toEqual(['archived', 'kycTier', 'status', 'tradingCleared', 'userId']);
       });
 
       it('a closed account reads as closed, not as missing', async () => {
@@ -1805,7 +1816,8 @@ if (!available) {
         sessionId: session.sessionId,
         totpCode: totpNext(secret),
       });
-      const lifetimeSeconds = (elevated.expiresAt.getTime() - Date.now()) / 1000;
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const lifetimeSeconds = (elevated.expiresAt.getTime() - dbNow!.now.getTime()) / 1000;
 
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
@@ -1872,7 +1884,8 @@ if (!available) {
       const principal = await verifyAccessToken(elevated.accessToken, tokenConfig);
       expect(hasScope(principal.scopes, 'trade:withdraw')).toBe(true);
       expect(principal.mfa).toBe(true);
-      const lifetimeSeconds = (elevated.expiresAt.getTime() - Date.now()) / 1000;
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const lifetimeSeconds = (elevated.expiresAt.getTime() - dbNow!.now.getTime()) / 1000;
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
 
@@ -1962,7 +1975,8 @@ if (!available) {
       const principal = await verifyAccessToken(elevated.accessToken, tokenConfig);
       expect(hasScope(principal.scopes, 'trade:withdraw')).toBe(true);
       expect(principal.mfa).toBe(true);
-      const lifetimeSeconds = (elevated.expiresAt.getTime() - Date.now()) / 1000;
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const lifetimeSeconds = (elevated.expiresAt.getTime() - dbNow!.now.getTime()) / 1000;
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
 
@@ -1994,9 +2008,6 @@ if (!available) {
         }),
       ).rejects.toMatchObject({ code: 'auth.webauthn_invalid' });
 
-      // Symmetric: step-up challenge must not mint a login session.
-      // Login path uses auth.invalid_credentials on purpose (same code as a
-      // wrong password — no ceremony-kind oracle for account enumeration).
       const stepOptions = await auth.startWebauthnStepUp(session.userId);
       await expect(
         auth.confirmWebauthnAuthentication(handle, authenticator.assertionResponse(stepOptions.challenge)),

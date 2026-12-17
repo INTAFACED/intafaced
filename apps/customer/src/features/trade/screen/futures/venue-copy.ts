@@ -50,7 +50,7 @@ export const MARKET_RULE_WORDS = {
   event_halt_open: 'No new open on {symbol} until the venue resumes it.',
   event_halt_reopened: 'The venue resumed {symbol} at {reopened}.',
   event_split:
-    '{venue} reports a TEST {ratio} for 1 split on {symbol} at {at}: every order on it was cancelled and every position settled at the mark price {price}. The venue reopened it at {reopened}.',
+    '{venue} reports a {ratio} for 1 split on {symbol} at {at}: every order on it was cancelled and every position settled at the mark price {price}. The venue reopened it at {reopened}.',
 } as const;
 
 export const futuresVenueCopy = defineCopy('trade.futures.venue', {
@@ -64,9 +64,18 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Size from my risk': 'Size from my risk',
   'Order value': 'Order value',
   'Margin at': 'Margin at {times}x',
-  'Opening fee': 'Opening fee',
-  'Opening fee maker': 'Opening fee, as maker',
-  'Opening fee taker': 'Opening fee, as taker',
+  'Margin at unsigned': 'Margin at {times}x, once you sign it',
+  'Liquidation at unsigned': 'At {times}x, once you sign it',
+  'Stop past liquidation long':
+    'Your stop loss at {stop} is at or below the estimated liquidation price, {liquidation}: the venue would liquidate this long before the stop triggers.',
+  'Stop past liquidation short':
+    'Your stop loss at {stop} is at or above the estimated liquidation price, {liquidation}: the venue would liquidate this short before the stop triggers.',
+  'Venue fee': 'Venue fee',
+  'Venue fee maker': 'Venue fee, as maker {pct}%',
+  'Venue fee taker': 'Venue fee, as taker {pct}%',
+  'Builder fee': 'Our builder fee {pct}%',
+  'Builder fee unset': 'Our builder fee',
+  'Builder fee none': 'none set for this venue',
   'At review': 'At review',
   'Estimated cost': 'Estimated cost',
   'Margin available': 'Margin available {amount}',
@@ -339,6 +348,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review note': 'Nothing is sent until you confirm. The venue fills what it can no worse than this price and cancels the rest.',
   'Close confirm': 'Confirm close',
   'Close refused': 'The close was not sent: {detail}',
+  'Close reading': 'Reading the venue’s prices for the close review. Nothing is sent until you confirm.',
   'Close waiting': {
     one: 'Waiting {count} second for the venue’s request limit. The review opens by itself; nothing is sent until you confirm.',
     other: 'Waiting {count} seconds for the venue’s request limit. The review opens by itself; nothing is sent until you confirm.',
@@ -357,6 +367,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Place again on hidden row': 'Place again: {side} {symbol}',
   'Closed fees': 'Venue fees {venue}; our builder fees {builder}',
   Settlements: 'Settled by the venue',
+  'Settlements unread': 'What the venue settled couldn’t be read: {detail}',
   'Settlement market': 'Market',
   'Settlement why': 'Why',
   settlement_deployer_halt: 'Its deployer halted it',

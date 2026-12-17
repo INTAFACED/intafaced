@@ -1,11 +1,9 @@
-import { dec, str, type ActivityItem, type ActivityKind } from './deps';
+import type { ActivityItem, ActivityKind } from '../../../data/activity';
+import { dec, str } from '../../../data/decimal';
 
-export const TABS = ['all', 'trades', 'orders', 'deposits', 'transfers', 'fees', 'ledger'] as const;
+const TABS = ['all', 'trades', 'orders', 'deposits', 'transfers', 'fees', 'ledger'] as const;
 export type Tab = (typeof TABS)[number];
 export type LedgerTab = 'all' | 'deposits' | 'transfers' | 'fees' | 'ledger';
-
-export const isLedgerTab = (tab: Tab): tab is LedgerTab =>
-  tab === 'all' || tab === 'deposits' || tab === 'transfers' || tab === 'fees' || tab === 'ledger';
 
 const KINDS: Readonly<Record<Exclude<LedgerTab, 'all' | 'ledger'>, ReadonlySet<ActivityKind>>> = {
   deposits: new Set<ActivityKind>(['deposit', 'welcome_funds']),
@@ -35,8 +33,17 @@ export function tabHref(tab: Tab, asset: string | null = null): string {
   return query ? `/money/activity?${query}` : '/money/activity';
 }
 
+const VIEWS = ['trades', 'orders', 'sources'] as const;
+export type View = (typeof VIEWS)[number];
+export function viewFromSearch(search: string): View | null {
+  const value = new URLSearchParams(search).get('view');
+  return (VIEWS as readonly string[]).includes(value ?? '') ? (value as View) : null;
+}
+export const viewHref = (view: View, asset: string | null = null): string =>
+  `/money/activity?view=${view}${asset ? `&asset=${encodeURIComponent(asset)}` : ''}`;
+
 export type LedgerEmpty = 'more' | 'asset' | 'tab' | 'all';
-export function ledgerEmpty(tab: LedgerTab, asset: string | null, hasMore: boolean): LedgerEmpty {
+export function ledgerEmpty(tab: Tab | 'filtered', asset: string | null, hasMore: boolean): LedgerEmpty {
   if (hasMore && (tab !== 'all' || asset !== null)) return 'more';
   if (asset !== null) return 'asset';
   return tab === 'all' ? 'all' : 'tab';
@@ -56,8 +63,6 @@ export function symbolHasAsset(symbol: string, asset: string): boolean {
 export function inTab(item: ActivityItem, tab: LedgerTab): boolean {
   return tab === 'all' || tab === 'ledger' || KINDS[tab].has(item.kind);
 }
-
-export const isLineTab = (tab: LedgerTab): tab is 'fees' | 'ledger' => tab === 'fees' || tab === 'ledger';
 
 export function lineGroups(items: ActivityItem[], tab: 'fees' | 'ledger'): ActivityGroup[] {
   return items.filter((item) => inTab(item, tab)).map(single);

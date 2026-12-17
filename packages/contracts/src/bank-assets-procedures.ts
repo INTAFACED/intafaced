@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { ASSET_ACTIONS, ASSET_STATES, REGISTRY_ASSET_KINDS } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_ASSETS_LIST = defineProcedure({
   ...base,
@@ -11,8 +11,6 @@ export const BANK_ASSETS_LIST = defineProcedure({
   kind: 'query',
   path: 'assets.list',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     assets: z.array(
       z
@@ -37,5 +35,4 @@ export const BANK_ASSETS_LIST = defineProcedure({
         .strict(),
     ),
   }),
-  samples: [{ verdict: 'accept' }],
 });

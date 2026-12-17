@@ -127,7 +127,7 @@ async function shot(page, name) {
     fullPage: true,
     mask: [
       page.locator(
-        '[data-testid="help-private"],input[name="help-search"],input[autocomplete="username"],input[autocomplete="current-password"]',
+        '[data-testid="help-private"],[data-testid="help-search"] input,input[autocomplete="username"],input[autocomplete="current-password"]',
       ),
     ],
   });
@@ -524,7 +524,7 @@ test('public support and recovery links reach actual auth return without any Hel
   await page.goto(address('kb-account-access', 1));
   await expect(ready(page)).toBeVisible();
   await page.getByRole('link', { name: 'Account recovery →', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Get back into your account', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Get back in', exact: true, level: 1 })).toBeVisible();
   await page.goBack();
   await page.getByRole('link', { name: 'View your support tickets →', exact: true }).click();
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();

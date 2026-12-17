@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { decodeFunctionData } from 'viem';
 import type { Address, Hex } from 'viem';
 import type { Principal } from '@intafaced/auth';
@@ -8,6 +8,15 @@ import { poolAbi } from './amm/abi.js';
 import { getAmountOut } from './amm/math.js';
 import { createProtocolRouter } from './router.js';
 import type { ProtocolRouterDeps } from './router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-protocol-mount-test-edge-secret-length';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -23,7 +32,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['protocol:read'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -200,10 +209,6 @@ function deadChain(overrides: Record<string, unknown> = {}) {
       blockNumber: null,
       suiteConfigured: true,
       suiteDeployed: false,
-      // The launch factory is unconfigured in this stub — the zero default.
-      // Kept apart from `suiteConfigured` on purpose: two unrelated features
-      // must not share one boolean, or the more important one goes dark for the
-      // wrong reason.
       tokenFactoryConfigured: false,
       tokenFactoryDeployed: false,
       refusalCode: 'protocol.chain_unreachable',
@@ -246,18 +251,6 @@ describe('no chain — every dependent path refuses with a typed reason', () => 
     });
   });
 
-  /**
-   * `usable` is the field a product surface should branch on. `suiteConfigured`
-   * alone is not enough — addresses set on a chain nobody can reach are still
-   * unusable — and `health.ok` is not enough either, since it is true whenever
-   * the process is running.
-   *
-   * `suiteDeployed` is false here on purpose, and that is the honest answer
-   * rather than a pessimistic one: it means "verified to hold code", the
-   * verification is an `eth_getCode` against a chain that did not answer, and
-   * an unverifiable claim is not a true one. Wiring real factory addresses into
-   * compose is exactly what makes "configured" and "deployed" come apart.
-   */
   it('reports usable:false when the suite is configured but the chain is unreachable', async () => {
     await expect(caller().chainStatus()).resolves.toMatchObject({
       suiteConfigured: true,

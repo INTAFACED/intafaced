@@ -36,7 +36,7 @@ export function parseWhaleFlowAllowlist(raw: string | undefined | null): readonl
   return ids;
 }
 
-export function flowFromTicker(body: TickerRow): string | null {
+function flowFromTicker(body: TickerRow): string | null {
   if (body.quoteVolume && isValidPositivePrice(body.quoteVolume)) {
     return body.quoteVolume.trim();
   }

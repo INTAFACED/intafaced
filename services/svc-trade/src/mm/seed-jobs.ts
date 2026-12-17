@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { LedgerClient } from '@intafaced/ledger-client';
@@ -12,14 +13,14 @@ import {
   cancelSeedMarket,
   seedMarket,
   type CancelSeedResult,
-  type SeededOrderRecord,
   type SeedMarketResult,
+  type SeedOrders,
   type SeedTradableMarket,
 } from './seed-market.js';
 
 export type MmSeedLastRun = { runId: string; levels: number; version?: string; baseAsset?: string; quoteAsset?: string };
 
-export function loadMmSeedLastRun(path: string | undefined): Map<string, MmSeedLastRun> {
+function loadMmSeedLastRun(path: string | undefined): Map<string, MmSeedLastRun> {
   const out = new Map<string, MmSeedLastRun>();
   if (path == null || path.trim() === '') return out;
   try {
@@ -45,7 +46,7 @@ export function loadMmSeedLastRun(path: string | undefined): Map<string, MmSeedL
   return out;
 }
 
-export function saveMmSeedLastRun(path: string | undefined, map: Map<string, MmSeedLastRun>): void {
+function saveMmSeedLastRun(path: string | undefined, map: Map<string, MmSeedLastRun>): void {
   if (path == null || path.trim() === '') return;
   try {
     mkdirSync(dirname(path), { recursive: true });
@@ -85,7 +86,7 @@ export interface MmSeedJobsDeps {
   onResult?: (marketId: string, result: SeedMarketResult | { skipped: string }) => void;
   onCancelResult?: (marketId: string, result: CancelSeedResult) => void;
   statePath?: string;
-  recordSeededOrder?: (row: SeededOrderRecord) => Promise<void>;
+  orders: SeedOrders;
   operatorSeedAllows?: (marketId: string) => Promise<boolean>;
   operatorConfigs?: () => Promise<readonly OperatorSeedTarget[]>;
   venueMidSource?: ((marketId: string) => AcceptedMmMid | null | Promise<AcceptedMmMid | null>) | null;
@@ -139,12 +140,10 @@ export function startMmSeedJobs(deps: MmSeedJobsDeps): MmSeedJobsHandle {
   }
 
   const lastRun = loadMmSeedLastRun(deps.statePath);
-  let generation = 0;
   const runIdFor =
     deps.runIdFor ??
     ((marketId: string) => {
-      generation += 1;
-      return `ops-seed:${marketId}:${generation}`;
+      return `ops-seed:${marketId}:${randomUUID()}`;
     });
   const persist = () => saveMmSeedLastRun(deps.statePath, lastRun);
 
@@ -153,7 +152,7 @@ export function startMmSeedJobs(deps: MmSeedJobsDeps): MmSeedJobsHandle {
     if (!prior) return true;
     const cancelResult = await cancelSeedMarket(
       { marketId: target.marketId, baseAsset: target.baseAsset, quoteAsset: target.quoteAsset, levels: prior.levels, runId: prior.runId },
-      { ledger: deps.ledger, matching: deps.matching },
+      { ledger: deps.ledger, matching: deps.matching, orders: deps.orders },
     );
     deps.onCancelResult?.(target.marketId, cancelResult);
     if (!cancelResult.ok) {
@@ -206,7 +205,7 @@ export function startMmSeedJobs(deps: MmSeedJobsDeps): MmSeedJobsHandle {
         ...(deps.marketLifecycle && isFullMarket(market) ? { marketLifecycle: deps.marketLifecycle, lifecycleMarket: market } : {}),
         now: deps.now,
         futuresEnabled: deps.futuresEnabled,
-        recordSeededOrder: deps.recordSeededOrder,
+        orders: deps.orders,
       },
     );
 

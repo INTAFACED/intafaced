@@ -9,7 +9,9 @@ import { keepsDraft, useTradingAddress, useVenueActions, useVenueApi, type Actio
 import { accountModeCopy } from './account-mode-copy';
 import { useBalance, useDeskView } from '../screen/futures/desk-view';
 import { accountSheetHref } from '../screen/perps/account-sheet-address';
-import { localeNumber, localeTime } from '@intafaced/i18n/display';
+import { localeNumber } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
 
 type T = ReturnType<typeof accountModeCopy.useCopy>['t'];
 type Direction = 'perps_to_spot' | 'spot_to_perps';
@@ -46,8 +48,9 @@ const freeOf = (rows: readonly VenueBalance[] | null, asset: string) => rows?.fi
 const units = (value: string) => parseAmount(value);
 
 function AsOfLine({ iso, t }: { iso: string | null; t: T }) {
+  const { timeZone } = usePreferences();
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: clockTime(iso, timeZone, { seconds: true }) })}</span>;
 }
 
 function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[]; title: string; name: string; t: T }) {
@@ -215,7 +218,7 @@ function Actions({ read, venue, t }: { read: VenueAccountModeRead & { mode: Venu
   );
 }
 
-export function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & { mode: VenueAccountMode }; venue: string }) {
+function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & { mode: VenueAccountMode }; venue: string }) {
   const { t } = accountModeCopy.useCopy();
   const pm = read.portfolioMargin ?? null;
   if (read.mode === 'portfolio_margin')
@@ -387,7 +390,7 @@ function MoveForm({
           setStage({ at: 'idle' });
         }}
       />
-      <Button tone="primary" data-testid="mode-move-review" disabled={unknown} onClick={review}>
+      <Button tone="primary" data-testid="mode-move-review" disabled={unknown || mode.state === 'loading'} onClick={review}>
         {t('moveReview')}
       </Button>
       {problem ? (

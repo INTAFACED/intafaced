@@ -10,31 +10,6 @@ import { workItemsOutputSchema, type WorkItem, type WorkItemsOutput } from '@int
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { payRefusal } from './record-refusal.js';
 
-/**
- * HOME WORK LIST, PAY'S PART (HM-dashboard-03): `workItems.list` answers `payout_waiting` for the signed-in person.
- *
- * A payout is waiting when a settlement of the person's own business has posted its net into the business balance
- * (`status = 'posted'`) and nobody has paid it out yet, or when its payout failed and may be sent again (`failed`,
- * except a window released before it posted, which has nothing behind it: `pay.settlement_released`). Moving it on is
- * `settlement.payout`, so the item is an `action` for a session holding `pay:payout` and `info` for one that can only
- * read. Derived on every read from `pay.settlements`; nothing is stored, and the item is gone once the payout is sent
- * (`paid_out`). Only the owner's own business is listed (`merchants.user_id`), not businesses reached by a team seat
- * or a PayFac area grant. The oldest waiting payout comes first; past the contract's cap of 100, the newest are left
- * out (an owner with that many waiting sees the rest on the Payouts page).
- *
- * Left out on purpose, so the list never shows a payout that cannot be sent:
- *   - a business that is not `active` (pending KYB, suspended or closed: payouts are held there);
- *   - a settlement with a sandbox payment in it (a live payout of it refuses `pay.sandbox_live_account_refused`).
- *
- * Every signed-in person may ask, because Home asks for everyone: a caller with no business, or whose session carries
- * neither `pay:onboard` nor `pay:read` (an API key or a sub-account without them), or a sandbox key (live payouts are
- * not its to see), gets an empty answer, not an error. The gate is the one every other own-merchant read passes
- * (`anyScopeProcedure(['pay:onboard', 'pay:read'], { module: 'pay' })`), answered empty where that read refuses: a
- * scope the session cannot use (a second factor missing) or the owner grant has withdrawn counts as not held, and a
- * KYC tier or region the jurisdiction matrix refuses for `pay` sees nothing. Any other failure of the grant recheck is
- * an error, never an empty list.
- */
-
 const PAYOUT_WAITING_TITLE = 'pay.payout_waiting';
 const PAYOUT_WAITING_LIMIT = 100;
 

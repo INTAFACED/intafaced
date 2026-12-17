@@ -1,7 +1,3 @@
-/**
- * TEST data for the APP system's built screens: TEST network, test USDC, invented prices. Every screen shows the TEST
- * bar. Amounts are decimal strings; a chart's walk is drawn only from the demo shape.
- */
 export const DEMO = {
   total: '12480.52',
   today: '184.20',
@@ -38,5 +34,4 @@ export const ACTIVITY = [
   { what: 'Sent USDC', when: '8 Dec, 21:12', amount: '−250.00', status: 'Completed', icon: 'send' },
 ] as const;
 
-/** A signed two-place change as hundredths, so movers sort without a float. */
 export const hundredths = (change: string): bigint => BigInt(change.replace('.', ''));

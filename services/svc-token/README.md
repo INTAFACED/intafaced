@@ -5,8 +5,7 @@ The native economy, IFC (§4.3): emission schedule and staking ladder; no balanc
 ## What is automatic, and what is a person
 
 - `distributeRevenue` and `recordBuyback` are operator actions with no scheduled caller; nothing is bought and `recordBuyback` refuses `token.buyback_tokens_unmoved`.
-- Governance close writes `passed`/`rejected` from owner env bps; grant and listing close does not execute (`token.governance_execute_unwired`).
-- IFC is a ledger asset, not a coin; `house/burn` is an ordinary operator account.
+- Governance close writes `passed`/`rejected` from owner env bps; grant and listing close does not execute (`token.governance_execute_unwired`).- IFC is a ledger asset, not a coin; `house/burn` is an ordinary operator account.
 
 ## API
 
@@ -25,7 +24,7 @@ Recipes: `stake`, `unstake`, `sweepFeesToRewards`, `rewardPay`, `burn`, `mintEmi
 ## Ordering decisions that matter
 
 - Stake: claim `pending` before the ledger post; delete the pending row only when the ledger confirms insufficient funds. Unstake: claim `unstaking` under row lock, post outside it.
-- Yield: claim `(window_id, total)` before the fee sweep and write the plan once: a window pays the stakers it had. A different total refuses `token.yield_window_mismatch`.
+- Yield: claim `(window_id, total)` before the fee sweep and write the plan once: a window pays the stakers it had. A different total refuses `token.yield_window_mismatch`. One ledger transaction per recipient keyed `(window, user)` makes a crash resumable; an empty pool still claims its window, so a late staker cannot reuse the id.
 - Buyback: claim the revenue window `pending` before the burn posts.
 
 ## Database constraints

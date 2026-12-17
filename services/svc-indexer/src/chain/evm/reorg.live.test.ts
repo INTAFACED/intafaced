@@ -347,8 +347,6 @@ if (!reachable) {
         expect(current.lastError).toBeNull();
         expect(current.halted).toBeNull();
 
-        // Fall behind on purpose. Nothing else about the response changes — which
-        // is precisely why the cursor alone cannot be the staleness signal.
         await mine(clients.publicClient, 5);
         const behind = await caller.status();
         expect(behind.indexedHeight).toBe(current.indexedHeight);

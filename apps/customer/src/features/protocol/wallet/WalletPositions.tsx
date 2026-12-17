@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
-import { EmptyState, Loading } from '../volt/parts';
+import { Note, Row, Rows, Skel } from '@intafaced/ui/app';
 import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
 import { createLiquidityApi } from '../liquidity/liquidity-api';
@@ -9,6 +9,7 @@ import { bpsPercent } from '../liquidity/format';
 import { positionPath } from '../liquidity/Positions';
 import { portfolioCopy, type PortfolioTranslate } from './portfolio-copy';
 import { useWallet } from './WalletProvider';
+import { num } from '../../../data';
 
 const LEND_ROOM = '/dex/lend';
 const VENUE_ROOM = '/dex/venue';
@@ -41,14 +42,14 @@ export function WalletPositions() {
     `wallet:positions:lending:${key}`,
   );
   const venue = useResource((signal) => (account ? protocol.venueBalances(account, signal) : none()), `wallet:positions:venue:${key}`);
-  if (!account) return <EmptyState title={t('needsWallet')} />;
+  if (!account) return <Note name={t('needsWallet')} />;
 
   const sources = [
     { kind: 'pool' as const, read: settle(pools.resource) },
     { kind: 'lending' as const, read: settle(lending.resource) },
     { kind: 'venue' as const, read: settle(venue.resource) },
   ];
-  if (sources.some((s) => s.read.state === 'loading')) return <Loading label={t('positionsTitle')} />;
+  if (sources.some((s) => s.read.state === 'loading')) return <Skel rows={3} label={t('positionsTitle')} />;
 
   const items: Item[] = [];
   const unread: { kind: Item['kind']; reason: string }[] = [];
@@ -73,9 +74,9 @@ export function WalletPositions() {
       key: `lending:${l.data.market}`,
       kind: 'lending',
       line: t('lendingLine', {
-        collateral: l.data.collateral,
+        collateral: num.exact(l.data.collateral),
         collateralToken: l.data.collateralToken.symbol ?? l.data.collateralToken.address,
-        debt: l.data.debt,
+        debt: num.exact(l.data.debt),
         borrowToken: l.data.borrowToken.symbol ?? l.data.borrowToken.address,
       }),
       href: LEND_ROOM,
@@ -88,28 +89,30 @@ export function WalletPositions() {
       items.push({
         key: `venue:${v.data.venue}`,
         kind: 'venue',
-        line: t('venueLine', { amounts: held.map((a) => `${a.total} ${a.token.symbol ?? a.token.address}`).join(', ') }),
+        line: t('venueLine', { amounts: held.map((a) => `${num.exact(a.total)} ${a.token.symbol ?? a.token.address}`).join(', ') }),
         href: VENUE_ROOM,
       });
   }
 
   return (
     <>
-      <p className="lt-hint">{t('positionsNote')}</p>
       {items.length === 0 && unread.length === 0 ? (
-        <EmptyState title={t('positionsEmpty')} />
+        <Note name={t('positionsEmpty')} />
       ) : (
-        <ul aria-label={t('positionsLabel')}>
+        <Rows label={t('positionsLabel')}>
           {items.map((item) => (
             <PositionItem key={item.key} item={item} t={t} />
           ))}
           {unread.map((u) => (
             <li key={`unread:${u.kind}`} data-position-kind={u.kind}>
-              <p role="status">{t('sourceUnread', { kind: kindLabel(u.kind, t), reason: u.reason })}</p>
+              <p className="app-pline" role="status">
+                {t('sourceUnread', { kind: kindLabel(u.kind, t), reason: u.reason })}
+              </p>
             </li>
           ))}
-        </ul>
+        </Rows>
       )}
+      <p className="app-pline">{t('positionsNote')}</p>
     </>
   );
 }
@@ -122,12 +125,13 @@ function PositionItem({ item, t }: { item: Item; t: PortfolioTranslate }) {
   const open = item.kind === 'pool' ? t('openPool') : item.kind === 'lending' ? t('openLending') : t('openVenue');
   return (
     <li data-position-kind={item.kind}>
-      <strong>{kindLabel(item.kind, t)}</strong> <span>{item.line}</span>{' '}
-      {item.href && (
-        <a href={item.href} aria-label={`${open}: ${item.line}`}>
-          {open}
-        </a>
-      )}
+      <Row
+        name={kindLabel(item.kind, t)}
+        sub={item.line}
+        href={item.href ?? undefined}
+        trailing={item.href ? <span className="app-label app-t2">{open}</span> : undefined}
+        chevron={Boolean(item.href)}
+      />
     </li>
   );
 }

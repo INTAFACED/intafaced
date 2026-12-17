@@ -101,7 +101,7 @@ describe('svc-p2p payment instruments', () => {
       scopes,
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     } as Principal;
 
     const raw = encodePrincipal(principal);
@@ -1061,8 +1061,6 @@ describe('svc-p2p payment instruments', () => {
         'offers.close': { offerId: offer.id },
         'offers.pause': { offerId: offer.id },
         'offers.resume': { offerId: offer.id },
-        // A random offer id on purpose: a stranger who TAKES an offer becomes a
-        // counterparty, which is the product working, not a leak.
         'trades.take': { offerId: crypto.randomUUID(), amount: '10', method: METHOD, tradeId: crypto.randomUUID() },
         'trades.markFiatSent': { tradeId: trade.id },
         'trades.confirmReceived': { tradeId: trade.id },
@@ -1119,7 +1117,7 @@ describe('svc-p2p payment instruments', () => {
           fiatCurrency: 'USD',
           size: '1',
           price: '1',
-          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          expiresAt: '2099-01-01T00:00:00.000Z',
           capacity: 'principal',
           firmness: 'firm',
         },
@@ -1435,7 +1433,7 @@ describe('svc-p2p payment instruments', () => {
         scopes: ['p2p:read', 'p2p:write'],
         tier: 'basic',
         mfa: false,
-        expiresAt: new Date(Date.now() + 60_000),
+        expiresAt: new Date('2099-01-01T00:00:00Z'),
       } as Principal);
       const seller = counted.createCaller(
         edgeContext({
@@ -1820,8 +1818,6 @@ describe('svc-p2p payment instruments', () => {
       expect(rows[0]!.status).toBe('removed');
       expect(rows[0]!.details).toBeNull();
       expect(rows[0]!.removed_at).toBeInstanceOf(Date);
-      // Kept on purpose: an appeal can still be told whether the account a
-      // seller now names is the one the buyer was shown.
       expect(rows[0]!.fingerprint).toHaveLength(64);
 
       expect(await sql`SELECT id FROM p2p.payment_instruments WHERE details::text LIKE ${'%' + CANARY + '%'}`).toHaveLength(0);

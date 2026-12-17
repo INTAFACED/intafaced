@@ -14,10 +14,19 @@ vi.mock('next/navigation', async (original) => ({
 }));
 import FounderOpsPage from '@/app/(console)/[...founderPath]/page';
 import DrilldownPage from '@/app/(console)/merchants/[id]/[...section]/page';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const KEY = Buffer.alloc(32, 9);
 const USER = '11111111-1111-4111-8111-111111111111';
 const MID = '22222222-2222-4222-8222-222222222222';
-const now = new Date();
+const now = new Date(TEST_NOW_MS);
 const session: FounderSession = {
   userId: USER,
   accessToken: 'TEST-token',
@@ -164,6 +173,24 @@ describe('fraud read validation and rendering', () => {
   it('refuses a claimed review with no claimant, and a claimant on an open one', () => {
     expect(parseFraud([{ ...sample, status: 'claimed', claimedBy: null, claimedAt: null }])).toBeNull();
     expect(parseFraud([{ ...sample, status: 'open', claimedBy: 'operator-7', claimedAt: now.toISOString() }])).toBeNull();
+  });
+  it('does not turn unavailable into zero or empty', () => {
+    const screen = SCREENS.find((s) => s.id === 'F30')!;
+    const html = renderToStaticMarkup(
+      <FounderScreenView
+        screen={screen}
+        data={{
+          readAt: now.toISOString(),
+          userId: USER,
+          expiresAt: session.expiresAt,
+          fraud: { kind: 'unavailable', uncertain: false, requestId: 'request-test' },
+        }}
+        path="/fraud"
+      />,
+    );
+    expect(html).toContain('This is an error, not an empty list');
+    expect(html).toContain('request-test');
+    expect(html).not.toContain('0 open reviews loaded');
   });
 });
 describe('fraud reviews read with the authority its record names (#9942)', () => {

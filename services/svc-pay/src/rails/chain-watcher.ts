@@ -1,6 +1,7 @@
 import { formatAmount } from '@intafaced/ledger-client';
 import type { FinalizedInbound } from './evm-chain.js';
 import { signPayload } from './webhook-signature.js';
+import type { TaggedSql } from '../tagged-sql.js';
 
 export const CRYPTO_NATIVE_WATCHER_ID = 'crypto-native';
 
@@ -15,14 +16,14 @@ export interface ChainWatcherCursorStore {
   save(watcherId: string, cursor: ChainWatcherCursor): Promise<void>;
 }
 
-export function parseWatcherBlockNumber(raw: string): bigint {
+function parseWatcherBlockNumber(raw: string): bigint {
   if (!/^\d+$/.test(raw)) {
     throw new Error(`chain watcher cursor blockNumber must be a decimal string (got ${JSON.stringify(raw)})`);
   }
   return BigInt(raw);
 }
 
-export function compareChainWatcherCursor(a: ChainWatcherCursor, b: ChainWatcherCursor): number {
+function compareChainWatcherCursor(a: ChainWatcherCursor, b: ChainWatcherCursor): number {
   const ab = parseWatcherBlockNumber(a.blockNumber);
   const bb = parseWatcherBlockNumber(b.blockNumber);
   if (ab < bb) return -1;
@@ -55,14 +56,7 @@ export class MemoryChainWatcherCursorStore implements ChainWatcherCursorStore {
   }
 }
 
-/**
- * Minimal postgres.js surface used by the durable cursor (keeps tests mockable).
- * Call signature is intentionally loose so real `postgres.Sql` is assignable.
- */
-export type WatcherSql = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (strings: TemplateStringsArray, ...values: any[]): Promise<readonly any[]>;
-};
+export type WatcherSql = TaggedSql;
 
 type CursorRow = {
   last_block: string;
@@ -196,7 +190,7 @@ export class PostgresChainWatcherDeadLetterStore implements ChainWatcherDeadLett
   }
 }
 
-export function chainDeliveryId(item: FinalizedInbound): string {
+function chainDeliveryId(item: FinalizedInbound): string {
   return `chain:${item.transfer.txHash}:${item.address}:${item.logIndex}`;
 }
 

@@ -123,7 +123,7 @@ function failureReply(step: StepName, failure: FounderCallFailure<unknown>): Ste
 
 const parseApproval = parseWith(actionApprovalSchema);
 
-export function approvalMatchesRequest(approval: ActionApproval, request: DeskRequest): boolean {
+function approvalMatchesRequest(approval: ActionApproval, request: DeskRequest): boolean {
   const expected = proposeInputFor(request);
   return (
     approval.actionType === expected.actionType &&

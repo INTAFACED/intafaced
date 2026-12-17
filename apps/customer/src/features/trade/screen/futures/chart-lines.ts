@@ -49,12 +49,12 @@ const protectionKind = (kind: ProtectionView['kind']): OrderKind =>
 
 export function engineProtectionLines(
   symbol: string,
-  protections: readonly ProtectionView[],
+  protections: readonly ProtectionView[] | null,
   position: Pick<VenuePosition, 'symbol' | 'side'> | null,
   look: ChartLook,
   t: T,
 ): ChartOrderLine[] {
-  return protections.flatMap((one) => {
+  return (protections ?? []).flatMap((one) => {
     const price = one.currentTrigger ?? one.triggerPrice;
     const kind = protectionKind(one.kind);
     if (one.symbol !== symbol || one.restsOn !== 'engine' || one.status !== 'armed' || price === null) return [];

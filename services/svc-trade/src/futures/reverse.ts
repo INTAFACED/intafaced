@@ -9,6 +9,7 @@ import {
   type MatchedOrderView,
   type PlaceMatchedOrderInput,
 } from './matched-orders.js';
+import { openOrderDoor } from './overload.js';
 import { FuturesError } from './position-service.js';
 
 export type ReverseStatus = 'closing' | 'opening' | 'done' | 'opened_part' | 'closed_only' | 'close_incomplete' | 'refused';
@@ -16,10 +17,10 @@ export type ReverseStatus = 'closing' | 'opening' | 'done' | 'opened_part' | 'cl
 const WORKING = new Set<ReverseStatus>(['closing', 'opening']);
 const PASSING = new Set([...FILL_WAIT_CODES, 'trade.futures_submit_unknown', 'authority.unavailable']);
 
-export const REVERSE_OPEN_NOT_SENT = 'trade.reverse_open_not_sent';
-export const REVERSE_CLOSE_NOT_SENT = 'trade.reverse_close_not_sent';
-export const REVERSE_CLOSED_ELSEWHERE = 'trade.reverse_position_closed_elsewhere';
-export const REVERSE_ALREADY_REQUESTED = 'trade.reverse_already_requested';
+const REVERSE_OPEN_NOT_SENT = 'trade.reverse_open_not_sent';
+const REVERSE_CLOSE_NOT_SENT = 'trade.reverse_close_not_sent';
+const REVERSE_CLOSED_ELSEWHERE = 'trade.reverse_position_closed_elsewhere';
+const REVERSE_ALREADY_REQUESTED = 'trade.reverse_already_requested';
 const REVERSE_LEVERAGE_UNKNOWN = 'trade.reverse_leverage_unknown';
 
 export interface ReverseInput {
@@ -294,8 +295,9 @@ export function createReverseService(deps: ReverseDeps) {
       return reload(row);
     }
     const until = Date.now() + settleWaitMs;
+    const maxPolls = Math.ceil(settleWaitMs / 200) + 2;
     let current = row;
-    for (;;) {
+    for (let poll = 0; poll < maxPolls; poll += 1) {
       const order = await orderByKey(current, closeKey(current.client_request_id));
       if (order) {
         current = await settleClose(current, order);
@@ -303,6 +305,7 @@ export function createReverseService(deps: ReverseDeps) {
       } else if (Date.now() >= until) return reload(current);
       await sleep(200);
     }
+    return reload(current);
   }
 
   async function placeOpen(principal: Principal, row: RequestRow, region: string | null): Promise<RequestRow> {
@@ -381,6 +384,7 @@ export function createReverseService(deps: ReverseDeps) {
             409,
           );
         }
+        openOrderDoor({}, FuturesError);
         const inserted = await sql<{ id: string }[]>`
           INSERT INTO trade.futures_reverse_requests
             (id, user_id, client_request_id, position_id, market_id, from_side, size, leverage, confirm_tier)

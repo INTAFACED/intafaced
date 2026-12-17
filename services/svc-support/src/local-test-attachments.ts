@@ -1,4 +1,6 @@
 import { isExplicitDevOrTest } from '@intafaced/config';
+import { z } from 'zod';
+import type { AttachmentLimitValues, AttachmentSettingsBook } from './attachment-settings.js';
 import { MemoryAttachmentStore, type AttachmentStore, type MalwareScanner, type ScanVerdict } from './attachments.js';
 
 const LOCAL_TEST_STORE = 'local-test-memory';
@@ -27,16 +29,51 @@ function parseLocalTestScanDelay(raw: string | undefined): number {
   return Number(value);
 }
 
+const testLimitsSchema = z.object({
+  maxBytes: z.number().int().positive(),
+  allowedTypes: z.array(z.string().min(1)).min(1),
+  maxCount: z.number().int().positive(),
+});
+
+function parseTestLimits(raw: string | undefined): AttachmentLimitValues | null {
+  if (raw === undefined || raw.trim() === '') return null;
+  try {
+    return testLimitsSchema.parse(JSON.parse(raw));
+  } catch (cause) {
+    throw new Error(`${ATTACHMENT_ADAPTER_REFUSED}: SUPPORT_LOCAL_TEST_ATTACHMENT_LIMITS must name maxBytes, allowedTypes and maxCount`, {
+      cause,
+    });
+  }
+}
+
+export function withTestLimits(book: AttachmentSettingsBook, limits: AttachmentLimitValues | null): AttachmentSettingsBook {
+  if (limits === null) return book;
+  return {
+    set: (change) => book.set(change),
+    get: async () => {
+      const own = await book.get();
+      return {
+        ...own,
+        maxBytes: own.maxBytes ?? limits.maxBytes,
+        allowedTypes: own.allowedTypes ?? limits.allowedTypes,
+        maxCount: own.maxCount ?? limits.maxCount,
+      };
+    },
+  };
+}
+
 export type LocalTestAttachmentBoot = {
   readonly appEnv: string | undefined;
   readonly store: string | undefined;
   readonly scanner: string | undefined;
   readonly scanDelayMs?: string | undefined;
+  readonly limits?: string | undefined;
 };
 
 export function openLocalTestAttachments(input: LocalTestAttachmentBoot): {
   store: AttachmentStore | null;
   scanner: MalwareScanner | null;
+  limits: AttachmentLimitValues | null;
 } {
   const store = input.store?.trim() ?? '';
   const scanner = input.scanner?.trim() ?? '';
@@ -44,7 +81,8 @@ export function openLocalTestAttachments(input: LocalTestAttachmentBoot): {
   if (delayMs > 0 && scanner !== LOCAL_TEST_SCANNER) {
     throw new Error(`${ATTACHMENT_ADAPTER_REFUSED}: SUPPORT_LOCAL_TEST_SCAN_DELAY_MS is only for the ${LOCAL_TEST_SCANNER} scanner`);
   }
-  if (store === '' && scanner === '') return { store: null, scanner: null };
+  const limits = parseTestLimits(input.limits);
+  if (store === '' && scanner === '' && limits === null) return { store: null, scanner: null, limits };
   if (store !== '' && store !== LOCAL_TEST_STORE) {
     throw new Error(`${ATTACHMENT_ADAPTER_REFUSED}: SUPPORT_ATTACHMENT_STORE is not available`);
   }
@@ -57,5 +95,6 @@ export function openLocalTestAttachments(input: LocalTestAttachmentBoot): {
   return {
     store: store === LOCAL_TEST_STORE ? new MemoryAttachmentStore() : null,
     scanner: scanner === LOCAL_TEST_SCANNER ? new LocalTestEicarScanner(delayMs) : null,
+    limits,
   };
 }

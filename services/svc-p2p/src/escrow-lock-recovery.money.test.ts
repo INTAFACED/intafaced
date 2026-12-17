@@ -180,7 +180,7 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
       return baseDoor(input, init);
     }) as typeof fetch);
 
-    const service = serviceWith(createLedgerClient('http://ledger.test', SECRET));
+    const service = serviceWith(createLedgerClient('http://ledger.test', SECRET, { s2s: undefined }));
     const offer = await createSellOffer(service, '500');
     const tradeId = randomUUID();
 
@@ -242,7 +242,7 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
       return baseDoor(input, init);
     }) as typeof fetch);
 
-    const service = serviceWith(createLedgerClient('http://ledger.test', SECRET));
+    const service = serviceWith(createLedgerClient('http://ledger.test', SECRET, { s2s: undefined }));
     const offer = await createSellOffer(service, '500');
     const tradeId = randomUUID();
 
@@ -347,7 +347,7 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
       return baseDoor(input, init);
     }) as typeof fetch);
 
-    const service = serviceWith(createLedgerClient('http://ledger.test', SECRET));
+    const service = serviceWith(createLedgerClient('http://ledger.test', SECRET, { s2s: undefined }));
     const offer = await createSellOffer(service, '500');
     const tradeId = randomUUID();
 

@@ -23,7 +23,7 @@ Keep Vercel's two-year host-only header. Add `includeSubDomains` at the apex onl
 
 ## Header owner and monitoring
 
-Caddy is the single HSTS owner for hosts it terminates (join and admin), emitting the validated values and replacing or deferring any app header (RFC 6797 section 8.1); `header`/`defer` semantics are unverified. Join does not go live without Caddy emitting the stage value. `svc-edge` sends none (`hardening.test.ts`).
+Caddy is the single HSTS owner for hosts it terminates (join and admin), emitting the validated values and replacing or deferring any app header (RFC 6797 section 8.1); `header`/`defer` semantics are unverified. Join does not go live without Caddy emitting the stage value. `svc-edge` sends none (`hardening.test.ts`). Customer nginx still sends a fixed `max-age=86400` and moves to the same two variables later (phase 3).
 
 Before later stages, a scheduled `hsts-check` (planned as `tooling/scripts/hsts-check.mjs`, not yet written) checks each host's value, certificate expiry over 14 days and http-to-https redirect, and refuses `HSTS_INCLUDE_SUBDOMAINS=true` on a registrable domain. Lowering `max-age` reaches only returning browsers; apex `includeSubDomains` is a one-to-two-year commitment.
 

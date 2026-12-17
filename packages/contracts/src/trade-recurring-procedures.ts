@@ -9,7 +9,7 @@ const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
 const typed = z.string().max(64).optional().nullable();
 
 export const RECURRING_FREQUENCIES = ['hourly', 'daily', 'weekly'] as const;
-export const RECURRING_STATUSES = ['signing', 'active', 'suspended_insufficient_funds', 'completed', 'terminated'] as const;
+export const RECURRING_STATUSES = ['signing', 'active', 'suspended_insufficient_funds', 'paused', 'completed', 'terminated'] as const;
 
 export const recurringRuleSchema = z.object({
   ruleId: z.string(),
@@ -260,6 +260,49 @@ export const RECURRING_TERMINATE = defineProcedure({
   path: 'bots.recurring.terminate',
   access: WRITE,
   refusals: refuse({ ...COMMON, 'trade.recurring_not_found': 'NOT_FOUND' }),
+  input: z.object({ ruleId: z.string().min(1).max(64) }),
+  output: recurringRuleSchema,
+  samples: [
+    { verdict: 'accept', input: { ruleId: RULE } },
+    { verdict: 'refuse', input: { ruleId: '' } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
+export const RECURRING_PAUSE = defineProcedure({
+  ...base,
+  name: 'trade.bots.recurring.pause',
+  kind: 'mutation',
+  path: 'bots.recurring.pause',
+  access: WRITE,
+  refusals: refuse({
+    ...COMMON,
+    'trade.recurring_not_found': 'NOT_FOUND',
+    'trade.recurring_ended': 'CONFLICT',
+    'trade.recurring_not_running': 'CONFLICT',
+    'trade.recurring_buy_running': 'CONFLICT',
+  }),
+  input: z.object({ ruleId: z.string().min(1).max(64) }),
+  output: recurringRuleSchema,
+  samples: [
+    { verdict: 'accept', input: { ruleId: RULE } },
+    { verdict: 'refuse', input: { ruleId: '' } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
+export const RECURRING_RESUME = defineProcedure({
+  ...base,
+  name: 'trade.bots.recurring.resume',
+  kind: 'mutation',
+  path: 'bots.recurring.resume',
+  access: WRITE,
+  refusals: refuse({
+    ...COMMON,
+    'trade.recurring_not_found': 'NOT_FOUND',
+    'trade.recurring_ended': 'CONFLICT',
+    'trade.recurring_not_paused': 'CONFLICT',
+  }),
   input: z.object({ ruleId: z.string().min(1).max(64) }),
   output: recurringRuleSchema,
   samples: [

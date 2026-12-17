@@ -23,7 +23,7 @@ import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
 import { fromTop, takePicture } from './step-picture.mjs';
-import { processSample, processesWhileStuck, ranWhileStuck, sidesAnswering, takeCoverage } from './coverage-read.mjs';
+import { processSample, processesWhileStuck, ranWhileStuck, sidesAnswering, stacksWhileStuck, takeCoverage } from './coverage-read.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
 // (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does), and so does every helper that asserts, so a
@@ -188,12 +188,15 @@ async function readCoverage(page, { last = false } = {}) {
       entry.stuck = true;
       // Its script is stopped to name what froze it, so the page closes: no later step may pass on a page it freed.
       // A page its script can't free is stuck in the browser's own work or blocked on a wait: its renderers say which,
-      // over the time the script is given to stop, and a new session says whether the browser or the page stopped answering.
+      // over the time the script is given to stop, a new session says whether the browser or the page stopped answering,
+      // and their stacks say what they wait on.
       const before = await processSampleOf(page);
       let ran = await ranWhileStuck(entry.cdp, error.asked, { where: sourceOf }).catch((e) => `not read: ${e.message}`);
       if (ran.startsWith('its script did not stop')) {
         ran += `; ${await processesOf(page, before)}`;
         ran += `; ${await sidesAnswering(() => page.context().newCDPSession(page)).catch((e) => `a new session not opened: ${e.message}`)}`;
+        // Each process's main-thread stack names what its kernel wait (futex_do_wait) waits on.
+        if (before.list) ran += `; ${await stacksWhileStuck(before.list).catch((e) => `stacks not read: ${e.message}`)}`;
       }
       console.error(`${path.basename(reachFile ?? '')}: a page froze; ${ran}`);
       if (!last) await page.close().catch(() => {});

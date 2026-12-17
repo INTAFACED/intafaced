@@ -16,14 +16,6 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo']);
 const TIMEOUT_MS = 5 * 60_000;
 const FILE_TIMEOUT_MS = Math.min(3 * 60_000, Number(process.env.TOOLING_TESTS_FILE_TIMEOUT_MS) || Infinity);
 const AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
-/**
- * A test file whose first lines hold `// tooling-tests: alone. <why>` runs alone, after the others, with nothing beside
- * it: it writes outside its own temporary folders (the checkout's tree or .git, a fixed path) or listens on a fixed
- * port, so a file beside it could read its half-written state or lose the port. Every other file was traced (strace,
- * every write and bind of its processes; 22 Nov, all 168 files, four at a time, every one passing) and writes only into
- * temporary folders it made itself and listens only on ports the system picks. The mark is in the file, not a list
- * here, so it moves with a renamed file, and this file names no test by its path (tooling-reach.mjs would follow it).
- */
 export const runsAlone = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: alone.'));
 export const runsFirst = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: first.'));
 const SLOW_MS = 25_000;
@@ -219,16 +211,67 @@ const fileProblem = (r, counts) => {
   return null;
 };
 
+export function parseShard(argv = process.argv.slice(2)) {
+  const at = argv.indexOf('--shard');
+  if (at < 0) return null;
+  const raw = argv[at + 1] ?? '';
+  const m = /^(\d+)\/(\d+)$/.exec(raw);
+  const index = m ? Number(m[1]) : 0;
+  const total = m ? Number(m[2]) : 0;
+  if (!m || index < 1 || index > total) throw new Error(`usage: tooling-tests.mjs --shard <i>/<n> (got "${raw}")`);
+  return { index, total };
+}
+
+export function shardFiles(files, index, total, { alone = [], first = [] } = {}) {
+  const aloneSet = new Set(alone);
+  const firstSet = new Set(first);
+  const firstOnly = files.filter((f) => firstSet.has(f) && !aloneSet.has(f));
+  const aloneOnly = files.filter((f) => aloneSet.has(f));
+  const rest = files.filter((f) => !firstSet.has(f) && !aloneSet.has(f));
+  const buckets = Array.from({ length: total }, () => ({ load: 0, files: [] }));
+  aloneOnly.forEach((f, k) => {
+    const b = buckets[total - 1 - (k % total)];
+    b.files.push(f);
+    b.load += 18;
+  });
+  for (const f of firstOnly) {
+    let best = buckets[0];
+    for (const b of buckets) if (b.load < best.load) best = b;
+    best.files.push(f);
+    best.load += 12;
+  }
+  for (const f of rest) {
+    let best = buckets[0];
+    for (const b of buckets) if (b.load < best.load) best = b;
+    best.files.push(f);
+    best.load += 1;
+  }
+  const pick = new Set(buckets[index - 1].files);
+  return files.filter((f) => pick.has(f));
+}
+
 async function main() {
-  const files = testFiles();
-  if (files.length === 0) {
+  let shard;
+  try {
+    shard = parseShard();
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
+  const filesIdx = process.argv.indexOf('--files');
+  const explicit = filesIdx >= 0 ? process.argv.slice(filesIdx + 1).filter(Boolean) : null;
+  const allFiles = explicit?.length ? explicit : testFiles();
+  if (allFiles.length === 0) {
     console.error(`TOOLING TESTS FAILED — no tooling/**/*.test.mjs under ${ROOT}. NOTHING WAS RUN.`);
     process.exit(1);
   }
   stopAllOnSignal();
   const started = Date.now();
-  const alone = files.filter((f) => runsAlone(readFileSync(join(ROOT, f), 'utf8')));
-  const first = files.filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
+  const allAlone = allFiles.filter((f) => runsAlone(readFileSync(join(ROOT, f), 'utf8')));
+  const allFirst = allFiles.filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
+  const files = shard && !explicit ? shardFiles(allFiles, shard.index, shard.total, { alone: allAlone, first: allFirst }) : allFiles;
+  const alone = files.filter((f) => allAlone.includes(f));
+  const first = files.filter((f) => allFirst.includes(f));
   const results = await runFiles(files, { alone, first });
   const seconds = Math.round((Date.now() - started) / 1000);
   const total = { pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
@@ -260,7 +303,7 @@ async function main() {
     .map((r) => `${r.file} ${Math.round(r.ms / 1000)} s`);
   if (unmarked.length) console.log(`slow and not started first (mark it \`// tooling-tests: first.\`): ${unmarked.join(', ')}`);
   console.log(
-    `tooling tests: ${total.pass} passed, ${total.skipped} skipped, ${total.todo} todo across ${files.length} files ` +
+    `tooling tests${shard ? ` (${shard.index}/${shard.total})` : ''}: ${total.pass} passed, ${total.skipped} skipped, ${total.todo} todo across ${files.length} files ` +
       `(${AT_ONCE} at once, ${first.length} first, ${alone.length} alone for ${aloneSeconds} s) in ${seconds} s; slowest: ${slowest.join(', ')}`,
   );
 }

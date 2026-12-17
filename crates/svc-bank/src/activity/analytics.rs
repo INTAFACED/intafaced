@@ -530,16 +530,14 @@ pub fn set(
     if target <= Amount::ZERO {
         return Err(invalid("A budget target is more than zero"));
     }
-    if alert_bps.fract() != 0.0 || alert_bps <= 0.0 || alert_bps > 10_000.0 {
+    let Some(alert) = service_kit::json::whole(alert_bps)
+        .filter(|w| (1..=10_000).contains(w))
+        .and_then(|w| i32::try_from(w).ok())
+    else {
         return Err(invalid(
             "An alert share is between 1 and 10,000 basis points",
         ));
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number from 1 to 10,000"
-    )]
-    let alert = alert_bps as i32;
+    };
     with(d.store(), |c| {
         c.execute(
             "INSERT INTO bank.budgets (user_id, asset_id, category, target, alert_bps) \

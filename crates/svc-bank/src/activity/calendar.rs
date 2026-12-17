@@ -260,19 +260,13 @@ pub fn window(
     ask: &Ask<'_>,
     log: &mut dyn FnMut(&str, &str),
 ) -> Result<View, Refusal> {
-    let whole = ask.days.is_finite() && ask.days.fract() == 0.0;
-    let days_ok = whole && ask.days >= 1.0 && ask.days <= 62.0;
-    let Some(from) = ask.from.filter(|_| days_ok) else {
+    let days = service_kit::json::whole(ask.days).filter(|d| (1..=62).contains(d));
+    let Some((from, days)) = ask.from.zip(days) else {
         return Err(refuse(
             "bank.calendar_window_invalid",
             format!("A calendar window is 1 to {MAX_DAYS} days from a valid date"),
         ));
     };
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number from 1 to 62, checked above"
-    )]
-    let days = ask.days as i64;
     let to = Instant(from.0 + days * DAY_MS);
     let mut items = Vec::new();
     let mut sources = Vec::new();
@@ -681,11 +675,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
         .as_str()
         .and_then(|day| js_date(&format!("{day}T00:00:00.000Z")));
     let days = input.get("days").as_number().unwrap_or(f64::NAN);
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number from 1 to 200, as the router's input checked"
-    )]
-    let limit = input.get("limit").as_number().unwrap_or(0.0) as i64;
+    let limit = input.get("limit").as_whole().unwrap_or(0);
     let partner = d.door.partner().partner.as_ref();
     let failing = partner.and_then(|p| p.switches(user).calendar_source);
     let out = window(

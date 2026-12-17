@@ -34,6 +34,8 @@ export type AsOf<T> = { venueId: string; value: T; asOf: string };
 export const refusalSchema = z.object({ venueId: z.string(), code: z.string(), detail: z.string() });
 export type VenueRefusal = z.infer<typeof refusalSchema>;
 
+export const venueSubAccountAssetSchema = z.string().min(1).brand<'venueSubAccountAsset'>();
+
 export const venueStatusSchema = z.union([
   z.object({ enabled: z.literal(false) }),
   z.object({ enabled: z.literal(true), available: z.literal(false), refusal: z.object({ code: z.string(), detail: z.string() }) }),
@@ -89,7 +91,8 @@ export const venueStatusSchema = z.union([
           health: z.object({ state: z.string() }).passthrough(),
           positionModes: z.array(z.enum(['one_way', 'hedge'])).optional(),
           positionMoves: z.boolean().optional(),
-          marginAsset: z.string().min(1).optional(),
+          marginAsset: venueSubAccountAssetSchema.optional(),
+          subAccountAssets: z.array(venueSubAccountAssetSchema).nullable().optional(),
           withdrawalChainId: z.number().int().positive().nullable().optional(),
         }),
       )
@@ -98,6 +101,24 @@ export const venueStatusSchema = z.union([
 ]);
 export type VenueStatus = z.infer<typeof venueStatusSchema>;
 export type VenueUp = Extract<VenueStatus, { available: true }>;
+export type VenueSubAccountAsset = z.infer<typeof venueSubAccountAssetSchema>;
+
+const inlineSchema1 = z.array(venueSubAccountAssetSchema);
+
+export function subAccountAssets(status: VenueUp, held: readonly string[]): VenueSubAccountAsset[] {
+  const taken = status.venues?.find((v) => v.venueId === status.venue.id)?.subAccountAssets ?? null;
+  return taken ? taken.filter((asset) => held.includes(asset)) : inlineSchema1.parse(held);
+}
+
+/**
+ * External: The names session keys are approved under, one per sign-in at a time: a new session in a sign-in replaces
+ * only that sign-in's own last key. The first is the name every session key had before, so a key approved then is
+ * still read as one. Each is at most the 15 characters Hyperliquid takes in a name with an expiry.
+ */
+export const SESSION_KEY_NAME = 'trading-session';
+export const SESSION_KEY_NAMES: readonly string[] = [SESSION_KEY_NAME, 'trade-session2', 'trade-session3'];
+
+export const isSessionKeyName = (name: string): boolean => SESSION_KEY_NAMES.includes(name.replace(/ valid_until \d+$/, ''));
 
 export const timeInForce = z.enum(['GTC', 'IOC', 'ALO']);
 export const marginMode = z.enum(['cross', 'isolated']);
@@ -327,7 +348,6 @@ export const venueChartMarketSchema = z.object({
   minOrderNotional: decimalSchema.nullable().optional(),
   status: z.enum(['trading', 'limit_only', 'halted', 'cancel_only', 'delisted']).nullable().optional(),
   listing: z.object({ routing: z.enum(['show', 'close_only', 'stop']), delisted: z.boolean().optional() }).optional(),
-  /** The venue's own price feed for the market, as it reports it; null where it publishes none (a spot market). */
   feed: z
     .object({ state: z.enum(['live', 'stale']), lastUpdateAt: isoTime })
     .nullable()
@@ -476,6 +496,7 @@ export const venueFillSchema = z.object({
   feeAsset: z.string(),
   realisedPnl: signedDecimalSchema.nullable(),
   filledAt: isoTime,
+  positionBefore: signedDecimalSchema.optional(),
 });
 export type VenueFill = z.infer<typeof venueFillSchema>;
 
@@ -530,7 +551,7 @@ export const venueIsolatedMarginSchema = z.object({
 export type VenueIsolatedMargin = z.infer<typeof venueIsolatedMarginSchema>;
 
 export const venueAccountSummarySchema = z.object({
-  asset: z.string(),
+  asset: z.string().brand<'venueWithdrawalAsset'>(),
   equity: signedDecimalSchema,
   free: decimalSchema,
   usedMargin: decimalSchema,
@@ -561,6 +582,7 @@ export const venueAccountSummarySchema = z.object({
   buyingPower: decimalSchema.optional(),
 });
 export type VenueAccountSummary = z.infer<typeof venueAccountSummarySchema>;
+export type VenueWithdrawalAsset = VenueAccountSummary['asset'];
 
 export const venueHistoryRangeSchema = z.enum(['day', 'week', 'month', 'all']);
 export type VenueHistoryRange = z.infer<typeof venueHistoryRangeSchema>;

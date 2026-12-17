@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { betaRooms } from '../../../../app/beta-volt';
 import { consumeMenuSpotNavigation, defaultDeskPair } from '../../../../app/navigation';
 import { useResource } from '../../../../shared/resource';
 import { useWhenSet } from '../../../../shared/outside';
@@ -11,6 +12,7 @@ import { DeskSessionProvider } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
 import { deskCopy } from './copy';
 import { venueMarketNamed } from './market';
+import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 import { KYC_REQUIRED } from './venue-access';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
@@ -82,7 +84,11 @@ export function VenueSpotGate({
   const v = venueCopy.useCopy().t;
   const d = deskCopy.useCopy().t;
   const venue = useVenueApi();
-  const markets = useResource((signal) => venue.markets(signal), 'venue-markets');
+  const markets = useResource(
+    (signal) => venue.markets(signal),
+    'venue-markets',
+    (failure, attempt) => (previewMayAnswerLater(failure) ? previewRetryDelayMs(failure, attempt) : null),
+  );
   const symbol = venueSymbolOf(pair);
   const [fromMenu] = useState(() => consumeMenuSpotNavigation() || bare);
   const r = markets.resource;
@@ -96,7 +102,7 @@ export function VenueSpotGate({
         ? { status: 'failed', code: r.failure.code }
         : { status: 'loading' },
   );
-  if (choice === 'today') return <>{fallback}</>;
+  if (choice === 'today') return betaRooms() ? <MissingSpotMarket /> : <>{fallback}</>;
   if (choice === 'verify' && mode.status.available)
     return (
       <VenueFrame mode={mode}>
@@ -156,5 +162,26 @@ export function VenueSpotGate({
         </DeskShell>
       </SpotDeskSession>
     </VenueFrame>
+  );
+}
+
+export function MissingSpotMarket() {
+  const { t } = deskCopy.useCopy();
+  return (
+    <div data-testid="if-desk">
+      <DeskTemplate
+        title={t('Spot desk')}
+        mode="pro"
+        state={{
+          kind: 'empty',
+          title: t('Market not found title'),
+          body: t('Market not found body'),
+          action: { label: t('See all markets'), href: '/trade' },
+        }}
+        instrument={undefined}
+        chart={undefined}
+        ticket={undefined}
+      />
+    </div>
   );
 }

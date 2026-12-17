@@ -9,19 +9,17 @@ import {
 } from './options-policy.js';
 import type { MarketKind } from './types.js';
 
-export { OPTIONS_TERMS_INCOMPLETE };
-
 export type OptionsExerciseKind = 'exercise' | 'assignment' | 'expire';
 
-export function optionsExerciseIdFor(positionId: string): string {
+function optionsExerciseIdFor(positionId: string): string {
   return `option-exercise:${positionId}`;
 }
 
-export function optionsAssignmentIdFor(positionId: string): string {
+function optionsAssignmentIdFor(positionId: string): string {
   return `option-assign:${positionId}`;
 }
 
-export function optionsExpiryIdFor(positionId: string): string {
+function optionsExpiryIdFor(positionId: string): string {
   return `option-expire:${positionId}`;
 }
 
@@ -84,7 +82,7 @@ function parseOwnerDecimal(raw: string | null | undefined): Amount | null {
   }
 }
 
-export function classifyEuropeanCash(input: {
+function classifyEuropeanCash(input: {
   readonly optionType: OptionType;
   readonly side: 'long' | 'short';
   readonly strike: Amount;

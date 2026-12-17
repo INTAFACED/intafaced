@@ -10,7 +10,7 @@ export interface OtcStakeSource {
 export function createOtcStakeSource(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): OtcStakeSource {
   const url = baseUrl.replace(/\/$/, '');
   const authHeaders = serviceCallSigner({ service: 'svc-trade', audience: 'svc-token', legacySecret: internalSecret, s2s });

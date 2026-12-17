@@ -23,20 +23,6 @@ const USER_A = uuid(101);
 const USER_B = uuid(102);
 const USER_C = uuid(103);
 
-/**
- * The Postgres probe comes from `@intafaced/db` on purpose.
- *
- * This file used to open its own two-line `reachable()`. That helper swallowed
- * every error and returned `false` regardless of `CI` or `REQUIRE_POSTGRES=1`,
- * so on CI — where an unreachable database is supposed to be a hard failure —
- * this money suite would have skipped in silence and been counted as a pass.
- * Five suites carried the same private probe and the same hole.
- *
- * `postgresAvailable` is the one probe that honours `postgresRequired()`, and it
- * journals its decision so `pnpm verify` can name what did not run instead of
- * letting turbo's "N successful" imply that everything did.
- * (`tooling/ci/skip-honesty-scan.mjs` fails a build that re-adds a private probe.)
- */
 const available = raw ? await postgresAvailable(raw) : await postgresAvailable();
 
 if (!available) {

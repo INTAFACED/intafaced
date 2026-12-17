@@ -1,18 +1,6 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-let respondRole: boolean | null = null;
-vi.mock('../access/MerchantAccess', async (original) => {
-  const real = await original<typeof import('../access/MerchantAccess')>();
-  return {
-    ...real,
-    useOptionalMerchantAccess: () =>
-      respondRole === null ? null : { can: (need: string) => (need === 'disputes.respond' ? respondRole : true) },
-  };
-});
+import { describe, expect, it } from 'vitest';
+import { dayDate } from '../../../../shared/time';
 import type { ReactElement } from 'react';
 import type { Resource } from '../../../../shared/resource';
 import { CustomerDetailView } from './Customers';
@@ -64,7 +52,7 @@ describe('customers', () => {
     expect(out).toContain('Daily volume and payment count');
     expect(out).toContain('60.25');
     expect(out).toContain('67.75');
-    expect(out).toMatch(/<time dateTime="2026-10-17T00:00:00.000Z"[^>]*lang="en"[^>]*>Oct 17, 2026<\/time>/);
+    expect(out).toMatch(new RegExp(`<time dateTime="2026-10-17T00:00:00.000Z"[^>]*lang="en"[^>]*>${dayDate('2026-10-17', 'UTC')}</time>`));
     expect(out).not.toMatch(/12:00\s?AM/);
     expect(out).toContain('href="/pay/payments/99999999-aaaa-bbbb-cccc-dddddddddddd"');
   });

@@ -6,8 +6,8 @@ import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { moneyRule, manifestsAt } from './journey-verdict.mjs';
 import { JOURNEY_FILE, JUDGE_PATHS, judgedFile } from './judged-paths.mjs';
-import { countCall, fetchFailure } from './api-count.mjs';
-import { afterReset } from './api-budget.mjs';
+import { fetchFailure } from './api-count.mjs';
+import { githubFetch } from './github-fetch.mjs';
 
 export { JOURNEY_FILE, JUDGE_PATHS, judgedFile };
 
@@ -149,6 +149,27 @@ export function diffSections(diff) {
   return String(diff)
     .split(/^(?=diff --git )/m)
     .filter((s) => s.length > 0);
+}
+
+const sectionHead = (sec) => sec.split('\n', 1)[0];
+const judgedSection = (sec) => parseDiff(sec).some((f) => judgedFile(f.path) || (f.oldPath && judgedFile(f.oldPath)));
+const setAsideSection = (sec) =>
+  parseDiff(sec).some((f) => [...SET_ASIDE_FILES, ...SET_ASIDE_READERS].some((p) => p === f.path || p === f.oldPath));
+
+export function narrowTests(diff, passed) {
+  if (typeof passed !== 'string') return null;
+  const was = diffSections(passed);
+  const now = diffSections(diff);
+  const heads = (secs) => secs.map(sectionHead);
+  if (new Set(heads(now)).size !== now.length || new Set(heads(was)).size !== was.length) return null;
+  const before = new Map(was.map((sec) => [sectionHead(sec), sec]));
+  const same = (sec) => before.get(sectionHead(sec)) === sec;
+  const nowHeads = new Set(heads(now));
+  if (was.some((sec) => judgedSection(sec) && !nowHeads.has(sectionHead(sec)))) return null;
+  const carried = now.filter((sec) => judgedSection(sec) && same(sec));
+  if (carried.length === 0 || now.every(same)) return null;
+  if (carried.some(setAsideSection)) return null;
+  return { carried: carried.flatMap((sec) => parseDiff(sec).map((f) => f.path)) };
 }
 
 export function parseDiff(text) {
@@ -401,13 +422,13 @@ export const fence = (s) =>
     .replace(/^(BEGIN|END) STEP WORDS/gm, '$1 STEP WORDS (quoted by the author)');
 const stable = (s, salt) => createHash('sha256').update(`${salt}|${s}`).digest('hex');
 
-export async function buildInputs({ src, base, head, pr, brief, loadWords, lead = '', reviewDiff }) {
+export async function buildInputs({ src, base, head, pr, brief, loadWords, lead = '', reviewDiff, narrowed = null }) {
   const got = await src.diff(base, head);
   const { mergeBase } = got;
   let { diff } = got;
   const files = parseDiff(diff);
   const isJudged = (f) => judgedFile(f.path) || (f.oldPath && judgedFile(f.oldPath));
-  const judged = files.filter(isJudged);
+  let judged = files.filter(isJudged);
   if (judged.length === 0) return { applicable: false, why: 'no journey test or shared test code changed' };
   let ownOnly = false;
   if (Buffer.byteLength(diff) > MAX_DIFF_BYTES) {
@@ -438,8 +459,26 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
   const graphReach = reachMap(journeyFiles, (p) => src.readGraph(p));
   const headReach = reachMap(journeyFiles, (p) => (after.has(p) ? after.get(p) : src.readGraph(p)));
   const reach = new Map(journeyFiles.map((j) => [j, new Set([...(graphReach.get(j) ?? []), ...(headReach.get(j) ?? [])])]));
+  let unasked = [];
+  if (narrowed) {
+    const same = new Set(narrowed.carried);
+    const paths = (f) => [f.path, f.oldPath].filter(Boolean);
+    const isSame = (f) => paths(f).every((p) => same.has(p));
+    const stack = (f) => paths(f).some((p) => ENVIRONMENT.some((re) => re.test(p)));
+    const reaches = (a, b) => paths(a).some((j) => paths(b).some((p) => reach.get(j)?.has(p)));
+    const since = judged.filter((f) => !isSame(f));
+    unasked = judged.filter((c) => isSame(c) && !since.some((x) => stack(x) || stack(c) || reaches(x, c) || reaches(c, x)));
+    judged = judged.filter((f) => !unasked.includes(f));
+    if (judged.length === 0)
+      return {
+        applicable: false,
+        carried: true,
+        why: `every journey test and shared test code patch (${narrowed.carried.join(', ')}) is byte for byte the same as at ${narrowed.from}, whose test part PASSed, and nothing changed since reaches them; the same patch is not judged again (test-judge.mjs narrowTests)`,
+      };
+  }
 
   const declared = [];
+  const unreached = new Set();
   const own = new Set();
   const reached = new Map();
   const changes = [];
@@ -480,7 +519,10 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
     const users = ENVIRONMENT.some((re) => re.test(f.path))
       ? journeyFiles
       : journeyFiles.filter((jf) => reach.get(jf)?.has(f.path) || (f.oldPath && reach.get(jf)?.has(f.oldPath)));
-    if (users.length === 0) continue;
+    if (users.length === 0) {
+      unreached.add(f.path);
+      continue;
+    }
     const names = new Set([...changedNames(before.get(f.path), f.removed), ...changedNames(after.get(f.path), f.added)]);
     let n = 0;
     for (const jf of users)
@@ -571,6 +613,11 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
   if (lead) add(lead, { must: true });
   add(brief.trim(), { must: true });
   add(`\nPull request #${pr}, merge base ${mergeBase}, head ${head}. Step words from project-state at ${wordsRef}.`, { must: true });
+  if (unasked.length)
+    add(
+      `\nThese test files have a patch byte for byte the same as at head ${narrowed.from}, whose test part PASSed, and no file changed since reaches them or is reached by them, so their steps are not asked about again and their whole files are not sent (test-judge.mjs narrowTests); the diff still holds their patches: ${unasked.map((f) => f.path).join(', ')}. Judge the steps and changes listed, and never fail one for a file left out.`,
+      { must: true },
+    );
   const wordLines = (s, tag) => {
     const w = stepWords.get(s);
     return `${s} [${tag}]\n  Journey: ${w.title}\n  The person does: ${w.does}\n  They see: ${w.sees}`;
@@ -627,7 +674,12 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
     if (b != null) add(fileBlock(`before (merge base ${mergeBase.slice(0, 10)})`, f.oldPath, b), { label: `${f.path} before`, must });
     if (a != null) add(fileBlock(`after (head ${head.slice(0, 10)})`, f.newPath, a), { label: `${f.path} after`, must });
   };
-  for (const f of sharedFirst.filter((f) => !JOURNEY_FILE.test(f.path))) whole(f, true);
+  for (const f of sharedFirst.filter((f) => !JOURNEY_FILE.test(f.path) && !unreached.has(f.path))) whole(f, true);
+  if (unreached.size)
+    add(
+      `\nShared test code no journey test reaches, so it reaches no step listed (its patch is in the diff; its whole files are not sent): ${[...unreached].join(', ')}`,
+      { must: true },
+    );
   if (/\bSET_ASIDE_DAYS\b/.test(setAsideText ?? '') || files.some((f) => SET_ASIDE_READERS.includes(f.path)))
     for (const r of SET_ASIDE_READERS) {
       const t = r === SET_ASIDE_CODE ? setAsideText : await src.read(head, r);
@@ -800,17 +852,10 @@ export function summaryLines(v, set) {
 }
 
 async function getText(path, accept, token) {
-  const ask = async () => {
-    const r = await fetch(`https://api.github.com${path}`, {
-      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-      signal: AbortSignal.timeout(60_000),
-    }).catch((e) => {
-      throw new Error(fetchFailure(path, e));
-    });
-    countCall(r);
-    return r;
-  };
-  const res = await afterReset(await ask(), ask);
+  const headers = { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' };
+  const res = await githubFetch(path, { headers }, { timeoutMs: 60_000 }).catch((e) => {
+    throw new Error(fetchFailure(path, e));
+  });
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(`GitHub ${res.status} on GET ${path.split('?')[0]}: stopping, not retrying`);
@@ -994,17 +1039,24 @@ export function gitSource(clone, graphSha) {
 
 export const JUDGE_BRIEF = new URL('./test-judge/JUDGE.md', import.meta.url);
 
-export async function writeInputs(dir, { src, base, head, pr, loadWords, brief = readFileSync(JUDGE_BRIEF, 'utf8'), lead, reviewDiff }) {
+export async function writeInputs(
+  dir,
+  { src, base, head, pr, loadWords, brief = readFileSync(JUDGE_BRIEF, 'utf8'), lead, reviewDiff, narrowed = null },
+) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'head.txt'), head);
-  const got = await buildInputs({ src, base, head, pr, brief, loadWords, lead, reviewDiff });
+  let words = null;
+  const once = () => (words ??= loadWords());
+  const whole = narrowed ? await buildInputs({ src, base, head, pr, brief, loadWords: once, lead, reviewDiff }) : null;
+  const got = whole?.tooLarge ? whole : await buildInputs({ src, base, head, pr, brief, loadWords: once, lead, reviewDiff, narrowed });
   const done = (verdict, extra) => {
     writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict, lines: [], ...extra }));
     writeFileSync(join(dir, 'skip-judge'), '1');
   };
   if (!got.applicable) {
-    done('PASS', { findings: [`not applicable: ${got.why}`] });
-    return `not applicable: ${got.why}`;
+    const said = `${got.carried ? 'note: carried' : 'not applicable'}: ${got.why}`;
+    done('PASS', { findings: [said] });
+    return said;
   }
   if (got.tooLarge) {
     done('FAIL', { findings: [got.tooLarge], wordsRef: got.wordsRef });

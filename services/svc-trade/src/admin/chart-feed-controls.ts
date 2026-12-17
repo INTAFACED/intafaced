@@ -14,7 +14,7 @@ import {
   type ApprovalBook,
 } from './common.js';
 
-export const CHART_FEED_CONTROL_ACTION = 'trade.chart_feed_control' as const;
+const CHART_FEED_CONTROL_ACTION = 'trade.chart_feed_control' as const;
 const CHART_FEED_AUDIT_KIND = 'chart_feed.control' as const;
 const CHART_FEED_EXPORT_AUDIT_KIND = 'chart_feed.export' as const;
 
@@ -34,16 +34,16 @@ export type ChartFeedAction =
 
 const SOURCE_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 
-export const CHART_FEED_FALLBACK_UNSET = 'trade.chart_feed.fallback_sources_unset' as const;
+const CHART_FEED_FALLBACK_UNSET = 'trade.chart_feed.fallback_sources_unset' as const;
 const CHART_FEED_SOURCE_UNKNOWN = 'trade.chart_feed.source_unknown' as const;
 const CHART_FEED_NO_CHANGE = 'trade.chart_feed.no_change' as const;
 const CHART_FEED_DELISTED = 'trade.chart_feed.delisted' as const;
 const CHART_FEED_STALE = 'trade.chart_feed.stale' as const;
-export const CHART_FEED_NOT_WRITTEN = 'trade.chart_feed.not_written' as const;
+const CHART_FEED_NOT_WRITTEN = 'trade.chart_feed.not_written' as const;
 const CHART_FEED_APPROVAL_SPENT = 'trade.chart_feed.approval_spent' as const;
-export const CHART_FEED_EXPORT_LIMIT_UNSET = 'trade.chart_feed.export_row_limit_unset' as const;
-export const CHART_FEED_EXPORT_OVER_LIMIT = 'trade.chart_feed.export_over_limit' as const;
-export const CHART_FEED_DISABLED = 'trade.chart_feed.disabled' as const;
+const CHART_FEED_EXPORT_LIMIT_UNSET = 'trade.chart_feed.export_row_limit_unset' as const;
+const CHART_FEED_EXPORT_OVER_LIMIT = 'trade.chart_feed.export_over_limit' as const;
+const CHART_FEED_DISABLED = 'trade.chart_feed.disabled' as const;
 const CHART_FEED_SOURCE_NOT_CONNECTED = 'trade.chart_feed.source_not_connected' as const;
 
 const JOURNAL_LIST_MAX = 200;
@@ -156,7 +156,7 @@ export interface ChartFeedControlsDeps {
   readonly now: () => Date;
 }
 
-export function chartFeedPayloadHash(input: ChartFeedChangeInput): string {
+function chartFeedPayloadHash(input: ChartFeedChangeInput): string {
   return payloadHash({
     actionType: CHART_FEED_CONTROL_ACTION,
     symbol: input.symbol,

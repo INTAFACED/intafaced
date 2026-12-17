@@ -5,7 +5,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, journeyState, restartWithSetting, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { setPartner } from './partner.mjs';
 import { ownSpotMarket } from './own-market.mjs';
@@ -20,6 +20,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { openAccountLines } from './activity-lines.mjs';
 
 // J-cex-spot-07 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state operation-zero/modules/cex-spot/
 // acceptance/journeys.md): a pro trader arms the dead-man switch, which is the venue's own scheduled cancel, lets it fire,
@@ -602,16 +603,13 @@ test(`${J} #6 opens history: every wallet, venue and partner movement with its s
 
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey: s.walletKey, rpcUrl: testChain().gateUrl });
   await signIn(page, s.account);
-  await page.goto('/money/activity');
-  const list = page.getByTestId('activity-by-source');
-  await expect(list).toBeVisible({ timeout: 30_000 });
-  await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
+  const list = await openAccountLines(page);
 
   // Every movement each source reports, one row each, and nothing else: no line of our own ledger.
   const { displayName: venueName } = await venueInfo();
   const sourceLabel = {
     wallet: 'Your wallet on Base Sepolia test network',
-    venue: `Your venue account on ${venueName} TEST`,
+    venue: `Your venue account on ${venueName}`,
     partner: `Your account at ${PARTNER_BANK}`,
   };
   const rows = list.getByTestId('money-act');

@@ -1,7 +1,7 @@
 import { useVenueRead } from './shared-read';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { canonicalDecimal, draftId, isNotOffered, keys, type AsOf, type VenueBalance } from '../venue-api';
+import { canonicalDecimal, draftId, isNotOffered, keys, subAccountAssets, type AsOf, type VenueBalance, type VenueUp } from '../venue-api';
 import {
   AsOfLine,
   BalanceTable,
@@ -17,14 +17,14 @@ import { venueCopy } from './venue-copy';
 
 export function SubAccountsPanel({
   owner,
+  status,
   balances,
-  test,
   run,
   onMoved,
 }: {
   owner: string;
+  status: VenueUp;
   balances: AsOf<VenueBalance[]> | null;
-  test: boolean;
   run: RunAction;
   onMoved: () => void;
 }) {
@@ -33,8 +33,10 @@ export function SubAccountsPanel({
   const subs = useVenueRead((signal) => venue.subAccounts(owner, signal), `subs:${owner}`, VENUE_POLL_MS);
   const [name, setName] = useState('');
   const [chosen, setChosen] = useState('');
-  const coins = (balances?.value ?? []).filter((b) => !/^0(\.0*)?$/.test(b.free));
+  const held = (balances?.value ?? []).filter((b) => !/^0(\.0*)?$/.test(b.free)).map((b) => b.asset);
+  const coins = subAccountAssets(status, held);
   const [asset, setAsset] = useState('');
+  const coin = coins.find((one) => one === asset) ?? coins[0];
   const [amount, setAmount] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -56,8 +58,7 @@ export function SubAccountsPanel({
     setResult(null);
     const list = subs.data?.value ?? [];
     const subAccount = chosen || list[0]?.subAccount || '';
-    const coin = asset || coins[0]?.asset || '';
-    if (!subAccount) return setProblem(t('Choose sub-account'));
+    if (!subAccount || !coin) return setProblem(t('Choose sub-account'));
     let exact: string;
     try {
       exact = canonicalDecimal(amount);
@@ -81,7 +82,7 @@ export function SubAccountsPanel({
   return (
     <section className="lt-panel" aria-label={t('Sub-accounts')} data-testid="venue-sub-accounts">
       <h2 className="lt-panel-title">
-        {t('Sub-accounts')} <TestMark test={test} />
+        {t('Sub-accounts')} <TestMark test={status.test} />
       </h2>
       <p className="lt-quiet">{t('Sub-accounts why')}</p>
       {isNotOffered(subs.failure) ? (
@@ -108,7 +109,11 @@ export function SubAccountsPanel({
           </Button>
         </>
       ) : null}
-      {list.length > 0 ? (
+      {list.length > 0 && balances && !coin ? (
+        <p className="lt-quiet" data-line="no-coin-to-move">
+          {t('No coin to move')}
+        </p>
+      ) : list.length > 0 ? (
         <>
           <label className="lt-field">
             <span>{t('Sub-account')}</span>
@@ -122,10 +127,10 @@ export function SubAccountsPanel({
           </label>
           <label className="lt-field">
             <span>{t('Move asset')}</span>
-            <select value={asset || coins[0]?.asset || ''} onChange={(e) => setAsset(e.target.value)} aria-label={t('Move asset')}>
-              {coins.map((b) => (
-                <option key={b.asset} value={b.asset}>
-                  {b.asset}
+            <select value={coin ?? ''} onChange={(e) => setAsset(e.target.value)} aria-label={t('Move asset')}>
+              {coins.map((one) => (
+                <option key={one} value={one}>
+                  {one}
                 </option>
               ))}
             </select>

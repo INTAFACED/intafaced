@@ -72,20 +72,6 @@ export class CryptoNativeAdapter implements RailAdapter {
     this.lastContact = this.now();
   }
 
-  /**
-   * An ABSENT chain is reported unhealthy, always.
-   *
-   * `isUsable` is what routing and the operator console read, and a rail whose
-   * every call is going to throw must not appear on either as available. A
-   * sandbox chain is reported healthy on purpose — it genuinely works, which is
-   * what dev and CI need; `mode` is what stops it moving real money. Dev with
-   * no RPC is that sandbox (`MemoryChain`). The standing reason is
-   * `rail.rpc_unset` so the console is not a blank dash. It is not a block.
-   *
-   * `lastUpdate` is the last successful probe (or watcher refresh), not the
-   * last payment. Older than {@link RAIL_HEALTH_MAX_STALENESS_MS} is unknown:
-   * `healthy: false`, reason `rail.health_stale`, and money calls refuse.
-   */
   health(): RailHealth {
     if (this.chain.posture === 'absent') {
       return { healthy: false, latencyMs: 0, lastUpdate: this.now(), reason: this.chain.description };

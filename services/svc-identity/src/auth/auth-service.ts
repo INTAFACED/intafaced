@@ -2,13 +2,14 @@ import type { KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
 import type { ApiVersion } from '@intafaced/contracts/api-versions';
 import { ApiVersionDefaults } from '../api-version-default.js';
 import { createHash, randomUUID } from 'node:crypto';
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import {
   type DeviceApprovalBinding,
   deviceApprovalMessage,
   WITHDRAW_TOKEN_APPROVAL,
   type WithdrawTokenApproval,
 } from '@intafaced/contracts/device-signature';
+import { API_KEY_CAP_WORDS, apiKeyCapRefusal, type ApiKeyCapByTier } from './api-key-cap.js';
 import { verifyHybrid } from './hybrid-signature.js';
 import { liveDeviceKeyOfSession, namesDeviceKey } from './live-device-key.js';
 import { z } from 'zod';
@@ -86,13 +87,21 @@ import { assertNotSecurityLocked } from './security-lock.js';
 import { assertLeavesAWayIn, lockedSigninMethods, startWalletChallenge, walletSigninAccount, type WalletConfig } from './signin-methods.js';
 import {
   accountHasSecondFactor,
+  assertFactorAddOpen,
   assertMayAddFactor,
   assertMayRemoveFactor,
   checkMayAddFactor,
   FactorGateRow,
   type FactorActor,
 } from './factor-gate.js';
-import { confirmEmail, confirmEmailCode, isEmailConfirmed, requestEmailConfirmation } from './email-confirmation.js';
+import {
+  confirmEmail,
+  confirmEmailCode,
+  deadEmailLink,
+  isEmailConfirmed,
+  requestEmailConfirmation,
+  type DeadLinkFacts,
+} from './email-confirmation.js';
 import { finishSignUp, type SignUpDeps, type SignUpDetails, type SignUpPolicy, type SignUpTicket } from './sign-up.js';
 import {
   checkLoginCode,
@@ -107,8 +116,8 @@ import {
 } from './login-code.js';
 import { handleRetiredByOther, lockHandleClaim } from '../profile/handle-settings.js';
 import { queueServiceMail } from './service-mail.js';
-import { queuePasswordChangedNotice } from './password-changed-notice.js';
-import { queueFactorChangedNotice } from './factor-changed-notice.js';
+import { recordPasswordChange } from './password-changed-notice.js';
+import { endOtherSignIns, recordFactorChange } from './factor-changed-notice.js';
 import { applySelfFreeze, redeemFreezeLink, type FreezeLinkResult } from './freeze-link.js';
 import {
   markCompromiseReviewed,
@@ -152,6 +161,8 @@ import {
   completePasswordReset,
   completePasswordResetByCode,
   passwordResetLimits,
+  resetLinkSentAt,
+  type CompletedReset,
   type PasswordResetLimits,
   publishedPasswordResetTtlSeconds,
   relayMailOutbox,
@@ -165,7 +176,7 @@ import { encryptTotpSecret, materializeTotpSecret, parseTotpSecretKey } from './
 import { apiKeyOriginAllowed } from './api-key-origin.js';
 import { currentRequestIp, currentRequestRegion, currentUserAgent } from './request-meta.js';
 import { recordSignInSignal } from '../account/safety.js';
-import { recordSuccess, reserveAttempt, type AttemptKind } from './attempt-lockout.js';
+import { recordSuccess, reserveAttempt, type AttemptKind, type Reservation } from './attempt-lockout.js';
 import { matchInvite, type FounderEnrolmentConfig } from './founder-enrolment.js';
 import { SqlPendingTotpEnrolmentStore, type PendingTotpEnrolmentStore } from './pending-totp-store.js';
 import {
@@ -225,6 +236,8 @@ export class AuthError extends Error {
       | 'kyc.screening_held'
       | 'auth.mfa_not_enrolled'
       | 'identity.passkey_limit'
+      | 'identity.key_cap_unset'
+      | 'identity.key_cap_reached'
       | 'auth.webauthn_invalid'
       | 'auth.webauthn_not_enrolled'
       | 'auth.device_signature_required'
@@ -661,7 +674,7 @@ export type PayStepUpGrant = {
 };
 
 export type ApiKeyActionScope = {
-  readonly tx: Queryable;
+  readonly tx: TransactionSql;
   createApiKey: (input: Parameters<AuthService['createApiKey']>[0]) => ReturnType<AuthService['createApiKey']>;
   revokeApiKey: (userId: string, keyId: string, cause?: ApiKeyRevokedBy) => Promise<boolean>;
 };
@@ -678,6 +691,8 @@ export interface RegisterInput {
   ip?: string;
   deviceKey?: string | null;
 }
+
+type SignedInWith = 'sign_up' | 'password' | 'passkey' | 'email_code' | 'device' | 'wallet' | 'social';
 
 export interface SessionTokens {
   accessToken: string;
@@ -810,6 +825,7 @@ export class AuthService {
     reuseGraceSeconds: number = DEFAULT_REFRESH_REUSE_GRACE_SECONDS,
     recoverySeconds?: number,
     offeredSubAccountKinds?: readonly string[],
+    private readonly apiKeyCapByTier?: () => ApiKeyCapByTier,
   ) {
     this.webauthn = webauthn;
     this.subAccountKinds = new Set(
@@ -1056,7 +1072,13 @@ export class AuthService {
     deviceKey: string | null | undefined,
   ): Promise<{ trustedDeviceId: string; deviceKey?: string }> {
     try {
-      return await this.gateDevice(userId, step.mfa, deviceKey);
+      return await gateDevice(this.deviceDeps(), {
+        userId,
+        mfa: step.mfa,
+        deviceKey,
+        label: deviceLabel(currentUserAgent()),
+        recoveryCode: step.recoveryCodesLeft !== undefined,
+      });
     } catch (err) {
       const waiting = err instanceof TrustedDeviceError ? err.details?.deviceAuthorisation : undefined;
       if (!(err instanceof TrustedDeviceError) || !waiting || step.recoveryCodesLeft === undefined) throw err;
@@ -1092,7 +1114,12 @@ export class AuthService {
       secret: input.secret,
       presentedKey: input.deviceKey,
     });
-    const session = await this.issueSession(done.userId, { ip: input.ip, mfa: done.mfa, trustedDeviceId: done.trustedDeviceId });
+    const session = await this.issueSession(done.userId, {
+      ip: input.ip,
+      mfa: done.mfa,
+      trustedDeviceId: done.trustedDeviceId,
+      signedInWith: 'device',
+    });
     return { ...session, deviceKey: done.deviceKey };
   }
 
@@ -1160,7 +1187,13 @@ export class AuthService {
     const { mfa, recoveryCodesLeft } = await this.passSecondStep(user, input.totpCode);
     await consumeLoginCode(deps, { flowId: input.flowId, codeHash });
     const device = await this.gateDeviceAfterSecondStep(user.id, { mfa, recoveryCodesLeft }, input.deviceKey);
-    const session = await this.issueSession(user.id, { device: input.device, ip: input.ip, mfa, trustedDeviceId: device.trustedDeviceId });
+    const session = await this.issueSession(user.id, {
+      device: input.device,
+      ip: input.ip,
+      mfa,
+      trustedDeviceId: device.trustedDeviceId,
+      signedInWith: 'email_code',
+    });
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
 
@@ -1315,9 +1348,11 @@ export class AuthService {
     };
   }
 
-  private async reserve(userId: string, kind: AttemptKind): Promise<void> {
-    const { lockedForSeconds } = await reserveAttempt(this.sql, userId, kind);
-    if (lockedForSeconds !== null) this.log.warn({ userId, kind, lockedForSeconds }, 'identity.account_locked');
+  private async reserve<K extends AttemptKind>(userId: string, kind: K): Promise<Reservation<K>> {
+    const reservation = await reserveAttempt(this.sql, userId, kind);
+    if (reservation.lockedForSeconds !== null)
+      this.log.warn({ userId, kind, lockedForSeconds: reservation.lockedForSeconds }, 'identity.account_locked');
+    return reservation;
   }
 
   private tryOpenTotpSecret(userId: string, stored: string): string | null {
@@ -1329,13 +1364,14 @@ export class AuthService {
     }
   }
 
-  private async verifyMfaCode(userId: string, storedSecret: string, code: string): Promise<{ recoveryCodesLeft: number } | null> {
+  private async verifyMfaCode(mfa: Reservation<'mfa'>, storedSecret: string, code: string): Promise<{ recoveryCodesLeft: number } | null> {
+    const { userId } = mfa;
     const secret = this.tryOpenTotpSecret(userId, storedSecret);
     if (secret !== null && matchTotpStep(secret, code) !== null) {
       await this.consumeTotpCode(userId, secret, code);
       return null;
     }
-    const left = await this.tryRedeemRecoveryCode(userId, code);
+    const left = await this.tryRedeemRecoveryCode(mfa, code);
     if (left === null) throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
     return { recoveryCodesLeft: left };
   }
@@ -1443,7 +1479,13 @@ export class AuthService {
       trustedBy: 'sign-up',
       presentedKey: input.deviceKey,
     });
-    const session = await this.issueSession(userId, { device: input.device, ip: input.ip, mfa: false, trustedDeviceId: device.id });
+    const session = await this.issueSession(userId, {
+      device: input.device,
+      ip: input.ip,
+      mfa: false,
+      trustedDeviceId: device.id,
+      signedInWith: 'sign_up',
+    });
     return { ...session, deviceKey: device.key };
   }
 
@@ -1532,7 +1574,13 @@ export class AuthService {
     if (reset) await syncNavigatorSessionsClosedForUser(this.sql, user.id);
     const { mfa, recoveryCodesLeft } = await this.passSecondStep(reset ? { ...user, totp_secret: null } : user, input.totpCode);
     const device = await this.gateDeviceAfterSecondStep(user.id, { mfa, recoveryCodesLeft }, input.deviceKey);
-    const session = await this.issueSession(user.id, { device: input.device, ip: input.ip, mfa, trustedDeviceId: device.trustedDeviceId });
+    const session = await this.issueSession(user.id, {
+      device: input.device,
+      ip: input.ip,
+      mfa,
+      trustedDeviceId: device.trustedDeviceId,
+      signedInWith: 'password',
+    });
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
 
@@ -1604,8 +1652,8 @@ export class AuthService {
       });
     }
     if (user.totp_secret) {
-      await this.reserve(user.id, 'mfa');
-      const recovery = await this.verifyMfaCode(user.id, user.totp_secret, totpCode!);
+      const mfa = await this.reserve(user.id, 'mfa');
+      const recovery = await this.verifyMfaCode(mfa, user.totp_secret, totpCode!);
       await recordSuccess(this.sql, user.id, 'mfa');
       await stopMfaResetByProof(this.mfaResetDeps(), user.id);
       return { mfa: true, ...recovery };
@@ -1649,13 +1697,14 @@ export class AuthService {
       ip: input.ip,
       mfa: true,
       trustedDeviceId: device.trustedDeviceId,
+      signedInWith: 'password',
     });
     return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
 
   async signInVerifiedIdentity(
     userId: string,
-    input: { totpCode?: string; device?: string; ip?: string; deviceKey?: string | null },
+    input: { signedInWith?: 'wallet'; totpCode?: string; device?: string; ip?: string; deviceKey?: string | null },
   ): Promise<SessionTokens> {
     const [user] = SecondStepUserRow.array().parse(
       await this.sql`SELECT id, status, totp_secret, passkey_second_step, webauthn_creds FROM users WHERE id = ${userId}`,
@@ -1664,7 +1713,13 @@ export class AuthService {
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen', accountStateOf(user.status));
     const { mfa, recoveryCodesLeft } = await this.passSecondStep(user, input.totpCode);
     const device = await this.gateDeviceAfterSecondStep(user.id, { mfa, recoveryCodesLeft }, input.deviceKey);
-    const session = await this.issueSession(user.id, { device: input.device, ip: input.ip, mfa, trustedDeviceId: device.trustedDeviceId });
+    const session = await this.issueSession(user.id, {
+      device: input.device,
+      ip: input.ip,
+      mfa,
+      trustedDeviceId: device.trustedDeviceId,
+      signedInWith: input.signedInWith ?? 'social',
+    });
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
 
@@ -1688,6 +1743,7 @@ export class AuthService {
     const userId = await walletSigninAccount(this.sql, this.walletConfig(), input);
     if (!userId) throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
     return this.signInVerifiedIdentity(userId, {
+      signedInWith: 'wallet',
       ...(input.totpCode === undefined ? {} : { totpCode: input.totpCode }),
       ...(input.device === undefined ? {} : { device: input.device }),
       ...(input.ip === undefined ? {} : { ip: input.ip }),
@@ -1709,7 +1765,13 @@ export class AuthService {
 
   private async issueSession(
     userId: string,
-    options: { device?: string | undefined; ip?: string | undefined; mfa: boolean; trustedDeviceId?: string | null },
+    options: {
+      device?: string | undefined;
+      ip?: string | undefined;
+      mfa: boolean;
+      trustedDeviceId?: string | null;
+      signedInWith: SignedInWith;
+    },
   ): Promise<SessionTokens> {
     this.assertCountryListSet();
     const refreshToken = generateToken(48);
@@ -1721,7 +1783,7 @@ export class AuthService {
         if (!user || user.status !== 'active') throw new AuthError('Account is unavailable', 'auth.account_frozen');
         const endedIds = await endOldestBeyondLimit(tx, userId, this.sessionLimits.maxConcurrent);
         const rows = NewSessionRow.array().parse(
-          await tx`INSERT INTO sessions (user_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id) VALUES (${userId}, ${hashToken(refreshToken)}, ${options.device ?? null}, ${options.ip ?? currentRequestIp()}, ${currentUserAgent()}, ${options.mfa}, ${expiresAt}, ${options.trustedDeviceId ?? null}) RETURNING id, family_id`,
+          await tx`INSERT INTO sessions (user_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, signed_in_with, country) VALUES (${userId}, ${hashToken(refreshToken)}, ${options.device ?? null}, ${options.ip ?? currentRequestIp()}, ${currentUserAgent()}, ${options.mfa}, ${expiresAt}, ${options.trustedDeviceId ?? null}, ${options.signedInWith}, ${currentRequestRegion()}) RETURNING id, family_id`,
         );
         return { rows, endedIds };
       },
@@ -1838,7 +1900,7 @@ export class AuthService {
         const nextToken = generateToken(48);
         const expiresAt = new Date(Math.min(Date.now() + this.tokens.refreshTtlSeconds * 1000, session.expires_at.getTime()));
         const nextSession = IdRow.array().parse(
-          await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}) RETURNING id`,
+          await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at, country) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}, coalesce(${currentRequestRegion()}, (SELECT country FROM sessions WHERE id = ${session.id}))) RETURNING id`,
         );
         const sessionId = nextSession[0]!.id;
         await tx`UPDATE sessions SET successor_id = ${sessionId}, successor_refresh = ${sealRefreshToken(this.tokens.secret, nextToken)} WHERE id = ${session.id}`;
@@ -2148,12 +2210,8 @@ export class AuthService {
       );
       if (!live[0]) throw new AuthError('Session is no longer valid', 'auth.session_invalid');
       await tx`UPDATE users SET password_hash = ${nextHash}, updated_at = now() WHERE id = ${userId}`;
-      const revoked = IdRow.array().parse(
-        await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${sessionId} RETURNING id`,
-      );
       await recordSuccess(tx, userId, 'password');
-      const noticed = await queuePasswordChangedNotice(tx, { userId, now: this.passwordResetNow() });
-      return { revokedIds: revoked.map((r) => r.id), noticed };
+      return recordPasswordChange(tx, { userId, signIns: { endAllBut: sessionId }, now: this.passwordResetNow() });
     });
     if (noticed) await Promise.resolve(this.mailRelayTrigger?.()).catch(() => undefined);
     for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
@@ -2164,8 +2222,9 @@ export class AuthService {
     return requestPasswordReset(this.resetDeps(), input);
   }
 
-  passwordResetLimits(): PasswordResetLimits | null {
-    return passwordResetLimits(this.resetDeps());
+  passwordResetLimits(): (PasswordResetLimits & { secondStepWaitSeconds: number | null }) | null {
+    const limits = passwordResetLimits(this.resetDeps());
+    return limits && { ...limits, secondStepWaitSeconds: this.mfaResetWaitSeconds ?? null };
   }
 
   async requestHandleRecovery(input: { email: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
@@ -2174,6 +2233,12 @@ export class AuthService {
 
   async requestEmailConfirmation(input: { userId: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestEmailConfirmation(this.emailConfirmDeps(), input);
+  }
+
+  async deadLink(input: { kind: 'email' | 'reset'; token: string; userId: string | undefined }): Promise<DeadLinkFacts> {
+    if (input.kind === 'email') return deadEmailLink(this.emailConfirmDeps(), input);
+    const worksSeconds = passwordResetLimits(this.resetDeps())?.codeSeconds ?? null;
+    return { sentAt: await resetLinkSentAt(this.sql, input.token), worksSeconds, newGoesTo: null, verified: false };
   }
 
   async confirmEmail(input: { token: string }): Promise<{ userId: string }> {
@@ -2188,13 +2253,14 @@ export class AuthService {
     return confirmed;
   }
 
-  async completePasswordReset(input: { email?: string | undefined; code: string; newPassword: string }): Promise<void> {
+  async completePasswordReset(input: { email?: string | undefined; code: string; newPassword: string }): Promise<CompletedReset> {
     const result =
       input.email === undefined
         ? await completePasswordResetByCode(this.resetDeps(), { code: input.code, newPassword: input.newPassword })
         : await completePasswordReset(this.resetDeps(), { email: input.email, code: input.code, newPassword: input.newPassword });
     if (result.sessionsRevoked > 0) await syncNavigatorSessionsClosedForUser(this.sql, result.userId);
     this.log.warn({ userId: result.userId, sessionsRevoked: result.sessionsRevoked }, 'auth.password_reset');
+    return result;
   }
 
   async selfFreeze(
@@ -2336,7 +2402,8 @@ export class AuthService {
     return { id: row.id, userId: row.user_id };
   }
 
-  private async tryRedeemRecoveryCode(userId: string, code: string): Promise<number | null> {
+  private async tryRedeemRecoveryCode(mfa: Reservation<'mfa'>, code: string): Promise<number | null> {
+    const { userId } = mfa;
     const trimmed = code.trim();
     if (!trimmed) return null;
     return transaction(
@@ -2344,7 +2411,7 @@ export class AuthService {
       async (tx) => {
         const rows = RecoveryHashesRow.array().parse(await tx`SELECT recovery_code_hashes FROM users WHERE id = ${userId} FOR UPDATE`);
         const hashes = asStringList(rows[0]?.recovery_code_hashes);
-        const idx = await indexOfVerifiedRecoveryCode(hashes, trimmed);
+        const idx = await indexOfVerifiedRecoveryCode(mfa, hashes, trimmed);
         if (idx < 0) return null;
         const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
         await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
@@ -2395,7 +2462,7 @@ export class AuthService {
     const rows = TotpEnrolUserRow.array().parse(await this.sql`SELECT email, totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    await assertNotSecurityLocked(this.sql, userId);
+    await assertFactorAddOpen(this.sql, userId);
     checkMayAddFactor({ totp_secret: user.totp_secret, webauthn_creds: user.webauthn_creds }, actor);
     if (user.totp_secret) throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
     const secret = generateSecret();
@@ -2428,14 +2495,13 @@ export class AuthService {
         if (turnedOn.length === 0) {
           throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
         }
-        await queueFactorChangedNotice(tx, { userId, change: 'totp_added', now: this.passwordResetNow() });
-        if (actor.sessionId) {
-          const revoked = IdRow.array().parse(
-            await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
-          );
-          return revoked.map((r) => r.id);
-        }
-        return [];
+        const { ended } = await recordFactorChange(tx, {
+          userId,
+          change: 'totp_added',
+          signIns: endOtherSignIns(actor),
+          now: this.passwordResetNow(),
+        });
+        return ended;
       },
       { isolation: 'read committed' },
     );
@@ -2455,7 +2521,7 @@ export class AuthService {
     );
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    await assertNotSecurityLocked(this.sql, userId);
+    await assertFactorAddOpen(this.sql, userId);
     checkMayAddFactor(user, actor);
     const existing = asCredentialList(user.webauthn_creds);
     const challenge = generateChallenge();
@@ -2497,14 +2563,13 @@ export class AuthService {
       const isFirstFactor = !accountHasSecondFactor(locked[0]);
       const next = [...existing, stored];
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-      await queueFactorChangedNotice(tx, { userId, change: 'passkey_added', now: this.passwordResetNow() });
-      const revoked =
-        isFirstFactor && actor.sessionId
-          ? IdRow.array().parse(
-              await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
-            )
-          : [];
-      return { existingCount: existing.length, revokedIds: revoked.map((r) => r.id) };
+      const { ended: revokedIds } = await recordFactorChange(tx, {
+        userId,
+        change: 'passkey_added',
+        signIns: isFirstFactor ? endOtherSignIns(actor) : { endNone: 'another_factor_already_guards' },
+        now: this.passwordResetNow(),
+      });
+      return { existingCount: existing.length, revokedIds };
     });
     for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
     if (existingCount === 0) {
@@ -2548,6 +2613,7 @@ export class AuthService {
       ip: options.ip,
       mfa: true,
       trustedDeviceId: device.trustedDeviceId,
+      signedInWith: 'passkey',
     });
     return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
@@ -2632,7 +2698,12 @@ export class AuthService {
       if (next.length === creds.length) return false;
       assertLeavesAWayIn(await lockedSigninMethods(tx, userId));
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-      await queueFactorChangedNotice(tx, { userId, change: 'passkey_removed', now: this.passwordResetNow() });
+      await recordFactorChange(tx, {
+        userId,
+        change: 'passkey_removed',
+        signIns: { endNone: 'owner_proved_the_factor' },
+        now: this.passwordResetNow(),
+      });
       return true;
     });
   }
@@ -2661,6 +2732,7 @@ export class AuthService {
     expiresAt?: Date;
     mode?: 'live' | 'sandbox';
     payStepUp?: boolean;
+    replacesKeyId?: string;
     executor?: Queryable;
   }): Promise<{ id: string; key: string; prefix: string; mode: 'live' | 'sandbox'; scopes: string[] }> {
     assertDelegateCannotGrant(input.grantorKid);
@@ -2675,6 +2747,11 @@ export class AuthService {
       if (!user || user.status !== 'active') throw new AuthError('Account is unavailable', 'auth.account_frozen');
       const own = IdRow.array().parse(await tx`SELECT id FROM account_self_freezes WHERE user_id = ${input.userId} AND state = 'frozen'`);
       if (own[0]) throw new AuthError('You froze this account', 'identity.account_frozen_self');
+      if (this.apiKeyCapByTier !== undefined && input.replacesKeyId === undefined) {
+        const source = { capByTier: this.apiKeyCapByTier(), kycTier: (userId: string, sql?: Queryable) => this.kycTier(userId, sql) };
+        const refusal = await apiKeyCapRefusal(source, input.userId, tx);
+        if (refusal !== null) throw new AuthError(API_KEY_CAP_WORDS[refusal], refusal);
+      }
       return IdRow.array().parse(
         await tx`INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes, domain_whitelist, expires_at, mode) VALUES (${input.userId}, ${input.name}, ${hash}, ${prefix}, ${input.scopes}, ${input.domainWhitelist ?? []}, ${input.expiresAt ?? null}, ${mode}) RETURNING id`,
       );
@@ -2884,7 +2961,8 @@ export class AuthService {
     );
     const user = rows[0];
     if (!user) return null;
-    return { userId: user.id, status: user.status, kycTier: await this.kycTier(user.id), archived: user.archived };
+    const { tier, tradingCleared } = await this.sessionTier(user.id);
+    return { userId: user.id, status: user.status, kycTier: tier, tradingCleared, archived: user.archived };
   }
 
   async campaignParticipant(userId: string): Promise<CampaignParticipant | null> {
@@ -3358,8 +3436,8 @@ export class AuthService {
     if (!sessions[0]) throw new AuthError('Session is no longer valid', 'auth.session_invalid');
     if (hasRecovery) {
       if (!user.totp_secret) throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
-      await this.reserve(input.userId, 'mfa');
-      if ((await this.tryRedeemRecoveryCode(input.userId, input.recoveryCode!)) === null) {
+      const mfa = await this.reserve(input.userId, 'mfa');
+      if ((await this.tryRedeemRecoveryCode(mfa, input.recoveryCode!)) === null) {
         throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
       }
       await recordSuccess(this.sql, input.userId, 'mfa');
@@ -3428,8 +3506,8 @@ export class AuthService {
       if (!user.totp_secret) {
         throw new AuthError('Enrol two-factor authentication before withdrawing', 'auth.mfa_not_enrolled');
       }
-      await this.reserve(input.userId, 'mfa');
-      await this.verifyMfaCode(input.userId, user.totp_secret, input.totpCode!);
+      const mfa = await this.reserve(input.userId, 'mfa');
+      await this.verifyMfaCode(mfa, user.totp_secret, input.totpCode!);
       await recordSuccess(this.sql, input.userId, 'mfa');
     } else {
       if (asCredentialList(user.webauthn_creds).length === 0) {

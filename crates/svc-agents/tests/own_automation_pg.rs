@@ -357,9 +357,7 @@ fn list(v: &Json) -> &[Json] {
 fn num(v: &Json, key: &str) -> i64 {
     match get(v, key) {
         Json::Number(n) => {
-            #[allow(clippy::cast_possible_truncation, reason = "a small count")]
-            let n = *n as i64;
-            n
+            service_kit::json::whole(*n).unwrap_or_else(|| panic!("{key} is not whole"))
         }
         other => panic!("{key} is not a number: {other:?}"),
     }

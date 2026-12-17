@@ -1,7 +1,3 @@
-import { writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { formattedLitCss } from './format.js';
+import { writeLitCss } from '../tokens/generate.js';
 
-const target = fileURLToPath(new URL('./lit.css', import.meta.url));
-writeFileSync(target, await formattedLitCss(target));
-console.log(`wrote ${target}`);
+await writeLitCss();

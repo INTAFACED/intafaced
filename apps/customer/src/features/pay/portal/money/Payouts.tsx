@@ -1,7 +1,3 @@
-// volt-room: /pay/payouts
-// volt-room: /pay/payouts/:payoutId
-// volt-room: portal:payouts
-// volt-room: portal:payout
 import { useState } from 'react';
 import { keyOf } from '../../../../shared/object-key';
 import { useResource, type Resource } from '../../../../shared/resource';

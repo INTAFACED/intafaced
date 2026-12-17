@@ -1,4 +1,4 @@
-import { waitMined, type MinedOutcome } from '../../protocol';
+import { waitMined, type MinedOutcome, type ReadReceipt } from '../../protocol';
 
 export const DEAL_MINED_TIMEOUT_MS = 60_000;
 
@@ -7,7 +7,7 @@ type Refusal = { ok: false; message?: string; code?: string };
 export type LockOutcome = { kind: 'attached' } | { kind: 'reverted' } | { kind: 'pending' } | { kind: 'refused'; message: string };
 
 export async function attachWhenLocked(input: {
-  readReceipt: (hash: string) => Promise<unknown>;
+  readReceipt: ReadReceipt;
   lockHash: string;
   attach: () => Promise<{ ok: true } | Refusal>;
   timeoutMs?: number;

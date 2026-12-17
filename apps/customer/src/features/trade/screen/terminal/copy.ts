@@ -46,7 +46,6 @@ const messages = {
     'Depth beyond our own books needs this engine, and it is not connected. Nothing below is a live price, and nothing here can be traded.',
   'DOM live link': 'Live depth of our own BTC/USDT book is on the spot desk',
   'Preview · sample data': 'Preview · sample data',
-  TEST: 'TEST',
   'Sample level': 'Sample',
   Bid: 'Bid',
   Ask: 'Ask',

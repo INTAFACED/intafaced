@@ -1,9 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, type Refusals } from './procedure.js';
 
-// "Cool down after a loss" (J-derivatives-35 #7) on the person's own venue account: off until set; for `minutes` after
-// a losing close an opening order warns ("advisory") or is refused ("blocking"); a loosening waits 24 hours.
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', module: 'trade' } as const;
 const WRITE = { caller: 'scope', scope: 'trade:write', module: 'trade' } as const;
@@ -19,7 +16,6 @@ export const coolDownViewSchema = z.object({
   owner: z.string(),
   active: coolDownTermsSchema.nullable(),
   pending: z.object({ terms: coolDownTermsSchema.nullable(), effectiveAt: z.string() }).nullable(),
-  /** The losing close whose cool-down runs now, and when it ends; null when none does. */
   cooling: z.object({ lossFillId: z.string(), lossAt: z.string(), endsAt: z.string() }).nullable(),
 });
 

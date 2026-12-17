@@ -17,12 +17,11 @@ fn whole(v: &Value, key: &str) -> Option<f64> {
 }
 
 fn window_hours(v: Option<f64>) -> Result<i64, Refusal> {
-    match v {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a whole number from 1 to 720"
-        )]
-        Some(h) if h.fract() == 0.0 && (1.0..=720.0).contains(&h) => Ok(h as i64),
+    match v
+        .and_then(service_kit::json::whole)
+        .filter(|h| (1..=720).contains(h))
+    {
+        Some(h) => Ok(h),
         _ => Err(refuse(
             "bank.ramp_health_window_unset",
             "Ramp health needs windowHours from 1 to 720 (bank.ramp_health_window_unset)",
@@ -31,12 +30,11 @@ fn window_hours(v: Option<f64>) -> Result<i64, Refusal> {
 }
 
 fn quotes_limit(v: Option<f64>) -> Result<i64, Refusal> {
-    match v {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a whole number from 1 to 100"
-        )]
-        Some(n) if n.fract() == 0.0 && (1.0..=100.0).contains(&n) => Ok(n as i64),
+    match v
+        .and_then(service_kit::json::whole)
+        .filter(|n| (1..=100).contains(n))
+    {
+        Some(n) => Ok(n),
         _ => Err(refuse(
             "bank.onramp_quotes_limit_unset",
             format!(

@@ -1931,14 +1931,12 @@ describe('svc-p2p escrow', () => {
       const rows = await sql<Array<{ deadline_at: Date | null }>>`
         SELECT deadline_at FROM p2p.p2p_trades WHERE id = ${trade.id}
       `;
+      const [dbNow] = await sql<Array<{ now: Date }>>`SELECT now() AS now`;
       expect(rows[0]!.deadline_at).not.toBeNull();
-      expect(rows[0]!.deadline_at!.getTime()).toBeGreaterThan(Date.now());
+      expect(rows[0]!.deadline_at!.getTime()).toBeGreaterThan(dbNow!.now.getTime());
 
-      // The DISPUTE's own deadline stays in the past on purpose: it is the SLA,
-      // the SLA was missed, and the moderator queue orders by it. Moving it
-      // would push the most neglected dispute to the bottom of the list.
       const dispute = await p2p.getDispute(trade.id);
-      expect(dispute.deadlineAt.getTime()).toBeLessThan(Date.now());
+      expect(dispute.deadlineAt.getTime()).toBeLessThan(dbNow!.now.getTime());
     });
 
     it('never gives up: a dispute nobody rules on escalates again, forever, and still holds the escrow', async () => {
@@ -2209,7 +2207,7 @@ describe('svc-p2p escrow', () => {
         await fund(MAKER, '1000');
         cancelling = p2p.cancelTrade(tradeId, MAKER).catch((error) => error);
         let reached: 'blocked' | 'second_post' | undefined;
-        for (let i = 0; i < 100 && reached === undefined; i++) {
+        for (let i = 0; i < 2_000 && reached === undefined; i++) {
           if (secondPosted) reached = 'second_post';
           else {
             const [row] = await sql<
@@ -2217,7 +2215,6 @@ describe('svc-p2p escrow', () => {
             >`SELECT count(*)::int AS blocked FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%p2p_trades%'`;
             if (row?.blocked) reached = 'blocked';
           }
-          if (!reached) await new Promise((resolve) => setTimeout(resolve, 10));
         }
         expect(reached).toBe('blocked');
         expect(lockAttempts).toBe(1);

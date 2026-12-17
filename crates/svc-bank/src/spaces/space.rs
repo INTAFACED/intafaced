@@ -150,8 +150,7 @@ pub fn owner_list_limit(limit: Option<f64>, code: &str, name: &str) -> Result<i6
     if n < 1.0 {
         return Err(unset());
     }
-    #[allow(clippy::cast_possible_truncation, reason = "at most 200 after the min")]
-    Ok(n.min(200.0) as i64)
+    service_kit::json::whole(n.min(200.0)).ok_or_else(unset)
 }
 
 pub fn spaces_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {

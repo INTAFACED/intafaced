@@ -96,7 +96,7 @@ interface LeaderBackend {
   insertListing(row: StoredLeaderListing): Promise<void>;
   updateListing(row: StoredLeaderListing): Promise<void>;
   listListed(afterListedAt: Date, afterRef: string, limit: number, filter?: ListedFilter): Promise<StoredLeaderListing[]>;
-  countActive(leaderUserId: string): Promise<number>;
+  countFollowers(leaderUserId: string, now: Date): Promise<number>;
   insertEvent(event: StoredLeaderEvent): Promise<void>;
   insertCapacityFullOnce(listing: StoredLeaderListing, occurredAt: Date): Promise<void>;
   listEvents(leaderRef: string, since: Date, before: EventCursor, limit: number): Promise<StoredLeaderEvent[]>;
@@ -251,8 +251,8 @@ export class LeaderDirectory {
     const outcome = await this.backend.transaction(async (tx) => {
       const listing = await tx.getByUser(leaderUserId, true);
       if (listing?.capacity != null) {
-        const active = await tx.countActive(leaderUserId);
-        if (active >= listing.capacity) {
+        const held = await tx.countFollowers(leaderUserId, this.now());
+        if (held >= listing.capacity) {
           await tx.insertCapacityFullOnce(listing, this.now());
           return 'full' as const;
         }
@@ -280,7 +280,7 @@ export class LeaderDirectory {
     const page = rows.slice(0, limit);
     const leaders = [];
     for (const row of page) {
-      leaders.push(presentLeaderRow(row, await this.backend.countActive(row.leaderUserId), this.feeShareLaw));
+      leaders.push(presentLeaderRow(row, await this.backend.countFollowers(row.leaderUserId, this.now()), this.feeShareLaw));
     }
     const last = page[page.length - 1];
     const nextCursor = rows.length > limit && last?.listedAt ? encodeListingCursor(last.listedAt, last.leaderRef) : null;
@@ -292,7 +292,7 @@ export class LeaderDirectory {
     const listing = ref ? await this.backend.getByRef(ref, false) : null;
     if (!listing || listing.state !== 'listed') throw new CopyError('Leader not found', 'trade.copy_leader_not_found');
     return {
-      row: presentLeaderRow(listing, await this.backend.countActive(listing.leaderUserId), this.feeShareLaw),
+      row: presentLeaderRow(listing, await this.backend.countFollowers(listing.leaderUserId, this.now()), this.feeShareLaw),
       leaderUserId: listing.leaderUserId,
     };
   }
@@ -443,9 +443,9 @@ function auditOf(
 export function memoryLeaderDirectory(options: {
   now: () => Date;
   feeShareLaw: CopyFeeShareLaw;
-  countActive: (leaderUserId: string) => Promise<number>;
+  countFollowers: (leaderUserId: string, now: Date) => Promise<number>;
 }): LeaderDirectory {
-  return new LeaderDirectory(new MemoryLeaderBackend(options.countActive), options.now, options.feeShareLaw);
+  return new LeaderDirectory(new MemoryLeaderBackend(options.countFollowers), options.now, options.feeShareLaw);
 }
 
 export function sqlLeaderDirectory(sql: Sql, options: { now: () => Date; feeShareLaw: CopyFeeShareLaw }): LeaderDirectory {
@@ -459,7 +459,7 @@ class MemoryLeaderBackend implements LeaderBackend {
   private readonly events: StoredLeaderEvent[] = [];
   private readonly requests = new Map<string, StoredRequest>();
 
-  constructor(private readonly countActiveFollows: (leaderUserId: string) => Promise<number>) {}
+  constructor(readonly countFollowers: (leaderUserId: string, now: Date) => Promise<number>) {}
 
   async transaction<T>(fn: (tx: LeaderBackend) => Promise<T>): Promise<T> {
     return fn(this);
@@ -497,10 +497,6 @@ class MemoryLeaderBackend implements LeaderBackend {
         return byTime !== 0 ? byTime : a.leaderRef < b.leaderRef ? -1 : a.leaderRef > b.leaderRef ? 1 : 0;
       })
       .slice(0, limit);
-  }
-
-  async countActive(leaderUserId: string): Promise<number> {
-    return this.countActiveFollows(leaderUserId);
   }
 
   async insertEvent(event: StoredLeaderEvent): Promise<void> {
@@ -653,14 +649,8 @@ class SqlLeaderBackend implements LeaderBackend {
     return rows.map(listingFromRow);
   }
 
-  async countActive(leaderUserId: string): Promise<number> {
-    const [row] = await this.sql<Array<{ n: number }>>`
-      SELECT count(*)::int AS n
-        FROM trade.copy_follows
-       WHERE leader_id = ${leaderUserId}
-         AND relationship_state = 'ACTIVE'
-    `;
-    return row?.n ?? 0;
+  async countFollowers(leaderUserId: string, now: Date): Promise<number> {
+    return new SqlCopyFollowStore(this.sql).countFollowsHoldingLeader(leaderUserId, now);
   }
 
   async insertEvent(event: StoredLeaderEvent): Promise<void> {

@@ -1506,8 +1506,9 @@ fn ids(page: &Json) -> Vec<String> {
 
 fn int(v: &Json, key: &str) -> i64 {
     match v.get(key) {
-        #[allow(clippy::cast_possible_truncation, reason = "a count")]
-        Some(Json::Number(n)) => *n as i64,
+        Some(Json::Number(n)) => {
+            service_kit::json::whole(*n).unwrap_or_else(|| panic!("{key} is not whole"))
+        }
         other => panic!("{key} is not a number: {other:?}"),
     }
 }

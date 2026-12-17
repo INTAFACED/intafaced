@@ -23,9 +23,7 @@ pub fn js_trim(s: &str) -> &str {
     service_kit::money::js_trim(s)
 }
 
-pub fn js_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
+pub(crate) use crate::global::units as js_len;
 
 pub fn js_slice(s: &str, n: usize) -> String {
     let mut out = String::new();

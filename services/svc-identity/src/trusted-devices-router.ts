@@ -23,6 +23,7 @@ export function trustedDeviceTrpcError(err: TrustedDeviceError): TRPCError {
             ? 'NOT_FOUND'
             : err.code === 'auth.device_authorisation_required' ||
                 err.code === 'auth.device_not_trusted' ||
+                err.code === 'auth.device_signature_required' ||
                 err.code === 'auth.account_frozen'
               ? 'FORBIDDEN'
               : 'PRECONDITION_FAILED';

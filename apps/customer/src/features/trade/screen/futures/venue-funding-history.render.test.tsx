@@ -4,25 +4,21 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const world = vi.hoisted(() => ({ history: null as unknown, asked: [] as string[] }));
 
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    world.asked.push(key);
-    if (key.startsWith('funding-history:')) return { data: world.history, failure: null, reload: vi.fn() };
-    if (key.startsWith('funding:')) return { data: { asOf: '2026-12-10T00:00:00Z', value: [] }, failure: null, reload: vi.fn() };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => ({}),
-}));
-
 import { VenueFunding } from './VenueFunding';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 const ETH: VenueMarket = {
   symbol: 'ETH-PERP',
@@ -47,7 +43,7 @@ const ETH: VenueMarket = {
   mark: { known: true, value: '1452.2' },
   funding: {
     known: true,
-    value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: new Date(Date.now() + 1_830_000).toISOString() },
+    value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: new Date(TEST_NOW_MS + 1_830_000).toISOString() },
   },
 };
 
@@ -73,7 +69,21 @@ afterEach(() => {
   host.remove();
 });
 const draw = () =>
-  act(() => root.render(<VenueFunding market={ETH} owner="0x1111111111111111111111111111111111111111" venueName="Venue" test />));
+  act(() =>
+    root.render(
+      <TestVenueProvider
+        read={(_fn: unknown, key: string) => {
+          world.asked.push(key);
+          if (key.startsWith('funding-history:')) return { data: world.history, failure: null, reload: vi.fn() };
+          if (key.startsWith('funding:')) return { data: { asOf: '2026-12-10T00:00:00Z', value: [] }, failure: null, reload: vi.fn() };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+        api={{}}
+      >
+        <VenueFunding market={ETH} owner="0x1111111111111111111111111111111111111111" venueName="Venue" test />
+      </TestVenueProvider>,
+    ),
+  );
 
 // Catches: the history drawn oldest first, a premium the venue left out shown as 0, or the rate a year recomputed differently from the door's; the schema accepts any order and null, and no other test draws the history.
 it("shows the rate a year beside the venue's rate, and the last day's rates newest first with premium and rate a year", () => {

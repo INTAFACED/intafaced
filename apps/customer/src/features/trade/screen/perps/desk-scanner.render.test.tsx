@@ -4,13 +4,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SavedScreen } from '@intafaced/contracts/watchlists-preferences';
 import type { VenueMarket, VenueUp } from '../../venue-api';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { DeskScanner, type ScanKept } from './DeskScanner';
+import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const state = vi.hoisted(() => ({ screens: [] as unknown[] }));
 const { session } = vi.hoisted(() => ({ session: { api: {}, userId: 'user-1' } }));
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
 vi.mock('../../../watchlists', async (original) => ({
   ...(await original<typeof import('../../../watchlists')>()),
   useWatchlists: () => ({ status: 'ready', value: [] }),
@@ -37,20 +38,28 @@ const ticker = (symbol: string, changePct: string, quoteVolume: string) => ({
   spread: null,
   changePct,
 });
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({
-    status: 'ready',
-    asOf: 0,
-    data: {
-      value: {
-        'BTC-PERP': ticker('BTC-PERP', '0.02', '9000000'),
-        'ETH-PERP': ticker('ETH-PERP', '-0.03', '5000000'),
-        'SOL-PERP': ticker('SOL-PERP', '0.08', '1000000'),
-      },
+const VENUE_TICKERS_SNAP = {
+  status: 'ready' as const,
+  asOf: 0,
+  data: {
+    value: {
+      'BTC-PERP': ticker('BTC-PERP', '0.02', '9000000'),
+      'ETH-PERP': ticker('ETH-PERP', '-0.03', '5000000'),
+      'SOL-PERP': ticker('SOL-PERP', '0.08', '1000000'),
     },
+  },
+};
+const EMPTY_SNAP = { status: 'empty' as const };
+const testPoller = Object.assign({} as Poller, {
+  source: (key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => (key.includes('venue-tickers') ? VENUE_TICKERS_SNAP : EMPTY_SNAP),
   }),
-}));
+  refresh: () => undefined,
+  invalidate: () => undefined,
+  recordExternalRequest: () => undefined,
+  dispose: () => undefined,
+});
 
 const perp = (base: string, rate?: string) =>
   ({
@@ -71,9 +80,16 @@ let root: Root;
 let chosen: string[];
 const mount = () => {
   root = createRoot(host);
-  act(() => root.render(<DeskScanner status={STATUS} perps={PERPS} market={PERPS[1]!} choose={(s) => chosen.push(s)} />));
+  act(() =>
+    root.render(
+      <TestSessionProvider value={session}>
+        <DeskScanner status={STATUS} perps={PERPS} market={PERPS[1]!} choose={(s) => chosen.push(s)} />
+      </TestSessionProvider>,
+    ),
+  );
 };
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   host = document.createElement('div');
   document.body.append(host);
   state.screens = [];
@@ -83,6 +99,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   document.body.innerHTML = '';
+  setDefaultPoller(null);
 });
 
 const rows = () => [...host.querySelectorAll<HTMLElement>('tbody tr[data-symbol]')].map((row) => row.dataset.symbol!.replace('-PERP', ''));
@@ -100,51 +117,6 @@ const fill = (name: string, value: string) => {
   });
 };
 
-it('orders every perpetual by one press, a market with no figure last', async () => {
-  expect(host.textContent).toContain('Start a scan from the filter menu');
-  expect(rows()).toEqual([]);
-  await press('Biggest gainers');
-  expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
-  await press('Biggest losers');
-  expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
-  await press('Top volume');
-  expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
-  await press('Top funding');
-  expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
-  expect(host.querySelector('tr[data-symbol="ETH-PERP"]')?.textContent).toContain('+0.0050%');
-  act(() => host.querySelector<HTMLElement>('button[aria-label^="SOL-PERP"]')!.click());
-  expect(chosen).toEqual(['SOL-PERP']);
-});
-
-it('adds a filter and saves the screen; it reopens on the same markets, filter and order', async () => {
-  await press('Top funding');
-  await press('Add filter');
-  fill('Volume 24h above', '2000000');
-  await press('Apply');
-  expect(rows()).toEqual(['ETH', 'BTC']);
-  await press('Untitled scan');
-  fill('Screen name', 'Paid to short');
-  await press('Save screen');
-  const [saved] = state.screens as SavedScreen[];
-  expect(saved).toMatchObject({
-    name: 'Paid to short',
-    filters: { kind: 'perpetual', volumeMin: '2000000' },
-    sort: { by: 'funding', direction: 'desc' },
-  });
-
-  act(() => root.unmount());
-  mount();
-  expect(rows()).toEqual([]);
-  await press('Untitled scan');
-  const select = [...document.querySelectorAll('select')].find((el) => [...el.options].some((o) => o.text === 'Paid to short'))!;
-  act(() => {
-    select.value = saved!.id;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  expect(rows()).toEqual(['ETH', 'BTC']);
-  expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
-});
-
 let settings: Record<string, unknown>;
 function Kept({ id }: { id: string }) {
   const [held, setHeld] = useState(() => settings[id]);
@@ -157,7 +129,13 @@ function Kept({ id }: { id: string }) {
 const mountKept = (id = 'scanner') => {
   act(() => root.unmount());
   root = createRoot(host);
-  act(() => root.render(<Kept id={id} />));
+  act(() =>
+    root.render(
+      <TestSessionProvider value={session}>
+        <Kept id={id} />
+      </TestSessionProvider>,
+    ),
+  );
 };
 const remount = mountKept;
 

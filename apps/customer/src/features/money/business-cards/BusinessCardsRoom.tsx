@@ -1,4 +1,3 @@
-// volt-room: /bank/business/cards
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
 import { Button, Select } from '@intafaced/ui/lit';
@@ -47,7 +46,8 @@ const copy = defineCopy('money.business-cards', {
   signIn: 'Sign in',
   readFailedTitle: 'This could not be read',
   refusedTitle: 'It was not done',
-  testCards: 'TEST cards on the TEST card network: no card scheme is connected here (rail.card), and no card number, CVC or PIN exists.',
+  testCards:
+    'Virtual cards on the sandbox card network: no card scheme is connected here (rail.card), and no card number, CVC or PIN exists.',
   issueTitle: 'Issue a card',
   member: 'Team member',
   limit: 'Per-purchase limit',
@@ -55,9 +55,9 @@ const copy = defineCopy('money.business-cards', {
   issued: 'Card issued.',
   cardsTitle: 'Cards',
   cardsEmpty: 'No cards yet.',
-  card: 'TEST card •••• {tail} for {who}: up to {limit} {asset} a purchase',
+  card: 'Card •••• {tail} for {who}: up to {limit} {asset} a purchase',
   you: 'you',
-  spendTitle: 'Spend on the TEST card network',
+  spendTitle: 'Spend on the card network',
   merchant: 'Merchant',
   amount: 'Amount',
   spend: 'Pay with this card',

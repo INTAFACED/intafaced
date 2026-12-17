@@ -32,8 +32,8 @@ export function roomLeft(market: VenueMarket): string | null {
   return formatAmount(room > 0n ? room : 0n);
 }
 
-export function marginAssetChoices(market: Pick<VenueMarket, 'quoteAsset' | 'marginBalance'>, held: readonly string[]): string[] {
-  return [...new Set([market.quoteAsset, ...held.filter((asset) => asset !== market.marginBalance)])];
+export function marginAssetChoices(market: Pick<VenueMarket, 'quoteAsset' | 'marginBalance'>, held: readonly string[] | null): string[] {
+  return [...new Set([market.quoteAsset, ...(held ?? []).filter((asset) => asset !== market.marginBalance)])];
 }
 
 export function takenAssets(market: VenueMarket): string[] | null {
@@ -118,14 +118,15 @@ export interface ProjectedVenueTier {
 
 export function projectedVenueTier(
   market: Pick<VenueMarket, 'symbol' | 'marginTiers'>,
-  positions: readonly VenuePosition[],
+  positions: readonly VenuePosition[] | null,
   side: 'buy' | 'sell',
   addSize: string,
   price: string,
   reduceOnly: boolean,
-): ProjectedVenueTier | null {
+): ProjectedVenueTier | 'unread' | null {
   const tiers = market.marginTiers?.known ? market.marginTiers.value : null;
   if (!tiers || tiers.length === 0) return null;
+  if (positions === null) return tiers.length > 1 && !reduceOnly ? 'unread' : null;
   const tierIndex = (notional: bigint): number => {
     let idx = 0;
     for (let i = 0; i < tiers.length; i += 1) {

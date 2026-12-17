@@ -15,7 +15,7 @@ const FETCH_MS = 3_000;
 export function createFeeSaverClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): FeeSaverSource {
   const target = `${baseUrl.replace(/\/+$/, '')}${FEE_SAVER_PATH}`;

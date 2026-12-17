@@ -1,8 +1,33 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Icon } from './icon.js';
+import { linkPress } from './link-press.js';
 
-/** A text door: where a key would be one too many. A link when it has an address, else a button. */
-export function Door({ children, href, onPress }: { children: ReactNode; href?: string; onPress?: () => void }) {
+export function Door({
+  children,
+  href,
+  onPress,
+  disabled = false,
+  waiting,
+}: {
+  children: ReactNode;
+  href?: string;
+  onPress?: () => void;
+  disabled?: boolean;
+  waiting?: string | undefined;
+}) {
+  const id = useId();
+  if (waiting !== undefined)
+    return (
+      <button
+        type="button"
+        className="app-door app-door--waiting"
+        aria-disabled="true"
+        aria-label={typeof children === 'string' ? children : undefined}
+        aria-describedby={id}
+      >
+        <span id={id}>{waiting}</span>
+      </button>
+    );
   const inside = (
     <>
       {children}
@@ -10,11 +35,11 @@ export function Door({ children, href, onPress }: { children: ReactNode; href?: 
     </>
   );
   return href ? (
-    <a className="app-door" href={href}>
+    <a className="app-door" href={href} onClick={linkPress(onPress)}>
       {inside}
     </a>
   ) : (
-    <button type="button" className="app-door" onClick={onPress}>
+    <button type="button" className="app-door" aria-disabled={disabled || undefined} onClick={disabled ? undefined : onPress}>
       {inside}
     </button>
   );

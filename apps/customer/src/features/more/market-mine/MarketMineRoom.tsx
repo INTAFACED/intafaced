@@ -1,4 +1,3 @@
-// volt-room: /market/mine
 import { useState } from 'react';
 import { Store } from 'lucide-react';
 import {
@@ -19,6 +18,7 @@ import { Button, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { RecordListTemplate, Sheet, Tabs, TextAreaField } from '@intafaced/ui/lit/templates';
 import { decimalSchema, displayAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useResource } from '../../../shared/resource';
 import { useApi, useSession } from '../../session';
 import { Details, formatBpsPercent, Limit } from '../catalogue-parts';
@@ -36,7 +36,6 @@ import {
   requestMarketRefund,
   REVIEW_COPY,
 } from '../market-room/market-calls';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   return (
@@ -86,7 +85,7 @@ export function MarketMineRoom() {
     `refund-requests:${userId}:true:false`,
   );
   const preferences = usePreferences();
-  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
+  const when = (at: string) => stamp(at, preferences.timeZone);
   const vendor = useResource(
       (signal) => api.call(MARKET_MINE, undefined, { signal, accept: (row) => !row || row.userId === userId }),
       `vendor:${userId}:true:false`,

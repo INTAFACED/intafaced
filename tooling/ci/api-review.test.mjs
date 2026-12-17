@@ -1,4 +1,3 @@
-// api-review.mjs, the CI review on a credit key (project-state#4724), against a stand-in API that keeps each request.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,10 +6,8 @@ import test from 'node:test';
 import { parseArgs, readInput, review } from '../../.github/workflows/ci-review/api-review.mjs';
 import { REVIEW_ASK, streamInput } from './ci-review.mjs';
 
-// The model the workflow pins for every review call (read, not named: the brand scan keeps vendor names out of this tree).
-const MODEL = /--model (\S+) --effort medium/.exec(
-  readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8'),
-)[1];
+const WF_TEXT = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
+const MODEL = /deep\) REVIEW_MODEL=(\S+) ;;/.exec(WF_TEXT)?.[1] ?? /--model (\S+) --effort medium/.exec(WF_TEXT)[1];
 
 const usage = { input_tokens: 1000, output_tokens: 100 };
 const o = (ws, more) => ({
@@ -136,9 +133,9 @@ test("the CLI call's review, flags and result line; the denies (.git, .env, $RUN
     .map((c) => c.slice(0, c.indexOf(' || rc=$?')));
   assert.equal(clis.length, 2);
   for (const flag of [
-    `--model ${MODEL} --effort medium`,
+    '--model "$REVIEW_MODEL" --effort "$REVIEW_EFFORT"',
     '--add-dir "$GITHUB_WORKSPACE"',
-    '--append-system-prompt "$reads" --max-turns 40 --max-budget-usd 15',
+    '--append-system-prompt "$reads" --max-turns "$REVIEW_MAX_TURNS" --max-budget-usd "$REVIEW_MAX_BUDGET"',
   ]) {
     assert.ok(onKey.includes(flag) && clis.every((c) => c.includes(flag)), flag);
   }

@@ -1,5 +1,5 @@
-// volt-room: /agents/new
 import { useRef, useState } from 'react';
+import { openOnBuilder } from './agent-room/fresh-draft';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useApi } from '../session';
@@ -30,8 +30,10 @@ export function NewAgent() {
     setRefused(null);
     const res = await api.call(AGENTS_OWN_CREATE, { template, createKey: `${visit.current}:${template}` });
     setBusy(false);
-    if (res.ok) navigate(`/agents/${res.data.id}`, true);
-    else setRefused(res);
+    if (res.ok) {
+      openOnBuilder(res.data.id);
+      navigate(`/agents/${res.data.id}`, true);
+    } else setRefused(res);
   }
   return (
     <FlowTemplate

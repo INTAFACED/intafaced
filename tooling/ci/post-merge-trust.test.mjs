@@ -70,6 +70,7 @@ function mainTrust(env, routes) {
           PATH: process.env.PATH,
           STUB_ROUTES: join(dir, 'routes.json'),
           DRY_RUN: '1',
+          GH_TOKEN: 't',
           GITHUB_REPOSITORY: 'o/r',
           WORKFLOW_ID: '1',
           RUN_ID: '9',

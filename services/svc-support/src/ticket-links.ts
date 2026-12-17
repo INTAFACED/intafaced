@@ -1,8 +1,9 @@
 import type { Sql } from 'postgres';
 import { SUPPORT_TICKET_LINK_KINDS } from '@intafaced/contracts/support-desk-procedures';
 import type { ServiceAuthMode, ServiceSigner, SupportTicket, SupportWithdrawalDestination } from '@intafaced/contracts';
-import type { SupportVenueLink } from '@intafaced/contracts/support-read-grants';
-import { supportWithdrawalIdSchema } from '@intafaced/contracts/support-read-grants';
+import type { SupportMyLinkedRecord } from '@intafaced/contracts/support-customer-procedures';
+import type { SupportLinkedRecord, SupportLinkedRecordInput, SupportVenueLink } from '@intafaced/contracts/support-read-grants';
+import { SUPPORT_READ_DESTINATIONS_MAX, supportWithdrawalIdSchema } from '@intafaced/contracts/support-read-grants';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { SUPPORT_RECORD_OWNERSHIP_PATH, supportRecordOwnershipResultSchema } from '@intafaced/contracts/support-record-ownership';
 import { SupportError } from './support-service.js';
@@ -35,6 +36,8 @@ export type VenueLinkOwner = (input: {
   recordIds: string[];
 }) => Promise<SupportVenueLink[] | null>;
 
+export type LinkedRecordOwner = (input: { userId: string; records: SupportLinkedRecordInput[] }) => Promise<SupportLinkedRecord[] | null>;
+
 export interface LinkBook {
   list(ticketId: string): Promise<TicketLink[]>;
   put(link: TicketLink): Promise<TicketLink>;
@@ -62,7 +65,25 @@ export class TicketLinks {
     private readonly now: () => Date = () => new Date(),
     private readonly venueWithdrawals: VenueWithdrawalOwner | null = null,
     private readonly venueLinks: VenueLinkOwner | null = null,
+    private readonly linkedRecords: LinkedRecordOwner | null = null,
   ) {}
+
+  async mine(userId: string, ticketId: string): Promise<SupportMyLinkedRecord[]> {
+    const ticket = await this.support.getTicket({ userId, ticketId });
+    const links = (await this.book.list(ticket.id)).slice(0, SUPPORT_READ_DESTINATIONS_MAX);
+    if (links.length === 0) return [];
+    const read = this.linkedRecords
+      ? await this.linkedRecords({ userId: ticket.userId, records: links.map(({ kind, recordId }) => ({ kind, recordId })) }).catch(
+          () => null,
+        )
+      : null;
+    return links.map(({ kind, recordId, linkedAt }) => ({
+      kind,
+      recordId,
+      linkedAt,
+      facts: read?.find((row) => row.kind === kind && row.recordId === recordId)?.facts ?? null,
+    }));
+  }
 
   async list(operatorId: string, ticketId: string): Promise<TicketLink[]> {
     const ticket = await this.support.getTicket({ userId: operatorId, ticketId, asOperator: true });
@@ -262,7 +283,7 @@ export class MemoryLinkBook implements LinkBook {
 export function createPayOwnershipClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): PayOwnership | null {
   if (!baseUrl || !identitySecretSet(internalSecret)) return null;
   const target = new URL(`${baseUrl.replace(/\/$/, '')}${SUPPORT_RECORD_OWNERSHIP_PATH}`);

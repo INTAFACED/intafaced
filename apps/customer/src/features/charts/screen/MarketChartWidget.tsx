@@ -2,13 +2,13 @@ import { memo, useCallback, useMemo, useState, type FormEvent, type ReactNode } 
 import { usePreferences } from '../../../shared/preferences';
 import type { Candle } from '../../../data/types';
 import { CANDLE_POLL_MS, CHART_INTERVALS, MORE_INTERVALS, useChartCandles, type ChartInterval } from '../../trade';
-import { useChartSource } from '../../trade';
+import { TAPE_ROWS, useChartSource, useVenueTape } from '../../trade';
 import { useDeviceSetting } from '../../trade';
 import { useSession } from '../../session';
 import { dataStatus as computeStatus, tradeRefusal } from './data-status';
 import { rememberLastTrade, useBookHalt, useLastTrade, useMarketLifecycle, useServerClock } from './market-state';
 import { ownerValue, useChartOwnerCounts, useChartOwnerValues } from './owner-values';
-import { venueStatusInputs } from './venue-charts';
+import { newestPrintMs, venueStatusInputs } from './venue-charts';
 import { refusalText, StatusBanner, StatusChip, SourceLine, TestLabel } from './DataStatus';
 import { ChartSettingsDialog } from './ChartSettings';
 import { chartSettingsKey, isStoredChartSettings, readChartSettings, type ChartSettings } from './chart-settings';
@@ -41,7 +41,7 @@ import { ChartAlerts } from './alerts/ChartAlerts';
 import { CompareTools } from './CompareTools';
 import { useNow } from '../../trade';
 import { DateInput } from '@intafaced/ui/lit';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 
 function toolsOpenAtFirst(): boolean {
   return typeof window === 'undefined' || typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 760px)').matches;
@@ -96,7 +96,7 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   markets,
 }: WidgetProps) {
   const { t } = chartsCopy.useCopy();
-  const { timeZone, language } = usePreferences();
+  const { timeZone } = usePreferences();
   const { userId } = useSession();
   const source = useChartSource();
   const venue = source.kind === 'venue' ? source : null;
@@ -107,7 +107,8 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   const engineBookHalt = useBookHalt(market.symbol, venue === null);
   const serverClock = useServerClock();
   const engineLastTrade = useLastTrade(market.symbol, venue === null);
-  const venueState = venue ? venueStatusInputs(venue, market.symbol, polled, now) : null;
+  const tape = useVenueTape(market.symbol, TAPE_ROWS, venue !== null);
+  const venueState = venue ? venueStatusInputs(venue, market.symbol, polled, now, newestPrintMs(tape.data?.value)) : null;
   const lifecycle = venueState ? venueState.lifecycle : engineLifecycle;
   const bookHalt = venueState ? venueState.bookHalt : engineBookHalt;
   const lastTrade = venueState ? venueState.lastTrade : engineLastTrade;
@@ -212,22 +213,7 @@ export const MarketChartWidget = memo(function MarketChartWidget({
     setDateNote(null);
     setShownFor({ symbol: market.symbol, interval, mode });
   }
-  const day = useCallback(
-    (ms: number) =>
-      dateTimeFormatter(
-        {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-          hourCycle: 'h23',
-          ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
-        },
-        language === 'en' ? 'en-GB' : language,
-      ).format(ms),
-    [language, timeZone],
-  );
+  const day = useCallback((ms: number) => stamp(ms, timeZone), [timeZone]);
   const labels = useMemo(
     () => ({
       open: t('O'),

@@ -137,7 +137,7 @@ export interface CancelUserOrderIntent {
 
 export interface WithdrawIntent {
   readonly kind: 'withdraw';
-  readonly asset: string;
+  readonly asset: VenueAsset<'withdrawal'>;
   readonly amount: Amount;
   readonly destination: string;
   readonly withdrawalKey: string;
@@ -197,7 +197,7 @@ export interface SubAccountTransferIntent {
   readonly kind: 'sub_account_transfer';
   readonly subAccount: string;
   readonly direction: 'into_sub_account' | 'out_of_sub_account';
-  readonly asset: string;
+  readonly asset: VenueAsset<'sub_account_transfer'>;
   readonly amount: Amount;
   readonly moveKey: string;
 }
@@ -875,6 +875,8 @@ export interface UserVenueDepositRoute {
   readonly confirmations?: number | null;
   readonly network?: string | null;
   readonly warning?: string | null;
+  readonly credits?: 'sender' | 'account';
+  readonly arrivalSeconds?: number | null;
 }
 
 export interface UserVenueAssetRoute {
@@ -1325,6 +1327,7 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly subAccountTransferAssets?: Readonly<Record<string, string>>;
   readonly withdrawalChainId?: number;
+  readonly withdrawalDecimals?: number;
 }
 
 export function withdrawalChainOf(venue: Pick<UserVenueDescriptor, 'withdrawalChainId'>): number | null {
@@ -1338,18 +1341,28 @@ export function tradesSignedByOf(venue: Pick<UserVenueDescriptor, 'tradesSignedB
   return venue.tradesSignedBy === 'session_key' ? 'session_key' : 'owner_wallet';
 }
 
-export function withdrawalAssetOf(venue: Pick<UserVenueDescriptor, 'withdrawalAssets'>, asset: string): string {
-  return venueAssetOf(venue.withdrawalAssets, asset);
+export function withdrawalAssetOf(venue: Pick<UserVenueDescriptor, 'withdrawalAssets'>, asset: string): VenueAsset<'withdrawal'> {
+  return venueAssetOf<'withdrawal'>(venue.withdrawalAssets, asset);
 }
 
-export function subAccountTransferAssetOf(venue: Pick<UserVenueDescriptor, 'subAccountTransferAssets'>, asset: string): string {
-  return venueAssetOf(venue.subAccountTransferAssets, asset);
+export function subAccountTransferAssetOf(
+  venue: Pick<UserVenueDescriptor, 'subAccountTransferAssets'>,
+  asset: string,
+): VenueAsset<'sub_account_transfer'> {
+  return venueAssetOf<'sub_account_transfer'>(venue.subAccountTransferAssets, asset);
 }
 
-function venueAssetOf(map: Readonly<Record<string, string>> | undefined, asset: string): string {
-  if (!map || !Object.hasOwn(map, asset)) return asset;
-  const mapped = map[asset];
-  return typeof mapped === 'string' && mapped.trim() !== '' ? mapped : asset;
+export type VenueAsset<Move extends string> = string & { readonly venueAssetFor: Move };
+
+function venueAssetOf<Move extends string>(map: Readonly<Record<string, string>> | undefined, asset: string): VenueAsset<Move> {
+  const mapped = map && Object.hasOwn(map, asset) ? map[asset] : undefined;
+  const named = typeof mapped === 'string' && mapped.trim() !== '' ? mapped : asset;
+  if (!namesAsset<Move>(named)) throw new RangeError('a venue move must name an asset');
+  return named;
+}
+
+function namesAsset<Move extends string>(asset: string): asset is VenueAsset<Move> {
+  return asset.trim() !== '';
 }
 
 export type VenuePositionMode = 'one_way' | 'hedge';

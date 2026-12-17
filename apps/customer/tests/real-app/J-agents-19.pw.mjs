@@ -4,11 +4,12 @@ import { createPublicClient, createWalletClient, defineChain, encodeFunctionData
 import { privateKeyToAccount } from 'viem/accounts';
 import { chainRecordPath, GATE_URL, TEST_CHAIN_ID } from '../../../../tooling/scripts/local-test-chain.mjs';
 import { test, expect } from './journey.mjs';
-import { UNBUILT, agentCard, agentsRun, openAgents, openNavigatorSession } from './agents.mjs';
+import { UNBUILT, agentDetails, agentsRun, openAgents, openNavigatorSession } from './agents.mjs';
 import { acceptRepresentation, connectWallet, dexRun, fundOnTestChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
 import { signIn } from './desk.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-agents-19, in the running app (docs/roadmap/journeys.json): let the Navigator act on-chain through a session key I
 // can revoke. One test per step, titled "J-agents-19 #<n>", run in order on one verified TEST account with the TEST
@@ -168,12 +169,17 @@ async function continueSigning(page) {
   await sheet.getByRole('button', { name: 'Continue in wallet' }).click();
 }
 
+/** Opens the Navigator's on-chain panel from its Details, where the drawn sheet links it. */
+async function navigatorOnChain(page) {
+  await (await agentDetails(page, 'Navigator')).getByRole('button', { name: 'On-chain access' }).click(UNBUILT);
+}
+
 /** Signs in, connects the run's TEST wallet and opens the Navigator's on-chain panel from its details. */
 async function openOnChain(page) {
   await signIn(page, agents.account());
   await connectWallet(page, wallet);
   await openAgents(page, agents);
-  await agentCard(page, 'Navigator').getByRole('button', { name: 'Details' }).click();
+  await navigatorOnChain(page);
   await expect(onChain(page)).toBeVisible(UNBUILT);
   await expect(grant(page)).toBeVisible({ timeout: 30_000 });
 }
@@ -193,6 +199,7 @@ test(`${J} starts: a verified TEST account with the TEST wallet connected on the
   const linked = await installTestWallet(linking, { chainId: TEST_CHAIN_ID, privateKey: wallet.key() });
   await signIn(linking, agents.account());
   await addPasskey(linking);
+  await openSecurity(linking, 'methods');
   const card = linking.getByTestId('security__signin-methods');
   const walletsRow = card.getByRole('listitem', { name: 'Wallets', exact: true });
   await walletsRow.getByRole('button', { name: 'Link a wallet' }).click();
@@ -247,7 +254,7 @@ test(`${J} #3 prepares a valid test-network grant: scope, expiry and status read
     .fill('');
   await grant(page).getByRole('combobox', { name: 'Expires' }).selectOption({ label: 'In 1 day' });
   await grant(page).getByRole('button', { name: 'Prepare grant' }).click();
-  await expect(onChain(page).getByText('TESTNET', { exact: true })).toBeVisible();
+  await expect(onChain(page).getByText('Sandbox', { exact: true })).toBeVisible();
   await expect(onChain(page).getByTestId('unsigned-call')).toHaveText(/^0x[0-9a-f]+$/);
   for (const term of ['Scope', 'Expiry', 'Status']) await expect(onChain(page).getByRole('term').filter({ hasText: term })).toBeVisible();
   // Prepared, not yet on the chain.
@@ -273,7 +280,7 @@ test(`${J} #3 prepares a valid test-network grant: scope, expiry and status read
   expect(granted.selectors.map((s) => s.toLowerCase())).toEqual([SWAP_EXACT_IN]);
   await expect(scope).toContainText(new RegExp(granted.targets[0], 'i'));
   await expect(onChain(page).getByRole('term').filter({ hasText: 'Spent' }).locator('xpath=following-sibling::dd[1]')).toContainText(
-    '0 of 1 TEST ETH',
+    '0 of 1 ETH',
   );
 });
 
@@ -287,7 +294,7 @@ test(`${J} #4 asks the agent to trade with a live key, first inside the key's ca
   const sent = workspace(page).getByRole('region', { name: 'Order sent' });
   const refused = workspace(page).getByRole('region', { name: 'Trade refused' });
   // The workspace names the cap the person signed, as the chain holds it: 1 TEST ETH, none of it used yet.
-  await expect(workspace(page).getByTestId('navigator-cap')).toContainText('The cap you signed: 1 TEST ETH', { timeout: 30_000 });
+  await expect(workspace(page).getByTestId('navigator-cap')).toContainText('The cap you signed: 1 ETH', { timeout: 30_000 });
 
   // Inside the cap: the order goes through, with no approval asked, tagged as placed by the assistant.
   await ask.fill(TRADE_ASK);
@@ -308,7 +315,7 @@ test(`${J} #4 asks the agent to trade with a live key, first inside the key's ca
   expect(after.sent - before.sent).toBe(1);
   expect(before.weth - after.weth).toBe(parseEther('0.1'));
   expect(after.b).toBeGreaterThan(before.b);
-  await expect(workspace(page).getByTestId('navigator-cap')).toContainText('hold 0.1; 0.9 TEST ETH is left');
+  await expect(workspace(page).getByTestId('navigator-cap')).toContainText('hold 0.1; 0.9 ETH is left');
 
   // Above the cap: refused naming the cap, with its typed code, before anything is signed.
   await ask.fill(ABOVE_CAP_ASK);
@@ -316,7 +323,7 @@ test(`${J} #4 asks the agent to trade with a live key, first inside the key's ca
   await expect(refused).toBeVisible({ timeout: 30_000 });
   const alert = refused.getByRole('alert');
   await expect(alert).toHaveAttribute('data-refusal-code', 'agents.navigator_trade_over_cap');
-  await expect(alert).toContainText('above the cap you signed, 1 TEST ETH, of which 0.9 TEST ETH is left');
+  await expect(alert).toContainText('above the cap you signed, 1 ETH, of which 0.9 ETH is left');
   await expect(refused).toContainText('Nothing was signed or sent');
   await expect(sent).toHaveCount(0);
   const afterRefusal = await holdings();
@@ -356,7 +363,7 @@ test(`${J} #5 revokes: the unsigned revoke call, and the binding reads revoking 
   await expect(status(page)).toHaveText('Revoking');
   // Not signed yet: a reload still reads Revoking, and the chain still holds the key live.
   await page.reload();
-  await agentCard(page, 'Navigator').getByRole('button', { name: 'Details' }).click();
+  await navigatorOnChain(page);
   await expect(status(page)).toHaveText('Revoking', { timeout: 30_000 });
   expect((await chainSession()).record.revoked).toBe(false);
   await expect(onChain(page).getByTestId('unsigned-call')).toHaveText(/^0x[0-9a-f]+$/);

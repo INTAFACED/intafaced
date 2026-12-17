@@ -10,7 +10,7 @@ export interface RankPerksSource {
 export function createRankPerksClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): RankPerksSource {
   const url = baseUrl.replace(/\/$/, '');
 

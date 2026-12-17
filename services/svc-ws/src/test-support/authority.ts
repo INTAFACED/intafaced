@@ -2,7 +2,7 @@ import type { CurrentAuthorityInput, CurrentAuthorityResult } from '@intafaced/c
 import { currentAuthorityResultSchema } from '@intafaced/contracts/account-controls';
 import type { CurrentAuthorityPort } from '../private/authority.js';
 
-export function eligibleAuthority(subject: CurrentAuthorityInput, durationMs = 5000, at = Date.now()): CurrentAuthorityResult {
+function eligibleAuthority(subject: CurrentAuthorityInput, durationMs = 5000, at = Date.now()): CurrentAuthorityResult {
   const ref = subject.credential;
   return currentAuthorityResultSchema.parse({
     subject,

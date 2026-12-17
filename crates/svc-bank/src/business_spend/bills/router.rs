@@ -178,9 +178,7 @@ fn run_due_body(body: &Value) -> Option<i64> {
     for (k, v) in fields(body)? {
         match (k.as_str(), v) {
             ("limit", Value::Number(n)) if n.fract() == 0.0 && (1.0..=500.0).contains(n) => {
-                #[allow(clippy::cast_possible_truncation, reason = "a whole number 1 to 500")]
-                let whole = *n as i64;
-                limit = Some(whole);
+                limit = Some(service_kit::json::whole(*n)?);
             }
             _ => return None,
         }

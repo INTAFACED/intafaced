@@ -8,6 +8,7 @@ import { venueApi, type VenueUp } from '../../venue-api';
 import { DeskViewProvider } from '../futures/desk-view';
 import { RecentOrders } from '../futures/VenueBlotter';
 import { AccountInfo } from './DeskAccount';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 await import('../../venue/wallet-reads');
 
@@ -27,19 +28,15 @@ const STATUS = {
 const net = vi.hoisted(() => ({ limited: false, sent: [] as string[], held: 0 }));
 const door = vi.hoisted(() => ({ venue: null as unknown }));
 
-vi.mock('../../../../app/location', () => ({ navigate: () => undefined, useLocation: () => '/trade/perps' }));
 vi.mock('../../venue/public-reads', async (original) => ({
   ...(await original<typeof import('../../venue/public-reads')>()),
   useUnverified: () => false,
-}));
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => door.venue,
 }));
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  window.history.replaceState(null, '', '/trade/perps');
   vi.useFakeTimers({ now: new Date('2026-12-04T12:00:00Z') });
   net.limited = false;
   net.sent = [];
@@ -90,19 +87,21 @@ const UP: VenueUp = {
 const render = () =>
   act(async () =>
     root.render(
-      <DeskViewProvider value={{ hideBalances: false }}>
-        <section data-testid="account">
-          <AccountInfo status={UP} owner={RECORDED_OWNER} />
-        </section>
-        <section data-testid="recent">
-          <RecentOrders
-            owner={RECORDED_OWNER}
-            fills={null}
-            test
-            panel={{ venueName: 'TEST venue (testnet)', asset: 'BTC', onTrade: () => undefined }}
-          />
-        </section>
-      </DeskViewProvider>,
+      <TestVenueProvider api={door.venue}>
+        <DeskViewProvider value={{ hideBalances: false }}>
+          <section data-testid="account">
+            <AccountInfo status={UP} owner={RECORDED_OWNER} />
+          </section>
+          <section data-testid="recent">
+            <RecentOrders
+              owner={RECORDED_OWNER}
+              fills={null}
+              test
+              panel={{ venueName: 'TEST venue (testnet)', asset: 'BTC', onTrade: () => undefined }}
+            />
+          </section>
+        </DeskViewProvider>
+      </TestVenueProvider>,
     ),
   );
 const elapse = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));

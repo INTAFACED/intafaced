@@ -1,69 +1,96 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { renderCoinArt, withoutFullClip } from './generate.js';
-import { coinArt } from './coin-art.generated.js';
+import { ALLOWED_LICENCES, assetsDirFrom, renderCoinFiles, validateCoinSvg, validateCoinWebp, type CoinManifest } from './generate.js';
+import { coinFiles } from './coin-art.generated.js';
+import { CoinArt, coinArtUrl, hasCoinArt, normalizeCoinKey } from './coin-art.js';
 
-const dir = fileURLToPath(new URL('.', import.meta.url)).replace(/\/$/, '');
-const manifest = JSON.parse(readFileSync(`${dir}/manifest.json`, 'utf8')) as {
-  assets: Record<string, { file: string | null; licence: string; source: string; commit?: string; fallback?: string }>;
-};
+const coinsDir = dirname(fileURLToPath(import.meta.url));
+const assetsDir = assetsDirFrom(coinsDir);
 
-describe('coin manifest', () => {
-  it('lists exactly the supported assets: the launch catalogue and the venue coins the beta shows', () => {
-    expect(Object.keys(manifest.assets).sort()).toEqual([
-      'ARB',
-      'AVAX',
-      'BTC',
-      'DOGE',
-      'ETH',
-      'HYPE',
-      'IFC',
-      'LINK',
-      'SUI',
-      'USDC',
-      'USDT',
-      'XRP',
-    ]);
-  });
-
-  it('records source and licence for every asset, and a commit for every copied file', () => {
-    for (const [asset, a] of Object.entries(manifest.assets)) {
-      expect(a.licence, asset).toBeTruthy();
-      expect(a.source, asset).toBeTruthy();
-      if (a.file) expect(a.commit, asset).toMatch(/^[0-9a-f]{40}$/);
-      else expect(a.fallback, asset).toBe('lettered');
+describe('coin manifest and static venue logo pipeline', () => {
+  // Catches: manifest.json or packages/ui/assets/coins/* drifting out of sync with coin-art.generated.ts, shipping an unlicensed icon, or leaving orphaned files on disk; types and lint do not compare generated maps to static asset files.
+  it('coin-art.generated.ts is in sync with manifest.json and every static file is licensed, valid, and non-text', () => {
+    expect(renderCoinFiles(coinsDir)).toBe(readFileSync(join(coinsDir, 'coin-art.generated.ts'), 'utf8'));
+    const manifest: CoinManifest = JSON.parse(readFileSync(join(coinsDir, 'manifest.json'), 'utf8'));
+    expect(Object.keys(coinFiles).length).toBeGreaterThanOrEqual(200);
+    const manifestFiles = new Set<string>();
+    for (const [asset, meta] of Object.entries(manifest.assets)) {
+      if (meta.file === null) continue;
+      manifestFiles.add(meta.file);
+      expect(ALLOWED_LICENCES.has(meta.licence), `${asset} licence "${meta.licence}"`).toBe(true);
+      const abs = join(assetsDir, meta.file);
+      expect(existsSync(abs), `${asset} file ${meta.file} exists`).toBe(true);
+      if (meta.file.endsWith('.svg')) {
+        const svg = readFileSync(abs, 'utf8');
+        validateCoinSvg(svg, meta.file);
+        expect(svg, `${asset} SVG must not contain <text> monogram fallback`).not.toMatch(/<text\b|<tspan\b/i);
+      } else {
+        validateCoinWebp(readFileSync(abs), meta.file);
+      }
+      expect(coinFiles[asset]).toBe(meta.file);
     }
+    const onDisk = readdirSync(assetsDir)
+      .filter((f) => !f.startsWith('.'))
+      .sort();
+    expect(onDisk).toEqual([...manifestFiles].sort());
   });
 
-  it('only uses MIT or CC0 artwork', () => {
-    for (const a of Object.values(manifest.assets).filter((x) => x.file)) expect(['MIT', 'CC0-1.0']).toContain(a.licence);
+  // Catches: disguised lettered-fallback <text> SVGs, unsafe SVG scripts/external URLs, oversized files, or corrupted WebP binaries entering packages/ui/assets/coins/; Vite copies static assets verbatim without validating contents.
+  it('rejects <text> monogram SVGs, unsafe SVG payloads, oversized files, and invalid WebP headers', () => {
+    expect(() => validateCoinSvg('<svg><circle r="16"/><text>AAPL</text></svg>', 'fake.svg')).toThrow(/<text>/i);
+    expect(() => validateCoinSvg('<svg><tspan>TSLA</tspan></svg>', 'fake2.svg')).toThrow(/<text>/i);
+    expect(() => validateCoinSvg('<svg><script>alert(1)</script></svg>', 'bad.svg')).toThrow(/unsafe/i);
+    expect(() => validateCoinSvg('<svg onload="x()"></svg>', 'bad.svg')).toThrow(/unsafe/i);
+    expect(() => validateCoinSvg('<svg><a href="https://evil.test"/></svg>', 'bad.svg')).toThrow(/unsafe/i);
+    expect(() => validateCoinSvg(`<svg>${'a'.repeat(70_000)}</svg>`, 'big.svg')).toThrow(/exceeds/i);
+    expect(() => validateCoinWebp(Buffer.from('not-a-webp'), 'bad.webp')).toThrow(/invalid WebP/i);
   });
 
-  it('generated art is in sync with the SVG files', () => {
-    expect(readFileSync(`${dir}/coin-art.generated.ts`, 'utf8')).toBe(renderCoinArt(dir));
-    expect(Object.keys(coinArt).sort()).toEqual(['ARB', 'AVAX', 'BTC', 'DOGE', 'ETH', 'HYPE', 'LINK', 'SUI', 'USDC', 'USDT', 'XRP']);
+  // Catches: CoinArt using loading="lazy" which false-fails offscreen broken-image DOM checks in scrollable lists, or dropping eager same-origin /coins/ rendering.
+  it('renders CoinArt eagerly from same-origin /coins/ and returns null for uncovered assets', () => {
+    const btcHtml = renderToStaticMarkup(createElement(CoinArt, { asset: 'BTC', className: 'mark' }));
+    expect(btcHtml).toContain('src="/coins/btc.svg"');
+    expect(btcHtml).toContain('loading="eager"');
+    expect(btcHtml).not.toContain('loading="lazy"');
+    const bonkHtml = renderToStaticMarkup(createElement(CoinArt, { asset: 'kBONK' }));
+    expect(bonkHtml).toContain('src="/coins/bonk.webp"');
+    expect(renderToStaticMarkup(createElement(CoinArt, { asset: 'xyz:AAPL' }))).toBe('');
   });
 
-  it('SVG files contain no script, event handler or external reference', () => {
-    for (const svg of Object.values(coinArt)) {
-      expect(svg).toMatch(/^<svg /);
-      expect(svg).not.toMatch(/<script|\son[a-z]+=|<foreignObject|xlink:href|href="http/i);
-      expect(svg).not.toMatch(/\sid\s*=|url\(|href\s*=/i);
-    }
+  // Catches: HIP-3 dex prefixes (xyz:GOLD, xyz:EUR), k-multiplier perps (kPEPE, kBONK), contract suffixes, or wrapped spot aliases falling back to lettered circles, or uncovered equities silently faking a logo.
+  it('normalizes HIP-3 dex prefixes, k-multipliers, contract suffixes, and wrapped spot aliases honestly', () => {
+    expect(normalizeCoinKey('xyz:GOLD')).toBe('GOLD');
+    expect(normalizeCoinKey('xyz:EUR')).toBe('EUR');
+    expect(normalizeCoinKey('xyz:TSLA')).toBe('TSLA');
+    expect(normalizeCoinKey('kPEPE')).toBe('PEPE');
+    expect(normalizeCoinKey('kSHIB')).toBe('SHIB');
+    expect(normalizeCoinKey('kBONK')).toBe('BONK');
+    expect(normalizeCoinKey('BTC-PERP')).toBe('BTC');
+    expect(normalizeCoinKey('ETH/USDC')).toBe('ETH');
+    expect(normalizeCoinKey('UBTC')).toBe('BTC');
+    expect(coinArtUrl('xyz:GOLD')).toBe('/coins/gold.svg');
+    expect(coinArtUrl('xyz:EUR')).toBe('/coins/eur.svg');
+    expect(coinArtUrl('kPEPE')).toBe('/coins/pepe.svg');
+    expect(coinArtUrl('kBONK')).toBe('/coins/bonk.webp');
+    expect(hasCoinArt('XYZ')).toBe(false);
+    expect(hasCoinArt('xyz:AAPL')).toBe(false);
   });
 
-  it('strips only a clip the size of the whole picture, and refuses any other id', () => {
-    const clipped =
-      '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><g clip-path="url(#c)"><path d="M0 0"/></g><defs><clipPath id="c"><rect width="24" height="24" fill="white"/></clipPath></defs></svg>';
-    expect(withoutFullClip(clipped, 't.svg')).toBe(
-      '<svg width="24" height="24" viewBox="0 0 24 24" fill="none">\n<path d="M0 0"/>\n</svg>',
-    );
-    expect(() =>
-      withoutFullClip(clipped.replace('width="24" height="24" fill="white"', 'width="12" height="24" fill="white"'), 't.svg'),
-    ).toThrow(/no id/);
-    expect(() => withoutFullClip('<svg viewBox="0 0 24 24"><linearGradient id="g"/><path fill="url(#g)"/></svg>', 'g.svg')).toThrow(
-      /no id/,
-    );
+  // Catches: regression in real licensed coverage for core beta assets, covered Hyperliquid mainnet perps, metals/FX, or core spot tokens, or untracked uncovered markets; types cannot verify manifest coverage against the venue catalog.
+  it('covers 100% of licensed core beta assets, covered mainnet perps, metals/FX, and core spot tokens', () => {
+    const catalog: {
+      coreBetaAssets: string[];
+      coveredPerps: string[];
+      coveredHip3: string[];
+      coveredCoreSpot: string[];
+    } = JSON.parse(readFileSync(join(coinsDir, 'venue-markets.json'), 'utf8'));
+    const required = [...catalog.coreBetaAssets, ...catalog.coveredPerps, ...catalog.coveredHip3, ...catalog.coveredCoreSpot];
+    const missing = required.filter((sym) => !hasCoinArt(sym));
+    expect(missing, `missing licensed logos for required markets: ${missing.join(', ')}`).toEqual([]);
+    expect(catalog.coveredPerps.length).toBeGreaterThanOrEqual(150);
   });
 });

@@ -1,4 +1,3 @@
-// volt-room: /market/:listingId
 import { useState } from 'react';
 import {
   MARKET_LISTING,
@@ -10,6 +9,7 @@ import {
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
+import { dayDate } from '../../shared/time';
 import { displayAmount } from '../../shared/money';
 import { Button, Text } from '@intafaced/ui/lit';
 import { CatalogueTemplate, KeyValue } from '@intafaced/ui/lit/templates';
@@ -21,7 +21,6 @@ import { periodUnit } from './market-explorer';
 import { marketExplorerCopy } from './market-explorer-copy';
 import { marketListingCopy } from './market-listing-copy';
 import { reviewablePurchase, reviewKey } from './market-listing';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { RefusalReference } from '../../shared/refusal-reference';
 
 const SCORES = [5, 4, 3, 2, 1] as const;
@@ -81,7 +80,7 @@ function ListingBody({ detail }: { detail: MarketListingDetail }) {
   const explorer = marketExplorerCopy.useCopy();
   const preferences = usePreferences();
   const { userId } = useSession();
-  const date = (at: string) => dateTimeFormatter({ dateStyle: 'medium' }, preferences.language).format(new Date(at));
+  const date = (at: string) => dayDate(at, preferences.timeZone);
   const { listing, vendor, terms } = detail;
   const [reviews, setReviews] = useState(detail.reviews);
   const [revision, setRevision] = useState(0);
@@ -196,9 +195,7 @@ function ReviewList({ listingId }: { listingId: string }) {
               <li key={review.id} data-review={review.id}>
                 <strong>{t('scoreOf', { score: review.score })}</strong>
                 {review.text ? <p lang="und">{review.text}</p> : null}
-                <small className="lt-hint">
-                  {dateTimeFormatter({ dateStyle: 'medium' }, preferences.language).format(new Date(review.createdAt))}
-                </small>
+                <small className="lt-hint">{dayDate(review.createdAt, preferences.timeZone)}</small>
               </li>
             ))}
           </ul>

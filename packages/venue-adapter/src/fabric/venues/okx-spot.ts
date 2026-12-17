@@ -412,13 +412,13 @@ export function capDepth(limit: number): number {
   return chosen;
 }
 
-export function takerSideOf(raw: unknown): 'buy' | 'sell' | null {
+function takerSideOf(raw: unknown): 'buy' | 'sell' | null {
   if (raw === 'buy') return 'buy';
   if (raw === 'sell') return 'sell';
   return null;
 }
 
-export function subscribeRefusal(frame: Record<string, unknown>): string | null {
+function subscribeRefusal(frame: Record<string, unknown>): string | null {
   if (frame.event !== 'error') return null;
   const message = typeof frame.msg === 'string' && frame.msg ? frame.msg : 'subscribe refused with no message';
   const code = frame.code === undefined || frame.code === null ? '' : ` code ${String(frame.code)}`;
@@ -460,7 +460,7 @@ function wireLevels(raw: unknown, side: 'bids' | 'asks'): (readonly [string, str
   });
 }
 
-export function retryAfterFrom(header: string | null, fallbackMs = 60_000): number {
+function retryAfterFrom(header: string | null, fallbackMs = 60_000): number {
   if (!header) return fallbackMs;
   const seconds = Number(header.trim());
   if (!Number.isFinite(seconds) || seconds <= 0) return fallbackMs;
@@ -468,4 +468,3 @@ export function retryAfterFrom(header: string | null, fallbackMs = 60_000): numb
 }
 
 export { OkxSpotTrade, type OkxSpotTradeOptions } from './okx-spot-trade.js';
-export { OkxSpotAccount } from './okx-spot-account.js';

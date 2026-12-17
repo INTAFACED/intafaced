@@ -13,32 +13,6 @@ import {
   type SettlementInstruction,
 } from './rail-adapter.js';
 
-/**
- * THE RAIL ADAPTER CONFORMANCE KIT (§6.3 exit criteria).
- *
- * "Adapter conformance test kit (any future adapter must pass it before merge)."
- *
- * Same role as `packages/ledger-client/src/testing/conformance.ts`: every
- * implementation of the interface runs this file unmodified, and where two
- * adapters disagree, this file says which behaviour is correct.
- *
- * WHY THIS FILE IS THE MOST IMPORTANT ONE IN THE SERVICE.
- *
- * §6.1 promises that every partner rail "drops in later as an adapter with zero
- * core changes". That promise is only as good as the agreement about what an
- * adapter must do — and an agreement written in prose is discovered to have been
- * ambiguous on the day a partner's sandbox behaves differently and a payment is
- * captured twice.
- *
- * So the agreement is executable. A new adapter passes this kit or it does not
- * merge. What the kit asserts is, precisely, what the core is entitled to
- * assume, and nothing the core assumes is left out of it.
- *
- * Optional capabilities are skipped when an adapter does not declare them, so a
- * refund-less rail can still prove the parts it does support — but it can never
- * skip a capability it claims.
- */
-
 export interface RailHarness {
   readonly adapter: RailAdapter;
 

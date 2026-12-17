@@ -213,6 +213,9 @@ const FILL_SWEEP_MS = 15_000;
 let sweeping: Promise<unknown> | null = null;
 const fillSweep = setInterval(() => {
   if (sweeping || !env.DATABASE_URL) return;
+  void runs.repository
+    .endLost()
+    .catch((err: unknown) => app.log.warn({ err }, 'svc-quant: ending cut-off runs failed; the next sweep tries again'));
   sweeping = sweepFillAlerts({
     notify: notify.repository,
     runs: runs.repository,

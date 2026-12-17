@@ -43,6 +43,15 @@ function addressBookCap() {
   throw new Error(`LOCAL_STACK_BANK_ADDRESS_BOOK_CAP is "${asked}"; leave it unset for the TEST 10, set it to 1 to 9, or set it to off.`);
 }
 
+function marginWarning() {
+  const asked = process.env.LOCAL_STACK_BANK_MARGIN_WARNING_LTV_BPS;
+  if (asked === undefined || asked === '') return {};
+  if (/^[1-9]\d{0,3}$/.test(asked)) return { BANK_MARGIN_WARNING_LTV_BPS: asked };
+  throw new Error(
+    `LOCAL_STACK_BANK_MARGIN_WARNING_LTV_BPS is "${asked}"; leave it unset for the level blank, or set a TEST level of 1 to 9999 basis points (custody on only).`,
+  );
+}
+
 function lendingPolicy() {
   const asked = process.env.LOCAL_STACK_BANK_LOANS;
   if (asked === undefined || asked === '') return {};
@@ -265,6 +274,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN, PUBLI
     BANK_LOAN_PAYOFF_FEE: testValue('BANK_LOAN_PAYOFF_FEE'),
     BANK_LOAN_PAYOFF_WINDOW_MINUTES: testValue('BANK_LOAN_PAYOFF_WINDOW_MINUTES'),
     ...lendingPolicy(),
+    ...marginWarning(),
     ...originationFee(),
     ...earnRiskWording(),
     ...blockedRegionNotice(),

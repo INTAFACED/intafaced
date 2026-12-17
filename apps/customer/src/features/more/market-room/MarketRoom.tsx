@@ -1,4 +1,3 @@
-// volt-room: /market
 import { useRef, useState } from 'react';
 import {
   MARKET_COMMERCE_PROGRAMME,
@@ -12,6 +11,7 @@ import { Button, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate, Sheet, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useResource } from '../../../shared/resource';
 import { useApi, useSession } from '../../session';
 import { Details, formatBpsPercent, Limit } from '../catalogue-parts';
@@ -23,7 +23,6 @@ import { MarketPurchaseRecords } from '../MarketPurchaseRecords';
 import { useKitAction } from '../volt-action';
 import { KitRead, Section } from '../volt-parts';
 import { cancelMarketSubscription, purchaseListing, recoverMarketAction, requestMarketRefund, REVIEW_COPY } from './market-calls';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   return (
@@ -62,7 +61,7 @@ export function MarketRoom() {
     `purchases:${userId}:${limit}`,
   );
   const preferences = usePreferences();
-  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
+  const when = (at: string) => stamp(at, preferences.timeZone);
   const bought = useRef<'held' | 'paid'>('paid');
   const ownRows = purchases.resource.status === 'ready' ? purchases.resource.data : [];
   const heldPurchaseOf = (listingId: string) => ownRows.find((p) => p.listingId === listingId && p.status === 'held');
@@ -294,7 +293,9 @@ export function MarketRoom() {
                               onFocus={(event) => {
                                 const target = event.currentTarget;
                                 if (!target.matches(':focus-visible')) return;
-                                const navigation = document.querySelector<HTMLElement>('.mobile-doors')?.getBoundingClientRect();
+                                const navigation = document
+                                  .querySelector<HTMLElement>('.app-tabbar, .mobile-doors')
+                                  ?.getBoundingClientRect();
                                 if (navigation?.height && target.getBoundingClientRect().bottom > navigation.top)
                                   target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
                               }}

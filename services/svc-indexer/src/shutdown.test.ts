@@ -156,7 +156,7 @@ describe('shutdownIndexer', () => {
       booted.raise('SIGTERM');
       booted.raise('SIGINT');
       await booted.exited();
-      for (let turn = 0; turn < 20; turn += 1) await new Promise<void>((r) => setImmediate(r));
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
       expect(drain).toHaveBeenCalledTimes(1);
       expect(drain.mock.calls[0]).toEqual([]);
       expect(booted.record.order).toEqual(['app', 'db', 'exit:0']);

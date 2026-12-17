@@ -1,12 +1,12 @@
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/money-math';
 import { fillResultOf } from '@intafaced/venue-contracts';
 import type { VenueFill, VenueMarket } from '../../venue-api';
+import { utcDay, utcMonth } from '../../../../shared/time';
 
 const VENUE_FILLS_KEPT = 10_000;
 const DAY_MS = 86_400_000;
 
-const utcDay = (ms: number): string => new Date(Math.floor(ms / DAY_MS) * DAY_MS).toISOString().slice(0, 10);
-export const utcMonth = (ms: number): string => utcDay(ms).slice(0, 7);
+export { utcMonth };
 export const monthStart = (month: string): string => `${month}-01T00:00:00.000Z`;
 export function monthBy(month: string, step: number): string {
   const first = new Date(monthStart(month));

@@ -1,4 +1,3 @@
-// volt-room: /uc/safe/api-keys/new
 import { useMemo, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList, ApiKeyScopeEntry } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';

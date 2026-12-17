@@ -123,8 +123,8 @@ function metricsFromFills(fills: readonly LakeFill[]): FillWindowMetrics {
     try {
       qty = parseAmount(fill.qty);
       price = parseAmount(fill.price);
-    } catch {
-      throw new QuantError('quant.params_invalid', 'fill qty and price must be decimal strings — candles are not invented');
+    } catch (cause) {
+      throw new QuantError('quant.params_invalid', 'fill qty and price must be decimal strings — candles are not invented', { cause });
     }
     if (qty < 0n || price < 0n) {
       throw new QuantError('quant.params_invalid', 'a negative fill qty or price is refused — candles are not invented');

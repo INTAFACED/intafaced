@@ -24,7 +24,7 @@ import {
 } from './common.js';
 
 export const VIP_REVIEW_ACTION = 'trade.vip_application_review' as const;
-export const VIP_TRIAL_GRANT_ACTION = 'trade.vip_trial_grant' as const;
+const VIP_TRIAL_GRANT_ACTION = 'trade.vip_trial_grant' as const;
 
 export type VipDecision = 'approve' | 'reject';
 
@@ -102,7 +102,7 @@ export function vipReviewPayload(input: {
   };
 }
 
-export function vipTrialGrantPayload(input: { applicationId: string; reason: string; trial: VipTrialRules }): Record<string, unknown> {
+function vipTrialGrantPayload(input: { applicationId: string; reason: string; trial: VipTrialRules }): Record<string, unknown> {
   return { actionType: VIP_TRIAL_GRANT_ACTION, applicationId: input.applicationId, reason: input.reason, trial: input.trial };
 }
 
@@ -155,8 +155,10 @@ export class VipReviewAdmin {
     let bytes: Buffer;
     try {
       bytes = openProof(key, { id: row.id, sha256: row.proof_sha256, ciphertext: row.proof_ciphertext, nonce: row.proof_nonce });
-    } catch {
-      throw new TradeOpsError('vip.proof_unreadable', 'the proof file does not open with the key set, or does not match its digest');
+    } catch (cause) {
+      throw new TradeOpsError('vip.proof_unreadable', 'the proof file does not open with the key set, or does not match its digest', {
+        cause,
+      });
     }
     await writeOperatorAudit(
       this.deps.sql,

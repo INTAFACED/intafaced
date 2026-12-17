@@ -80,8 +80,7 @@ impl Gate {
 
 fn sequence_of(input: &Json) -> i64 {
     match input.get("sequence") {
-        #[allow(clippy::cast_possible_truncation, reason = "a whole number")]
-        Some(Json::Number(n)) => *n as i64,
+        Some(Json::Number(n)) => service_kit::json::whole(*n).unwrap_or(-1),
         _ => -1,
     }
 }

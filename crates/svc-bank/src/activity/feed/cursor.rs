@@ -185,12 +185,9 @@ pub fn decode(
     if skip.fract() != 0.0 || !(0.0..=100_000.0).contains(&skip) {
         return Err(Invalid);
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a whole number from 0 to 100,000"
-    )]
-    let skip = skip as u32;
+    let Some(skip) = service_kit::json::whole(skip).and_then(|w| u32::try_from(w).ok()) else {
+        return Err(Invalid);
+    };
     if skip > 0 && stored.is_none() {
         return Err(Invalid);
     }

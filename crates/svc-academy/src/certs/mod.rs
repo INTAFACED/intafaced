@@ -36,13 +36,9 @@ pub struct Owner {
     pub verify_rate: Option<verify_rate::Rate>,
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "env validation admits only whole numbers in a small range"
-)]
 fn int(settings: &Json, key: &str) -> Option<i64> {
     match settings.get(key) {
-        Some(Json::Number(n)) if n.is_finite() => Some(*n as i64),
+        Some(Json::Number(n)) => service_kit::json::whole(*n),
         _ => None,
     }
 }

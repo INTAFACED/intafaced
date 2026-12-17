@@ -3,8 +3,8 @@ import path from 'node:path';
 import type { PasswordResetMail } from './password-reset.js';
 import { GATEWAY_MAIL_TRANSPORT, MailTransportRefused, openGatewayMail, type GatewayMailSettings } from './gateway-mail.js';
 
-export const LOCAL_MAIL_TRANSPORT = 'local-outbox';
-export const MAIL_TRANSPORT_REFUSED = 'auth.mail_transport_refused';
+const LOCAL_MAIL_TRANSPORT = 'local-outbox';
+const MAIL_TRANSPORT_REFUSED = 'auth.mail_transport_refused';
 
 export interface IdentityMailBoot {
   readonly appEnv: string | undefined;

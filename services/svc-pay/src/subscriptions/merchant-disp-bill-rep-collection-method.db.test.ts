@@ -52,7 +52,7 @@ describe('M-bill-01 setCollectionMethod (Postgres)', () => {
     merchantId = (await pay.createMerchant({ userId: 'owner-collection', pricing: { feeBps: 0 } })).id;
     subs = new SubscriptionService(
       sql,
-      () => new Date(),
+      () => new Date('2026-06-01T00:00:00.000Z'),
       async () => {
         throw new Error('no invoice is opened in this suite');
       },

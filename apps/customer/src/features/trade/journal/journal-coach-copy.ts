@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The Coach asked from Journal (J-portfolio-19 #7). English source; curly apostrophes on purpose.
 export const journalCoachCopy = defineCopy('trade.journalCoach', {
   title: 'Coach',
   intro:
@@ -9,7 +8,6 @@ export const journalCoachCopy = defineCopy('trade.journalCoach', {
   ask: 'Ask',
   asking: 'Reading your journal and asking the Coach…',
   answerTitle: 'Coach answer',
-  patternTitle: 'What your journal shows',
   pattern: {
     one: '{count} trade opened after a losing close, together {net} and {r}R over {rCount} with a stop set before entry. Read from {read} closed trades.',
     other:
@@ -28,8 +26,25 @@ export const journalCoachCopy = defineCopy('trade.journalCoach', {
   unknownNet: 'not reported',
   refusedTitle: 'The Coach refused this question',
   advice: 'The Coach does not make buy or sell calls.',
+  checklistTitle: 'Decide with your own figures',
+  checklistIntro: 'In place of a call, check the trade against your own rules first:',
+  stopItem:
+    'Stop: set it before you open. Your last trade with a stop set before entry, {market}, had its stop at {stop} on an entry of {entry}: 1R of {oneR}. {withStop} of your {read} closed trades here had a stop set before entry.',
+  stopNone: 'Stop: none of your {read} closed trades here had a stop set before entry. Set one before you open.',
+  sizeItem: 'Size: your last trade, {market}, was {size} at {entry}, {value} at entry.',
+  lossOn: 'Daily loss limit: {limit} {asset}, {mode}. Today’s realised loss: {loss} {asset}.',
+  lossReached: 'Reached: you are at or past your own limit today.',
+  lossLeft: '{left} {asset} before your limit is reached.',
+  lossTodayUnread: 'Daily loss limit: {limit} {asset}, {mode}. Today’s loss could not be read just now; it is not counted as no loss.',
+  lossOff: 'Daily loss limit: off. You have not set one.',
+  lossUnread: 'Daily loss limit: could not be read just now; it is not counted as off.',
+  lossChecking: 'Daily loss limit: checking the venue.',
+  modeAdvisory: 'warn me',
+  modeBlocking: 'stop new trades',
+  openRules: 'Your risk rules',
   journalUnavailable: 'Your journal couldn’t be read just now, so nothing was asked or billed.',
   journalNotOwn: 'The Coach reads only a venue account your own wallet has signed for here.',
+  journalForbidden: 'Your account may not read the trading journal here, so the Coach can’t read it either. Nothing was asked or billed.',
   engineUnavailable: 'The Coach engine is unavailable on this deployment.',
   priceUnset: 'The Coach has no published price, so it refuses every question.',
   spendLimit: 'This answer would pass the Coach spending limit.',

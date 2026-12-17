@@ -104,6 +104,12 @@ async function connectIn(part, connected) {
   await expect(connected).toBeVisible({ timeout: 30_000 });
 }
 
+/** The order's escrow choice, one tap behind the offer's Escrow line. */
+async function escrowChoice(take) {
+  await take.getByTestId('take-escrow-open').click();
+  return take.getByTestId('take-escrow-type');
+}
+
 /** The buyer takes the ad for 10 USDT with the contract escrow, confirmed with their passkey; returns the order id. */
 async function takeWithContract(page) {
   await page.goto(`/p2p?offerId=${journey().offerId}`);
@@ -111,14 +117,14 @@ async function takeWithContract(page) {
   await take.getByTestId('take-fiat-amount').fill('9.2');
   await take.locator('select').selectOption(METHOD);
   await expect(take.getByLabel('Quantity in USDT', { exact: true })).toHaveValue('10');
-  const escrow = take.getByTestId('take-escrow-type');
-  await escrow.getByRole('radio', { name: /Contract escrow \(TEST\)/ }).check({ timeout: 30_000 });
+  const escrow = await escrowChoice(take);
+  await escrow.getByRole('radio', { name: /Contract escrow/ }).check({ timeout: 30_000 });
   await connectIn(escrow, escrow.getByTestId('take-escrow-wallet'));
   const wallet = privateKeyToAccount(buyerRun.key()).address;
   await expect(escrow.getByTestId('take-escrow-wallet')).toContainText(wallet, { ignoreCase: true });
   await take.getByTestId('take-review').click();
   const dialog = page.getByTestId('take-review-dialog');
-  await expect(dialog.getByTestId('take-review-escrow')).toContainText('Contract escrow (TEST)');
+  await expect(dialog.getByTestId('take-review-escrow')).toContainText('Escrow type: Contract escrow');
   const passkey = dialog.getByRole('button', { name: 'Use a passkey', exact: true });
   const confirm = dialog.getByTestId('take-confirm');
   await expect(passkey.or(confirm).first()).toBeVisible();
@@ -202,7 +208,7 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
 
   const { context, page: buyerPage } = await personPage(browser, buyer, buyerRun.key());
   await buyerPage.goto(`/p2p?offerId=${offer.id}`);
-  const escrow = buyerPage.getByTestId('take-offer').getByTestId('take-escrow-type');
+  const escrow = await escrowChoice(buyerPage.getByTestId('take-offer'));
   await expect(escrow).toContainText('Escrow type');
   await expect(escrow).toContainText('Chosen when you place the order, and fixed after.');
   // The ledger escrow is shown, switched off with its reason; the contract is the escrow chosen.
@@ -212,7 +218,7 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
   await expect(escrow.getByTestId('take-escrow-ledger-blocker')).toHaveText(
     'Not offered: INTAFACED holds no one’s coins in this build, so a contract holds the seller’s.',
   );
-  const contract = escrow.getByRole('radio', { name: /Contract escrow \(TEST\)/ });
+  const contract = escrow.getByRole('radio', { name: /Contract escrow/ });
   await expect(contract).toBeEnabled({ timeout: 30_000 });
   await expect(contract).toBeChecked();
   await expect(escrow).toContainText('A contract on Base Sepolia testnet, not INTACHAIN holds the seller’s coins');
@@ -240,7 +246,7 @@ test('J-p2p-21 #2 the buyer places the order; the contract deal opens with an id
   expect(placed.contract.buyerWallet.toLowerCase()).toBe(privateKeyToAccount(buyerRun.key()).address.toLowerCase());
   const order = buyerSide.page.getByTestId('order-contract-escrow');
   await expect(order.getByTestId('order-escrow-kind')).toContainText('Contract escrow on Base Sepolia testnet, not INTACHAIN');
-  await expect(order.getByTestId('order-escrow-kind')).toContainText('TEST network');
+  await expect(order.getByTestId('order-escrow-kind')).toContainText('Contract not audited');
   await expect(order.getByTestId('order-deal-id')).toContainText('Waiting for the seller to open and fund the deal');
 
   // The seller opens and funds the deal from their own wallet; the contract now holds the coins.
@@ -253,7 +259,7 @@ test('J-p2p-21 #2 the buyer places the order; the contract deal opens with an id
   await buyerSide.page.reload();
   await expect(order.getByTestId('order-deal-id')).toHaveText(`#${dealId}`);
   await expect(order.getByTestId('order-deal-state')).toHaveText('Funded and locked');
-  await expect(order.getByTestId('order-deal-held')).toHaveText(UNITS.toString());
+  await expect(order.getByTestId('order-deal-held')).toHaveText('10 USDT');
   await expect(order.getByTestId('order-ledger-held')).toHaveText('Nothing: the contract holds these coins');
   const escrowed = await b.query('trades.get', { tradeId });
   expect(escrowed).toMatchObject({ status: 'escrowed', escrowHeld: '0' });
@@ -295,7 +301,7 @@ test('J-p2p-21 #3 the buyer marks paid and the seller releases: the contract rel
   await buyerSide.page.reload();
   const order = buyerSide.page.getByTestId('order-contract-escrow');
   await expect(order.getByTestId('order-deal-state')).toHaveText('Released to the buyer');
-  await expect(order.getByTestId('order-deal-held')).toHaveText('0');
+  await expect(order.getByTestId('order-deal-held')).toHaveText('0 USDT');
   await expect(order.getByTestId('order-ledger-held')).toHaveText('Nothing: the contract holds these coins');
   await buyerSide.context.close();
   await sellerSide.context.close();
@@ -385,7 +391,7 @@ test('J-p2p-21 #5 after the buyer marked paid, the seller finds no Cancel: relea
   await expect(main.getByRole('button', { name: /cancel/i })).toHaveCount(0);
   await expect(actions.getByRole('button', { name: 'Refund to me from the contract', exact: true })).toHaveCount(0);
   await expect(panel.getByTestId('order-deal-state')).toHaveText('Funded and locked');
-  await expect(panel.getByTestId('order-deal-held')).toHaveText(UNITS.toString());
+  await expect(panel.getByTestId('order-deal-held')).toHaveText('10 USDT');
   // A cancel asked of svc-p2p directly is refused too: the coins are the contract's.
   const s = p2p(await api(state.seller));
   const refused = await s.bare.mutate('trades.cancel', { tradeId });

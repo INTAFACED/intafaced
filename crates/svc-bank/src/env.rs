@@ -359,14 +359,25 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
             );
         }
     }
-    if o.f.blank("BANK_MARGIN_WARNING_LTV_BPS").is_some() {
-        o.issue(
+    let custody_on =
+        o.f.get("LEDGER_CUSTODY_LAYER")
+            .is_some_and(|raw| js_trim(raw).eq_ignore_ascii_case("on"));
+    match o.f.blank("BANK_MARGIN_WARNING_LTV_BPS") {
+        None => o.set("BANK_MARGIN_WARNING_LTV_BPS", Json::Null),
+        Some(_) if !custody_on => o.issue(
             "BANK_MARGIN_WARNING_LTV_BPS",
             "BANK_MARGIN_WARNING_LTV_BPS must stay blank: Home lists a loan nearing its margin call only with the \
-             custodial layer (J-home-ia-01 #7, Later)",
-        );
-    } else {
-        o.set("BANK_MARGIN_WARNING_LTV_BPS", Json::Null);
+             custodial layer on (LEDGER_CUSTODY_LAYER on, J-home-ia-01 #7, Later)",
+        ),
+        Some(raw) => {
+            let v = coerce_int(raw, Some((1, false)), Some(9_999))
+                .map(Json::int)
+                .map_err(|_| {
+                    "BANK_MARGIN_WARNING_LTV_BPS must be a whole number of basis points from 1 to 9999, or blank"
+                        .to_owned()
+                });
+            o.checked("BANK_MARGIN_WARNING_LTV_BPS", v);
+        }
     }
     for k in [
         "BANK_OFFRAMP_COOLING_HOURS",
@@ -640,6 +651,50 @@ mod tests {
                 let err = load(&m).unwrap_err();
                 assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
             }
+        }
+    }
+
+    // Catches: a margin warning level taken with the custodial layer off (Home warning about loans launch never makes) or a
+    // fraction or out-of-range number loaded as basis points; the env parity golden holds only one refused case, and the
+    // type of the setting (Option<i64>) cannot say which layer may set it.
+    #[test]
+    fn a_margin_warning_level_loads_only_with_the_custodial_layer_on_and_only_as_basis_points() {
+        let level = |extra: &[(&str, &str)]| {
+            load(&prod_source(
+                &[&[("BANK_STEP_UP_MONEY_OUT", "required")], extra].concat(),
+            ))
+            .map(|e| e.int("BANK_MARGIN_WARNING_LTV_BPS"))
+        };
+        assert_eq!(level(&[]).unwrap(), None);
+        assert_eq!(
+            level(&[
+                ("LEDGER_CUSTODY_LAYER", "on"),
+                ("BANK_MARGIN_WARNING_LTV_BPS", " 7000 ")
+            ])
+            .unwrap(),
+            Some(7000)
+        );
+        for raw in ["0", "10000", "70.5", "abc"] {
+            let err = level(&[
+                ("LEDGER_CUSTODY_LAYER", "on"),
+                ("BANK_MARGIN_WARNING_LTV_BPS", raw),
+            ])
+            .unwrap_err();
+            assert!(
+                err.message.contains("from 1 to 9999"),
+                "{raw}: {}",
+                err.message
+            );
+        }
+        for custody in [None, Some("off")] {
+            let mut extra = vec![("BANK_MARGIN_WARNING_LTV_BPS", "7000")];
+            extra.extend(custody.map(|c| ("LEDGER_CUSTODY_LAYER", c)));
+            assert!(
+                level(&extra)
+                    .unwrap_err()
+                    .message
+                    .contains("custodial layer on")
+            );
         }
     }
 }

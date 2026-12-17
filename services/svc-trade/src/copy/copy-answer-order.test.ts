@@ -139,7 +139,7 @@ class FakeClosePort implements CopyClosePort {
 async function copyDesk(venueFollows?: VenueFollowsPort) {
   const now = () => NOW;
   const store = new MemoryCopyFollowStore();
-  const directory = memoryLeaderDirectory({ now, feeShareLaw: fee, countActive: (id) => store.countActiveFollowsByLeader(id) });
+  const directory = memoryLeaderDirectory({ now, feeShareLaw: fee, countFollowers: (id, at) => store.countFollowsHoldingLeader(id, at) });
   const ledger = new MemoryLedger();
   await ledger.post(
     recipes.deposit({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'order-fund' }),

@@ -6,6 +6,16 @@ import type { SavedScreen } from '@intafaced/contracts/watchlists-preferences';
 import type { MarketRow, TickerRow } from '../../../../data';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { DeskScanner, type ScanKept } from './DeskScanner';
+import { TestSessionProvider } from '../../../session';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,7 +36,7 @@ const session = vi.hoisted(() => ({
     rest: async (path: string, _schema: unknown, options?: { query?: Record<string, unknown> }) => {
       const symbol = String(options?.query?.symbol ?? '');
       state.reads.push(path === '/venue/chart-candles' ? `${path}?symbol=${symbol}&interval=${String(options?.query?.interval)}` : path);
-      const bar = Math.floor(Date.now() / 3_600_000) * 3_600_000 - 2 * 3_600_000;
+      const bar = Math.floor(TEST_NOW_MS / 3_600_000) * 3_600_000 - 2 * 3_600_000;
       if (path === '/venue/chart-candles') {
         const value = symbol.includes('BTC')
           ? [
@@ -46,7 +56,6 @@ const session = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../../session/session', () => ({ useSession: () => session }));
 vi.mock('../../../watchlists', async (original) => ({
   ...(await original<typeof import('../../../watchlists')>()),
   useWatchlists: () => ({ status: 'ready', value: [{ id: 'majors', name: 'Majors', sections: [{ symbols: ['BTC/USDT', 'ETH/USDT'] }] }] }),
@@ -157,7 +166,13 @@ function Kept() {
 }
 const mount = () => {
   root = createRoot(host);
-  act(() => root.render(<Kept />));
+  act(() =>
+    root.render(
+      <TestSessionProvider value={session}>
+        <Kept />
+      </TestSessionProvider>,
+    ),
+  );
 };
 const remount = () => {
   act(() => root.unmount());

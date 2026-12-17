@@ -1,11 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
+import { copyCoins } from '../vite-coins.mjs';
+import { copyArt } from '../vite-art.mjs';
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   esbuild: { jsx: 'automatic' },
-  plugins: [tailwindcss()],
+  plugins: [tailwindcss(), copyCoins(), copyArt()],
   resolve: {
     extensions: ['.ts', '.tsx', '.js', '.mjs', '.json'],
   },

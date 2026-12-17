@@ -22,7 +22,7 @@ interface VenueTopOfBook {
   asks: readonly (readonly [bigint, bigint])[];
 }
 
-export function bestFromVenueBook(
+function bestFromVenueBook(
   snapshot: VenueTopOfBook,
   requirement: DepthQuoteRequirement,
 ): { bestBid: string | null; bestAsk: string | null } {
@@ -81,7 +81,7 @@ export interface MaintainedVenueBookPort {
   observedAt(): Date | null;
 }
 
-export function markSourceFromMaintainedVenueBook(input: {
+function markSourceFromMaintainedVenueBook(input: {
   resolveSymbol: VenueSymbolResolver;
   bookForSymbol: (symbol: string) => MaintainedVenueBookPort | null;
   policy?: MarkPolicy;

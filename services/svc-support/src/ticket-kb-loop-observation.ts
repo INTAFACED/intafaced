@@ -2,8 +2,6 @@ export function ticketKbLoopObservedInLiveCompose(env: NodeJS.ProcessEnv = proce
   return env.TICKET_KB_LOOP_OBSERVED_IN_LIVE_COMPOSE?.trim() === 'true';
 }
 
-export const TICKET_KB_LOOP_OBSERVED_IN_LIVE_COMPOSE = ticketKbLoopObservedInLiveCompose();
-
 export type TicketKbLoopSnapshot = {
   lastTicketCreateAtMs: number;
   lastKbSearchAtMs: number;

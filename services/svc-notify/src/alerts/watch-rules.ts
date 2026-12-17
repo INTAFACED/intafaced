@@ -3,7 +3,7 @@ import type { Sql } from 'postgres';
 import type { IdentityWatchlist, IdentityWatchlistsPort } from '@intafaced/contracts';
 import { canonicalDecimalString } from './decimal.js';
 import { AlertLimitError, quotaLimitError, type AlertService } from './service.js';
-import { AlertQuotaReachedError, AlertValidationError, insertPriceAlerts, type MemoryAlertStore } from './store.js';
+import { AlertQuotaReachedError, AlertValidationError, insertPriceAlerts } from './store.js';
 import { directionOfCondition, type AlertCondition, type AlertDirection, type CreatePriceAlertInput, type PriceAlert } from './types.js';
 
 export type WatchRuleSyncCode =
@@ -194,7 +194,7 @@ function directionFor(condition: AlertCondition): AlertDirection {
   return condition === 'crossing' ? 'above' : directionOfCondition(condition);
 }
 
-export function marketsOf(list: IdentityWatchlist, directory: ReadonlyMap<string, string>, covered: readonly string[]): string[] {
+function marketsOf(list: IdentityWatchlist, directory: ReadonlyMap<string, string>, covered: readonly string[]): string[] {
   const seen = new Set(covered);
   const out: string[] = [];
   for (const symbol of list.symbols) {
@@ -204,62 +204,6 @@ export function marketsOf(list: IdentityWatchlist, directory: ReadonlyMap<string
     out.push(id);
   }
   return out;
-}
-
-export class MemoryWatchRuleStore implements WatchRuleStore {
-  private readonly byId = new Map<string, WatchRule>();
-  constructor(private readonly alerts: MemoryAlertStore) {}
-
-  async create(rule: NewWatchRule, inputs: readonly CreatePriceAlertInput[], maxOpen: number, at: Date) {
-    const alerts = await this.alerts.createMany(inputs, maxOpen);
-    const row: WatchRule = {
-      ...rule,
-      id: randomUUID(),
-      status: 'active',
-      createdAt: at,
-      updatedAt: at,
-      lastSyncAt: at,
-      lastSyncCode: null,
-    };
-    this.byId.set(row.id, row);
-    return { rule: row, alerts };
-  }
-
-  async addMarkets(rule: WatchRule, inputs: readonly CreatePriceAlertInput[], maxOpen: number, at: Date) {
-    const stored = this.byId.get(rule.id);
-    if (!stored || stored.status !== 'active' || stored.markets.join('\n') !== rule.markets.join('\n')) return null;
-    const alerts = await this.alerts.createMany(inputs, maxOpen);
-    this.byId.set(rule.id, {
-      ...stored,
-      markets: [...stored.markets, ...inputs.map((row) => row.marketId)],
-      updatedAt: at,
-      lastSyncAt: at,
-      lastSyncCode: null,
-    });
-    return alerts;
-  }
-
-  async recordSync(id: string, at: Date, code: WatchRuleSyncCode | null) {
-    const stored = this.byId.get(id);
-    if (stored) this.byId.set(id, { ...stored, lastSyncAt: at, lastSyncCode: code });
-  }
-
-  async list(userId: string) {
-    return [...this.byId.values()].filter((row) => row.userId === userId).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  }
-
-  async active() {
-    return [...this.byId.values()].filter((row) => row.status === 'active').sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-  }
-
-  async stop(userId: string, id: string, at: Date) {
-    const stored = this.byId.get(id);
-    if (!stored || stored.userId !== userId) return null;
-    if (stored.status === 'stopped') return stored;
-    const next: WatchRule = { ...stored, status: 'stopped', updatedAt: at };
-    this.byId.set(id, next);
-    return next;
-  }
 }
 
 type RuleRow = {

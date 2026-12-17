@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { displayAmount } from '../../shared/money';
+import { num } from '../../data/figures';
 import { formatDateTime } from './portal/ui/format';
 import { StepUpConfirm } from '../money';
 import { payCopy } from './copy';
@@ -38,7 +38,7 @@ export function ReleaseAction({
 }) {
   const { t, requestedLocale } = releaseCopy.useCopy();
   const [checks, setChecks] = useState<Record<Check, boolean>>(unticked);
-  const [approval, setApproval] = useState<string | null | undefined>(undefined);
+  const [approval, setApproval] = useState<string | undefined>(undefined);
   const [order, setOrder] = useState(trade.id);
   if (order !== trade.id) {
     setOrder(trade.id);
@@ -101,14 +101,13 @@ export function ReleaseAction({
                 codeHint: t('stepUpCodeHint'),
                 codeShort: t('stepUpCodeShort'),
                 noFactor: t('stepUpNoFactor'),
-                sendWithout: t('stepUpSendWithout'),
               }}
               disabled={disabled}
               onApproved={(id) => setApproval(id)}
             />
           ) : (
             <p className="lt-muted" role="status" data-testid="order-release-confirmed">
-              {approval ? t('stepUpDone') : t('stepUpNone')}
+              {t('stepUpDone')}
             </p>
           )}
         </div>
@@ -116,7 +115,7 @@ export function ReleaseAction({
       ready={ticked && confirmed}
       notReadyReason={t(ticked ? 'notConfirmed' : 'notTicked')}
       perform={async (current) => {
-        const result = await release(current, approval ?? undefined);
+        const result = await release(current, approval);
         if (!result.ok) {
           setApproval(undefined);
           covered.reload();
@@ -146,7 +145,7 @@ function ReleaseChecklist({
       <legend>{t('checklist')}</legend>
       {CHECKS.map((key) => (
         <Checkbox key={key} checked={checks[key]} onCheckedChange={(checked) => onChange((current) => ({ ...current, [key]: checked }))}>
-          {key === 'amountMatches' ? t('amountMatches', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency }) : t(key)}
+          {key === 'amountMatches' ? t('amountMatches', { amount: num.asSent(trade.fiatAmount), currency: trade.fiatCurrency }) : t(key)}
         </Checkbox>
       ))}
     </fieldset>

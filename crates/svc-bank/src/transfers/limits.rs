@@ -362,8 +362,7 @@ fn text<'v>(v: &'v service_kit::schema::Value, key: &str) -> &'v str {
 }
 
 fn limit_of(v: &service_kit::schema::Value) -> Option<i64> {
-    #[allow(clippy::cast_possible_truncation, reason = "an integer from 1 to 200")]
-    v.get("limit").as_number().map(|n| n as i64)
+    v.get("limit").as_whole()
 }
 
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {

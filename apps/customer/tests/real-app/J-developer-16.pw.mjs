@@ -56,12 +56,18 @@ test(`${J} #1 /status shows each component's state with an as-of time and an emp
   const page = await signedOutVisitor(browser);
   await page.goto('/status');
   const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Platform status', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1, name: 'Status', exact: true })).toBeVisible();
   // The page's own as-of time, and the time of the reading the state rests on.
   await expect(main.getByTestId('status-asof')).toContainText(/As of \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
   await expect(component(main, 'rest-api')).toHaveAttribute('data-state', 'operational');
-  await expect(component(main, 'rest-api')).toContainText('Operational');
-  await expect(component(main, 'rest-api')).toContainText(`Reading from TEST probe at ${whenUtc(observedAt)}`);
+  await expect(component(main, 'rest-api')).toContainText('Working');
+  // The reading's source and time are in the row's details, one tap away.
+  await component(main, 'rest-api')
+    .getByRole('button', { name: /^Details of / })
+    .click();
+  const sheet = component(main, 'rest-api').getByRole('dialog');
+  await expect(sheet).toContainText(`Reading from TEST probe at ${whenUtc(observedAt)}`);
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(component(main, 'webhooks')).toHaveAttribute('data-state', 'no_data');
   await expect(component(main, 'webhooks')).toContainText('No data');
   const incidents = main.getByTestId('status-incidents');
@@ -182,7 +188,7 @@ test(`${J} #3 the developer changelog shows dated entries by area with a breakin
 
   const page = await signedOutVisitor(browser);
   await page.goto('/developers/changelog');
-  await expect(page.getByRole('heading', { name: 'Changelog', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Changelog', level: 2, exact: true })).toBeVisible();
   const datedEntry = page.locator('article').filter({ has: page.getByRole('heading', { name: dated.title, exact: true }) });
   await expect(datedEntry).toHaveAttribute('data-breaking', 'true');
   await expect(datedEntry).toContainText('Trading · Breaking');
@@ -201,7 +207,7 @@ test(`${J} #3 the developer changelog shows dated entries by area with a breakin
   await expect(page.getByRole('heading', { name: undated.title, exact: true })).toHaveCount(0);
 
   await page.goto('/developers/changelog/upcoming');
-  await expect(page.getByRole('heading', { name: 'Upcoming breaking changes', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Upcoming breaking changes', level: 2, exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: dated.title, exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: undated.title, exact: true })).toHaveCount(0);
   await page.context().close();
@@ -214,9 +220,9 @@ test(`${J} #4 /notice gives advance notice of breaking changes, with cutover dat
   const page = await signedOutVisitor(browser);
   await page.goto('/notice');
   const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Notices', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2, name: 'Notices', exact: true })).toBeVisible();
   const notice = main.getByTestId('breaking-changes');
-  await expect(notice.getByRole('heading', { level: 2, name: 'Upcoming breaking changes', exact: true })).toBeVisible();
+  await expect(notice.getByRole('heading', { level: 3, name: 'Upcoming breaking changes', exact: true })).toBeVisible();
   const entry = notice.locator('article').filter({ has: page.getByRole('heading', { name: dated.title, exact: true }) });
   await expect(entry).toHaveAttribute('data-breaking', 'true');
   await expect(entry).toContainText(`In effect ${releaseOn}`);
@@ -224,8 +230,8 @@ test(`${J} #4 /notice gives advance notice of breaking changes, with cutover dat
   // An entry with no cutover date is no advance notice: it is not here.
   await expect(notice.getByRole('heading', { name: undated.title, exact: true })).toHaveCount(0);
   // The retired list: the endpoint, the entry that retires it and its date.
-  await expect(notice.getByRole('heading', { level: 2, name: 'Retired endpoints', exact: true })).toBeVisible();
-  const row = notice.locator('tr').filter({ has: page.getByRole('rowheader', { name: retiredEndpoint }) });
+  await expect(notice.getByRole('heading', { level: 3, name: 'Retired endpoints', exact: true })).toBeVisible();
+  const row = notice.getByRole('listitem').filter({ has: page.getByText(retiredEndpoint, { exact: true }) });
   await expect(row).toContainText(`Retired by ${dated.title}`);
   await expect(row).toContainText(releaseOn);
   await stepPicture(page);
@@ -266,6 +272,11 @@ test(`${J} #5 the version header applies and is echoed; without one the account 
   await expect(panel.getByRole('heading', { level: 2, name: 'API version', exact: true })).toBeVisible();
   await expect(panel.getByTestId('api-version__default')).toHaveText('Account default: not set');
   for (const version of API_VERSIONS) await expect(panel.getByTestId('api-version__versions')).toContainText(version);
+  const choice = panel.locator('summary');
+  await expect(choice, 'the choice sits behind the drawn version row, project-state decision PR #4818').toContainText(
+    'Version to use by default',
+  );
+  await choice.click();
   await panel.getByRole('combobox', { name: 'Version to use by default', exact: true }).selectOption(LATEST_API_VERSION);
   await panel.getByRole('button', { name: 'Set as default', exact: true }).click();
   await expect(panel.getByTestId('api-version__outcome')).toHaveText(`The account default is now ${LATEST_API_VERSION}.`);

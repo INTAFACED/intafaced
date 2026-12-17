@@ -491,11 +491,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         }
         "ownMoves.get" => get(d, user, text(input, "moveId")),
         "ownMoves.list" => {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "the door's schema holds it to a whole number from 1 to 100"
-            )]
-            let limit = input.get("limit").as_number().unwrap_or(1.0) as i64;
+            let limit = input.get("limit").as_whole().unwrap_or(1);
             list(d, user, limit)
         }
         _ => return None,

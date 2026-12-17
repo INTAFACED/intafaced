@@ -1,16 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BANK_TRANSFERS_CREATE } from '@intafaced/contracts/bank-transfers-2-procedures';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { ActionSpec } from '../components';
 import type { Space } from '../client';
-
-/**
- * A new space is funded from the Spaces page: a named space has its own Add money from Main and Move to Main, each the
- * one transfer between the two in the same asset.
- */
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
+import { SpacesRoom } from './SpacesRoom';
 
 const USDC = asAssetId('USDC');
 const OWNER = '99999999-9999-4999-8999-999999999999';
@@ -37,30 +35,6 @@ const space = (id: string, kind: 'primary' | 'named', name: string, balance: str
 });
 let spaces: Space[];
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../components', async (original) => ({
-  ...(await original<typeof import('../components')>()),
-  useSpaces: () => ({ resource: { status: 'ready', data: spaces }, reload: () => undefined }),
-  useBankRecord: () => ({ resource: { status: 'ready', data: [] }, reload: () => undefined }),
-}));
-vi.mock('../holdings', async (original) => ({
-  ...(await original<typeof import('../holdings')>()),
-  useHoldings: () => ({ resource: { status: 'ready', data: { assets: ['USDC'] } }, reload: () => undefined }),
-}));
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ userId: OWNER, api: {} }),
-}));
-// The sections under the spaces read their own records; they are not what this test is about.
-vi.mock('./IncomeSorter', () => ({ IncomeSorter: () => null }));
-vi.mock('./InstantSavings', () => ({ InstantSavings: () => null }));
-vi.mock('./SharedPots', () => ({ SharedPots: () => null }));
-vi.mock('./SpaceInflows', () => ({ SpaceInflows: () => null }));
-import { SpacesRoom } from './SpacesRoom';
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -79,7 +53,24 @@ afterEach(() => {
 function render(search: string) {
   const opened: ActionSpec[] = [];
   root = createRoot(host);
-  act(() => root!.render(<SpacesRoom open={(spec) => opened.push(spec)} search={search} />));
+  act(() =>
+    root!.render(
+      <TestResourceProvider
+        value={(_load, key) => {
+          if (key.includes(':spaces.list:')) return { resource: { status: 'ready', data: spaces as never }, reload: () => undefined };
+          if (key.endsWith(':holdings'))
+            return { resource: { status: 'ready', data: { assets: ['USDC'] } as never }, reload: () => undefined };
+          if (key.includes(':transfers.') || key.includes(':bank'))
+            return { resource: { status: 'ready', data: [] as never }, reload: () => undefined };
+          return { resource: { status: 'loading' }, reload: () => undefined };
+        }}
+      >
+        <TestSessionProvider value={{ userId: OWNER, api: {} }}>
+          <SpacesRoom open={(spec) => opened.push(spec)} search={search} />
+        </TestSessionProvider>
+      </TestResourceProvider>,
+    ),
+  );
   return opened;
 }
 const buttons = (scope: ParentNode, name: string) =>
@@ -101,7 +92,6 @@ describe('Spaces: moving money into and out of a named space', () => {
     const [into, out] = opened.map((spec) => spec.input({ amount: '200' }, 'request-1'));
     expect(into).toEqual({ fromSpaceId: MAIN, toSpaceId: RESERVE, amount: '200', transferId: 'request-1' });
     expect(out).toEqual({ fromSpaceId: RESERVE, toSpaceId: MAIN, amount: '200', transferId: 'request-1' });
-    // Checked against the balances last read: Main holds 1,000, the new space holds nothing yet.
     expect(opened[0]!.validate!(into!)).toBeNull();
     expect(opened[1]!.validate!(out!)).not.toBeNull();
   });

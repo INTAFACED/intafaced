@@ -1,28 +1,14 @@
-import { useMemo } from 'react';
-import { useDataEnv, useSource } from '../../data/hooks';
-import type { Loadable } from '../../data/types';
-import { useResource } from '../../shared/resource';
-import {
-  WalletBar,
-  bpsToPercent,
-  rateShown,
-  useTradingWallet,
-  useVenueApi,
-  useVenueMode,
-  venueApi,
-  type VenueFeeRates,
-  type VenueFeeTier,
-  type VenueFeeTiers,
-  type VenuePublicFees,
-} from '../trade';
+import { PanelLink, Sheet } from '@intafaced/ui/app';
+import { bpsToPercent, rateShown, type VenueFeeRates, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
 import { venueFeesCopy } from './venue-fees-copy';
-import { FeesTestMark as TestMark, FeesVenueFrame as VenueFrame } from './venue-fees-kit';
+import { FeesTestMark as TestMark } from './venue-fees-kit';
+import { marketName, sharedNames, venueNote } from '../../data';
 import { Stamp } from '../../shared/Stamp';
 
 type T = ReturnType<typeof venueFeesCopy.useCopy>['t'];
 type Rate = VenueFeeRates['makerFeeBps'];
 
-function RateCell({ rate, t }: { rate: Rate; t: T }) {
+export function RateCell({ rate, t }: { rate: Rate; t: T }) {
   if (!rate.known) return <>{t('notSet')}</>;
   const shown = rateShown(rate.value);
   if (shown.kind === 'zero') return <span data-rate="zero">{t('zeroFee')}</span>;
@@ -74,251 +60,152 @@ function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current
   );
 }
 
-export function VenueFeesView({ load }: { load: Loadable<VenuePublicFees> }) {
-  const { t } = venueFeesCopy.useCopy();
-  return (
-    <section aria-labelledby="fees-venue" data-fees="venue">
-      <h2 id="fees-venue">
-        {t('venueTitle')} {load.status === 'ready' ? <TestMark test={load.data.value.test} /> : null}
-      </h2>
-      <p>{t('venueLead')}</p>
-      {load.status === 'loading' ? <p role="status">{t('loading')}</p> : null}
-      {load.status === 'error' || load.status === 'refused' || load.status === 'empty' ? (
-        <p role="alert" data-fees="venue-unread">
-          {t('unread')}
-        </p>
-      ) : null}
-      {load.status === 'ready' ? <VenueFeesBody fees={load.data.value} t={t} /> : null}
-    </section>
-  );
-}
-
-function VenueFeesBody({ fees, t }: { fees: VenuePublicFees['value']; t: T }) {
-  const caps = (kind: 'spot' | 'perpetual') => [
-    ...new Set(
-      fees.markets
-        .filter((m) => m.kind === kind && m.builderFeeCapBps.known)
-        .map((m) => bpsToPercent((m.builderFeeCapBps as { value: string }).value)),
-    ),
-  ];
-  const spotCaps = caps('spot');
-  const perpCaps = caps('perpetual');
+export function MarketLabel({ symbol, all, venue }: { symbol: string; all: readonly { symbol: string }[]; venue?: string }) {
+  const note = venueNote(symbol, sharedNames(all.map((market) => market.symbol)), venue);
   return (
     <>
-      <p data-testid="fees-venue-name">{t('venueName', { name: fees.venue.displayName })}</p>
-      <h3>{t('tiersTitle')}</h3>
-      <TiersTable schedule={fees.schedule} t={t} />
-      <h3>{t('marketsTitle')}</h3>
-      <p>{t('marketsRateNote')}</p>
-      <p data-fees="builder-cap">
-        {t('capLine', {
-          spot: spotCaps.length ? spotCaps.map((c) => `${c}%`).join(', ') : t('notSet'),
-          perp: perpCaps.length ? perpCaps.map((c) => `${c}%`).join(', ') : t('notSet'),
-        })}
-      </p>
-      <table className="lt-table" data-fees="venue-markets">
-        <thead>
-          <tr>
-            <th scope="col">{t('colMarket')}</th>
-            <th scope="col">{t('colVenueMaker')}</th>
-            <th scope="col">{t('colVenueTaker')}</th>
-            <th scope="col">{t('colBuilder')}</th>
-            <th scope="col">{t('colCap')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {fees.markets.map((m) => (
-            <tr key={m.symbol} data-market={m.symbol}>
-              <th scope="row">{m.symbol}</th>
-              <td data-cell="venue-maker" data-label={t('colVenueMaker')}>
-                <RateCell rate={m.makerFeeBps} t={t} />
-              </td>
-              <td data-cell="venue-taker" data-label={t('colVenueTaker')}>
-                <RateCell rate={m.takerFeeBps} t={t} />
-              </td>
-              <td data-cell="builder-fee" data-label={t('colBuilder')}>
-                {m.builderFeeBps.known ? (
-                  <>
-                    {t('pct', { pct: bpsToPercent(m.builderFeeBps.value) })}
-                    {m.kind === 'spot' ? ` ${t('onSell')}` : ''}
-                  </>
-                ) : (
-                  t('notSet')
-                )}
-              </td>
-              <td data-cell="builder-cap" data-label={t('colCap')}>
-                {m.builderFeeCapBps.known ? t('pct', { pct: bpsToPercent(m.builderFeeCapBps.value) }) : t('notSet')}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {fees.withdrawal !== undefined ? <WithdrawalTerms terms={fees.withdrawal} t={t} /> : null}
+      {marketName(symbol)}
+      {note ? <span className="app-t2"> {note.replace(' · ', '')}</span> : null}
     </>
   );
 }
 
-function WithdrawalTerms({ terms, t }: { terms: VenuePublicFees['value']['withdrawal']; t: T }) {
-  if (!terms) {
-    return (
-      <section aria-labelledby="fees-withdrawal" data-fees="withdrawal">
-        <h3 id="fees-withdrawal">{t('withdrawalTitle', { asset: 'USDC' })}</h3>
-        <p data-cell="withdrawal-none">{t('withdrawalNone')}</p>
-        <p>{t('withdrawalNoTradingFee')}</p>
-      </section>
-    );
-  }
-  const { asset } = terms;
+export function BuilderFeeCell({ market, t }: { market: VenuePublicFees['value']['markets'][number]; t: T }) {
+  if (!market.builderFeeBps.known) return <>{t('notSet')}</>;
+  const onSell = market.kind === 'spot' ? ` ${t('onSell')}` : '';
   return (
-    <section aria-labelledby="fees-withdrawal" data-fees="withdrawal">
-      <h3 id="fees-withdrawal">{t('withdrawalTitle', { asset })}</h3>
-      <ul>
-        <li data-cell="withdrawal-fee" data-value={terms.fee.known ? terms.fee.value : ''}>
-          {terms.fee.known ? t('withdrawalFee', { amount: terms.fee.value, asset }) : t('withdrawalFeeUnpublished')}
-        </li>
-        <li data-cell="withdrawal-network-fee" data-value={terms.networkFee.known ? terms.networkFee.value : ''}>
-          {terms.networkFee.known
-            ? t('withdrawalNetworkFee', { amount: terms.networkFee.value, asset })
-            : t('withdrawalNetworkFeeUnpublished')}
-        </li>
-        <li data-cell="withdrawal-arrival">
-          {terms.arrivalSeconds === null
-            ? t('withdrawalArrivalUnpublished')
-            : t('withdrawalArrival', { minutes: String(Math.max(1, Math.ceil(terms.arrivalSeconds / 60))) })}
-        </li>
-      </ul>
-      <p>{t('withdrawalNoTradingFee')}</p>
-    </section>
+    <>
+      {t('pct', { pct: bpsToPercent(market.builderFeeBps.value) })}
+      {onSell}
+    </>
   );
-}
-
-export function VenueFees() {
-  const env = useDataEnv();
-  const source = useMemo(
-    () => env.poller.source<VenuePublicFees>('venue-public-fees', (signal) => venueApi(env.api).publicFees(signal), { intervalMs: 60_000 }),
-    [env],
-  );
-  return <VenueFeesView load={useSource(source)} />;
-}
-
-export function VenueTier() {
-  const mode = useVenueMode();
-  if (mode.mode !== 'on') return null;
-  return (
-    <VenueFrame mode={mode}>
-      <VenueTierBody />
-    </VenueFrame>
-  );
-}
-
-function VenueTierBody() {
-  const { t } = venueFeesCopy.useCopy();
-  const trading = useTradingWallet();
-  const owner = trading.address;
-  return (
-    <section aria-labelledby="tier-venue" data-tier-page="venue">
-      <h2 id="tier-venue">{t('tierTitle')}</h2>
-      <p>{t('tierLead')}</p>
-      {trading.source === 'made' ? (
-        <p data-tier-owner="made">
-          {t('tierMadeWallet')}{' '}
-          <span className="lt-mono lt-wrap" data-testid="tier-made-address">
-            {trading.address}
-          </span>
-        </p>
-      ) : (
-        <WalletBar />
-      )}
-      {owner ? <OwnerTier owner={owner} /> : null}
-    </section>
-  );
-}
-
-function OwnerTier({ owner }: { owner: string }) {
-  const api = useVenueApi();
-  const { resource } = useResource((signal) => api.feeTier(owner, signal), `venue-fee-tier:${owner}`);
-  const { resource: fees } = useResource((signal) => api.publicFees(signal), 'venue-public-fees:tier');
-  const { t } = venueFeesCopy.useCopy();
-  if (resource.status === 'loading') return <p role="status">{t('loading')}</p>;
-  if (resource.status !== 'ready') return <p role="alert">{t('unread')}</p>;
-  return <VenueTierView tier={resource.data} builder={fees.status === 'ready' ? fees.data.value.markets : null} />;
 }
 
 type Discount = NonNullable<NonNullable<VenueFeeTier['value']['account']>['stakingDiscount']>;
 type BuilderRows = VenuePublicFees['value']['markets'] | null;
 
-function StakingDiscountView({ discount, builder, t }: { discount: Discount; builder: BuilderRows; t: T }) {
+function StakingLine({ discount, className, t }: { discount: Discount; className?: string; t: T }) {
   const pct = bpsToPercent(String(discount.discountBps));
+  return (
+    <p
+      className={className}
+      data-testid="tier-staking-line"
+      data-tier={discount.tierName ?? ''}
+      data-discount={discount.discountBps}
+      data-counted={discount.countedStake}
+    >
+      {discount.tierName
+        ? t('stakingLine', {
+            amount: discount.countedStake,
+            asset: discount.asset,
+            tier: discount.tierName,
+            pct,
+          })
+        : t('stakingNone', { amount: discount.countedStake, asset: discount.asset })}
+    </p>
+  );
+}
+
+function StakingTable({ discount, builder, className, t }: { discount: Discount; builder: BuilderRows; className: string; t: T }) {
+  return (
+    <table className={className} data-fees="staking-markets">
+      <thead>
+        <tr>
+          <th scope="col">{t('colMarket')}</th>
+          <th scope="col">{t('colVenueMakerBefore')}</th>
+          <th scope="col">{t('colVenueMakerAfter')}</th>
+          <th scope="col">{t('colVenueTakerBefore')}</th>
+          <th scope="col">{t('colVenueTakerAfter')}</th>
+          <th scope="col">{t('colBuilder')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {discount.markets.map((m) => {
+          const ours = builder?.find((b) => b.symbol === m.symbol)?.builderFeeBps ?? null;
+          const bps = (r: Rate) => (r.known ? r.value : '');
+          return (
+            <tr key={m.symbol} data-market={m.symbol}>
+              <th scope="row">
+                <MarketLabel symbol={m.symbol} all={discount.markets} />
+              </th>
+              <td data-cell="maker-before" data-label={t('colVenueMakerBefore')} data-value={bps(m.before.makerFeeBps)}>
+                <RateCell rate={m.before.makerFeeBps} t={t} />
+              </td>
+              <td data-cell="maker-after" data-label={t('colVenueMakerAfter')} data-value={bps(m.after.makerFeeBps)}>
+                <RateCell rate={m.after.makerFeeBps} t={t} />
+              </td>
+              <td data-cell="taker-before" data-label={t('colVenueTakerBefore')} data-value={bps(m.before.takerFeeBps)}>
+                <RateCell rate={m.before.takerFeeBps} t={t} />
+              </td>
+              <td data-cell="taker-after" data-label={t('colVenueTakerAfter')} data-value={bps(m.after.takerFeeBps)}>
+                <RateCell rate={m.after.takerFeeBps} t={t} />
+              </td>
+              <td
+                data-cell="builder-fee"
+                data-label={t('colBuilder')}
+                data-value={builder === null ? undefined : ours?.known ? ours.value : ''}
+              >
+                {builder === null
+                  ? t('loading')
+                  : ours === null
+                    ? t('notOffered')
+                    : ours.known
+                      ? t('pct', { pct: bpsToPercent(ours.value) })
+                      : t('notSet')}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function StakingDiscountView({ discount, builder, t }: { discount: Discount; builder: BuilderRows; t: T }) {
   return (
     <section data-testid="tier-staking" aria-labelledby="tier-staking-title">
       <h3 id="tier-staking-title">{t('stakingTitle')}</h3>
-      <p
-        data-testid="tier-staking-line"
-        data-tier={discount.tierName ?? ''}
-        data-discount={discount.discountBps}
-        data-counted={discount.countedStake}
-      >
-        {discount.tierName
-          ? t('stakingLine', { amount: discount.countedStake, asset: discount.asset, tier: discount.tierName, pct })
-          : t('stakingNone', { amount: discount.countedStake, asset: discount.asset })}
-      </p>
+      <StakingLine discount={discount} t={t} />
       <p className="lt-hint" data-testid="tier-staking-builder">
         {t('stakingBuilderNote')}
       </p>
-      <table className="lt-table" data-fees="staking-markets">
-        <thead>
-          <tr>
-            <th scope="col">{t('colMarket')}</th>
-            <th scope="col">{t('colVenueMakerBefore')}</th>
-            <th scope="col">{t('colVenueMakerAfter')}</th>
-            <th scope="col">{t('colVenueTakerBefore')}</th>
-            <th scope="col">{t('colVenueTakerAfter')}</th>
-            <th scope="col">{t('colBuilder')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {discount.markets.map((m) => {
-            const ours = builder?.find((b) => b.symbol === m.symbol)?.builderFeeBps ?? null;
-            const bps = (r: Rate) => (r.known ? r.value : '');
-            return (
-              <tr key={m.symbol} data-market={m.symbol}>
-                <th scope="row">{m.symbol}</th>
-                <td data-cell="maker-before" data-label={t('colVenueMakerBefore')} data-value={bps(m.before.makerFeeBps)}>
-                  <RateCell rate={m.before.makerFeeBps} t={t} />
-                </td>
-                <td data-cell="maker-after" data-label={t('colVenueMakerAfter')} data-value={bps(m.after.makerFeeBps)}>
-                  <RateCell rate={m.after.makerFeeBps} t={t} />
-                </td>
-                <td data-cell="taker-before" data-label={t('colVenueTakerBefore')} data-value={bps(m.before.takerFeeBps)}>
-                  <RateCell rate={m.before.takerFeeBps} t={t} />
-                </td>
-                <td data-cell="taker-after" data-label={t('colVenueTakerAfter')} data-value={bps(m.after.takerFeeBps)}>
-                  <RateCell rate={m.after.takerFeeBps} t={t} />
-                </td>
-                <td
-                  data-cell="builder-fee"
-                  data-label={t('colBuilder')}
-                  data-value={builder === null ? undefined : ours?.known ? ours.value : ''}
-                >
-                  {builder === null
-                    ? t('loading')
-                    : ours === null
-                      ? t('notOffered')
-                      : ours.known
-                        ? t('pct', { pct: bpsToPercent(ours.value) })
-                        : t('notSet')}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <StakingTable discount={discount} builder={builder} className="lt-table" t={t} />
       <p>
         <a className="lt-link lt-link-alone" href="/trade/staking">
           {t('stakingMore')}
         </a>
       </p>
     </section>
+  );
+}
+
+export function StakingSheet({
+  discount,
+  builder,
+  test,
+  onClose,
+}: {
+  discount: Discount;
+  builder: BuilderRows;
+  test: boolean;
+  onClose: () => void;
+}) {
+  const { t } = venueFeesCopy.useCopy();
+  return (
+    <div data-testid="tier-staking">
+      <Sheet title={t('stakingTitle')} onClose={onClose} test={test}>
+        <StakingLine discount={discount} className="app-pline" t={t} />
+        <p className="app-pline" data-testid="tier-staking-builder">
+          {t('stakingBuilderNote')}
+        </p>
+        <div className="app-feetable" role="region" aria-label={t('stakingTitle')} tabIndex={0}>
+          <StakingTable discount={discount} builder={builder} className="app-table" t={t} />
+        </div>
+        <div className="app-pline">
+          <PanelLink href="/trade/staking">{t('stakingMore')}</PanelLink>
+        </div>
+      </Sheet>
+    </div>
   );
 }
 
@@ -364,7 +251,11 @@ export function VenueTierView({ tier, builder = null }: { tier: VenueFeeTier; bu
           <dt>{t('nextThreshold')}</dt>
           <dd data-cell="next">
             {next
-              ? t('nextLine', { name: next.name, from: next.fromVolume, asset: tier.value.schedule.volumeAsset })
+              ? t('nextLine', {
+                  name: next.name,
+                  from: next.fromVolume,
+                  asset: tier.value.schedule.volumeAsset,
+                })
               : at >= 0
                 ? t('topTier')
                 : t('notReported')}

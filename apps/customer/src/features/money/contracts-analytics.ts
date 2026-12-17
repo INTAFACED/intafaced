@@ -8,7 +8,7 @@ const partnerHoldSchema = z.object({
   paidBy: z.enum(['card', 'bank_pull']),
   releaseAt: z.string(),
 });
-export const partnerHoldsSchema = z.discriminatedUnion('held', [
+const partnerHoldsSchema = z.discriminatedUnion('held', [
   z.object({ held: z.literal(false) }),
   z.object({
     held: z.literal(true),

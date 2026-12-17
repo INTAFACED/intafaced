@@ -6,7 +6,7 @@ import { isPublishedConnectionCeiling } from '../max-connections.js';
 import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
 import { DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP, DROP_COPY_RECOVERY_REQUIRED } from '../gateway-policy.js';
 
-export { DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP, DROP_COPY_RECOVERY_REQUIRED };
+export { DROP_COPY_GAP };
 
 export type DropCopySink = DepthSink;
 
@@ -61,13 +61,13 @@ interface Subscription {
   gapped: boolean;
 }
 
-export function dropCopyCompleteness(input: { readonly bus: boolean; readonly sessionExecutions: number }): DropCopyCompleteness {
+function dropCopyCompleteness(input: { readonly bus: boolean; readonly sessionExecutions: number }): DropCopyCompleteness {
   if (!input.bus) return 'COMMON_UPSTREAM_FAILURE';
   if (input.sessionExecutions > 0) return 'SESSION';
   return 'RECOVERY_REQUIRED';
 }
 
-export function isInventedCompleteEmptyDropCopy(frame: string): boolean {
+function isInventedCompleteEmptyDropCopy(frame: string): boolean {
   try {
     const rec = JSON.parse(frame) as Record<string, unknown>;
     if (rec.channel !== DROP_COPY_CHANNEL) return false;

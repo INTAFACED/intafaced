@@ -107,17 +107,12 @@ pub fn project_days(
     extra: Option<Amount>,
 ) -> Result<Json, Refusal> {
     assert_apr(apr_bps)?;
-    if days.fract() != 0.0 || !(1.0..=366.0).contains(&days) {
+    let Some(days) = service_kit::json::whole(days).filter(|d| (1..=366).contains(d)) else {
         return Err(refuse(
             "bank.statement_range",
             "A loan projection covers 1 to 366 days",
         ));
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number from 1 to 366"
-    )]
-    let days = days as i64;
+    };
     let applied = extra
         .filter(|e| *e > Amount::ZERO)
         .map(|e| apply_interest_first(principal, interest, e));

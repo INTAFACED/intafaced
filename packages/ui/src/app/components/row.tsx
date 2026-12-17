@@ -1,13 +1,10 @@
-import type { ReactNode } from 'react';
+import { scaleModel } from './scale-model.js';
+import { useId, type ReactNode } from 'react';
 import { Icon } from './icon.js';
 
 export type Trend = 'gain' | 'loss' | 'flat';
 const trendClass = (t: Trend | undefined) => (t === 'gain' ? ' app-gain' : t === 'loss' ? ' app-down' : '');
 
-/**
- * A row: 52 for one line, 60 for two, 64 for a card. A gain is lime and a loss the down colour; nothing else in a
- * row is coloured. With neither an address nor a press it is a plain line, not greyed.
- */
 export function Row({
   lead,
   name,
@@ -22,6 +19,10 @@ export function Row({
   onPress,
   chevron = false,
   masked = false,
+  testId,
+  unread = false,
+  label,
+  subApart = false,
 }: {
   lead?: ReactNode;
   name: ReactNode;
@@ -36,15 +37,41 @@ export function Row({
   onPress?: () => void;
   chevron?: boolean;
   masked?: boolean;
+  testId?: string;
+  unread?: boolean;
+  label?: string;
+  subApart?: boolean;
 }) {
+  const subId = useId();
+  const apart = subApart && onPress !== undefined && !href;
+  const marks = {
+    'data-testid': testId,
+    'data-unread': unread || undefined,
+    'aria-label': href || (onPress && !apart) ? label : undefined,
+  };
   const plain = !href && !onPress;
   const cls = `app-row${size === 'one' ? ' app-row--one' : size === 'card' ? ' app-row--card' : ''}${plain ? ' app-row--plain' : ''}`;
   const inside = (
     <>
       {lead !== undefined && <span className="app-row__lead">{lead}</span>}
       <span className="app-row__main">
-        <span className="app-row__name">{name}</span>
-        {sub !== undefined && <span className="app-row__sub">{sub}</span>}
+        {apart ? (
+          <button
+            type="button"
+            className="app-row__name app-row__press"
+            aria-describedby={sub === undefined ? undefined : subId}
+            onClick={onPress}
+          >
+            {name}
+          </button>
+        ) : (
+          <span className="app-row__name">{name}</span>
+        )}
+        {sub !== undefined && (
+          <span className="app-row__sub" id={apart ? subId : undefined}>
+            {sub}
+          </span>
+        )}
       </span>
       {trailing}
       {(value !== undefined || note !== undefined) && (
@@ -62,20 +89,23 @@ export function Row({
   );
   if (href)
     return (
-      <a className={cls} href={href}>
+      <a {...marks} className={cls} href={href} onClick={onPress}>
         {inside}
       </a>
     );
-  if (onPress)
+  if (onPress && !apart)
     return (
-      <button type="button" className={cls} onClick={onPress}>
+      <button {...marks} type="button" className={cls} onClick={onPress}>
         {inside}
       </button>
     );
-  return <div className={cls}>{inside}</div>;
+  return (
+    <div {...marks} className={cls}>
+      {inside}
+    </div>
+  );
 }
 
-/** Rows divided by hairlines. */
 export function Rows({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <ul className="app-rows" aria-label={label}>
@@ -84,22 +114,35 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
   );
 }
 
-/** A small line chart in a row, in the gain or down colour by its trend. */
-export function Sparkline({ points, trend }: { points: readonly number[]; trend: Trend }) {
-  const lo = Math.min(...points);
-  const hi = Math.max(...points);
-  const at = (n: number) => String(Math.round(n * 10) / 10);
-  const d = points
-    .map((v, i) => `${i ? 'L' : 'M'}${at((i * 64) / Math.max(1, points.length - 1))} ${at(22 - ((v - lo) / (hi - lo || 1)) * 20)}`)
-    .join(' ');
+const n1 = (n: number) => Math.round(n * 10) / 10;
+export function Sparkline({
+  points,
+  trend,
+  times,
+  interval,
+  chartValue,
+}: {
+  points: readonly (number | string | null)[];
+  trend: Trend;
+  times?: readonly number[];
+  interval?: number;
+  chartValue: (coordinate: string) => number;
+}) {
+  const model = scaleModel(
+    points.map((v, i) => ({ value: v === null ? null : String(v), time: times?.[i], at: '' })),
+    'market',
+    { width: 64, interval, chartValue },
+  );
+  if (!model) return null;
+  const tone = model.flat ? 'flat' : trend;
+  const d = model.paths
+    .map((r) =>
+      r.mark ? `M${n1(r.mark.x1)} ${r.mark.y}H${n1(r.mark.x2)}` : r.vertices.map((p, j) => `${j ? 'L' : 'M'}${n1(p.x)} ${p.y}`).join(''),
+    )
+    .join('');
   return (
-    <svg
-      className={`app-spark${trend === 'gain' ? ' app-spark--gain' : ''}`}
-      viewBox="0 0 64 24"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <path d={d} />
+    <svg className={`app-spark app-spark--${tone}`} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+      <path strokeLinecap="round" d={d} />
     </svg>
   );
 }

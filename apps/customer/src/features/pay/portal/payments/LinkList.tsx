@@ -1,7 +1,3 @@
-// volt-room: /pay/links
-// volt-room: /pay/links/:linkId
-// volt-room: portal:links
-// volt-room: portal:link
 import { useMemo, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { QrCode } from '@intafaced/ui/lit/templates';

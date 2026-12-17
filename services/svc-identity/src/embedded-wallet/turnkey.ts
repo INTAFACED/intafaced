@@ -3,7 +3,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 import type { EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { getAddress, isAddress, type Address } from 'viem';
 
-export const TURNKEY_API_BASE_URL = 'https://api.turnkey.com';
+const TURNKEY_API_BASE_URL = 'https://api.turnkey.com';
 const STAMP_SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
 const CREATE_SUB_ORG = 'ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8';
 const ETH_ACCOUNT = {
@@ -36,8 +36,11 @@ export class ProviderRefusedError extends Error {
 }
 
 export class ProviderUnavailableError extends Error {
-  constructor(readonly detail: string) {
-    super(`wallet provider: ${detail}`);
+  constructor(
+    readonly detail: string,
+    options?: ErrorOptions,
+  ) {
+    super(`wallet provider: ${detail}`, options);
     this.name = 'ProviderUnavailableError';
   }
 }
@@ -53,11 +56,11 @@ export interface TurnkeySettings {
   readonly baseUrl?: string;
 }
 
-export const turnkeySubOrgName = (ownerRef: string) => `intafaced:${ownerRef}`;
+const turnkeySubOrgName = (ownerRef: string) => `intafaced:${ownerRef}`;
 
 const b64url = (buf: Buffer) => buf.toString('base64url');
 
-export function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; publicKey: string; key: KeyObject } {
+function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; publicKey: string; key: KeyObject } {
   const organizationId = settings.organizationId?.trim() ?? '';
   const publicKey = settings.apiPublicKey?.trim().toLowerCase() ?? '';
   const privateKey = settings.apiPrivateKey?.trim().toLowerCase() ?? '';
@@ -78,8 +81,8 @@ export function turnkeyApiKey(settings: TurnkeySettings): { organizationId: stri
     ecdh.setPrivateKey(Buffer.from(privateKey, 'hex'));
     uncompressed = ecdh.getPublicKey();
     compressed = ecdh.getPublicKey('hex', 'compressed');
-  } catch {
-    throw new Error('TURNKEY_API_PRIVATE_KEY is not a usable P-256 private key. Refusing to boot.');
+  } catch (cause) {
+    throw new Error('TURNKEY_API_PRIVATE_KEY is not a usable P-256 private key. Refusing to boot.', { cause });
   }
   if (compressed !== publicKey)
     throw new Error('TURNKEY_API_PUBLIC_KEY is not the public half of TURNKEY_API_PRIVATE_KEY. Refusing to boot.');
@@ -96,7 +99,7 @@ export function turnkeyApiKey(settings: TurnkeySettings): { organizationId: stri
   return { organizationId, publicKey, key };
 }
 
-export function turnkeyStamp(body: string, publicKey: string, key: KeyObject): string {
+function turnkeyStamp(body: string, publicKey: string, key: KeyObject): string {
   const signer = createSign('SHA256');
   signer.update(body);
   signer.end();
@@ -125,15 +128,15 @@ export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch 
         body,
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });
-    } catch {
-      throw new ProviderUnavailableError('did not answer');
+    } catch (cause) {
+      throw new ProviderUnavailableError('did not answer', { cause });
     }
     if (res.status >= 500 || res.status === 401 || res.status === 403) throw new ProviderUnavailableError(`answered ${res.status}`);
     if (res.status >= 400) throw new ProviderRefusedError(res.status);
     try {
       return await res.json();
-    } catch {
-      throw new ProviderUnavailableError('answered with something that is not JSON');
+    } catch (cause) {
+      throw new ProviderUnavailableError('answered with something that is not JSON', { cause });
     }
   }
 

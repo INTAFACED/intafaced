@@ -21,6 +21,7 @@ const CAMPAIGNS: &str = include_str!("fixtures/post-recipe-campaigns.golden.json
 const P2P: &str = include_str!("fixtures/post-recipe-p2p.golden.jsonl");
 const MARKET: &str = include_str!("fixtures/post-recipe-market.golden.jsonl");
 const TRADE: &str = include_str!("fixtures/post-recipe-trade.golden.jsonl");
+const TRADE_6: &str = include_str!("fixtures/post-recipe-trade-6.golden.jsonl");
 const TRADE_2: &str = include_str!("fixtures/post-recipe-trade-2.golden.jsonl");
 const TRADE_3: &str = include_str!("fixtures/post-recipe-trade-3.golden.jsonl");
 const TRADE_4: &str = include_str!("fixtures/post-recipe-trade-4.golden.jsonl");
@@ -151,12 +152,12 @@ fn hold(golden: &str, superseded: &[String]) -> Held {
             let Json::Number(i) = index else {
                 panic!("an answer index")
             };
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "an index the recorder wrote"
-            )]
-            let want = &answers[*i as usize];
+            let Some(want) = service_kit::json::whole(*i)
+                .and_then(|i| usize::try_from(i).ok())
+                .and_then(|i| answers.get(i))
+            else {
+                panic!("an answer index")
+            };
             let got = rust_answer(caller.as_ref(), body.as_ref());
             cases += 1;
             if want.get("post").is_some() {
@@ -191,6 +192,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
     let p2p = hold(P2P, &[]);
     let market = hold(MARKET, &[]);
     let trade = hold(TRADE, &[]);
+    let trade_6 = hold(TRADE_6, &[]);
     let trade_2 = hold(TRADE_2, &[]);
     let trade_3 = hold(TRADE_3, &[]);
     let trade_4 = hold(TRADE_4, &[]);
@@ -210,6 +212,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         .chain(&p2p.recipes)
         .chain(&market.recipes)
         .chain(&trade.recipes)
+        .chain(&trade_6.recipes)
         .chain(&trade_2.recipes)
         .chain(&trade_3.recipes)
         .chain(&trade_4.recipes)
@@ -234,6 +237,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
             .chain(&p2p.recipes)
             .chain(&market.recipes)
             .chain(&trade.recipes)
+            .chain(&trade_6.recipes)
             .chain(&trade_2.recipes)
             .chain(&trade_3.recipes)
             .chain(&trade_4.recipes)
@@ -257,6 +261,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         ("post-recipe-p2p", &p2p),
         ("post-recipe-market", &market),
         ("post-recipe-trade", &trade),
+        ("post-recipe-trade-6", &trade_6),
         ("post-recipe-trade-2", &trade_2),
         ("post-recipe-trade-3", &trade_3),
         ("post-recipe-trade-4", &trade_4),

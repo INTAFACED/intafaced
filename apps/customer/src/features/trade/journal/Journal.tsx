@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { dates } from '../../../data';
 import { Button } from '@intafaced/ui/lit';
 import {
   TRADE_JOURNAL_CLOSED_TRADES,
@@ -39,6 +40,11 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
   const api = useApi();
   const asOfText = useAsOfText();
   const [view, setView] = useState<View>(first);
+  const [shown, setShown] = useState(picked);
+  if (picked !== shown) {
+    setShown(picked);
+    if (picked) setView('trades');
+  }
   const [since] = useState(() => new Date(Date.now() - READ_DAYS * DAY_MS).toISOString());
   const read = usePolled<TradeJournal>(
     (signal) => api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal }),
@@ -84,7 +90,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       ) : view === 'equity' ? (
         <Equity journal={journal} />
       ) : (
-        <JournalCoach owner={owner} />
+        <JournalCoach owner={owner} journal={journal} />
       )}
       {journal ? (
         <p className="lt-hint" data-testid="journal-as-of">
@@ -95,7 +101,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
   );
 }
 
-const when = (iso: string) => new Date(iso).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+const when = (iso: string) => dates.stamp(iso, undefined, Date.now(), true);
 
 function money(value: string, asset: string) {
   return `${displayAmount(value)} ${asset}`;

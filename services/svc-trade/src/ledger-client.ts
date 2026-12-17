@@ -14,7 +14,7 @@ export { tradeLedgerOver } from './trade-ledger.js';
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): TradeLedger {
   const options = {
     baseUrl,

@@ -13,6 +13,7 @@ export type RefusalKind =
   | 'protectionUnset'
   | 'priceBand'
   | 'openOrdersCap'
+  | 'spotOrdersCap'
   | 'priceBandUnset'
   | 'openOrdersCapUnset'
   | 'minNotionalUnset'
@@ -106,6 +107,9 @@ export type RefusalKind =
   | 'proofInvalid'
   | 'proofNotAsked'
   | 'proofDone'
+  | 'statusSubUnset'
+  | 'agentSpendCapUnset'
+  | 'agentNameUnset'
   | 'unknown';
 
 export const EXACT: Readonly<Record<string, RefusalKind>> = {
@@ -115,7 +119,7 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.protection_unset': 'protectionUnset',
   'trade.price_band': 'priceBand',
   'trade.operator_throttle': 'openOrdersCap',
-  'trade.limit_max_open_orders': 'openOrdersCap',
+  'trade.limit_max_open_orders': 'spotOrdersCap',
   'trade.price_band_unset': 'priceBandUnset',
   'trade.open_orders_cap_unset': 'openOrdersCapUnset',
   'trade.min_notional_unset': 'minNotionalUnset',
@@ -338,6 +342,9 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'pay.wallet_not_found': 'notFound',
   'pay.wallet_unconfigured': 'tryAgain',
   'trade.candles_range_point_cap': 'chartRange',
+  'status.challenge_unset': 'statusSubUnset',
+  'agents.spend.cap_unset': 'agentSpendCapUnset',
+  'agents.own.name_unset': 'agentNameUnset',
 };
 
 export const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind]> = [

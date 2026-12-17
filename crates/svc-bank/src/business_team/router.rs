@@ -1,41 +1,20 @@
-use service_kit::edge::Principal;
 use service_kit::json::Json;
-use service_kit::money::{Amount, parse_amount};
-use service_kit::schema::Value;
+use service_kit::money::parse_amount;
 use service_kit::trpc::TrpcError;
 
 use super::service::{self as svc, InviteAsk, ProposeAsk, RuleAsk};
+use crate::business::router::{amount_of, binding, stepped, wire};
 use crate::door::Ctx;
-use crate::errors::{Refusal, to_trpc};
+use crate::errors::Refusal;
 use crate::transfers::Deps;
 use crate::transfers::step_up::{self, Binding};
-
-fn binding(action_type: &'static str, operation_key: String, fields: &[(&str, &str)]) -> Binding {
-    Binding {
-        action_type,
-        operation_key,
-        fields: fields
-            .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-            .collect(),
-    }
-}
-
-fn amount_of(v: &Value) -> Result<Amount, Refusal> {
-    parse_amount(v.as_str().unwrap_or_default()).map_err(Refusal::Other)
-}
 
 pub fn answer(
     d: &Deps<'_>,
     ctx: &Ctx<'_>,
     invite_minutes: Option<&str>,
 ) -> Option<Result<Option<Json>, TrpcError>> {
-    let out = handle(d, ctx, invite_minutes)?;
-    Some(out.map(Some).map_err(|r| {
-        to_trpc(r, || {
-            service_kit::approvals::random_uuid().unwrap_or_default()
-        })
-    }))
+    wire(handle(d, ctx, invite_minutes))
 }
 
 #[allow(
@@ -44,21 +23,11 @@ pub fn answer(
 )]
 fn handle(d: &Deps<'_>, ctx: &Ctx<'_>, minutes: Option<&str>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
-    let principal: Option<&Principal> = ctx.principal;
+    let principal = ctx.principal;
     let user = principal.map(|p| p.user_id.as_str()).unwrap_or_default();
     let text = |k: &str| input.get(k).as_str().unwrap_or_default();
     let opt = |k: &str| input.get(k).as_str();
-    let step_up = |b: Binding| -> Result<(), Refusal> {
-        if !step_up::enforced(d) {
-            return Ok(());
-        }
-        let Some(p) = principal else {
-            return Err(Refusal::Other(
-                "a step-up call with no principal".to_owned(),
-            ));
-        };
-        step_up::require(d, p, &b, opt("stepUpApprovalId"))
-    };
+    let step_up = |b: Binding| stepped(d, ctx, &b);
     let account_id = || text("accountId");
     Some(match ctx.call.path {
         "businessTeam.overview" => svc::overview(d, account_id(), user, minutes),

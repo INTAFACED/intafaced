@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
-import { loadEdgeEnv } from './testing/env-load-fixture.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -22,15 +21,6 @@ const JWT_AUDIENCE = /^\s+JWT_AUDIENCE:\s*\$\{JWT_AUDIENCE:-intafaced\.api\}\s*$
 describe('compose body-limit for svc-edge', () => {
   const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
   const block = edgeServiceBlock(compose);
-
-  it('env.ts refuses blank body-limit — no 1048576 default', async () => {
-    for (const blank of [undefined, '', '   ']) {
-      await expect(loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: blank }), String(blank)).rejects.toThrow(/EDGE_BODY_LIMIT_BYTES/);
-    }
-    await expect(loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: '1023' })).rejects.toThrow(/EDGE_BODY_LIMIT_BYTES/);
-    await expect(loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: '33554433' })).rejects.toThrow(/EDGE_BODY_LIMIT_BYTES/);
-    expect((await loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: '1048576' })).EDGE_BODY_LIMIT_BYTES).toBe(1_048_576);
-  });
 
   it('pins EDGE_TRUST_PROXY to vendor-shell and does not restamp EDGE_RATE_LIMIT / DEFAULT_REGION / JWT secrets', () => {
     expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);

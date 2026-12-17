@@ -15,7 +15,7 @@ const unverifiable = (why: string) =>
 export function createIdentityHolderNameRule(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): HolderNameRule {
   const url = `${baseUrl.replace(/\/+$/, '')}${IDENTITY_HOLDER_NAME_CHECK_PATH}`;

@@ -2,6 +2,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { founderCookie, sealFounderSession, type FounderSession } from '@/lib/founder-session';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 let incoming = new Headers();
 vi.mock('next/headers', () => ({ headers: async () => incoming }));
 const operatorEnvOverride = vi.hoisted(() => ({ mode: 'real' as 'real' | 'prod' | 'throws' }));
@@ -39,7 +48,7 @@ const EDGE = 'http://edge:4000';
 const KEY = Buffer.alloc(32, 4);
 const USER = '11111111-1111-4111-8111-111111111111';
 const MID = '22222222-2222-4222-8222-222222222222';
-const NOW = new Date();
+const NOW = new Date(TEST_NOW_MS);
 
 function configure(extra: Record<string, string> = {}) {
   vi.stubEnv('ADMIN_ORIGIN', ORIGIN);
@@ -581,8 +590,8 @@ describe('merchant drill-down', () => {
 
 const OTHER = '99999999-9999-4999-8999-999999999999';
 const HASH = `sha256:${'d'.repeat(64)}`;
-const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-const ahead = (ms: number) => new Date(Date.now() + ms).toISOString();
+const ago = (ms: number) => new Date(TEST_NOW_MS - ms).toISOString();
+const ahead = (ms: number) => new Date(TEST_NOW_MS + ms).toISOString();
 const HOUR = 3_600_000;
 
 const tierRow = {

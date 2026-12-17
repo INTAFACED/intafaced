@@ -1,5 +1,5 @@
 export const IDENTITY_GROUNDING_UNWIRED = 'support.identity_grounding_unwired' as const;
-export const IDENTITY_GROUNDING_UNPROBED = 'support.identity_grounding_unprobed' as const;
+const IDENTITY_GROUNDING_UNPROBED = 'support.identity_grounding_unprobed' as const;
 const SUPPORT_STORE_UNPROBED = 'support.store_unprobed' as const;
 
 export class IdentityGroundingUnwiredError extends Error {

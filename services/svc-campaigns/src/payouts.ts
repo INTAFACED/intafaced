@@ -34,7 +34,7 @@ export const ledgerRewardId = (campaignId: string, rewardKey: string) => {
   return `${head}${boundedReference(rewardKey, OWE_KEY_MAX - OWE_KEY_PREFIX.length - head.length)}`;
 };
 
-export const fundingDecisionOf = (rewardKey: string) => `claim-${boundedReference(rewardKey, DECISION_MAX - 'claim-'.length)}`;
+const fundingDecisionOf = (rewardKey: string) => `claim-${boundedReference(rewardKey, DECISION_MAX - 'claim-'.length)}`;
 
 const DECISION_MAX = 128;
 const OWE_KEY_MAX = 200;

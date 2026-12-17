@@ -4,7 +4,7 @@ import { assetsOf } from '../model';
 
 export const DEFAULT_ASSET = 'USDT';
 
-export function assetChoices(known: readonly string[], current = ''): string[] {
+function assetChoices(known: readonly string[], current = ''): string[] {
   return [...new Set([DEFAULT_ASSET, ...known, ...(current ? [current] : [])])].sort();
 }
 

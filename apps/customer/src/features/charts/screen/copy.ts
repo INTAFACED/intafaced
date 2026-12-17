@@ -98,7 +98,10 @@ const messages = {
   'Layout two down': 'Two charts, one above the other',
   'Layout grid': 'Four charts (2 × 2)',
   'Layout limit unset': 'More than one chart needs the owner’s chart limit, which is not set. The workbench stays on one chart.',
-  'Layout over limit': 'This layout has {count} charts; the limit is {limit}.',
+  'Layout over limit': {
+    one: 'This layout has {count} chart; the limit is {limit}.',
+    other: 'This layout has {count} charts; the limit is {limit}.',
+  },
   'Layout limit unavailable': 'The chart limit couldn’t be read, so the workbench stays on one chart. Try again in a moment.',
   'Layout limit loading': 'Reading the chart limit. Until it is read, the workbench shows one chart.',
   'Sync in a group': 'Charts in the same colour group follow each other’s',
@@ -147,8 +150,8 @@ const messages = {
   'Status age': 'Last trade {seconds} s ago',
   'Status tick age': 'Last tick {seconds} s ago',
   'Status no age': 'No trade time',
-  'Status test': 'TEST',
-  'Status test title': 'TEST: this market’s prices are test prices, not a live market.',
+  'Status test': 'Sandbox',
+  'Status test title': 'Simulated prices, not a live market.',
   'Feed connected': 'Feed connected',
   'Feed stale': 'Feed stale',
   'Feed down': 'Feed down',
@@ -275,4 +278,3 @@ const messages = {
 } as const;
 
 export const chartsCopy = defineCopy('charts.workbench', messages);
-export const chartsMessages: Readonly<Record<string, string>> = messages;

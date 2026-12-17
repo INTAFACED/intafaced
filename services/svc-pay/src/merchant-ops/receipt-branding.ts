@@ -405,8 +405,8 @@ export class ReceiptBrandingService {
     let places: number | null;
     try {
       places = await this.placesOf(assetId);
-    } catch {
-      throw new MerchantOpsError('pay.receipt_precision_unavailable', 'unavailable');
+    } catch (cause) {
+      throw new MerchantOpsError('pay.receipt_precision_unavailable', 'unavailable', { cause });
     }
     if (places === null) throw new ReceiptPrecisionUnset();
     assertPlaces(places);

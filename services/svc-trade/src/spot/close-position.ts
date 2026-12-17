@@ -2,8 +2,7 @@ import { AuthError, requireScope, type Principal } from '@intafaced/auth';
 import type { EdgeRequest } from '@intafaced/contracts';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { classifyPostOutcome, formatAmount, LedgerError, parseAmount, type Amount, provesPostNotCommitted } from '@intafaced/ledger-client';
-import { mul } from '@intafaced/ledger-client/money';
+import { classifyPostOutcome, formatAmount, LedgerError, type Amount, provesPostNotCommitted } from '@intafaced/ledger-client';
 import { edgeTrustFromEnv } from '@intafaced/config';
 import { env } from '../env.js';
 import { orderIdFor } from './ids.js';
@@ -40,10 +39,6 @@ type CloseHost = {
 
 function asHost(svc: object): CloseHost {
   return svc as unknown as CloseHost;
-}
-
-export function sumBuyFillNotional(fills: readonly { readonly price: string; readonly qty: string }[]): Amount {
-  return fills.reduce((n, fill) => n + mul(parseAmount(fill.price), parseAmount(fill.qty), 'ceil'), 0n) as Amount;
 }
 
 export function closeHoldFailureAction(err: unknown): 'keep_recovery' | 'delete_intent' {

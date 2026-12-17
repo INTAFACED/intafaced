@@ -60,7 +60,7 @@ export function useMiningPool() {
   return { overview, connection, secret, issue };
 }
 
-export function PoolOverviewView({ read }: { read: Read<PoolOverview> }) {
+function PoolOverviewView({ read }: { read: Read<PoolOverview> }) {
   const { t } = miningPoolCopy.useCopy();
   const { resource } = read;
   if (resource.status === 'loading') return <Loading />;
@@ -147,7 +147,7 @@ export function PoolConnectView({ read }: { read: Read<PoolConnection> }) {
   );
 }
 
-export function MinerSecretView({
+function MinerSecretView({
   read,
   issue,
   initial = null,
@@ -275,7 +275,7 @@ export function usePoolProbe(): Probe {
   return { state, press: () => void press() };
 }
 
-export function PoolProbeView({ state, onPress }: { state: ProbeState; onPress: () => void }) {
+function PoolProbeView({ state, onPress }: { state: ProbeState; onPress: () => void }) {
   const { t } = miningPoolCopy.useCopy();
   const code = state.status === 'failed' ? state.failure.code : undefined;
   const refusal = code !== undefined && Object.hasOwn(PROBE_REFUSALS, code) ? PROBE_REFUSALS[code] : undefined;

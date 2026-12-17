@@ -1,10 +1,7 @@
 import { renderToString } from 'react-dom/server';
-import { expect, it, vi } from 'vitest';
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-import { createApiClient } from '../../../shared/api';
+import { expect, it } from 'vitest';
+import { authoredRefusal, createApiClient } from '../../../shared/api';
+import { AppFailure } from '../p2p-app/parts';
 import type { Offer, TakeQuote, Trade } from '../schemas';
 import { createPayMutationGuard, createPersonalPayApi, type PersonalPayApi } from '../pay-api';
 import { OfferForm } from './OfferForm';
@@ -155,6 +152,11 @@ it('calls an unconfirmed order unconfirmed and shows no service text or code', (
   expect(verify).toContain('Verify your identity to place P2P orders.');
   expect(verify).toContain('href="/verification"');
   expect(verify).not.toContain('denied.');
+  const panel = renderToString(<AppFailure result={authoredRefusal('forbidden', { key: 'verifyFirst' }, 403)} />);
+  expect(panel).toContain('class="app-note');
+  expect(panel).toContain('Verify your identity to use this.');
+  expect(panel).toContain('href="/verification"');
+  expect(panel).not.toContain('lt-');
   const region = renderToString(
     <TakeFailureNote failure={{ ok: false, reason: 'forbidden', message: 'x', code: 'denied.region_blocked' }} context="quote" />,
   );

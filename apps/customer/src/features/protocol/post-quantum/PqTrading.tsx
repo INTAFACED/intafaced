@@ -1,8 +1,7 @@
-import { localeDateTime } from '@intafaced/i18n/display';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { privateKeyToAccount } from 'viem/accounts';
-import { Button, Field, Tag } from '@intafaced/ui/lit';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import { Lines, PanelKeys, PLine, Skel, StatusWord, TextField, Sheet } from '@intafaced/ui/app';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import { tradingMarketsSchema } from '@intafaced/contracts/protocol-trading-session';
 import { leaveTo, navigate } from '../../../app/location';
@@ -15,8 +14,10 @@ import { canonicalAmount } from '../venue-wallet/venue-account-api';
 import { approvalFrom, approvalLink, signedBack } from './pq-approval';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
+import { Addr, PressKey, Unread, when } from './pq-parts';
 import { POST_QUANTUM_PATH } from './signing-link';
 import { dropTrip, freshTradingKey, keepLiveKey, keepTrip, liveTradingKey, pqOrderKey, readTrip, type PqLiveKey } from './pq-trading-key';
+import { marketName } from '../../../data';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
@@ -36,21 +37,31 @@ const signAs = async (key: PqLiveKey, prepared: TradingPrepared['prepared']): Pr
 };
 
 const LISTED_WITHIN_MS = 20_000;
+const LISTED_POLL_MS = 1_000;
+const MAX_LISTED_ATTEMPTS = Math.ceil(LISTED_WITHIN_MS / LISTED_POLL_MS) + 2;
 
 async function listedBy(read: () => Promise<ApiResult<{ value: readonly { address: string }[] }>>, key: string): Promise<boolean> {
   const until = Date.now() + LISTED_WITHIN_MS;
-  for (;;) {
+  for (let attempt = 0; attempt < MAX_LISTED_ATTEMPTS; attempt += 1) {
     const listed = await read();
     if (listed.ok && listed.data.value.some((a) => a.address.toLowerCase() === key)) return true;
     if (Date.now() > until) return false;
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await new Promise((resolve) => setTimeout(resolve, LISTED_POLL_MS));
   }
+  return false;
 }
 
 const statusOf = (raw: string): Placed['status'] => (raw === 'open' || raw === 'resting' || raw === 'accepted' ? 'resting' : raw);
 
-export function PqTrading(props: { api: ApiClient; userId: string; account: ProtocolPqAccount; onRefusal: (r: Refusal | null) => void }) {
-  const { api, userId, account, onRefusal } = props;
+export function PqTrading(props: {
+  api: ApiClient;
+  userId: string;
+  account: ProtocolPqAccount;
+  sheetRefusal?: ReactNode;
+  onClose: () => void;
+  onRefusal: (r: Refusal | null) => void;
+}) {
+  const { api, userId, account, sheetRefusal, onClose, onRefusal } = props;
   const { t } = postQuantumCopy.useCopy();
   const owner = account.address.toLowerCase();
   const pq = useMemo(() => createPostQuantumApi(api), [api]);
@@ -180,89 +191,131 @@ export function PqTrading(props: { api: ApiClient; userId: string; account: Prot
     });
 
   return (
-    <section data-pq-trading aria-label={t('tradingTitle')}>
-      <h2>{t('tradingTitle')}</h2>
-      <p>{t('tradingAbout')}</p>
-      {!ready ? (
-        <p data-pq-door="off">{door.resource.status === 'loading' ? '…' : t('doorOff')}</p>
-      ) : (
-        <>
-          {busy === 'approving' ? <p role="status">{t('approving')}</p> : null}
-          {live ? <TradingKey live={live} listed={ours} reading={listed === null} oldStillListed={oldStillListed} t={t} /> : null}
-          <Button
-            tone={live ? 'secondary' : 'primary'}
-            aria-busy={busy === 'starting' || undefined}
-            disabled={busy !== null}
-            onClick={start}
-          >
-            {live ? t('startAgain') : t('startTrading')}
-          </Button>
-          {live && ours ? (
-            <section data-pq-order aria-label={t('orderTitle')}>
-              <h3>{t('orderTitle')}</h3>
-              <p>{t('orderAbout', { market: symbol ?? '' })}</p>
-              <Field label={t('orderPrice')} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
-              <Field label={t('orderAmount')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-              <Button tone="primary" aria-busy={busy === 'placing' || undefined} disabled={busy !== null || !symbol} onClick={place}>
-                {t('placeOrder')}
-              </Button>
-              {placed.length > 0 ? (
-                <ul data-pq-orders>
-                  {placed.map((order) => (
-                    <li key={order.key} data-pq-order-status={order.status}>
-                      <Tag tone="neutral">
-                        {order.status === 'resting' ? t('resting') : order.status === 'cancelled' ? t('cancelled') : order.status}
-                      </Tag>{' '}
-                      {order.status === 'resting' ? (
-                        <Button disabled={busy !== null} onClick={() => cancel(order)}>
-                          {t('cancelOrder')}
-                        </Button>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </section>
-          ) : null}
-        </>
-      )}
-    </section>
+    <div data-pq-trading>
+      <Sheet title={t('tradingTitle')} onClose={onClose} test={ready?.test ?? false}>
+        {sheetRefusal}
+        <PLine>{t('tradingAbout')}</PLine>
+        {!ready ? (
+          door.resource.status === 'loading' ? (
+            <Skel rows={1} label={t('reading')} />
+          ) : door.resource.status === 'failed' ? (
+            <Unread name={t('doorUnread')} onRetry={door.reload} />
+          ) : (
+            <p className="app-pline" data-pq-door="off">
+              {t('doorOff')}
+            </p>
+          )
+        ) : (
+          <>
+            {busy === 'approving' ? (
+              <p role="status" className="app-pline">
+                {t('approving')}
+              </p>
+            ) : null}
+            {live ? (
+              <TradingKey
+                live={live}
+                listed={ours}
+                read={agents.resource.status}
+                oldStillListed={oldStillListed}
+                onRetry={agents.reload}
+                t={t}
+              />
+            ) : null}
+            <PanelKeys>
+              <PressKey off={busy !== null} busy={busy === 'starting'} onPress={() => void start()}>
+                {live ? t('startAgain') : t('startTrading')}
+              </PressKey>
+            </PanelKeys>
+            {live && ours ? (
+              <section className="app-optrow" data-pq-order aria-label={t('orderTitle')}>
+                <h3 className="app-head">{t('orderTitle')}</h3>
+                {markets.resource.status === 'failed' ? (
+                  <Unread name={t('marketsUnread')} onRetry={markets.reload} />
+                ) : symbol ? (
+                  <p className="app-label app-t2">{t('orderAbout', { market: marketName(symbol) })}</p>
+                ) : null}
+                <TextField
+                  label={t('orderPrice')}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                />
+                <TextField
+                  label={t('orderAmount')}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+                <div>
+                  <PressKey off={busy !== null || !symbol} busy={busy === 'placing'} onPress={() => void place()}>
+                    {t('placeOrder')}
+                  </PressKey>
+                </div>
+                {placed.length > 0 ? (
+                  <ul className="app-rows" data-pq-orders>
+                    {placed.map((order) => (
+                      <li key={order.key} data-pq-order-status={order.status}>
+                        <div className="app-heldrow">
+                          <StatusWord tone={order.status === 'resting' ? 'waiting' : 'plain'}>
+                            {order.status === 'resting' ? t('resting') : order.status === 'cancelled' ? t('cancelled') : order.status}
+                          </StatusWord>
+                          {order.status === 'resting' ? (
+                            <PressKey off={busy !== null} busy={busy === `cancel:${order.key}`} onPress={() => void cancel(order)}>
+                              {t('cancelOrder')}
+                            </PressKey>
+                          ) : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            ) : null}
+          </>
+        )}
+      </Sheet>
+    </div>
   );
 }
 
 function TradingKey(props: {
   live: PqLiveKey;
   listed: { address: string; validUntil: string | null } | null;
-  reading: boolean;
+  read: 'loading' | 'ready' | 'failed';
   oldStillListed: boolean;
+  onRetry: () => void;
   t: T;
 }) {
-  const { live, listed, reading, oldStillListed, t } = props;
+  const { live, listed, read, oldStillListed, onRetry, t } = props;
   const until = listed?.validUntil ? new Date(listed.validUntil) : null;
+  const status = listed ? 'approved' : read === 'loading' ? 'reading' : read === 'failed' ? 'unread' : 'not_listed';
+  const words = {
+    approved: t('keyApproved'),
+    reading: t('reading'),
+    unread: t('keyUnread'),
+    not_listed: t('keyNotListed'),
+  }[status];
   return (
-    <dl className="lt-kv" data-pq-trading-key={live.address}>
-      <div>
-        <dt>{t('tradingKey')}</dt>
-        <dd>{live.address}</dd>
-      </div>
-      <div>
-        <dt>{t('keyStatus')}</dt>
-        <dd data-pq-key-status={listed ? 'approved' : reading ? 'reading' : 'not_listed'}>
-          {listed ? t('keyApproved') : reading ? '…' : t('keyNotListed')}
-        </dd>
-      </div>
-      {until ? (
-        <div>
-          <dt>{t('keyUntil')}</dt>
-          <dd data-pq-key-until={until.toISOString()}>{localeDateTime(until)}</dd>
-        </div>
-      ) : null}
-      {live.previous ? (
-        <div>
-          <dt>{t('oldKey')}</dt>
-          <dd data-pq-old-key={live.previous}>{oldStillListed ? t('oldKeyListed') : t('oldKeyRefused')}</dd>
-        </div>
-      ) : null}
-    </dl>
+    <div data-pq-trading-key={live.address}>
+      <Lines
+        lines={[
+          { label: t('tradingKey'), value: <Addr>{live.address}</Addr> },
+          { label: t('keyStatus'), value: <span data-pq-key-status={status}>{words}</span> },
+          ...(until ? [{ label: t('keyUntil'), value: <span data-pq-key-until={until.toISOString()}>{when(until)}</span> }] : []),
+          ...(live.previous && read === 'ready'
+            ? [
+                {
+                  label: t('oldKey'),
+                  value: <span data-pq-old-key={live.previous}>{oldStillListed ? t('oldKeyListed') : t('oldKeyRefused')}</span>,
+                },
+              ]
+            : []),
+        ]}
+      />
+      {status === 'unread' ? <Unread name={t('agentsUnread')} onRetry={onRetry} /> : null}
+    </div>
   );
 }

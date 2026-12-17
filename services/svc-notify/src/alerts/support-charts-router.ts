@@ -10,11 +10,7 @@ import { router, serviceProcedureFor, TRPCError } from '@intafaced/contracts/trp
 import { AlertLimitError, type AlertService } from './service.js';
 import { NOTIFY_ALERT_TRIGGER_LOG_RETENTION_UNSET } from './trigger-log.js';
 
-export async function supportChartsAlertsOf(
-  alerts: AlertService,
-  userId: string,
-  now: Date = new Date(),
-): Promise<SupportChartsAlertsRead> {
+async function supportChartsAlertsOf(alerts: AlertService, userId: string, now: Date = new Date()): Promise<SupportChartsAlertsRead> {
   const rows = await alerts.list(userId, SUPPORT_CHARTS_ALERTS_MAX + 1);
   let history: SupportChartsAlertsRead['history'];
   try {

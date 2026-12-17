@@ -1,5 +1,5 @@
 use base64::Engine as _;
-use postgres::{GenericClient, Row};
+use postgres::Row;
 use service_kit::json::Json;
 use service_kit::money::js_trim;
 use service_kit::time::Instant;
@@ -8,9 +8,9 @@ use sha2::{Digest, Sha256};
 use super::refusals::{code_of, refuse};
 use super::rules;
 use super::send::{self, SendRow, hex, node_base64};
-use super::{Deps, ms, require_text, units, uuid};
+use super::{Deps, Pooled, Sql, get, get_o, get_s, get_t, ms, require_text, units, uuid};
 use crate::errors::Refusal;
-use crate::spaces::space::{at, in_tx, pg, with};
+use crate::spaces::space::{at, in_tx};
 
 const HOUR_MS: i64 = 3_600_000;
 
@@ -57,29 +57,22 @@ fn cols(p: &str) -> String {
 
 impl HoldRow {
     fn from_row(r: &Row) -> Result<HoldRow, Refusal> {
-        let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
-        let o = |i: usize| r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e));
-        let t = |i: usize| {
-            r.try_get::<_, Option<i64>>(i)
-                .map(|v| v.map(Instant))
-                .map_err(|e| pg(&e))
-        };
         Ok(HoldRow {
-            id: s(0)?,
-            send_id: s(1)?,
-            hold_key: s(2)?,
-            reason: s(3)?,
-            placed_by: s(4)?,
-            state: s(5)?,
-            info_request: o(6)?,
-            proof_name: o(7)?,
-            proof_type: o(8)?,
-            proof_size: r.try_get::<_, Option<i32>>(9).map_err(|e| pg(&e))?,
-            proof_sha256: o(10)?,
-            proof_uploaded_at: t(11)?,
-            released_by: o(12)?,
-            released_at: t(13)?,
-            created_at: Instant(r.try_get::<_, i64>(14).map_err(|e| pg(&e))?),
+            id: get_s(r, 0)?,
+            send_id: get_s(r, 1)?,
+            hold_key: get_s(r, 2)?,
+            reason: get_s(r, 3)?,
+            placed_by: get_s(r, 4)?,
+            state: get_s(r, 5)?,
+            info_request: get_o(r, 6)?,
+            proof_name: get_o(r, 7)?,
+            proof_type: get_o(r, 8)?,
+            proof_size: get::<Option<i32>>(r, 9)?,
+            proof_sha256: get_o(r, 10)?,
+            proof_uploaded_at: get_t(r, 11)?,
+            released_by: get_o(r, 12)?,
+            released_at: get_t(r, 13)?,
+            created_at: Instant(get::<i64>(r, 14)?),
         })
     }
 
@@ -123,31 +116,29 @@ impl HoldRow {
 }
 
 fn holds_where(
-    c: &mut impl GenericClient,
+    d: &Deps<'_>,
     clause: &str,
     params: &[&(dyn postgres::types::ToSql + Sync)],
 ) -> Result<Vec<HoldRow>, Refusal> {
-    c.query(
-        &format!(
-            "SELECT {} FROM bank.global_send_holds WHERE {clause}",
-            cols("")
-        ),
-        params,
-    )
-    .map_err(|e| pg(&e))?
-    .iter()
-    .map(HoldRow::from_row)
-    .collect()
+    d.store
+        .rows(
+            &format!(
+                "SELECT {} FROM bank.global_send_holds WHERE {clause}",
+                cols("")
+            ),
+            params,
+        )?
+        .iter()
+        .map(HoldRow::from_row)
+        .collect()
 }
 
 fn open_hold(d: &Deps<'_>, send_id: &str) -> Result<Option<HoldRow>, Refusal> {
-    Ok(with(d.store, |c| {
-        holds_where(
-            c,
-            "send_id = $1::text::uuid AND state IN ('requested', 'under_review')",
-            &[&send_id],
-        )
-    })?
+    Ok(holds_where(
+        d,
+        "send_id = $1::text::uuid AND state IN ('requested', 'under_review')",
+        &[&send_id],
+    )?
     .into_iter()
     .next())
 }
@@ -196,22 +187,20 @@ fn cancel_hold(d: &Deps<'_>, hold: &HoldRow, by_customer: bool) -> Result<(), Re
     let by = if by_customer { "customer" } else { "auto" };
     in_tx(d.store, |tx| {
         let closed = tx
-            .query(
+            .rows(
                 "UPDATE bank.global_send_holds SET state = 'cancelled', released_by = $2, released_at = now(), updated_at = now() \
                  WHERE id = $1::text::uuid AND state IN ('requested', 'under_review') RETURNING id",
                 &[&hold.id, &closer],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if closed.is_empty() {
             return Err(refuse("bank.hold_not_found"));
         }
         let moved = tx
-            .query(
+            .rows(
                 "UPDATE bank.global_sends SET status = 'cancelled', cancelled_by = $2, updated_at = now() \
                  WHERE id = $1::text::uuid AND status = 'held' AND ledger_tx_id IS NULL RETURNING id",
                 &[&hold.send_id, &by],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if moved.is_empty() {
             return Err(refuse("bank.transfer_settled"));
         }
@@ -247,13 +236,12 @@ pub fn expire_overdue(d: &Deps<'_>, scope: Scope<'_>) -> Result<i64, Refusal> {
         clause.push_str(&format!(" AND s.id = ${}::text::uuid", params.len()));
     }
     clause.push_str(" ORDER BY h.created_at LIMIT 200");
-    let rows = with(d.store, |c| {
-        c.query(&clause, &params)
-            .map_err(|e| pg(&e))?
-            .iter()
-            .map(HoldRow::from_row)
-            .collect::<Result<Vec<_>, _>>()
-    })?;
+    let rows = d
+        .store
+        .rows(&clause, &params)?
+        .iter()
+        .map(HoldRow::from_row)
+        .collect::<Result<Vec<_>, _>>()?;
     let mut cancelled = 0;
     for row in &rows {
         if cancel_hold(d, row, false).is_ok() {
@@ -309,7 +297,7 @@ pub fn hold(d: &Deps<'_>, i: &HoldAsk<'_>) -> Result<Json, Refusal> {
     let info_request = i.info_request.map(|r| require_text(r, 1000)).transpose()?;
     let operator_id = require_text(i.operator_id, 128)?;
 
-    let prior = with(d.store, |c| holds_where(c, "hold_key = $1", &[&hold_key]))?;
+    let prior = holds_where(d, "hold_key = $1", &[&hold_key])?;
     if let Some(p) = prior.first() {
         let same = p.send_id == i.send_id && p.reason == reason && p.info_request == info_request;
         if !same {
@@ -330,25 +318,23 @@ pub fn hold(d: &Deps<'_>, i: &HoldAsk<'_>) -> Result<Json, Refusal> {
     let id = uuid()?;
     let placed = in_tx(d.store, |tx| {
         let moved = tx
-            .query(
+            .rows(
                 "UPDATE bank.global_sends SET status = 'held', updated_at = now() \
                  WHERE id = $1::text::uuid AND status = 'submitted' AND ledger_tx_id IS NULL RETURNING id",
                 &[&i.send_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if moved.is_empty() {
             return Err(refuse("bank.transfer_settled"));
         }
         let r = tx
-            .query_one(
+            .one(
                 &format!(
                     "INSERT INTO bank.global_send_holds (id, send_id, hold_key, reason, placed_by, state, info_request) \
                      VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5, 'requested', $6) RETURNING {}",
                     cols("")
                 ),
                 &[&id, &i.send_id, &hold_key, &reason, &operator_id, &info_request],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         HoldRow::from_row(&r)
     })?;
     Ok(placed.view())
@@ -358,43 +344,38 @@ pub fn screen(d: &Deps<'_>, send_id: &str) -> Result<bool, Refusal> {
     let id = uuid()?;
     in_tx(d.store, |tx| {
         let moved = tx
-            .query(
+            .rows(
                 "UPDATE bank.global_sends SET status = 'held', updated_at = now() \
                  WHERE id = $1::text::uuid AND status = 'submitted' AND ledger_tx_id IS NULL \
                  AND NOT EXISTS (SELECT 1 FROM bank.global_send_holds WHERE send_id = $1::text::uuid) RETURNING id",
                 &[&send_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if moved.is_empty() {
             return Ok(false);
         }
         let key = format!("screening:{send_id}");
-        tx.execute(
+        tx.exec(
             "INSERT INTO bank.global_send_holds (id, send_id, hold_key, reason, placed_by, state, info_request) \
              VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5, 'requested', NULL)",
             &[&id, &send_id, &key, &SCREENING_REASON, &SCREENING_OPERATOR],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         Ok(true)
     })
 }
 
 pub fn request_info(d: &Deps<'_>, send_id: &str, info_request: &str) -> Result<Json, Refusal> {
     let info_request = require_text(info_request, 1000)?;
-    let rows = with(d.store, |c| {
-        c.query(
-            &format!(
-                "UPDATE bank.global_send_holds SET info_request = $2, updated_at = now() \
-                 WHERE send_id = $1::text::uuid AND state IN ('requested', 'under_review') RETURNING {}",
-                cols("")
-            ),
-            &[&send_id, &info_request],
-        )
-        .map_err(|e| pg(&e))?
+    let rows = d.store.rows(
+        &format!(
+            "UPDATE bank.global_send_holds SET info_request = $2, updated_at = now() \
+             WHERE send_id = $1::text::uuid AND state IN ('requested', 'under_review') RETURNING {}",
+            cols("")
+        ),
+        &[&send_id, &info_request],
+    )?
         .iter()
         .map(HoldRow::from_row)
-        .collect::<Result<Vec<_>, _>>()
-    })?;
+        .collect::<Result<Vec<_>, _>>()?;
     rows.first()
         .map(HoldRow::view)
         .ok_or_else(|| refuse("bank.hold_not_found"))
@@ -403,13 +384,11 @@ pub fn request_info(d: &Deps<'_>, send_id: &str, info_request: &str) -> Result<J
 pub fn queue(d: &Deps<'_>, limit: Option<i64>) -> Result<Json, Refusal> {
     let limit = limit.ok_or_else(|| refuse("bank.global_list_limit_unset"))?;
     expire_overdue(d, Scope::default())?;
-    let rows = with(d.store, |c| {
-        holds_where(
-            c,
-            "state IN ('requested', 'under_review') ORDER BY created_at DESC, id DESC LIMIT $1",
-            &[&limit],
-        )
-    })?;
+    let rows = holds_where(
+        d,
+        "state IN ('requested', 'under_review') ORDER BY created_at DESC, id DESC LIMIT $1",
+        &[&limit],
+    )?;
     let mut out = Vec::new();
     for row in &rows {
         let mut v = row.fields();
@@ -431,13 +410,11 @@ pub fn for_customer(d: &Deps<'_>, user_id: &str, send_id: &str) -> Result<Json, 
             send_id: Some(send_id),
         },
     )?;
-    let row = with(d.store, |c| {
-        holds_where(
-            c,
-            "send_id = $1::text::uuid ORDER BY created_at DESC LIMIT 1",
-            &[&send_id],
-        )
-    })?
+    let row = holds_where(
+        d,
+        "send_id = $1::text::uuid ORDER BY created_at DESC LIMIT 1",
+        &[&send_id],
+    )?
     .into_iter()
     .next()
     .ok_or_else(|| refuse("bank.hold_not_found"))?;
@@ -530,27 +507,23 @@ pub fn upload_proof(d: &Deps<'_>, i: &ProofAsk<'_>) -> Result<Json, Refusal> {
         return Err(refuse("bank.proof_already_uploaded"));
     }
     let size32 = i32::try_from(size).map_err(|_| refuse("bank.proof_too_large"))?;
-    let moved = with(d.store, |c| {
-        c.query(
-            "UPDATE bank.global_send_holds SET proof_name = $2, proof_type = $3, proof_size = $4, proof_sha256 = $5, \
-             proof_bytes = $6, proof_uploaded_at = now(), state = 'under_review', updated_at = now() \
-             WHERE id = $1::text::uuid AND state = 'requested' AND proof_sha256 IS NULL RETURNING id",
-            &[&hold.id, &name, &kind, &size32, &sha, &bytes],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let moved = d.store.rows(
+        "UPDATE bank.global_send_holds SET proof_name = $2, proof_type = $3, proof_size = $4, proof_sha256 = $5, \
+         proof_bytes = $6, proof_uploaded_at = now(), state = 'under_review', updated_at = now() \
+         WHERE id = $1::text::uuid AND state = 'requested' AND proof_sha256 IS NULL RETURNING id",
+        &[&hold.id, &name, &kind, &size32, &sha, &bytes],
+    )?;
     if moved.is_empty() {
-        let again: Option<String> = with(d.store, |c| {
-            c.query(
+        let again: Option<String> = d
+            .store
+            .rows(
                 "SELECT proof_sha256 FROM bank.global_send_holds WHERE id = $1::text::uuid",
                 &[&hold.id],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .first()
-            .map(|r| r.try_get::<_, Option<String>>(0).map_err(|e| pg(&e)))
+            .map(|r| get::<Option<String>>(r, 0))
             .transpose()
-            .map(Option::flatten)
-        })?;
+            .map(Option::flatten)?;
         if again.as_deref() == Some(sha.as_str()) {
             return for_customer(d, i.user_id, i.send_id);
         }
@@ -560,23 +533,20 @@ pub fn upload_proof(d: &Deps<'_>, i: &ProofAsk<'_>) -> Result<Json, Refusal> {
 }
 
 pub fn proof_for(d: &Deps<'_>, send_id: &str) -> Result<Json, Refusal> {
-    let row = with(d.store, |c| {
-        c.query(
-            "SELECT proof_name, proof_type, proof_bytes FROM bank.global_send_holds \
-             WHERE send_id = $1::text::uuid AND proof_bytes IS NOT NULL ORDER BY created_at DESC LIMIT 1",
-            &[&send_id],
-        )
-        .map_err(|e| pg(&e))?
+    let row = d.store.rows(
+        "SELECT proof_name, proof_type, proof_bytes FROM bank.global_send_holds \
+         WHERE send_id = $1::text::uuid AND proof_bytes IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+        &[&send_id],
+    )?
         .first()
         .map(|r| -> Result<(String, String, Vec<u8>), Refusal> {
             Ok((
-                r.try_get::<_, Option<String>>(0).map_err(|e| pg(&e))?.unwrap_or_default(),
-                r.try_get::<_, Option<String>>(1).map_err(|e| pg(&e))?.unwrap_or_default(),
-                r.try_get::<_, Vec<u8>>(2).map_err(|e| pg(&e))?,
+                get::<Option<String>>(r, 0)?.unwrap_or_default(),
+                get::<Option<String>>(r, 1)?.unwrap_or_default(),
+                get::<Vec<u8>>(r, 2)?,
             ))
         })
-        .transpose()
-    })?
+        .transpose()?
     .ok_or_else(|| refuse("bank.hold_not_found"))?;
     Ok(Json::Object(vec![
         ("name".to_owned(), Json::str(row.0)),
@@ -591,20 +561,18 @@ pub fn proof_for(d: &Deps<'_>, send_id: &str) -> Result<Json, Refusal> {
 fn close(d: &Deps<'_>, hold: &HoldRow, operator_id: &str) -> Result<(), Refusal> {
     in_tx(d.store, |tx| {
         let closed = tx
-            .query(
+            .rows(
                 "UPDATE bank.global_send_holds SET state = 'released', released_by = $2, released_at = now(), updated_at = now() \
                  WHERE id = $1::text::uuid AND state IN ('requested', 'under_review') RETURNING id",
                 &[&hold.id, &operator_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if closed.is_empty() {
             return Err(refuse("bank.hold_not_found"));
         }
-        tx.execute(
+        tx.exec(
             "UPDATE bank.global_sends SET status = 'submitted', updated_at = now() WHERE id = $1::text::uuid AND status = 'held'",
             &[&hold.send_id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         Ok(())
     })
 }
@@ -612,21 +580,19 @@ fn close(d: &Deps<'_>, hold: &HoldRow, operator_id: &str) -> Result<(), Refusal>
 fn put_back(d: &Deps<'_>, hold: &HoldRow) -> Result<(), Refusal> {
     in_tx(d.store, |tx| {
         let back = tx
-            .query(
+            .rows(
                 "UPDATE bank.global_sends SET status = 'held', updated_at = now() \
                  WHERE id = $1::text::uuid AND status = 'submitted' AND ledger_tx_id IS NULL RETURNING id",
                 &[&hold.send_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if back.is_empty() {
             return Ok(());
         }
-        tx.execute(
+        tx.exec(
             "UPDATE bank.global_send_holds SET state = $2, released_by = NULL, released_at = NULL, updated_at = now() \
              WHERE id = $1::text::uuid",
             &[&hold.id, &hold.state],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         Ok(())
     })
 }
@@ -690,25 +656,21 @@ pub fn link_reference(
         return Err(refuse("bank.release_same_operator"));
     }
     let id = uuid()?;
-    let inserted = with(d.store, |c| {
-        c.query(
-            "INSERT INTO bank.global_incoming_links (id, reference, send_id, linked_by) \
-             VALUES ($1::text::uuid, $2, $3::text::uuid, $4) ON CONFLICT (reference) DO NOTHING RETURNING id",
-            &[&id, &reference, &send_id, &operator_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let inserted = d.store.rows(
+        "INSERT INTO bank.global_incoming_links (id, reference, send_id, linked_by) \
+         VALUES ($1::text::uuid, $2, $3::text::uuid, $4) ON CONFLICT (reference) DO NOTHING RETURNING id",
+        &[&id, &reference, &send_id, &operator_id],
+    )?;
     if inserted.is_empty() {
-        let existing: Option<String> = with(d.store, |c| {
-            c.query(
+        let existing: Option<String> = d
+            .store
+            .rows(
                 "SELECT send_id::text FROM bank.global_incoming_links WHERE reference = $1",
                 &[&reference],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .first()
-            .map(|r| r.try_get::<_, String>(0).map_err(|e| pg(&e)))
-            .transpose()
-        })?;
+            .map(|r| get::<String>(r, 0))
+            .transpose()?;
         if existing.as_deref() != Some(send_id) {
             return Err(refuse("bank.link_reference_conflict"));
         }

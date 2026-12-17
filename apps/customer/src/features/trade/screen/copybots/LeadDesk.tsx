@@ -14,11 +14,13 @@ import { EmptyState, KeyValue, PageSection, Table, type TableColumn } from './ki
 import { useLive } from './live';
 import { InfoNote, RefusalNote } from './parts';
 import { LeadAccount } from './LeadAccount';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 type FeeRow = LeadEarnings['items'][number];
 
 export function LeadDesk({ api }: { api: RoomApi }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const earnings = useLive((signal) => api.leadEarnings(signal), 'copy-lead-earnings', 30_000);
   const level = useLive((signal) => api.leadLevel(signal), 'copy-lead-level', 60_000);
@@ -46,7 +48,7 @@ export function LeadDesk({ api }: { api: RoomApi }) {
     { id: 'share', header: t('Share of the fee'), value: (r) => bpsText(String(r.appliedShareBps)) ?? '' },
     { id: 'amount', header: t('Fee share'), numeric: true, value: (r) => r.amount, cell: (r) => `${displayAmount(r.amount)} ${r.assetId}` },
     { id: 'owed', header: t('Recorded'), value: () => t('Owed by INTAFACED') },
-    { id: 'at', header: t('Time'), value: (r) => localeDateTime(new Date(r.at)) },
+    { id: 'at', header: t('Time'), value: (r) => stamp(r.at, timeZone) },
   ];
   const data = earnings.data;
   const earned = data

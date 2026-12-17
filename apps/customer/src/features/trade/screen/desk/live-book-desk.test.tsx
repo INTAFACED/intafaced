@@ -3,22 +3,16 @@ import { act, createElement, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Loadable } from '../../../../data/types';
-
-const restCalls = vi.hoisted(() => [] as string[]);
-
-vi.mock('../../../session/session', () => ({
-  useSession: () => ({
-    userId: null,
-    api: {
-      rest: vi.fn(async (path: string) => {
-        restCalls.push(path);
-        return { ok: false, reason: 'unreachable', message: 'no REST book poll' };
-      }),
-    },
-  }),
-}));
-
+import { TestSessionProvider } from '../../../session';
 import { DESK_INTERVALS, useBook } from './data';
+
+const restCalls: string[] = [];
+const sessionApi = {
+  rest: vi.fn(async (path: string) => {
+    restCalls.push(path);
+    return { ok: false, reason: 'unreachable', message: 'no REST book poll' };
+  }),
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -82,7 +76,11 @@ describe('both desks stream their order book from svc-ws, never polling REST (#1
       return null;
     }
     root = createRoot(host);
-    await act(async () => root!.render(createElement(Probe, { symbol: 'BTC/USDT' })));
+    await act(async () =>
+      root!.render(
+        <TestSessionProvider value={{ userId: null, api: sessionApi }}>{createElement(Probe, { symbol: 'BTC/USDT' })}</TestSessionProvider>,
+      ),
+    );
 
     expect(FakeWebSocket.instances).toHaveLength(1);
     const ws = FakeWebSocket.instances[0]!;

@@ -27,8 +27,8 @@ describe('Earn deposit form facts', () => {
   });
   it('gives an approximate maturity only for a fixed pool', () => {
     const rows = earnFormFacts(fixed, availableRow('USDT', holdings, fmt), new Date('2026-10-17T10:00:00Z'), bps);
-    expect(rows).toContainEqual(['Matures', 'About 2027-01-15, if you deposit today']);
-    expect(maturityDate(90, new Date('2026-10-17T23:59:00Z'))).toBe('2027-01-15');
+    expect(rows).toContainEqual(['Matures', 'About 15 Jan 2027, if you deposit today']);
+    expect(maturityDate(90, new Date('2026-10-17T23:59:00Z'))).toBe('15 Jan 2027');
   });
   it('does not call a fixed pool with no stated term "Flexible"', () => {
     const rows = earnFormFacts(fixedNoTerm, availableRow('USDT', holdings, fmt), new Date('2026-10-17T00:00:00Z'), bps);

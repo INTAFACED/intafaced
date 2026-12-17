@@ -1,21 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from './route';
+import { configureFounderEnv, founderRequest, stubFounderFetch, TEST_FOUNDER_USER } from '@/testing/founder-request.test-util';
 
-const gate = vi.hoisted(() => ({ session: vi.fn<() => Promise<unknown>>() }));
-vi.mock('@/lib/admin-bff-gate', () => ({ adminBffSession: gate.session }));
-
-const FOUNDER = '11111111-1111-4111-8111-111111111111';
-const ctx = {
-  session: {
-    userId: FOUNDER,
-    accessToken: 'founder-access-token',
-    refreshToken: 'r',
-    expiresAt: '2030-01-01T00:00:00.000Z',
-    issuedAt: '2026-01-01T00:00:00.000Z',
-    csrf: 'c'.repeat(43),
-  },
-  config: { origin: 'https://admin.example', edgeUrl: 'http://edge:4000', key: Buffer.alloc(32, 1) },
-};
+const FOUNDER = TEST_FOUNDER_USER;
 const ok = (data: unknown) => Response.json({ result: { data } });
 const trpcErr = (status: number, message: string, code = 'X') =>
   Response.json({ error: { message, code: -32603, data: { code, httpStatus: status } } }, { status });
@@ -23,13 +10,14 @@ const record = (over: Record<string, unknown> = {}) => ({
   email: null,
   phone: null,
   chatHours: null,
+  replyTime: null,
   revision: 0,
   updatedAt: null,
   ...over,
 });
 const post = (body: unknown) =>
   POST(
-    new Request('http://admin.example/api/support/contact', {
+    founderRequest('/api/support/contact', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -38,13 +26,11 @@ const post = (body: unknown) =>
 const set = { changes: { email: 'help@example.test' }, expectedRevision: 1, reason: 'new inbox' };
 
 beforeEach(() => {
-  gate.session.mockResolvedValue(ctx);
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  configureFounderEnv('http://edge:4000');
 });
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  gate.session.mockReset();
 });
 
 describe('POST contact', () => {
@@ -65,7 +51,7 @@ describe('POST contact', () => {
       status: 'PENDING',
     };
     const proposeFn = vi.fn(async (_url: string, _init?: RequestInit) => ok(approval));
-    vi.stubGlobal('fetch', proposeFn);
+    stubFounderFetch(proposeFn);
     const propRes = await post({ action: 'propose', ...set });
     expect(propRes.status).toBe(200);
     expect(proposeFn.mock.calls[0]![0]).toBe('http://edge:4000/api/identity/trpc/actionApproval.propose');
@@ -73,13 +59,13 @@ describe('POST contact', () => {
     const approveFn = vi.fn(async (_url: string, _init?: RequestInit) =>
       ok({ ...approval, status: 'APPROVED', approverId: '22222222-2222-4222-8222-222222222222' }),
     );
-    vi.stubGlobal('fetch', approveFn);
+    stubFounderFetch(approveFn);
     const appRes = await post({ action: 'approve', ...set, approvalId: 'apr-1' });
     expect(appRes.status).toBe(200);
     expect(approveFn.mock.calls[0]![0]).toBe('http://edge:4000/api/identity/trpc/actionApproval.approve');
 
     const saveFn = vi.fn(async (_url: string, _init?: RequestInit) => ok(record({ email: 'help@example.test', revision: 2 })));
-    vi.stubGlobal('fetch', saveFn);
+    stubFounderFetch(saveFn);
     const saveRes = await post({ ...set, approvalId: 'apr-1', operationId: 'op-1' });
     expect(saveRes.status).toBe(200);
     expect(JSON.parse(String(saveFn.mock.calls[0]![1]!.body))).toEqual({
@@ -90,8 +76,7 @@ describe('POST contact', () => {
       operationId: 'op-1',
     });
 
-    vi.stubGlobal(
-      'fetch',
+    stubFounderFetch(
       vi.fn(async () => trpcErr(412, 'approvalId and operationId are required [action_approval.missing]', 'PRECONDITION_FAILED')),
     );
     const missing = await post(set);

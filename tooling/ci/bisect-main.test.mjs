@@ -68,7 +68,11 @@ test("the culprit's parent must pass on this runner before anyone is blamed", ()
 
 test('the inputs: test paths, shas and probed jobs; anything else is refused', () => {
   assert.ok(splitTestPath('services/svc-x/src/a.test.ts').join('|') === 'services/svc-x|src/a.test.ts', 'splits a test path');
-  assert.ok(parseTests('services/svc-x/src/a.test.ts\npackages/y/b.spec.tsx').length === 2, 'parses a list');
+  assert.ok(
+    parseTests('services/svc-x/src/a.test.ts\npackages/y/b.spec.tsx\napps/customer/src/app/render-record/render-1.compare.tsx').length ===
+      3,
+    'parses a list, render-record *.compare.tsx included (project-state#4834)',
+  );
   let threw = false;
   try {
     parseTests('services/svc-x/../../etc/passwd.test.ts');
@@ -100,6 +104,8 @@ test('the inputs: test paths, shas and probed jobs; anything else is refused', (
 test('a traced red comments on the "Main is red" issue, adds regression, then removes main-unknown-red', async () => {
   const calls = [];
   const real = globalThis.fetch;
+  const env = { ...process.env };
+  process.env.GH_TOKEN = 't';
   globalThis.fetch = async (url, init) => {
     const path = String(url).replace('https://api.github.com', '');
     calls.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : null });
@@ -110,6 +116,7 @@ test('a traced red comments on the "Main is red" issue, adds regression, then re
     assert.ok((await noteTracedRed('o/r', 'culprit body')) === 7881, 'the open "Main is red" issue is found');
   } finally {
     globalThis.fetch = real;
+    process.env = env;
   }
   const writes = calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path} ${JSON.stringify(c.body)}`);
   assert.ok(

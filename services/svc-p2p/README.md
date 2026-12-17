@@ -2,7 +2,7 @@
 
 **Peer-to-peer trading with escrow (§6.2).** Maker/taker fiat trades with ledger-backed escrow, moderated disputes and a reputation record feeding the XP graph.
 
-- No balances: `p2p_trades.amount` is the locked quantity; value lives in svc-ledger's `escrow` account kind. The seller's payment instrument is the only personal data, disclosed only while escrow is held, never unlogged.
+- No balances: `p2p_trades.amount` is the locked quantity; value lives in svc-ledger's `escrow` account kind. The seller's payment instrument is the only personal data, disclosed only while escrow is held, never unlogged. A trade freezes the seller's destination at take, so a later edit or removal cannot redirect the buyer mid-trade (account-swap scam).
 - Decide, then post: the decision is committed to `p2p_trades.resolution` before the ledger post; `sweepSettlements()` re-posts rows with `resolved_at IS NOT NULL AND settled_at IS NULL`. "Did the lock post?" is answered by calling `escrowLock` again; the ledger client has no raw `post`.
 - A `created` trade has an uncertain lock. Only a complete HTTP 400 `ledger.insufficient_funds` on the first durably claimed attempt, with matching shortage and a verified balance lookup, permits a void. Transport errors, timeouts or incomplete acknowledgements keep it uncertain; refund is unreachable from `created`. The attempt is committed in its own transaction before every remote lock request; the 15,000 ms HTTP budget is not a business deadline.
 - NULL terms claim (legacy): escrow actions and disclosure refuse `p2p.escrow_terms_unproven`.
@@ -39,7 +39,7 @@ Procedures and error codes: `src/router.ts`.
 - The buying pause counts a rolling window; per-day counting waits for an owner decision.
 - A `P2P_POSTING_THRESHOLDS` fiat with `minCompletionRatePct` refuses every advertiser with no finished order. The free-balance check at post is advisory; escrow locks per order at take.
 - Floating ads need a market reference (`p2p.reference_price_unavailable`); no feed is wired, so they are refused outside a test stack. `trades.validatePayment` refuses `rail.bank`.
-- Method ids compare case- and padding-insensitively (`methodIdKey`).
+- Method ids compare case- and padding-insensitively (`methodIdKey`). Sell offers list only methods the maker has a live destination for; create refuses the rest.
 - `reputation.get` returns `p2p.public_profile_unwired` without `IDENTITY_URL`. Identity owns rank and the key/scope/revocation plane.
 - `GET /internal/escrow-integrity` returns 500 on drift. The three sweeps (timeout, settlement, retention) start before the HTTP listener.
 - With `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair set, internal GET doors and the closure check use service keys; a failed key-signed call is never retried on the shared secret. Setup: `crates/svc-ledger/CALLER-BINDING.md`.
@@ -54,7 +54,7 @@ Procedures and error codes: `src/router.ts`.
 
 ### Export and erasure (§0.9)
 
-`data.erase` refuses while any trade is open or unsettled, and no kept-reason may be the word "compliance". Settled trades are retained, not pseudonymised; that needs the owner's answer on how long a settled trade must stay attributable. No event reaches svc-p2p, so no account-deletion signal does either.
+`data.erase` refuses while any trade is open or unsettled, and no kept-reason may be the word "compliance". Neither export nor erase takes a `userId`: the caller is always the subject. Settled trades are retained, not pseudonymised; that needs the owner's answer on how long a settled trade must stay attributable. No event reaches svc-p2p, so no account-deletion signal does either.
 
 ## Events and ledger
 

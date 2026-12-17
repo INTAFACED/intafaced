@@ -1,4 +1,4 @@
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import {
   PAY_ALLOWLIST_APPROVE,
   PAY_ALLOWLIST_CANCEL,
@@ -23,19 +23,14 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { z } from 'zod';
 import type { FounderAuthority } from '../../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
+import { founderProcedure } from '../../namespaces/founder-procedure.js';
 import { payRefusal } from '../../record-refusal.js';
 import { toTrpcError } from '../../router.js';
 import { quorumViewSchema, resumeInputSchema, setQuorumInputSchema, suspendInputSchema, userQueryInputSchema } from './schemas.js';
 import type { AllowlistService } from './service.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw toTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(toTrpcError);
 
 export function createAllowlistRouter(service: AllowlistService) {
   return router({
@@ -99,11 +94,11 @@ export function createAllowlistRouter(service: AllowlistService) {
 
 export type AllowlistMountDeps = { readonly service: AllowlistService };
 
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+const inlineSchema1 = z.object({ userId: z.string().guid() }).strict();
+const inlineSchema2 = z.object({ userId: z.string().guid() }).strict();
+const inlineSchema3 = z.object({ userId: z.string().guid() }).strict();
+const inlineSchema4 = z.array(payAllowlistEntrySchema);
+const inlineSchema5 = z.array(payAllowlistChangeSchema);
 
 export function createAllowlistFounderRouter(deps: AllowlistMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
@@ -113,24 +108,24 @@ export function createAllowlistFounderRouter(deps: AllowlistMountDeps & { founde
       .output(quorumViewSchema)
       .mutation(({ ctx, input }) => wrap(() => deps.service.setQuorum(actorOf(ctx), input))),
     quorum: founder
-      .input(z.object({ userId: z.string().guid() }).strict())
+      .input(inlineSchema1)
       .output(quorumViewSchema.nullable())
       .query(({ input }) => wrap(() => deps.service.quorum(input.userId))),
     mode: founder
-      .input(z.object({ userId: z.string().guid() }).strict())
+      .input(inlineSchema2)
       .output(payAllowlistModeSchema)
       .query(({ input }) => wrap(() => deps.service.mode(input.userId))),
     policy: founder
-      .input(z.object({ userId: z.string().guid() }).strict())
+      .input(inlineSchema3)
       .output(payAllowlistPolicySchema)
       .query(({ input }) => wrap(() => deps.service.policy(input.userId))),
     entries: founder
       .input(userQueryInputSchema)
-      .output(z.array(payAllowlistEntrySchema))
+      .output(inlineSchema4)
       .query(({ input }) => wrap(() => deps.service.listEntries(input.userId, input, true))),
     changes: founder
       .input(userQueryInputSchema)
-      .output(z.array(payAllowlistChangeSchema))
+      .output(inlineSchema5)
       .query(({ input }) => wrap(() => deps.service.listChanges(input.userId, input))),
     suspend: founder
       .input(suspendInputSchema)

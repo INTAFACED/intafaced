@@ -8,16 +8,22 @@ import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
-import { displayAmount, parseAmount } from '../../shared/money';
+import { num } from '../../data/figures';
+import { parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { Button, Field, Select, TextArea, Text as KitText } from '@intafaced/ui/lit';
-import { SectionTabs, SelectField } from '@intafaced/ui/lit/templates';
+import { SelectField } from '@intafaced/ui/lit/templates';
+import { type AgentTab } from './agents-room/AgentSectionTabs';
+export { AgentSectionTabs, type AgentTab } from './agents-room/AgentSectionTabs';
 import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts';
 import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
 import { presentActionFailure } from './action-state';
 import { Campaigns } from './Campaigns';
-import { AgentsCatalogue, agentRefusal, coachReasonWords, refusalKeyWords } from './AgentsCatalogue';
+import { agentRefusal, coachReasonWords, MyAgents, refusalKeyWords } from './AgentsCatalogue';
+import { AgentsHome } from './agents-room/AgentsHome';
+import { MadeAgents, SharedAgents } from './agents-room/MadeAgents';
+import { NavigatorOnChain } from './NavigatorOnChain';
 import { RefusalReference } from '../../shared/refusal-reference';
 import { agentsCatalogueCopy } from './agents-catalogue-copy';
 import { costRange, runCosts, SESSION_AGENT_IDS } from './agents-catalogue';
@@ -48,8 +54,8 @@ import { AGENTS_NAVIGATOR_ASK } from '@intafaced/contracts/agents-navigator-proc
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { routeSchema, definition, sessionSchema, actionSchema, runCompleteSchema } from '@intafaced/contracts/customer-more-agents';
 import { inspectionSchema } from './Agents-stored';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { Stamp } from '../../shared/Stamp';
+import { stamp } from '../../shared/time';
 type PricedRoute = z.infer<typeof routeSchema> & { inputPerMillion: string; outputPerMillion: string };
 type SessionDetail = NonNullable<ProcedureOutput<typeof AGENTS_SESSION_DETAIL>>;
 type AgentAction = z.infer<typeof actionSchema>;
@@ -87,31 +93,6 @@ function actionList(limit: number, selected?: Inspection | null) {
       }
     });
 }
-export type AgentTab = 'Catalogue' | 'Sessions' | 'Activity' | 'Dashboard' | 'Usage' | 'Coach' | 'Product boundaries' | 'Campaigns';
-const TABS: readonly AgentTab[] = ['Catalogue', 'Sessions', 'Activity', 'Dashboard', 'Usage', 'Coach', 'Product boundaries', 'Campaigns'];
-
-export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: AgentTab) => void }) {
-  const labels: Readonly<Record<AgentTab, string>> = {
-    Catalogue: agentsCatalogueCopy.t('tabCatalogue'),
-    Sessions: copyText('agents.sessions'),
-    Activity: copyText('agents.activity'),
-    Dashboard: agentsReviewCopy.t('tabDashboard'),
-    Usage: agentsReviewCopy.t('tabUsage'),
-    Coach: copyText('agents.coach'),
-    'Product boundaries': copyText('agents.product.boundaries'),
-    Campaigns: copyText('agents.campaigns'),
-  };
-  const visibleTabs = isHiddenPath('/campaigns') ? TABS.filter((value) => value !== 'Campaigns') : TABS;
-  return (
-    <SectionTabs<AgentTab>
-      items={visibleTabs.map((value) => ({ value, label: labels[value] }))}
-      value={tab}
-      onChange={onTab}
-      label={copyText('agents.agent.sections')}
-    />
-  );
-}
-
 export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: boolean; tab: AgentTab; onTab: (tab: AgentTab) => void }) {
   const api = useApi(),
     { userId } = useSession(),
@@ -312,7 +293,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
       title: () => agentsCatalogueCopy.t('ceilingTitle'),
       confirm: () =>
         cap
-          ? agentsCatalogueCopy.t('runUpTo', { amount: displayAmount(cap), asset: selectedRoute.assetId })
+          ? agentsCatalogueCopy.t('runUpTo', { amount: num.asSent(cap), asset: selectedRoute.assetId })
           : copyText('agents.run.engine.request'),
       success: () => copyText('agents.engine.response.received'),
       content: () => (
@@ -427,20 +408,24 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
       },
     });
   }
+  if (tab === 'Catalogue')
+    return (
+      <AgentsHome
+        log={log.resource}
+        reload={log.reload}
+        onSession={(id) => {
+          setAgent(id);
+          setTab('Sessions');
+        }}
+        onTab={setTab}
+      />
+    );
   return (
     <div className="lt-stack">
-      {tab === 'Catalogue' ? (
-        <AgentsCatalogue
-          log={log.resource}
-          reload={log.reload}
-          onSession={(id) => {
-            setAgent(id);
-            setTab('Sessions');
-          }}
-          onCoach={() => setTab('Coach')}
-        />
-      ) : tab === 'Sessions' ? (
+      {tab === 'Sessions' ? (
         <>
+          <MadeAgents />
+          <SharedAgents />
           <div className="lt-grid">
             <Section className="lt-region" title={sessionCopy.t('records')} role="region" aria-label={sessionCopy.t('records')}>
               <p className="lt-muted">{sessionCopy.t('intro')}</p>
@@ -538,7 +523,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                                 className="lt-num lt-wrap"
                                 lang={preferences.hideBalances ? sessionCopy.forLocale(preferences.language).languageFor('hidden') : 'zxx'}
                               >
-                                {preferences.hideBalances ? sessionCopy.t('hidden') : `${displayAmount(usage.pending)} ${usage.assetId}`}
+                                {preferences.hideBalances ? sessionCopy.t('hidden') : `${num.asSent(usage.pending)} ${usage.assetId}`}
                               </span>,
                             ],
                             [
@@ -547,9 +532,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                                 className="lt-num lt-wrap"
                                 lang={preferences.hideBalances ? sessionCopy.forLocale(preferences.language).languageFor('hidden') : 'zxx'}
                               >
-                                {preferences.hideBalances
-                                  ? sessionCopy.t('hidden')
-                                  : `${displayAmount(usage.sessionTotal)} ${usage.assetId}`}
+                                {preferences.hideBalances ? sessionCopy.t('hidden') : `${num.asSent(usage.sessionTotal)} ${usage.assetId}`}
                               </span>,
                             ],
                           ]}
@@ -623,7 +606,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                             [
                               copyText('agents.spend.cap'),
                               cap && selectedRoute
-                                ? copyText('agents.per.session', { amount: displayAmount(cap), asset: selectedRoute.assetId })
+                                ? copyText('agents.per.session', { amount: num.asSent(cap), asset: selectedRoute.assetId })
                                 : copyText('agents.a.spend.cap.or.its.fee.asset'),
                             ],
                           ]}
@@ -771,12 +754,12 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                           <td>
                             {r.inputPerMillion === null
                               ? agentsCatalogueCopy.t('rateBlank')
-                              : `${displayAmount(r.inputPerMillion)} ${r.assetId}`}
+                              : `${num.asSent(r.inputPerMillion)} ${r.assetId}`}
                           </td>
                           <td>
                             {r.outputPerMillion === null
                               ? agentsCatalogueCopy.t('rateBlank')
-                              : `${displayAmount(r.outputPerMillion)} ${r.assetId}`}
+                              : `${num.asSent(r.outputPerMillion)} ${r.assetId}`}
                           </td>
                         </tr>
                       ))}
@@ -985,7 +968,12 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
           empty={copyText('agents.no.agent.actions.have.been.recorded')}
         />
       ) : tab === 'Dashboard' ? (
-        <AgentsDashboard />
+        <>
+          <AgentsDashboard />
+          <MyAgents log={log.resource} reload={log.reload} />
+        </>
+      ) : tab === 'On-chain access' ? (
+        <NavigatorOnChain />
       ) : tab === 'Usage' ? (
         <AgentsUsage />
       ) : tab === 'Coach' ? (
@@ -1112,14 +1100,7 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
 }
 
 function sessionTime(at: string, preferences: ReturnType<typeof usePreferences>) {
-  return dateTimeFormatter(
-    {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-    },
-    preferences.language,
-  ).format(new Date(at));
+  return stamp(at, preferences.timeZone);
 }
 function SessionHistory({ rows }: { rows: AgentAction[] }) {
   const preferences = usePreferences();
@@ -1153,7 +1134,7 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
             <div>
               <dt>{copyText('agents.cost')}</dt>
               <dd lang={preferences.hideBalances ? sessionCopy.forLocale(preferences.language).languageFor('hidden') : 'zxx'}>
-                {preferences.hideBalances ? sessionCopy.t('hidden') : displayAmount(row.cost)}
+                {preferences.hideBalances ? sessionCopy.t('hidden') : num.asSent(row.cost)}
               </dd>
             </div>
           </dl>
@@ -1183,14 +1164,14 @@ function CostEstimate({
         {t('estimateTitle')}
       </KitText>
       <p data-testid="worst-case">
-        {cap && assetId && parseAmount(cap) > 0n ? t('worstCase', { amount: displayAmount(cap), asset: assetId }) : t('worstCaseNoCap')}
+        {cap && assetId && parseAmount(cap) > 0n ? t('worstCase', { amount: num.asSent(cap), asset: assetId }) : t('worstCaseNoCap')}
       </p>
       <p className="lt-muted">{t('worstCaseBasis')}</p>
       <p>
         {history === undefined
           ? t('historyUnloaded')
           : history.range
-            ? t('historyRange', { low: displayAmount(history.range.low), high: displayAmount(history.range.high) })
+            ? t('historyRange', { low: num.asSent(history.range.low), high: num.asSent(history.range.high) })
             : history.whole
               ? t('historyNone')
               : t('historyNotLoaded')}
@@ -1251,7 +1232,7 @@ function Runs({ rows, onSendAgain }: { rows: RunRow[]; onSendAgain: (row: RunRow
                 : '—'
               : preferences.hideBalances
                 ? '••••'
-                : `${displayAmount(row.cost)} ${row.assetId}`}
+                : `${num.asSent(row.cost)} ${row.assetId}`}
           </td>
         </tr>
       ))}
@@ -1280,7 +1261,7 @@ function SessionWindows({
             <td lang="zxx">{window.windowId}</td>
             <td>{t(`window_${window.state}`)}</td>
             <td data-testid="window-cost">
-              {window.amount === null ? '—' : preferences.hideBalances ? '••••' : `${displayAmount(window.amount)} ${detail.assetId}`}
+              {window.amount === null ? '—' : preferences.hideBalances ? '••••' : `${num.asSent(window.amount)} ${detail.assetId}`}
             </td>
             <td data-testid="charge-key" lang="zxx">
               {window.chargeKey ?? '—'}

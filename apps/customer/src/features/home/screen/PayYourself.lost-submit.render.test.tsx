@@ -2,6 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestPolledProvider, TestWalletProvider } from '../../protocol';
+import { TestSessionProvider } from '../../session';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const PAY_IN = '0x2222222222222222222222222222222222222222';
@@ -22,6 +24,8 @@ const SUMMARY = {
   rule: null,
 };
 const rest = vi.fn(async (path: string, _schema?: unknown, _opts?: unknown) => {
+  if (path === '/venue/status') return { ok: true, data: { enabled: false } };
+  if (path === '/venue/account-summary') return { ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: { asset: 'USDC' } } };
   if (path === '/venue/withdrawal-terms')
     return {
       ok: true,
@@ -46,12 +50,6 @@ const rest = vi.fn(async (path: string, _schema?: unknown, _opts?: unknown) => {
   throw new Error(`unexpected ${path}`);
 });
 const call = vi.fn(async () => ({ ok: true, data: {} }));
-vi.mock('../../session', () => ({ useSession: () => ({ api: { rest, call }, userId: 'u1' }) }));
-vi.mock('../../protocol', async (actual) => ({
-  ...(await actual<typeof import('../../protocol')>()),
-  useWallet: () => ({ sign: async () => ({ status: 'signed', signature: '0xsig' }) }),
-  usePolled: () => ({ data: SUMMARY, failure: null, reload: () => {} }),
-}));
 vi.mock('../../money', async (actual) => ({
   ...(await actual<typeof import('../../money')>()),
   StepUpConfirm: (p: { onApproved: (id: string) => void }) => (
@@ -60,10 +58,6 @@ vi.mock('../../money', async (actual) => ({
     </button>
   ),
 }));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { default: PayYourself } = await import('./PayYourself');
 
@@ -89,19 +83,25 @@ describe('Pay yourself when the signed withdrawal’s answer is lost', () => {
   it('never says nothing was sent, and keeps the move so it is followed, not asked again', async () => {
     await act(async () =>
       root.render(
-        <PayYourself
-          owner={OWNER}
-          status={{ venue: { displayName: 'TEST venue' } } as never}
-          partner={{ state: 'read', label: 'TEST partner', asOf: '2026-12-04T00:00:00.000Z', rows: [] } as never}
-          venue={{
-            data: {
-              asOf: '2026-12-04T00:00:00.000Z',
-              rows: [{ asset: 'USDC', free: '100', locked: '0', total: '100', withdrawable: '100' }] as never,
-            },
-            failure: null,
-          }}
-          wallet={{ data: null }}
-        />,
+        <TestSessionProvider value={{ api: { rest, call }, userId: 'u1' }}>
+          <TestWalletProvider value={{ sign: async () => ({ status: 'signed', signature: '0xsig' }) }}>
+            <TestPolledProvider value={() => ({ data: SUMMARY as never, failure: null, reload: () => {} })}>
+              <PayYourself
+                owner={OWNER}
+                status={{ venue: { displayName: 'TEST venue' } } as never}
+                partner={{ state: 'read', label: 'TEST partner', asOf: '2026-12-04T00:00:00.000Z', rows: [] } as never}
+                venue={{
+                  data: {
+                    asOf: '2026-12-04T00:00:00.000Z',
+                    rows: [{ asset: 'USDC', free: '100', locked: '0', total: '100', withdrawable: '100' }] as never,
+                  },
+                  failure: null,
+                }}
+                wallet={{ data: null }}
+              />
+            </TestPolledProvider>
+          </TestWalletProvider>
+        </TestSessionProvider>,
       ),
     );
     await press(/Pay yourself/);

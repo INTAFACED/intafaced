@@ -4,6 +4,19 @@ description: >-
   Expects a Postgres service on 5432 and a Redis service on 6379 (the calling job declares them) and a checkout
   with dependencies installed. Writes the test environment to GITHUB_ENV for every later step.
 
+inputs:
+  evm:
+    description: >-
+      Start the two throwaway Anvil chains (8545 and 8546). Shards whose packages do not touch EVM pass 'false';
+      REQUIRE_EVM_CHAIN=1 still stays set in GITHUB_ENV so any test that probes EVM fails closed rather than skipping.
+    required: false
+    default: 'true'
+  java:
+    description: >-
+      Restore the pinned JDK/Maven archives and sbe-codec Maven repository. Shards that do not test sbe-codec pass 'false'.
+    required: false
+    default: 'true'
+
 runs:
   using: composite
   steps:
@@ -15,12 +28,14 @@ runs:
     # not cached, so CI keeps proving those build.
     - name: Cache the pinned JDK and Maven archives
       id: java-archives
+      if: inputs.java == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/java-archives
         key: java-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/sbe-codec/scripts/ensure-toolchain.mjs') }}
 
     - name: Hand the archives to sbe-codec
+      if: inputs.java == 'true'
       shell: bash
       env:
         HIT: ${{ steps.java-archives.outputs.cache-hit }}
@@ -56,6 +71,7 @@ runs:
     # lacks the test plugins. The saved path and key are these, letter for letter (mvn-run.test.mjs).
     - name: Restore sbe-codec's Maven repository
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.java == 'true'
       with:
         path: |
           packages/sbe-codec/.tools/m2
@@ -144,6 +160,7 @@ runs:
     # A throwaway EVM for svc-protocol, started with `docker run` because service containers cannot take the
     # command the foundry image needs. Dev only and ephemeral: the runner is destroyed with the job.
     - name: Local EVM dev chain (§13 socket.evm-rpc)
+      if: inputs.evm == 'true'
       shell: bash
       run: |
         docker run -d --name intafaced-ci-evm -p 8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
@@ -164,6 +181,7 @@ runs:
     # A SECOND throwaway EVM for svc-indexer's reorg suite only. It really reorgs, and `evm_snapshot`/`evm_revert`
     # rewind the whole node, so sharing 8545 would rewind svc-protocol's deployed factory under its live tests.
     - name: Local EVM dev chain for the reorg suite
+      if: inputs.evm == 'true'
       shell: bash
       run: |
         docker run -d --name intafaced-ci-evm-reorg -p 8546:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \

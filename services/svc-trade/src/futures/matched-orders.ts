@@ -20,11 +20,20 @@ import { checkCloseQuantity } from './desk-quantity.js';
 import { checkLeverage, LEVERAGE_STEP } from './initial-margin.js';
 import { checkCollateralClassForMargin, checkMarginModeForFuturesOpen, UNSUPPORTED_COLLATERAL_CLASS } from './margin-mode.js';
 import { HAIRCUT_CREDIT_SHORT, HAIRCUT_UNSET } from './haircut-credit.js';
-import { checkOpenAdmission, LIMIT_MAX_ORDER, limitAmount, PRETRADE_LIMIT_HTTP_STATUS, resolveAdmissionLimits } from './pretrade-limits.js';
+import { openOrderDoor, riskPass } from './overload.js';
+import {
+  checkOpenAdmission,
+  LIMIT_MAX_ORDER,
+  limitAmount,
+  PRETRADE_LIMIT_HTTP_STATUS,
+  resolveAdmissionLimits,
+  withinLimits,
+  type PreTradeRefusal,
+} from './pretrade-limits.js';
 import { assertDatedFuturesTradable, DATED_FUTURES_EXPIRED } from './dated-futures.js';
 import type { DatedSettlementRestingOrderFailure, DatedSettlementRestingOrdersCancelResult } from './dated-futures-settlement.js';
 import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
-import { futuresOrderApplyCall, futuresOrderHoldCall, futuresOrderReleaseCall } from './margin-recipe-calls.js';
+import { futuresOrderApplyCall, futuresOrderHoldCall } from './margin-recipe-calls.js';
 import { CLEARING_POT_SHORT, payOrOweProfit } from './futures-payouts.js';
 import type { DerivativesAccessGate } from './derivatives-access.js';
 import { unconfirmedTierRefusal, type RiskTierCrossing } from './risk-tier-confirm.js';
@@ -136,7 +145,6 @@ export const MATCHED_ORDER_FINAL = {
 export const FUTURES_ORDER_ORIGINS = ['user', 'stop', 'take_profit', 'stop_loss', 'trailing_stop', 'liquidation', 'reverse'] as const;
 export type FuturesOrderOrigin = (typeof FUTURES_ORDER_ORIGINS)[number];
 const CONDITIONAL_ORDER_ORIGINS = ['stop', 'take_profit', 'stop_loss', 'trailing_stop'] as const;
-export type ConditionalOrderOrigin = (typeof CONDITIONAL_ORDER_ORIGINS)[number];
 
 export const ORDER_LABEL_PATTERN = /^[A-Za-z0-9._:-]{1,36}$/;
 export const ORDER_LABEL_INVALID = 'trade.order_label_invalid';
@@ -536,6 +544,8 @@ function presentOrder(row: OrderRow): MatchedOrderView {
   };
 }
 
+const limitRefused = (refusal: PreTradeRefusal, status: number) => new MatchedOrderError(refusal.message, refusal.code, status);
+
 function refuse(code: string, message: string, status = 400): never {
   throw new MatchedOrderError(message, code, status);
 }
@@ -787,9 +797,7 @@ export class MatchedFuturesOrders {
         positionMode: undefined,
         markFor: async (marketId, symbol) => this.deps.markFor(marketId, symbol, this.deps.now(), null),
       });
-      if (pretrade) {
-        throw new MatchedOrderError(pretrade.message, pretrade.code, pretrade.code.endsWith('_unset') ? 400 : PRETRADE_LIMIT_HTTP_STATUS);
-      }
+      withinLimits(pretrade, limitRefused);
       await this.refuseUnconfirmedTier(input, market, total, mark);
       await this.refuseOverOpenInterest(input.userId, market, total);
       const { bandAt, limit } = await this.openingLimit(input, market.id, mark, inForce);
@@ -873,6 +881,7 @@ export class MatchedFuturesOrders {
       return this.resume(existing, input.confirmTier);
     }
 
+    const door = openOrderDoor(input, MatchedOrderError);
     if (input.reduceOnly !== true) {
       await assertEmailProved(this.deps.emailProof, input.userId);
       if (this.deps.assertOpeningAllowed) await this.deps.assertOpeningAllowed(input.userId);
@@ -889,7 +898,7 @@ export class MatchedFuturesOrders {
     const inForce = await this.bandInForce(market.id, band);
     if (input.reduceOnly === true) {
       return this.placeReduceOnly(
-        (admission, businessId, payload) => admission.admit(principal, 'order.place', businessId, payload),
+        (admission, businessId, payload) => admission.admit(principal, riskPass('order.place', 'reduces'), businessId, payload),
         input,
         clientOrderId,
         market,
@@ -950,9 +959,7 @@ export class MatchedFuturesOrders {
       positionMode: undefined,
       markFor: async (marketId, symbol) => this.deps.markFor(marketId, symbol, at, null),
     });
-    if (pretrade) {
-      throw new MatchedOrderError(pretrade.message, pretrade.code, pretrade.code.endsWith('_unset') ? 400 : PRETRADE_LIMIT_HTTP_STATUS);
-    }
+    const limits = withinLimits(pretrade, limitRefused);
     const rated = await this.refuseUnconfirmedTier(input, market, input.qty, mark);
     await this.refuseOverOpenInterest(input.userId, market, input.qty);
 
@@ -960,7 +967,7 @@ export class MatchedFuturesOrders {
     const proof = await this.deps.lifecycleProof(market.id);
 
     if (!this.deps.admission) refuse('authority.unavailable', 'trading admission is not configured', 503);
-    await this.deps.admission.admit(principal, 'order.place', `futures.order:${orderId}`, {
+    await this.deps.admission.admit(principal, riskPass('order.place', { door, limits }), `futures.order:${orderId}`, {
       orderId,
       userId: input.userId,
       marketId: market.id,
@@ -1150,7 +1157,8 @@ export class MatchedFuturesOrders {
     }
     const inForce = await this.bandInForce(market.id, band);
     return this.placeReduceOnly(
-      (admission, businessId, payload) => admission.admitStanding(input.userId, instructionId, businessId, payload, 'svc-trade'),
+      (admission, businessId, payload) =>
+        admission.admitStanding(input.userId, instructionId, riskPass('order.place', 'reduces'), businessId, payload, 'svc-trade'),
       input,
       clientOrderId,
       market,
@@ -2605,7 +2613,7 @@ export class MatchedFuturesOrders {
     });
     const bandAt = priceBandAround(input.mark, band);
     const closes = input.closesPosition && input.sizeClosed === size;
-    const insurance = closes ? await this.insuranceAvailable(position.margin_asset) : 0n;
+    const insurance = closes ? ((await this.insuranceAvailable(position.margin_asset)) ?? 0n) : 0n;
     const lot = market.lot_size == null ? 0n : parseAmount(market.lot_size);
     const { limit, widened } = liquidationLimit({
       side: position.side,
@@ -2637,12 +2645,12 @@ export class MatchedFuturesOrders {
     return this.loadOrder(orderId);
   }
 
-  private async insuranceAvailable(assetId: string): Promise<Amount> {
+  private async insuranceAvailable(assetId: string): Promise<Amount | null> {
     try {
       const { amount } = await this.deps.ledger.balance(recipeInsuranceAccount(assetId));
       return amount > 0n ? amount : 0n;
     } catch {
-      return 0n;
+      return null;
     }
   }
 
@@ -3020,15 +3028,10 @@ export class MatchedFuturesOrders {
         if (applied === 0n && feeCharged === 0n && parseAmount(order.released_amount) === 0n && !(await this.holdBooked(order))) {
           return;
         }
-        await this.deps.ledger.postRecipe(
-          futuresOrderReleaseCall({
-            orderId,
-            userId: order.user_id,
-            assetId: order.hold_asset,
-            amount: remainder,
-            sequence: 0,
-          }),
-        );
+        await this.deps.ledger.postRecipe({
+          recipe: 'futuresOrderMarginRelease',
+          input: { orderId, userId: order.user_id, assetId: order.hold_asset, amount: formatAmount(remainder), sequence: 0 },
+        });
         await tx`
           UPDATE trade.futures_orders SET released_amount = ${formatAmount(remainder)}, updated_at = now() WHERE id = ${orderId}
         `;

@@ -1,12 +1,20 @@
 import { readFileSync } from 'node:fs';
 import type { Sql } from 'postgres';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { optionsCatalogueAnswer } from '@intafaced/contracts/trade-call-schemas';
 import { listOptionsCatalogue } from './options-catalogue.js';
 import { deribitDayVolume, deribitInstrument, deribitQuotes, optionQuoteSource, optionsVolumeReader } from './options-outside-quotes.js';
 import { optionsVolumeAnswer } from '@intafaced/contracts/trade-options-volume-procedures';
 import type { OutsideFetch } from '../market-facts/outside-json.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const tickers = Object.fromEntries(
   ['BTC-29JAN27-55000-C', 'BTC-29JAN27-65000-P', 'ETH-26MAR27-2000-P', 'missing'].map((name) => [
@@ -167,7 +175,7 @@ describe("The catalogue shows the outside market's quote in place of a TEST figu
     scopes: ['trade:read'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
   const TEST = new Map([
     [

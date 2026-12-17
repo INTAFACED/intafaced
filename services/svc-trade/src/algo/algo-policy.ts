@@ -1,12 +1,12 @@
 import { presentAlgoCapabilityNote, type AlgoCapabilityNote } from './algo-capability.js';
 
-export const ALGO_PRODUCT_KIND = 'twap' as const;
+const ALGO_PRODUCT_KIND = 'twap' as const;
 
 export const ALGO_IMMATURE_KINDS = ['vwap', 'pov'] as const;
 
-export const ALGO_CANCEL_INCOMPLETE_HALT = 'cancel_incomplete' as const;
+const ALGO_CANCEL_INCOMPLETE_HALT = 'cancel_incomplete' as const;
 
-export const ALGO_CANCEL_INCOMPLETE_CODE = 'trade.algo_cancel_incomplete' as const;
+const ALGO_CANCEL_INCOMPLETE_CODE = 'trade.algo_cancel_incomplete' as const;
 
 export const ALGO_VOLUME_IMMATURE_CODE = 'trade.algo_volume_immature' as const;
 

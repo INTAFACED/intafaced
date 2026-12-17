@@ -9,6 +9,7 @@ import { openRoom, recorded } from './embedded-wallet.mjs';
 import { ledgerView } from './venue-door.mjs';
 import { sameDecimal, testDeposit, testVenue, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 import { chainRpc } from './chain-node.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-wallet-27, in the running app: the person's post-quantum account. One test per step, titled "J-wallet-27 #<n>", run in
 // order by one signed-up, verified TEST person whose embedded wallet #1 makes as J-wallet-22 does. The post-quantum keys are
@@ -84,6 +85,15 @@ test.afterAll(async () => {
 const account = (page) => page.locator('[data-panel="post-quantum"]');
 const passkey = (page, which) => page.locator(`[data-pq-passkey="${which}"]`);
 const read = (address, data) => chainRpc('eth_call', [{ to: address, data }, 'latest']);
+const DAY_SECONDS = 86_400n;
+const LIMIT_STEPS_SECONDS = 900n;
+async function startLimitStepsClearOfUtcMidnight() {
+  const block = await chainRpc('eth_getBlockByNumber', ['latest', false]);
+  const toMidnight = DAY_SECONDS - (BigInt(block.timestamp) % DAY_SECONDS);
+  if (toMidnight >= LIMIT_STEPS_SECONDS) return;
+  await chainRpc('evm_increaseTime', [`0x${(toMidnight + 1n).toString(16)}`]);
+  await chainRpc('evm_mine');
+}
 
 /** From Security, as the person goes. */
 async function openPostQuantum(page) {
@@ -91,7 +101,12 @@ async function openPostQuantum(page) {
   const entry = page.getByRole('region', { name: 'Post-quantum account', exact: true });
   await entry.getByRole('link', { name: 'Post-quantum account', exact: true }).click();
   await expect(page).toHaveURL(/\/uc\/safe\/post-quantum$/);
-  await expect(page.getByRole('heading', { name: 'Post-quantum account', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Post-quantum account', exact: true })).toBeVisible();
+}
+
+async function openSheet(page, key) {
+  await account(page).getByRole('button', { name: key, exact: true }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
 }
 
 test(`${J} #1 opens Security, then Post-quantum account: what it does in plain words, off until they turn it on, and no message ever asks them to move funds`, async ({
@@ -168,8 +183,10 @@ test(`${J} #2 turns it on with their passkey, then adds their second passkey as 
   await expect(account(page).locator('[data-pq-status="on"]')).toHaveText('Status: On', { timeout: 60_000 });
 
   // The address shown is the person's own contract on the chain, holding exactly the two keys shown as able to approve.
-  const address = await account(page).locator('[data-pq-address]').textContent();
+  const address = await account(page).locator('[data-pq-address]').getAttribute('data-pq-address');
   expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/);
+  await expect(account(page).locator('[data-pq-address]')).toHaveText(`${address.slice(0, 6)}…${address.slice(-4)}`);
+  await expect(account(page).locator('[data-pq-address]')).toHaveAttribute('title', address);
   const approvers = account(page).locator('[data-pq-approver]');
   await expect(approvers).toHaveText(['Can approve', 'Can approve']);
   await expect(account(page).getByText('Your passkey', { exact: true })).toBeVisible();
@@ -181,7 +198,8 @@ test(`${J} #2 turns it on with their passkey, then adds their second passkey as 
   expect([await read(address, MAIN_KEY), await read(address, BACKUP_KEY)]).toEqual(keys);
   // It is the same account when they come back, and the ledger posted nothing.
   await openPostQuantum(page);
-  await expect(account(page).locator('[data-pq-address]')).toHaveText(address);
+  await expect(account(page).locator('[data-pq-address]')).toHaveAttribute('data-pq-address', address);
+  await expect(account(page).locator('[data-pq-address]')).toHaveText(`${address.slice(0, 6)}…${address.slice(-4)}`);
   await expect(approvers).toHaveText(['Can approve', 'Can approve']);
   expect(await ledgerView(who)).toEqual(ledger);
   run.write({ address });
@@ -208,18 +226,22 @@ test(`${J} #3 moves TEST 100 USDC into it: the account's balance as the venue re
   await signIn(page, who);
   await openPostQuantum(page);
   const money = account(page).locator('[data-pq-money]');
-  await expect(money.locator('[data-pq-balance]')).toHaveText('TEST 0 USDC', { timeout: 30_000 });
-  await money.getByLabel('Amount to move in (USDC)', { exact: true }).fill('100');
-  await money.getByRole('button', { name: 'Move into it', exact: true }).click();
+  await expect(money.locator('[data-pq-balance]')).toHaveText('0 USDC', { timeout: 30_000 });
+  await openSheet(page, 'Move into it');
+  const moveIn = page.getByRole('dialog', { name: 'Move into it', exact: true });
+  await moveIn.getByLabel('Amount to move in (USDC)', { exact: true }).fill('100');
+  await moveIn.getByRole('button', { name: 'Move into it', exact: true }).click();
 
-  // What arrived, as the venue records it: TEST 99 USDC, the venue's one-time fee of TEST 1 USDC to open the account named
-  // beside it; the balance shown is the venue's own, and the wallet's venue account gave all 100.
-  const arrival = money.locator('[data-pq-arrival="transfer_in"]');
+  // What arrived, as the venue records it, in the room's Activity: TEST 99 USDC, the venue's one-time fee of TEST 1 USDC to
+  // open the account named on its own line; the balance shown is the venue's own, and the wallet's venue account gave all 100.
+  const activity = account(page).locator('[data-pq-activity]');
+  const arrival = activity.locator('[data-pq-arrival="transfer_in"]');
   await expect(arrival).toHaveCount(1, { timeout: 60_000 });
-  await expect(arrival.locator('[data-pq-arrived]')).toHaveText('TEST 99 USDC');
-  await expect(arrival.getByText('The venue’s one-time fee to open the account, taken out of it', { exact: true })).toBeVisible();
-  await expect(arrival.locator('[data-pq-account-fee]')).toHaveText('TEST 1 USDC');
-  await expect(money.locator('[data-pq-balance]')).toHaveText('TEST 99 USDC');
+  await expect(arrival.locator('[data-pq-arrived]')).toHaveText('99 USDC');
+  const fee = activity.locator('[data-pq-arrival-fee]');
+  await expect(fee.getByText('The venue’s one-time fee to open the account, taken out of it', { exact: true })).toBeVisible();
+  await expect(fee.locator('[data-pq-account-fee]')).toHaveText('1 USDC');
+  await expect(money.locator('[data-pq-balance]')).toHaveText('99 USDC');
 
   // The venue's own record says the same, read from the TEST venue itself.
   const credits = (await venueRecord(address, '/arrivals')).value;
@@ -270,6 +292,8 @@ test(`${J} #4 starts trading, approving the trading key with one passkey prompt,
   }
 
   await openPostQuantum(page);
+  await openSheet(page, 'Withdraw');
+  await openSheet(page, 'Trading');
   const startedAt = Date.now();
   const first = await startTrading('Start trading');
   expect(prompts, 'starting trading asked for one passkey prompt').toBe(1);
@@ -364,7 +388,17 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
     await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
   }
 
+  /** The time it becomes usable, shown in words on the person's own clock ("Usable from Today, 14:32"), the instant the account holds. */
+  async function expectUsableShown(at, { waiting = false } = {}) {
+    const iso = new Date(Number(at) * 1000).toISOString();
+    const time = entry.locator('[data-pq-usable-at]');
+    await expect(time).toHaveAttribute('data-pq-usable-at', iso);
+    await expect(time).toHaveText(await shownStamp(page, iso));
+    if (waiting) await expect(entry).toContainText(`Waiting · Usable from ${await shownStamp(page, iso)}`);
+  }
+
   async function add() {
+    await openSheet(page, 'Add an address');
     await addresses.getByLabel('Address to add', { exact: true }).fill(second);
     await addresses.getByRole('button', { name: 'Add with my passkey', exact: true }).click();
     await approveOnSigningPage('Add a withdrawal address', second);
@@ -375,7 +409,7 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   // The wait, as the account itself holds it: the TEST chain's minute, labelled TEST, where money is real it is 48 hours.
   expect(BigInt(await read(address, ADDRESS_DELAY))).toBe(60n);
   await expect(addresses.locator('[data-pq-test-wait]')).toHaveText(
-    'TEST: on this test network the wait is 1 minute. Where money is real it is 48 hours.',
+    'On this network the wait is 1 minute. Where money is real it is 48 hours.',
   );
 
   // Added: waiting, with the time it becomes usable shown, the same instant the account holds.
@@ -383,11 +417,39 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   expect(prompts, 'adding the address asked for one passkey prompt').toBe(1);
   const first = await usableAt();
   expect(first).toBeGreaterThan(0n);
-  await expect(entry.locator('[data-pq-usable-at]')).toHaveAttribute('data-pq-usable-at', new Date(Number(first) * 1000).toISOString());
+  await expectUsableShown(first, { waiting: true });
   await stepPicture(page);
 
+  // Usable only after its wait: a withdrawal to it now is refused by the account, naming why, before anything is signed.
+  const moved = async () => ({
+    balance: (await venueBalance(address, 'USDC')).total,
+    to: (await venueBalance(second, 'USDC')).total,
+    sends: (await venueRecord(address, '/departures')).value.length,
+  });
+  const before = await moved();
+  await openSheet(page, 'Withdraw');
+  const withdraw = account(page).locator('[data-pq-withdraw]');
+  await expect(withdraw.locator(`[data-pq-withdraw-to="${second}"]`)).toHaveCount(0);
+  await expect(withdraw.getByText('No withdrawal address has finished its wait yet.', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await withdraw.getByLabel('Amount to withdraw (USDC)', { exact: true }).fill('5');
+  await withdraw.getByLabel('Another address', { exact: true }).fill(second);
+  await withdraw.getByRole('button', { name: 'Withdraw to another address', exact: true }).click();
+  const refusal = page.locator('[data-refusal="refused"]');
+  await expect(refusal.getByText('protocol.pq_address_waiting', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(refusal.getByText('Nothing was withdrawn', { exact: true })).toBeVisible();
+  await expect(
+    refusal.getByText('That address is still waiting out its delay. It can receive money once its wait is over. Nothing moved.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
+  expect(await moved()).toEqual(before);
+  expect(prompts, 'the refused withdrawal reached no passkey').toBe(1);
+  await withdraw.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(entry.locator('[data-pq-address-status]')).toHaveText('Waiting');
+
   // Cancelled before its wait is over: gone from the room and from the account.
-  await entry.getByRole('button', { name: 'Cancel this address', exact: true }).click();
+  await entry.getByRole('button', { name: 'Cancel', exact: true }).click();
   await approveOnSigningPage('Cancel a withdrawal address', second);
   // The room's list read again after the account's cancel (an empty list says so; a list still loading shows nothing).
   await expect(addresses.getByText('No withdrawal addresses yet.', { exact: true })).toBeVisible({ timeout: 60_000 });
@@ -399,15 +461,15 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   await add();
   const again = await usableAt();
   expect(again).toBeGreaterThanOrEqual(first);
-  await expect(entry.locator('[data-pq-usable-at]')).toHaveAttribute('data-pq-usable-at', new Date(Number(again) * 1000).toISOString());
+  await expectUsableShown(again);
   // Read in one look, so the minute ending between two reads can't split them: Cancel is there exactly while it waits.
   const shown = await entry.evaluate((el) => ({
     status: el.querySelector('[data-pq-address-status]')?.textContent,
-    cancel: [...el.querySelectorAll('button')].some((b) => b.textContent === 'Cancel this address'),
+    cancel: [...el.querySelectorAll('button')].some((b) => b.textContent === 'Cancel'),
   }));
   expect(shown.cancel).toBe(shown.status === 'Waiting');
-  await expect(entry.locator('[data-pq-address-status]')).toHaveText('Usable', { timeout: 120_000 });
-  await expect(entry.getByRole('button', { name: 'Cancel this address', exact: true })).toHaveCount(0);
+  await expect(entry.locator('[data-pq-address-status]')).toHaveText('Ready', { timeout: 120_000 });
+  await expect(entry.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
 
   // INTAFACED signed nothing and moved nothing: the ledger posted nothing.
   expect(await ledgerView(who)).toEqual(ledger);
@@ -424,6 +486,7 @@ test(`${J} #6 withdraws TEST 20 USDC to that address after the wait, with one pa
   if (!withdrawalAddress) throw new Error(`${J} #5 left no waited withdrawal address, so this step has nowhere to withdraw to`);
   if (!device?.authenticator) throw new Error(`${J} #2 left no device holding the passkey, so nothing can approve here`);
   const { page, authenticator } = device;
+  await startLimitStepsClearOfUtcMidnight();
   const ledger = await ledgerView(who);
   let prompts = 0;
   const prompted = () => (prompts += 1);
@@ -446,9 +509,10 @@ test(`${J} #6 withdraws TEST 20 USDC to that address after the wait, with one pa
   });
 
   await openPostQuantum(page);
+  await openSheet(page, 'Withdraw');
   const withdraw = account(page).locator('[data-pq-withdraw]');
-  await expect(withdraw.locator('[data-pq-day-limit]')).toHaveText('TEST 50 USDC', { timeout: 30_000 });
-  await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('TEST 50 USDC');
+  await expect(withdraw.locator('[data-pq-day-limit]')).toHaveText('50 USDC', { timeout: 30_000 });
+  await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('50 USDC');
   await withdraw.getByLabel('Amount to withdraw (USDC)', { exact: true }).fill('20');
   await withdraw
     .locator(`[data-pq-withdraw-to="${withdrawalAddress}"]`)
@@ -459,7 +523,7 @@ test(`${J} #6 withdraws TEST 20 USDC to that address after the wait, with one pa
   await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
   const approve = page.locator('[data-panel="pq-withdraw-approve"]');
   await expect(approve.getByRole('heading', { name: 'Withdraw', exact: true })).toBeVisible();
-  await expect(approve.locator('[data-pq-approve="amount"]')).toHaveText('TEST 20 USDC');
+  await expect(approve.locator('[data-pq-approve="amount"]')).toHaveText('20 USDC');
   await expect(approve.locator('[data-pq-approve="to"]')).toHaveText(new RegExp(`^${withdrawalAddress}$`, 'i'));
   await expect(approve.locator('[data-pq-approve="account"]')).toHaveText(address);
   await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
@@ -472,14 +536,14 @@ test(`${J} #6 withdraws TEST 20 USDC to that address after the wait, with one pa
   await expect(shown).toHaveAttribute('data-pq-withdrawal', 'done', { timeout: 90_000 });
   expect(await page.evaluate(() => window.__pqWithdrawalSeen)).toEqual(['pending', 'done']);
   expect(prompts, 'the withdrawal asked for one passkey prompt').toBe(1);
-  await expect(shown.locator('[data-pq-withdrawal-amount]')).toHaveText('TEST 20 USDC');
+  await expect(shown.locator('[data-pq-withdrawal-amount]')).toHaveText('20 USDC');
   await expect(
     shown.getByText('The venue’s one-time fee to open the receiving account, taken from this account', { exact: true }),
   ).toBeVisible();
-  await expect(shown.locator('[data-pq-withdrawal-fee]')).toHaveText('TEST 1 USDC');
+  await expect(shown.locator('[data-pq-withdrawal-fee]')).toHaveText('1 USDC');
   // The account's balance as the venue reports it: 99, less the 20 and the fee.
-  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('TEST 78 USDC', { timeout: 30_000 });
-  await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('TEST 30 USDC');
+  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('78 USDC', { timeout: 30_000 });
+  await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('30 USDC');
   await stepPicture(page);
 
   // As the chain reports it: the transaction shown is the account's own Withdrawn of 20 to that address, and the day's
@@ -538,6 +602,7 @@ test(`${J} #7 tries to withdraw to an address not on the list, then more than th
   expect(before.left).toBe(30n * USDC_WEI);
 
   await openPostQuantum(page);
+  await openSheet(page, 'Withdraw');
   const withdraw = account(page).locator('[data-pq-withdraw]');
   const refusal = page.locator('[data-refusal="refused"]');
   /** The room names why, and nothing left the app: no signing page was opened. */
@@ -548,7 +613,7 @@ test(`${J} #7 tries to withdraw to an address not on the list, then more than th
     await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
     expect(await moved()).toEqual(before);
   }
-  await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('TEST 30 USDC', { timeout: 30_000 });
+  await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('30 USDC', { timeout: 30_000 });
   const amount = withdraw.getByLabel('Amount to withdraw (USDC)', { exact: true });
   const toListed = () =>
     withdraw
@@ -571,7 +636,7 @@ test(`${J} #7 tries to withdraw to an address not on the list, then more than th
   // More than the day's limit to the waited address: refused, naming what is left.
   await amount.fill('31');
   await toListed();
-  await refusedFor('protocol.pq_withdraw_over_limit', 'That is more than is left of today’s limit (TEST 30 USDC left). Nothing moved.');
+  await refusedFor('protocol.pq_withdraw_over_limit', 'That is more than is left of today’s limit (30 USDC left). Nothing moved.');
   expect(prompts, 'nothing was put to a passkey yet').toBe(0);
 
   // Within the limit, signed by their own passkey; the TEST switch changes the signature on its way back to the app.
@@ -579,7 +644,7 @@ test(`${J} #7 tries to withdraw to an address not on the list, then more than th
   await toListed();
   await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
   const approve = page.locator('[data-panel="pq-withdraw-approve"]');
-  await expect(approve.locator('[data-pq-approve="amount"]')).toHaveText('TEST 5 USDC');
+  await expect(approve.locator('[data-pq-approve="amount"]')).toHaveText('5 USDC');
   await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
   await expect(approve.locator('[data-pq-signed-by="backup"]')).toHaveText('Signed by Your backup passkey.', { timeout: 120_000 });
   const back = new URL(await page.getByRole('link', { name: 'Back to the app', exact: true }).getAttribute('href'));
@@ -593,8 +658,8 @@ test(`${J} #7 tries to withdraw to an address not on the list, then more than th
     'The post-quantum signature is not one of your passkeys’ over this withdrawal, so your account refused it. Nothing moved.',
   );
   expect(prompts, 'the one withdrawal that reached a passkey asked for one prompt').toBe(1);
-  await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('TEST 30 USDC');
-  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('TEST 78 USDC', { timeout: 30_000 });
+  await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('30 USDC');
+  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('78 USDC', { timeout: 30_000 });
 
   // INTAFACED signed nothing and moved nothing: the ledger posted nothing.
   expect(await ledgerView(who)).toEqual(ledger);
@@ -653,7 +718,8 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   }
   await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
   await openPostQuantum(page);
-  await expect(account(page).locator('[data-pq-address]')).toHaveText(address);
+  await expect(account(page).locator('[data-pq-address]')).toHaveAttribute('data-pq-address', address);
+  await expect(account(page).locator('[data-pq-address]')).toHaveText(`${address.slice(0, 6)}…${address.slice(-4)}`);
 
   // Where it starts, after #6 and #7: the account holds TEST 78 USDC, and the waited address TEST 20, its venue account
   // already open, so no fee this time.
@@ -664,6 +730,7 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   const leftBefore = BigInt(await read(address, LEFT_TODAY));
 
   // TEST 5 USDC to the waited address, approved by the backup passkey with one prompt.
+  await openSheet(page, 'Withdraw');
   const withdraw = account(page).locator('[data-pq-withdraw]');
   await expect(withdraw.locator('[data-pq-left-today]')).not.toBeEmpty({ timeout: 30_000 });
   await withdraw.getByLabel('Amount to withdraw (USDC)', { exact: true }).fill('5');
@@ -673,7 +740,7 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
     .click();
   await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
   const approveWithdraw = page.locator('[data-panel="pq-withdraw-approve"]');
-  await expect(approveWithdraw.locator('[data-pq-approve="amount"]')).toHaveText('TEST 5 USDC');
+  await expect(approveWithdraw.locator('[data-pq-approve="amount"]')).toHaveText('5 USDC');
   await expect(approveWithdraw.locator('[data-pq-approve="to"]')).toHaveText(new RegExp(`^${withdrawalAddress}$`, 'i'));
   await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
   await expect(approveWithdraw.locator('[data-pq-signed-by="backup"]')).toHaveText('Signed by Your backup passkey.', {
@@ -685,8 +752,8 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   // It works: done as the venue reports it, the account down by 5 with no fee, and the chain's own Withdrawn.
   const shown = withdraw.locator('[data-pq-withdrawal]');
   await expect(shown).toHaveAttribute('data-pq-withdrawal', 'done', { timeout: 90_000 });
-  await expect(shown.locator('[data-pq-withdrawal-amount]')).toHaveText('TEST 5 USDC');
-  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('TEST 73 USDC', { timeout: 30_000 });
+  await expect(shown.locator('[data-pq-withdrawal-amount]')).toHaveText('5 USDC');
+  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('73 USDC', { timeout: 30_000 });
   expect(prompts, 'the withdrawal asked for one passkey prompt').toBe(1);
   const txHash = (await shown.locator('[data-pq-withdrawal-tx]').textContent()).trim();
   const receipt = await chainRpc('eth_getTransactionReceipt', [txHash]);
@@ -707,8 +774,11 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   await stepPicture(page);
 
   // The first passkey removed with the backup's signature: the signing page names which passkey goes and its key.
+  await withdraw.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   const passkeys = account(page).locator('[data-pq-passkeys]');
-  await passkeys.locator('[data-pq-passkey-row="main"]').getByRole('button', { name: 'Remove this passkey', exact: true }).click();
+  await passkeys.locator('[data-pq-passkey-row="main"]').getByRole('button', { name: 'Your passkey', exact: true }).click();
+  await passkeys.getByRole('dialog').getByRole('button', { name: 'Remove this passkey', exact: true }).click();
   await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
   const approveRemove = page.locator('[data-panel="pq-passkey-approve"]');
   await expect(approveRemove.getByRole('heading', { name: 'Remove a passkey', exact: true })).toBeVisible();
@@ -726,7 +796,12 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   await expect(passkeys.locator('[data-pq-removed="main"]')).toHaveText('Removed: it approves nothing now', { timeout: 60_000 });
   await expect(passkeys.locator('[data-pq-approver]')).toHaveText(['Can approve']);
   await expect(passkeys.locator(`[data-pq-approver="${backupKey}"]`)).toHaveCount(1);
-  await expect(passkeys.getByRole('button', { name: 'Remove this passkey', exact: true })).toHaveCount(0);
+  // The one passkey left can't be removed: its own sheet offers no removal.
+  await passkeys.locator('[data-pq-passkey-row="backup"]').getByRole('button', { name: 'Your backup passkey', exact: true }).click();
+  const kept = passkeys.getByRole('dialog', { name: 'Your backup passkey', exact: true });
+  await expect(kept).toBeVisible();
+  await expect(kept.getByRole('button', { name: 'Remove this passkey', exact: true })).toHaveCount(0);
+  await kept.getByRole('button', { name: 'Close', exact: true }).click();
   expect(await read(address, MAIN_KEY)).toBe(`0x${'0'.repeat(64)}`);
   expect(await read(address, BACKUP_KEY)).toBe(backupKey);
   expect(prompts, 'the removal asked for one more passkey prompt').toBe(2);
@@ -775,9 +850,11 @@ test(`${J} #9 sends TEST USDC from the account to its HyperEVM side, then withdr
     }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pq-evm-move-state'] });
   });
   await openPostQuantum(page);
+  await openSheet(page, 'Withdraw');
+  await openSheet(page, 'HyperEVM side');
   const evm = account(page).locator('[data-pq-evm]');
   await expect(evm.getByRole('heading', { name: 'HyperEVM side', exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(evm.locator('[data-pq-evm-balance]')).toHaveText('TEST 0 USDC', { timeout: 30_000 });
+  await expect(evm.locator('[data-pq-evm-balance]')).toHaveText('0 USDC', { timeout: 30_000 });
 
   // TEST 10 USDC to the HyperEVM side, approved by the backup passkey with one prompt.
   await evm.getByLabel('Amount to move to the HyperEVM side (USDC)', { exact: true }).fill('10');
@@ -785,7 +862,7 @@ test(`${J} #9 sends TEST USDC from the account to its HyperEVM side, then withdr
   await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
   const approveMove = page.locator('[data-panel="pq-evm-move-approve"]');
   await expect(approveMove.getByRole('heading', { name: 'Move to the HyperEVM side', exact: true })).toBeVisible();
-  await expect(approveMove.locator('[data-pq-approve="amount"]')).toHaveText('TEST 10 USDC');
+  await expect(approveMove.locator('[data-pq-approve="amount"]')).toHaveText('10 USDC');
   await expect(approveMove.locator('[data-pq-approve="to"]')).toHaveText(address);
   await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
   await expect(approveMove.locator('[data-pq-signed-by="backup"]')).toHaveText('Signed by Your backup passkey.', { timeout: 120_000 });
@@ -797,12 +874,12 @@ test(`${J} #9 sends TEST USDC from the account to its HyperEVM side, then withdr
   await expect(moved).toHaveAttribute('data-pq-evm-move-state', 'done', { timeout: 90_000 });
   expect(await page.evaluate(() => window.__pqEvmMoveSeen)).toEqual(['pending', 'done']);
   expect(prompts, 'the move asked for one passkey prompt').toBe(1);
-  await expect(moved.locator('[data-pq-evm-move-amount]')).toHaveText('TEST 10 USDC');
-  await expect(moved.locator('[data-pq-evm-move-held]')).toHaveText('TEST 10 USDC');
-  await expect(evm.locator('[data-pq-evm-balance]')).toHaveText('TEST 10 USDC', { timeout: 30_000 });
-  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('TEST 63 USDC', { timeout: 30_000 });
+  await expect(moved.locator('[data-pq-evm-move-amount]')).toHaveText('10 USDC');
+  await expect(moved.locator('[data-pq-evm-move-held]')).toHaveText('10 USDC');
+  await expect(evm.locator('[data-pq-evm-balance]')).toHaveText('10 USDC', { timeout: 30_000 });
+  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('63 USDC', { timeout: 30_000 });
   // The move keeps the money the person's: the day's limit is untouched.
-  await expect(evm.locator('[data-pq-evm-left-today]')).toHaveText(`TEST ${leftBefore / USDC_WEI} USDC`);
+  await expect(evm.locator('[data-pq-evm-left-today]')).toHaveText(`${leftBefore / USDC_WEI} USDC`);
   await stepPicture(page);
 
   // As the chain reports it: the transaction shown is the account's own MovedToEvm of 10, signed by the backup.
@@ -843,7 +920,7 @@ test(`${J} #9 sends TEST USDC from the account to its HyperEVM side, then withdr
   await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
   const approveOut = page.locator('[data-panel="pq-withdraw-approve"]');
   await expect(approveOut.getByRole('heading', { name: 'Withdraw from the HyperEVM side', exact: true })).toBeVisible();
-  await expect(approveOut.locator('[data-pq-approve="amount"]')).toHaveText('TEST 10 USDC');
+  await expect(approveOut.locator('[data-pq-approve="amount"]')).toHaveText('10 USDC');
   await expect(approveOut.locator('[data-pq-approve="from"]')).toHaveText('Your account’s HyperEVM side');
   await expect(approveOut.locator('[data-pq-approve="to"]')).toHaveText(new RegExp(`^${withdrawalAddress}$`, 'i'));
   await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
@@ -855,9 +932,9 @@ test(`${J} #9 sends TEST USDC from the account to its HyperEVM side, then withdr
   const out = evm.locator('[data-pq-evm-withdrawal]');
   await expect(out).toHaveAttribute('data-pq-evm-withdrawal', 'done', { timeout: 60_000 });
   expect(prompts, 'the withdrawal from the HyperEVM side asked for one more passkey prompt').toBe(2);
-  await expect(out.locator('[data-pq-evm-withdrawal-amount]')).toHaveText('TEST 10 USDC');
-  await expect(evm.locator('[data-pq-evm-balance]')).toHaveText('TEST 0 USDC', { timeout: 30_000 });
-  await expect(evm.locator('[data-pq-evm-left-today]')).toHaveText(`TEST ${leftBefore / USDC_WEI - 10n} USDC`);
+  await expect(out.locator('[data-pq-evm-withdrawal-amount]')).toHaveText('10 USDC');
+  await expect(evm.locator('[data-pq-evm-balance]')).toHaveText('0 USDC', { timeout: 30_000 });
+  await expect(evm.locator('[data-pq-evm-left-today]')).toHaveText(`${leftBefore / USDC_WEI - 10n} USDC`);
   const outTx = (await out.locator('[data-pq-evm-withdrawal-tx]').textContent()).trim();
   const outReceipt = await chainRpc('eth_getTransactionReceipt', [outTx]);
   expect(outReceipt.status).toBe('0x1');

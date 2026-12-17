@@ -52,8 +52,6 @@ import {
 import { onboardingDraftFieldsSchema, merchantRecordSchema } from '@intafaced/contracts/customer-pay-portal-schemas';
 export { page } from '@intafaced/contracts/customer-pay-portal-schemas';
 
-export { paymentEventSchema };
-
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
 export const paymentSchema = basePaymentSchema.extend({

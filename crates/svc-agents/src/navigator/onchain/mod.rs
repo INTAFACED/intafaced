@@ -96,17 +96,7 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 }
 
 fn int(v: &Value, key: &str) -> Option<i64> {
-    v.get(key)
-        .as_number()
-        .filter(|n| n.fract() == 0.0)
-        .map(|n| {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "an integer the schema checked"
-            )]
-            let n = n as i64;
-            n
-        })
+    v.get(key).as_whole()
 }
 
 fn texts(v: &Value, key: &str) -> Vec<String> {

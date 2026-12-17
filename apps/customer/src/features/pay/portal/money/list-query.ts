@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
+import { useHeldBy } from '../../../../shared/held';
 import { dateRange, type ListFilters } from '../ui/FilterRow';
 import type { ListQuery } from './api';
 
-export function useListQuery(filters: ListFilters, extra: ListQuery = {}): ListQuery & Record<string, string> {
+export function useListQuery(filters: ListFilters, fresh: ListQuery = {}): ListQuery & Record<string, string> {
   const { date, from, to, status, asset, search } = filters;
+  const extra = useHeldBy(fresh, JSON.stringify(fresh));
   return useMemo(() => {
     const range = dateRange(date, Date.now(), { from, to });
     return {
@@ -14,7 +16,5 @@ export function useListQuery(filters: ListFilters, extra: ListQuery = {}): ListQ
       ...(range.to ? { to: range.to } : {}),
       ...extra,
     } as ListQuery & Record<string, string>;
-    // `extra` is built fresh each render by callers; its values are what matter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, from, to, status, asset, search, JSON.stringify(extra)]);
+  }, [date, from, to, status, asset, search, extra]);
 }

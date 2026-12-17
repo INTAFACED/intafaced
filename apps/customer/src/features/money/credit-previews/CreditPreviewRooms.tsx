@@ -1,9 +1,3 @@
-// volt-room: /bank/loans/overdraft
-// volt-room: /bank/loans/personal
-// volt-room: /bank/loans/schedule
-// volt-room: /bank/cards/credit-card
-// volt-room: /bank/cards/credit
-// volt-room: /bank/business/loan
 import { useState, type ReactNode } from 'react';
 import { Button, Field, Segmented } from '@intafaced/ui/lit';
 import { FlowTemplate, KeyValue, RefusalBox, Table, type KeyValueRow, type Notice, type RoomState } from '@intafaced/ui/lit/templates';
@@ -199,7 +193,7 @@ export function OverdraftPreviewRoom() {
                 { label: c.t('overdraftLimit'), value: money(c, chosen, view.currency) },
                 { label: c.t('overdraftRate'), value: pct(c, od.rate) },
                 { label: c.t('overdraftMonthly'), value: cost ? money(c, cost.cost, view.currency) : c.t('notSet'), unset: !cost },
-                { label: c.t('overdraftWindow'), value: tk(c, 'months', { n: od.repaymentWindowMonths }) },
+                { label: c.t('overdraftWindow'), value: tk(c, 'months', { count: od.repaymentWindowMonths }) },
               ]}
             />
           </EnginePanel>
@@ -253,7 +247,7 @@ export function PersonalLoanPreviewRoom() {
               label={c.t('term')}
               value={String(chosen.termMonths)}
               onChange={(v) => setTerm(Number(v))}
-              options={pl.terms.map((t) => ({ value: String(t.termMonths), label: tk(c, 'termMonths', { n: t.termMonths }) }))}
+              options={pl.terms.map((t) => ({ value: String(t.termMonths), label: tk(c, 'termMonths', { count: t.termMonths }) }))}
             />
           </div>
         ) : null
@@ -265,7 +259,7 @@ export function PersonalLoanPreviewRoom() {
               label={name.trim() || c.t('calculator')}
               rows={[
                 { label: c.t('amount'), value: money(c, pl.amount, view.currency) },
-                { label: c.t('term'), value: tk(c, 'termMonths', { n: chosen.termMonths }) },
+                { label: c.t('term'), value: tk(c, 'termMonths', { count: chosen.termMonths }) },
                 { label: c.t('rate'), value: pct(c, pl.rate) },
                 { label: c.t('monthly'), value: money(c, chosen.monthly, view.currency) },
                 { label: c.t('totalInterest'), value: money(c, chosen.totalInterest, view.currency), total: true },
@@ -309,7 +303,7 @@ export function BusinessLoanPreviewRoom() {
               label={c.t('term')}
               value={String(chosen.weeks)}
               onChange={(v) => setWeeks(Number(v))}
-              options={bl.terms.map((t) => ({ value: String(t.weeks), label: tk(c, 'weeks', { n: t.weeks }) }))}
+              options={bl.terms.map((t) => ({ value: String(t.weeks), label: tk(c, 'weeks', { count: t.weeks }) }))}
             />
           </div>
         ) : null

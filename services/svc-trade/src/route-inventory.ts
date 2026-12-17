@@ -22,10 +22,10 @@ export const privateWrite = { config: { inventory: { access: 'private', scopes: 
 export const internalRoute = { config: { inventory: { access: 'internal' } } } as const;
 export const privateWith = (...scopes: Scope[]) => ({ config: { inventory: { access: 'private' as const, scopes } } });
 
-export const ROUTE_INVENTORY_PATH = '/api/v1/routes';
+const ROUTE_INVENTORY_PATH = '/api/v1/routes';
 
-export const TRADE_ROUTE_UNDECLARED = 'trade.route_undeclared';
-export const TRADE_ROUTE_SCOPE_MISMATCH = 'trade.route_scope_mismatch';
+const TRADE_ROUTE_UNDECLARED = 'trade.route_undeclared';
+const TRADE_ROUTE_SCOPE_MISMATCH = 'trade.route_scope_mismatch';
 
 const isApiV1 = (url: string) => url === '/api/v1' || url.startsWith('/api/v1/');
 

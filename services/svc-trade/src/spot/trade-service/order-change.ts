@@ -10,7 +10,7 @@ import {
   type Amount,
   type LedgerClient,
 } from '@intafaced/ledger-client';
-import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { withMoneySpan } from '../../tracing.js';
 import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-events.js';
 import { BUYBACK_INVALID, isBuybackUser } from '../buyback-order.js';
@@ -35,6 +35,7 @@ import { spotOrderMove } from '../order-status.js';
 import { assertSubAccountOwned } from '../sub-account-ownership.js';
 import { assertEmailProved } from '../email-proof.js';
 import { type EngineAmendResult, type MatchingClient } from '../matching-client.js';
+import { openOrderDoor } from '../../futures/overload.js';
 import { attributionFromOrder, withCallAttribution } from '../auth-attribution.js';
 import { type LifecycleAdmissionProof } from '../../lifecycle-proof.js';
 import {
@@ -50,7 +51,7 @@ import {
 } from '../types.js';
 import type { AmendOrderInput, PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
 import { replacementClientOrderId, replacementRequestHash } from './internal.js';
-import type { CancelEvidence } from './holds.js';
+import { amendReleaseCall, type CancelEvidence } from './hold-release.js';
 import { publicLedgerCode } from '../../ledger-public-code.js';
 import { isCloseWait } from './fill-booking.js';
 
@@ -551,13 +552,7 @@ export async function applyNativeAmendHold(
       filledComplete = committedFilled >= locked.qty;
       const requiredHold = openQty > 0n ? holdFor(market, locked.side, locked.price, openQty).amount : 0n;
       const leftover = await svc.remainingHold(tx, locked);
-      if (leftover < requiredHold) {
-        throw new TradeError(
-          `order ${locked.id} remaining hold ${formatAmount(leftover)} cannot cover amended hold ${formatAmount(requiredHold)}`,
-          'trade.hold_uncovered',
-        );
-      }
-      const release = sub(leftover, requiredHold);
+      const { amount: release, call: releaseCall } = amendReleaseCall(locked, { left: leftover, required: requiredHold, version });
       if (release <= 0n) return;
 
       const releaseKey = `order.release:${locked.id}:${version}`;
@@ -568,16 +563,6 @@ export async function applyNativeAmendHold(
         if (totalBooked <= locked.amendReleased) return;
         nextAmendReleased = totalBooked;
       } else {
-        const releaseCall: PostRecipeCall = {
-          recipe: 'orderHoldRelease',
-          input: {
-            orderId: locked.id,
-            userId: locked.userId,
-            assetId: locked.holdAsset,
-            amount: formatAmount(release),
-            sequence: version,
-          },
-        };
         const key = postRecipeRequest(releaseCall).request.idempotencyKey;
         try {
           await svc.ledger.postRecipe(withCallAttribution(releaseCall, attributionFromOrder(locked)));
@@ -742,6 +727,7 @@ export async function replaceOrder(
       }
 
       try {
+        openOrderDoor(input);
         await assertOperatorRiskOnPlace(
           svc.sql,
           market,

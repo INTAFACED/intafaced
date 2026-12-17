@@ -1,12 +1,24 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.mjs';
 import { headlinesAnswer } from './headlines.mjs';
+import { homeWorld } from './home.mjs';
 import { optionsAnswer } from './options.mjs';
-import { seededAccount } from './seed.mjs';
+import { postQuantumAnswer } from './post-quantum.mjs';
+import { DEMO_DEPOSIT_ROUTE, DEMO_GAS_ETH, seededAccount } from './seed.mjs';
+import { DEMO_WALLET_USDC } from './wallet.mjs';
 
 function load() {
   const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
   const beta = JSON.parse(readFileSync(new URL('beta.json', dir), 'utf8'));
+  const prices = beta.calls.trpc?.['GET /api/ops/trpc/valuation.prices']?.json?.result?.data;
+  if (prices?.test && prices.source === 'TEST price list') prices.source = 'Simulation prices';
+  for (const group of [beta.calls.signedOut, beta.calls.signedIn]) {
+    for (const { json } of Object.values(group)) {
+      for (const venue of [json?.venue, json?.value?.venue, ...(json?.venues ?? [])]) {
+        if (venue?.id === 'hyperliquid-testnet') venue.displayName = 'Hyperliquid testnet';
+      }
+    }
+  }
   const calls = { signedOut: { ...beta.calls.signedOut }, signedIn: { ...beta.calls.signedIn } };
   for (const name of readdirSync(dir)
     .filter((f) => f.startsWith('feed-') && f.endsWith('.json'))
@@ -23,7 +35,7 @@ export const RECORDING = load();
 
 export const DEMO_NOW = Date.parse(RECORDING.at);
 
-export function callKey(method, href) {
+function callKey(method, href) {
   const u = new URL(href, 'http://x');
   const q = [...u.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
   return `${method} ${u.pathname}${q.length ? `?${new URLSearchParams(q)}` : ''}`;
@@ -49,6 +61,20 @@ export function recordedAnswer(href, method, { signedIn }) {
 
 const VENUE_ID = RECORDING.calls.signedIn['GET /api/v1/venue/status']?.json?.venue?.id ?? 'test-venue';
 const SEEDED = seededAccount(RECORDING.calls.signedIn, { now: DEMO_NOW, venueId: VENUE_ID });
+const SIGNED_IN_CALLS = { ...RECORDING.calls.signedOut, ...RECORDING.calls.signedIn };
+const ETH_USD = Number(
+  SIGNED_IN_CALLS['GET /api/v1/venue/candles?interval=1h&limit=240&symbol=ETH-PERP']?.json?.value?.at(-1)?.closePrice ?? '1650',
+);
+const homeAnswer = homeWorld(SIGNED_IN_CALLS, { now: DEMO_NOW, eth: ETH_USD, total: demoTotal() });
+
+function demoTotal() {
+  const held = Object.fromEntries(SEEDED['/api/v1/venue/balances'].json.value.map((row) => [row.asset, Number(row.total)]));
+  const purr = Number(SIGNED_IN_CALLS['GET /api/v1/venue/tickers']?.json?.value?.['PURR-USDC']?.last ?? '0');
+  const wallet = Number(DEMO_WALLET_USDC) / 10 ** DEMO_DEPOSIT_ROUTE.tokenDecimals + DEMO_GAS_ETH * ETH_USD;
+  return held.USDC + held['USDC-PERP'] + held.PURR * purr + wallet;
+}
+
+export const SEEDED_READS = Object.keys(SEEDED);
 
 const PREFERENCES_GET = '/api/identity/trpc/preferences.get';
 const PREFERENCES_SET = '/api/identity/trpc/preferences.set';
@@ -107,7 +133,9 @@ function preferencesAnswer(url, method, body, store) {
   return null;
 }
 
-export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences }) {
+const HOME_WORLD_ROOMS = new Set(['/home', '/money', '/money/move']);
+
+export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences, room }) {
   const url = new URL(href, 'http://x');
   if (signedIn && (url.pathname === PREFERENCES_GET || url.pathname === PREFERENCES_SET))
     return preferencesAnswer(url, method, body, preferences);
@@ -115,6 +143,10 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   if (options) return options;
   const headlines = headlinesAnswer(url, method, { now });
   if (headlines) return headlines;
+  const home = signedIn && HOME_WORLD_ROOMS.has(room) ? homeAnswer(url, method) : null;
+  if (home) return home;
+  const postQuantum = postQuantumAnswer(url, method, { signedIn, now });
+  if (postQuantum) return postQuantum;
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;
@@ -123,6 +155,7 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     const told = recordedTrpc(href, method);
     if (told) return told;
   }
+  if (signedIn && method === 'GET' && url.pathname === INBOX) return inboxAnswer(url);
   const chart = chartCandlesAnswer(url, method, { signedIn });
   if (chart) return chart;
   return (
@@ -130,6 +163,16 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     fixtureAnswer(href, method, body, { signedIn, now }) ??
     (signedIn ? recordedTrpc(href, method) : null)
   );
+}
+
+const INBOX = '/api/notify/trpc/notify.list';
+
+function inboxAnswer(url) {
+  const { unreadOnly, ...page } = JSON.parse(url.searchParams.get('input') ?? '{}');
+  const told = recordedTrpc(`${INBOX}?${new URLSearchParams({ input: JSON.stringify(page) })}`, 'GET');
+  if (!told || !unreadOnly) return told;
+  const { data } = told.json.result;
+  return { ...told, json: { result: { data: { ...data, items: data.items.filter((item) => item.readAt === null) } } } };
 }
 
 const CHART_CANDLE_DEPTH = 720;
@@ -145,11 +188,17 @@ function chartCandlesAnswer(url, method, { signedIn }) {
   return { ...recorded, json: { ...recorded.json, value, depth: CHART_CANDLE_DEPTH } };
 }
 
+function withoutLimit(href) {
+  const url = new URL(href, 'http://x');
+  const asked = Object.entries(JSON.parse(url.searchParams.get('input') ?? '{}') ?? {}).filter(([key]) => key !== 'limit');
+  return `${url.pathname} ${JSON.stringify(asked.sort(([a], [b]) => a.localeCompare(b)))}`;
+}
+
 function recordedTrpc(href, method) {
   if (method !== 'GET') return null;
   const key = callKey(method, href);
   if (Object.hasOwn(RECORDING.trpc, key)) return RECORDING.trpc[key];
-  const path = new URL(href, 'http://x').pathname;
-  const near = Object.keys(RECORDING.trpc).find((k) => new URL(k.slice(k.indexOf(' ') + 1), 'http://x').pathname === path);
+  const asked = withoutLimit(href);
+  const near = Object.keys(RECORDING.trpc).find((k) => withoutLimit(k.slice(k.indexOf(' ') + 1)) === asked);
   return near ? RECORDING.trpc[near] : null;
 }

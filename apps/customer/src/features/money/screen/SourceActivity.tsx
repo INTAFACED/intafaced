@@ -1,33 +1,25 @@
-import { useMemo, useState } from 'react';
-import { Check } from 'lucide-react';
-import { useApi, useSession } from '../../session';
-import { networkLabel } from '../../protocol';
-import { APP_CHAIN_ID } from '../../protocol';
-import { WalletProvider } from '../../protocol';
-import { usePolled } from '../../protocol';
-import { createExplorerApi } from '../../protocol';
-import { createVenueAccountApi } from '../../protocol';
-import { venueConvertApi } from '../../trade';
-import { WalletBar, readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi } from '../../trade';
+import { useState } from 'react';
+import { useSession } from '../../session';
+import { APP_CHAIN_ID, usePolled, WalletProvider } from '../../protocol';
+import { WalletBar, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
-import { currentPreferences, usePreferences } from '../../../shared/preferences';
-import { ActivityList, ActivityRow, Amount, AssetIcon, Button, StateBlock, Tag } from '@intafaced/ui/lit';
-import { coinHref, fmtAmount, isHiddenPath, refusalCopy, useActivity } from './deps';
+import { usePreferences } from '../../../shared/preferences';
+import { Coin, Door, Icon, Key, PLine, Row, Rows, type IconName } from '@intafaced/ui/app';
+import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
+import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
 import { hasFilters, type ActivityFilters } from './activity-filter';
+import { useActivityReading, type Part } from './activity-reading';
 import {
-  keepLine,
+  coinOf,
+  isHeld,
+  inAsset,
   fillParts,
-  oneList,
   orderLines,
-  partnerLines,
+  perpFillOf,
   typeOf,
   type FillPartKind,
-  partnerAccount,
-  venueLines,
-  venueWithdrawalLines,
-  walletLines,
   type SourceKind,
   type SourceLine,
 } from './activity-sources';
@@ -40,17 +32,24 @@ import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
-const exact = (value: string) => fmtAmount(value, { places: 18 });
+export const lineAmount = (line: SourceLine, t: T, sign = '') => {
+  const perp = perpFillOf(line);
+  if (perp) {
+    if (!perp.shown) return t('Perp amount not known');
+    const mark = sign === '' || perp.shown.amount === '0' ? '' : perp.shown.up ? '+' : '−';
+    return `${mark}${num.exact(perp.shown.amount)} ${perp.shown.asset}`;
+  }
+  return line.baseUnits
+    ? t('{amount} base units of {asset}', { amount: `${sign}${num.exact(line.amount)}`, asset: line.asset })
+    : `${sign}${num.exact(line.amount)} ${line.asset}`;
+};
 
-export const lineAmount = (line: SourceLine, t: T, sign = '') =>
-  line.baseUnits
-    ? t('{amount} base units of {asset}', { amount: `${sign}${exact(line.amount)}`, asset: line.asset })
-    : `${sign}${exact(line.amount)} ${line.asset}`;
-
-const AMOUNT_TONE = { in: 'lt-up', out: 'lt-down' } as const;
+const lineUp = (line: SourceLine): boolean => {
+  const perp = perpFillOf(line);
+  return perp ? perp.shown?.up === true : line.direction === 'in';
+};
 
 const READ_EVERY_MS = 3_000;
-const ALL_FILLS_SINCE = new Date(0).toISOString();
 
 export function SourceActivity({
   status,
@@ -86,23 +85,10 @@ export function SourceActivity({
   );
 }
 
-type Read<D> = { data: D | null; failure: unknown };
-type Part =
-  | { state: 'reading' }
-  | { state: 'unread' }
-  | { state: 'refused'; code: string }
-  | { state: 'off' }
-  | { state: 'read'; lines: SourceLine[]; note: string };
-
 function emptyAction(t: T) {
-  const buy = buyHref(null, null, false, currentPreferences().layoutMode === 'pro' ? 'pro' : 'simple');
+  const buy = buyHref(null, null, false);
   if (buy) return { label: t('Buy crypto'), href: buy };
   return isHiddenPath('/pay/receive') ? undefined : { label: t('Receive'), href: '/pay/receive' };
-}
-
-function partOf<D>(read: Read<D>, lines: (data: D) => { lines: SourceLine[]; note: string }): Part {
-  if (read.data) return { state: 'read', ...lines(read.data) };
-  return read.failure ? { state: 'unread' } : { state: 'reading' };
 }
 
 function Sources({
@@ -126,243 +112,163 @@ function Sources({
 }) {
   const { t } = sourcesCopy.useCopy();
   const { timeZone } = usePreferences();
-  const readTime = useEventTime();
-  const owner = useTradingAddress();
-  const transport = useApi();
-  const { api, userId } = useSession();
-  const explorer = useMemo(() => createExplorerApi(transport), [transport]);
-  const venueAccount = useMemo(() => createVenueAccountApi(api), [api]);
-  const converts = useMemo(() => venueConvertApi(api), [api]);
-  const venue = useVenueApi();
-  const network = networkLabel(chainId).name;
-  const venueName = status.venue.displayName;
-
-  const wallet = usePolled(
-    async (signal) => (owner ? explorer.addressTxs(chainId, owner, signal) : null),
-    `activity:wallet:${chainId}:${owner ?? 'none'}`,
-    READ_EVERY_MS,
-  );
-  const venueRead = usePolled(
-    async (signal) => {
-      if (!owner) return null;
-      const [fills, deposits, withdrawals, conversions, orders] = await Promise.all([
-        venue.fills(owner, ALL_FILLS_SINCE, signal),
-        venueAccount.deposits(owner, signal),
-        venueAccount.withdrawals(owner, signal),
-        converts.history(owner, signal),
-        includeOrders ? readAllVenueOrders(venue, owner, signal) : Promise.resolve({ ok: true as const, data: [] }),
-      ]);
-      if (!fills.ok) return fills;
-      if (!deposits.ok && !/not_offered/.test(`${deposits.code ?? ''} ${deposits.message}`)) return deposits;
-      if (!conversions.ok && !/venue_convert_unwired/.test(`${conversions.code ?? ''} ${conversions.message}`)) return conversions;
-      if (!orders.ok) return orders;
-      return {
-        ok: true as const,
-        data: {
-          fills: fills.data.value,
-          deposits: deposits.ok ? deposits.data.value : [],
-          depositsOffered: deposits.ok,
-          withdrawals: withdrawals.ok ? withdrawals.data.value : null,
-          conversions: conversions.ok ? conversions.data.conversions : [],
-          orders: orders.data,
-          asOf: fills.data.asOf,
-        },
-      };
-    },
-    `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
-    READ_EVERY_MS,
-  );
-  const bank = useActivity({
-    accountId: partnerAccount(filters.accountId),
-    year: /^\d{4}$/.test(filters.year) ? Number(filters.year) : undefined,
-  });
-
-  const walletPart: Part = owner
-    ? partOf(wallet, (page) => ({
-        lines: walletLines(page.rows, network),
-        note: page.asOfHeight === null ? t('Wallet read no height') : t('Wallet read', { height: String(page.asOfHeight) }),
-      }))
-    : { state: 'off' };
-  const venuePart: Part = owner
-    ? partOf(venueRead, (read) => ({
-        lines: [
-          ...venueLines(read.fills, read.deposits, venueName, read.conversions, read.orders, { includeOrders }),
-          ...venueWithdrawalLines(read.withdrawals ?? [], venueName),
-        ],
-        note: [
-          t('Venue read', { name: venueName, time: readTime(read.asOf) }),
-          read.depositsOffered ? null : t('Venue no deposit list', { name: venueName }),
-          read.withdrawals ? null : t('Venue withdrawals unread', { name: venueName }),
-        ]
-          .filter((sentence) => sentence !== null)
-          .join(' '),
-      }))
-    : { state: 'off' };
-  const partnerItems = bank.status === 'ready' ? bank.data.items : [];
-  const partner = partnerLines(partnerItems);
-  const partnerName = partner[0]?.sourceName ?? null;
-  const partnerPart: Part =
-    bank.status === 'loading'
-      ? { state: 'reading' }
-      : bank.status === 'refused'
-        ? { state: 'refused', code: bank.code }
-        : bank.status === 'error'
-          ? { state: 'unread' }
-          : partner.length > 0
-            ? { state: 'read', lines: partner, note: t('Partner read', { name: partnerName ?? '' }) }
-            : { state: 'off' };
-
-  const parts = { wallet: walletPart, venue: venuePart, partner: partnerPart } as const;
-  const asked = source ? [parts[source]] : [walletPart, venuePart, partnerPart];
-  const all = oneList(
-    asked.flatMap((part) => (part.state === 'read' ? part.lines : [])),
-    filters.sort,
-  );
-  const shown = all.filter((line) => keepLine(line, filters, timeZone, asset, titleOf(line, t)));
+  const { userId } = useSession();
+  const { venueName, parts, asked, lines: all, bank, retry } = useActivityReading({ status, chainId, filters, source, includeOrders });
+  const { wallet: walletPart, venue: venuePart, partner: partnerPart } = parts;
+  const partner = partnerPart.state === 'read' ? partnerPart.lines : [];
+  const shown = all.filter((line) => inAsset(line, asset));
   const narrowed = asset !== null || hasFilters({ ...filters, sort: 'desc' });
   const anyReading = asked.some((part) => part.state === 'reading');
   const refusal = asked.find((part): part is Extract<Part, { state: 'refused' }> => part.state === 'refused') ?? null;
   const anyUnread = asked.some((part) => part.state === 'unread');
-  const retry = () => {
-    if (wallet.failure) wallet.reload();
-    if (venueRead.failure) venueRead.reload();
-    if (bank.status === 'error') bank.retry();
-  };
 
   if (recent !== undefined) {
     const newest = shown.slice(0, recent);
-    if (newest.length === 0) return <p className="lt-hint">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
+    if (newest.length === 0) return <p className="app-label app-t2">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
     return (
       <div data-testid="assets-recent-list">
-        <ActivityList label={t('Activity')}>
+        <Rows label={t('Activity')}>
           {newest.map((line) => (
             <RecentRow key={line.id} line={line} t={t} hidden={hidden} zone={timeZone} test={line.source === 'venue' && status.test} />
           ))}
-        </ActivityList>
+        </Rows>
       </div>
     );
   }
 
   return (
-    <div data-testid="activity-by-source" data-user={userId ?? ''} className="lt-stack">
-      <p className="lt-muted">{t('Lede')}</p>
-      <WalletBar />
-      <div className="lt-stack lt-stack-tight">
-        {!source || source === 'wallet' ? (
-          <SourceNote
-            onRetry={retry}
-            kind="wallet"
-            part={walletPart}
-            words={{ reading: t('Wallet reading'), unread: t('Wallet unread'), off: t('Wallet not connected') }}
-          />
-        ) : null}
-        {!source || source === 'venue' ? (
-          <SourceNote
-            onRetry={retry}
-            kind="venue"
-            part={venuePart}
-            test={status.test}
-            words={{ reading: t('Venue reading'), unread: t('Venue unread', { name: venueName }), off: null }}
-          />
-        ) : null}
-        {!source || source === 'partner' ? (
-          <SourceNote
-            onRetry={retry}
-            kind="partner"
-            part={partnerPart}
-            words={{ reading: t('Partner reading'), unread: t('Partner unread'), off: null }}
-          />
-        ) : null}
-      </div>
-      <CsvExport
-        kind="activity"
-        count={sourceCsvCount(shown)}
-        make={() =>
-          sourceCsv(
-            shown,
-            (line) => titleOf(line, t),
-            (line) => stateWord(line, t),
-          )
-        }
-      />
-      {!source ? <TaxEffects /> : null}
-      {shown.length === 0 && !anyReading && refusal ? (
-        <RefusedBlock code={refusal.code} />
-      ) : shown.length === 0 && !anyReading && anyUnread ? (
-        <StateBlock kind="error" testId="money-state" title={t('Couldn’t load')} onRetry={retry} retryLabel={t('Try again')} />
-      ) : shown.length === 0 && !anyReading ? (
-        <StateBlock
-          kind="empty"
-          testId="money-state"
-          title={narrowed ? t('No matches') : t('Nothing yet')}
-          body={narrowed ? t('No matches body') : t('Nothing yet body')}
-          action={narrowed ? undefined : emptyAction(t)}
-        />
-      ) : (
-        <div className="lt-table-scroll">
-          <table data-testid="money-table" className="lt-table">
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span className="lt-nowrap">{t('Activity')}</span>
-                </th>
-                <th scope="col">
-                  <span className="lt-nowrap">{t('Date')}</span>
-                </th>
-                <th scope="col" className="lt-end">
-                  {t('Amount')}
-                </th>
-                <th scope="col">
-                  <span className="lt-nowrap">{t('Status')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((line) => (
-                <LineRow
-                  key={line.id}
-                  line={line}
-                  group={orderLines(all, line)}
-                  t={t}
-                  hidden={hidden}
-                  zone={timeZone}
-                  test={line.source === 'venue' && status.test}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {!source ? <CopiedFees /> : null}
-      {bank.status === 'ready' && bank.data.hasMore && partner.length > 0 ? (
-        <div data-testid="money-more" className="lt-row">
-          {bank.data.moreFailed ? (
-            <p data-testid="money-more__note" className="lt-hint">
-              {t('Couldn’t load more')}
-            </p>
+    <AppFrame>
+      <div data-testid="activity-by-source" data-user={userId ?? ''}>
+        <ActivityFrame title={t('Activity')}>
+          <PLine>{t('Lede')}</PLine>
+          <div className="app-actwallet">
+            <WalletBar />
+          </div>
+          <div className="app-actnotes">
+            {!source || source === 'wallet' ? (
+              <SourceNote
+                onRetry={retry}
+                kind="wallet"
+                part={walletPart}
+                words={{ reading: t('Wallet reading'), unread: t('Wallet unread'), off: t('Wallet not connected') }}
+              />
+            ) : null}
+            {!source || source === 'venue' ? (
+              <SourceNote
+                onRetry={retry}
+                kind="venue"
+                part={venuePart}
+                test={status.test}
+                words={{ reading: t('Venue reading'), unread: t('Venue unread', { name: venueName }), off: null }}
+              />
+            ) : null}
+            {!source || source === 'partner' ? (
+              <SourceNote
+                onRetry={retry}
+                kind="partner"
+                part={partnerPart}
+                words={{ reading: t('Partner reading'), unread: t('Partner unread'), off: null }}
+              />
+            ) : null}
+          </div>
+          <Side>
+            <SidePanel title={t('Export title')}>
+              <CsvExport
+                kind="activity"
+                count={sourceCsvCount(shown)}
+                make={() =>
+                  sourceCsv(
+                    shown,
+                    (line) => titleOf(line, t),
+                    (line) => stateWord(line, t),
+                  )
+                }
+              />
+            </SidePanel>
+            {!source ? <TaxEffects /> : null}
+          </Side>
+          {shown.length === 0 && !anyReading && refusal ? (
+            <RefusedBlock code={refusal.code} />
+          ) : shown.length === 0 && !anyReading && anyUnread ? (
+            <StateNote kind="error" testId="money-state" title={t('Couldn’t load')} onRetry={retry} retryLabel={t('Try again')} />
+          ) : shown.length === 0 && !anyReading ? (
+            <StateNote
+              kind="empty"
+              testId="money-state"
+              title={narrowed ? t('No matches') : t('Nothing yet')}
+              body={narrowed ? t('No matches body') : t('Nothing yet body')}
+              action={narrowed ? undefined : emptyAction(t)}
+              lead={!narrowed}
+            />
+          ) : (
+            <table data-testid="money-table" className="app-table app-acttable">
+              <thead>
+                <tr>
+                  <th scope="col" className="app-table__l">
+                    {t('Activity')}
+                  </th>
+                  <th scope="col" className="app-table__l">
+                    {t('Date')}
+                  </th>
+                  <th scope="col">{t('Amount')}</th>
+                  <th scope="col">{t('Status')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((line) => (
+                  <LineRow
+                    key={line.id}
+                    line={line}
+                    group={orderLines(all, line)}
+                    t={t}
+                    hidden={hidden}
+                    zone={timeZone}
+                    test={line.source === 'venue' && status.test}
+                  />
+                ))}
+              </tbody>
+            </table>
+          )}
+          {bank.status === 'ready' && bank.data.hasMore && partner.length > 0 ? (
+            <div data-testid="money-more" className={bank.data.moreFailed ? 'app-errline' : 'app-errline app-errline--center'}>
+              {bank.data.moreFailed ? (
+                <>
+                  <Icon name="alert" small />
+                  <span data-testid="money-more__note" className="app-grow">
+                    {t('Couldn’t load more')}
+                  </span>
+                </>
+              ) : null}
+              <Key
+                variant="quiet"
+                aria-busy={bank.data.loadingMore || undefined}
+                onClick={() => {
+                  if (!bank.data.loadingMore) bank.data.loadMore();
+                }}
+              >
+                {bank.data.moreFailed ? t('Try again') : t('Partner more')}
+              </Key>
+            </div>
           ) : null}
-          <Button tone="secondary" busy={bank.data.loadingMore} onClick={bank.data.loadMore}>
-            {bank.data.moreFailed ? t('Try again') : t('Partner more')}
-          </Button>
-        </div>
-      ) : null}
-    </div>
+          {!source ? <CopiedFees /> : null}
+        </ActivityFrame>
+      </div>
+    </AppFrame>
   );
 }
 
 function RefusedBlock({ code }: { code: string }) {
   const words = refusalCopy(code);
   return (
-    <StateBlock kind="refused" testId="money-state" title={words.title} body={words.body} code={words.reference} action={words.action} />
+    <StateNote kind="refused" testId="money-state" title={words.title} body={words.body} code={words.reference} action={words.action} />
   );
 }
-
 function SourceNote({
   kind,
   part,
   words,
   onRetry,
-  test = false,
+  test: _test = false,
 }: {
   kind: SourceLine['source'];
   part: Part;
@@ -383,20 +289,12 @@ function SourceNote({
             : words.unread;
   if (text === null) return null;
   return (
-    <p data-testid="money-source-note" data-source={kind} data-state={part.state} className="lt-muted">
+    <p data-testid="money-source-note" data-source={kind} data-state={part.state} className="app-pline">
       {text}
       {part.state === 'unread' ? (
         <>
           {' '}
-          <Button tone="quiet" size="sm" onClick={onRetry}>
-            {t('Try again')}
-          </Button>
-        </>
-      ) : null}
-      {test && part.state === 'read' ? (
-        <>
-          {' '}
-          <Tag tone="warn">{t('TEST')}</Tag>
+          <Door onPress={onRetry}>{t('Try again')}</Door>
         </>
       ) : null}
     </p>
@@ -410,8 +308,18 @@ function titleOf(line: SourceLine, t: T): string {
     if (line.kind === 'order_cancelled') return t('Order cancelled · nothing spent');
     if (line.detail?.kind === 'trade' && line.detail.convert)
       return t('Converted {from} to {to}', { from: line.detail.convert.from, to: line.detail.convert.to });
+    const perp = perpFillOf(line);
+    if (perp && line.detail?.kind === 'trade') {
+      const market = perp.market;
+      if (!perp.move) return t(line.detail.side === 'buy' ? 'Perp bought {market}' : 'Perp sold {market}', { market });
+      return perp.move.turn === 'turned'
+        ? t(perp.move.side === 'long' ? 'Perp turned long' : 'Perp turned short', { market })
+        : t(`Perp ${perp.move.side} ${perp.move.turn}` as const, { market });
+    }
     if (line.detail?.kind === 'trade') return t(line.detail.side === 'buy' ? 'Bought {asset}' : 'Sold {asset}', { asset: line.asset });
     if (line.kind === 'withdrawal') return t('Withdrawal from your venue account');
+    if (line.kind === 'transfer_in') return t('Received in your trading account');
+    if (line.kind === 'funding') return t(line.direction === 'in' ? 'Funding received' : 'Funding paid');
     return t('Deposit to your venue account');
   }
   switch (line.kind) {
@@ -441,16 +349,46 @@ function subOf(line: SourceLine, t: T): string | null {
     case 'trade': {
       const parts: string[] = [];
       if (detail.fills && detail.fills.length > 1) parts.push(t('{count} fills', { count: String(detail.fills.length) }));
+      const perp = perpFillOf(line);
+      if (perp) {
+        const one = detail.records.length === 1 ? detail.records[0]! : null;
+        parts.push(
+          one
+            ? t('Perp size {amount} {market} at {price} {quote}', {
+                amount: num.exact(line.amount),
+                market: perp.market,
+                price: num.exact(one.price),
+                quote: detail.quote.asset,
+              })
+            : t('Perp size {amount} {market}', { amount: num.exact(line.amount), market: perp.market }),
+        );
+        if (perp.closing && perp.result === null) parts.push(t('Perp result not known'));
+        if (perp.result !== null)
+          parts.push(
+            t('Perp result {amount} {asset}', {
+              amount: `${perp.result.startsWith('-') ? '−' : perp.result === '0' ? '' : '+'}${num.exact(perp.result.replace(/^-/, ''))}`,
+              asset: detail.quote.asset,
+            }),
+          );
+        if (detail.fee)
+          parts.push(
+            t(detail.fee.rebate ? 'Rebate {amount} {asset}' : 'Fee {amount} {asset}', {
+              amount: num.exact(detail.fee.amount),
+              asset: detail.fee.asset,
+            }),
+          );
+        return parts.join(' · ');
+      }
       parts.push(
         t(detail.side === 'buy' ? 'Paid {amount} {asset}' : 'Got {amount} {asset}', {
-          amount: exact(detail.quote.amount),
+          amount: num.exact(detail.quote.amount),
           asset: detail.quote.asset,
         }),
       );
       if (detail.fee)
         parts.push(
           t(detail.fee.rebate ? 'Rebate {amount} {asset}' : 'Fee {amount} {asset}', {
-            amount: exact(detail.fee.amount),
+            amount: num.exact(detail.fee.amount),
             asset: detail.fee.asset,
           }),
         );
@@ -458,9 +396,9 @@ function subOf(line: SourceLine, t: T): string | null {
     }
     case 'order':
       return t(detail.side === 'buy' ? 'Order buy {amount} {base} at {price} {quote}' : 'Order sell {amount} {base} at {price} {quote}', {
-        amount: exact(detail.orderAmount),
+        amount: num.exact(detail.orderAmount),
         base: detail.base,
-        price: exact(detail.price),
+        price: num.exact(detail.price),
         quote: detail.quote,
       });
     case 'space':
@@ -468,6 +406,7 @@ function subOf(line: SourceLine, t: T): string | null {
     case 'sent_to':
       return t('To {address}', { address: detail.address });
     case 'confirming':
+    case 'funding':
       return null;
     case 'withdrawal': {
       const parts: string[] = [];
@@ -475,12 +414,12 @@ function subOf(line: SourceLine, t: T): string | null {
       parts.push(detail.txHash ? t('Hash {hash}', { hash: detail.txHash }) : t('Hash not known'));
       parts.push(
         detail.fee.known
-          ? t('Venue fee {amount} {asset}', { amount: exact(detail.fee.value), asset: line.asset })
+          ? t('Venue fee {amount} {asset}', { amount: num.exact(detail.fee.value), asset: line.asset })
           : t('Venue fee not known'),
       );
       parts.push(
         detail.networkFee.known
-          ? t('Network fee {amount} {asset}', { amount: exact(detail.networkFee.value), asset: line.asset })
+          ? t('Network fee {amount} {asset}', { amount: num.exact(detail.networkFee.value), asset: line.asset })
           : t('Network fee not known'),
       );
       return parts.join(' · ');
@@ -493,16 +432,6 @@ function sourceLabel(line: SourceLine, t: T): string {
   if (line.source === 'venue') return t('From venue', { name: line.sourceName });
   return t('From partner', { name: line.sourceName });
 }
-
-const STATE_TONE = {
-  completed: 'up',
-  confirming: 'warn',
-  not_credited: 'warn',
-  failed: 'down',
-  set_aside: 'neutral',
-  cancelled: 'neutral',
-  pending: 'warn',
-} as const satisfies Record<SourceLine['state'], 'up' | 'warn' | 'down' | 'neutral'>;
 
 function stateWord(line: SourceLine, t: T): string {
   switch (line.state) {
@@ -530,7 +459,7 @@ function RecentRow({
   t,
   hidden,
   zone,
-  test,
+  test: _test,
 }: {
   line: SourceLine;
   t: T;
@@ -540,27 +469,22 @@ function RecentRow({
 }) {
   const signed = line.state === 'completed' || line.state === 'set_aside';
   const amount = lineAmount(line, t, signed ? (line.direction === 'in' ? '+' : '−') : '');
+  const trend = !hidden && line.state === 'completed' && lineUp(line) ? ('gain' as const) : ('flat' as const);
   return (
-    <ActivityRow
-      icon={<AssetIcon asset={line.asset} />}
-      title={titleOf(line, t)}
-      time={
-        <>
-          <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
-          {test ? (
-            <>
-              {' '}
-              <Tag tone="warn">{t('TEST')}</Tag>
-            </>
-          ) : null}
-        </>
-      }
-      amount={amount}
-      direction={line.direction}
-      hidden={hidden}
-      detail={<Tag tone={STATE_TONE[line.state]}>{stateWord(line, t)}</Tag>}
-      marks={{ row: { 'data-testid': 'assets-recent-row', 'data-source': line.source, 'data-ref': line.ref, 'data-state': line.state } }}
-    />
+    <li data-testid="assets-recent-row" data-source={line.source} data-ref={line.ref} data-state={line.state}>
+      <Row
+        lead={<Coin asset={line.asset} />}
+        name={titleOf(line, t)}
+        sub={
+          <>
+            <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
+          </>
+        }
+        value={<span className={trend === 'gain' ? 'app-gain' : undefined}>{hidden ? '••••' : amount}</span>}
+        note={stateWord(line, t)}
+        masked
+      />
+    </li>
   );
 }
 
@@ -570,7 +494,7 @@ function LineRow({
   t,
   hidden,
   zone,
-  test,
+  test: _test,
 }: {
   line: SourceLine;
   group: readonly SourceLine[];
@@ -579,10 +503,10 @@ function LineRow({
   zone: ReturnType<typeof usePreferences>['timeZone'];
   test: boolean;
 }) {
-  const up = line.direction === 'in';
+  const up = lineUp(line);
   const counted = line.state === 'completed';
   const holding = line.state === 'set_aside';
-  const sub = subOf(line, t);
+  const sub = hidden ? null : subOf(line, t);
   const [open, setOpen] = useState(false);
   const fill = line.source === 'venue' && line.detail?.kind === 'trade' ? line.detail : null;
   const orderId = line.detail?.kind === 'trade' || line.detail?.kind === 'order' ? (line.detail.order ?? undefined) : undefined;
@@ -598,74 +522,59 @@ function LineRow({
         data-order={orderId}
         data-state={line.state}
       >
-        <td data-label={t('Activity')}>
-          <div className="lt-row lt-row-nowrap">
-            <span className="lt-stack lt-stack-tight">
+        <td data-label={t('Activity')} className="app-table__l app-actwhat">
+          <span className="app-table__mk">
+            <KindMark icon={SOURCE_ICON[line.source]} />
+            <span className="app-table__two">
               {fill ? (
-                <span className="lt-row">
-                  <Button
-                    tone="quiet"
-                    size="sm"
+                <span className="app-actopen">
+                  <Key
+                    variant="quiet"
                     data-testid="money-act__title"
                     aria-expanded={open}
                     aria-controls={partsId}
                     onClick={() => setOpen((was) => !was)}
                   >
                     {titleOf(line, t)}
-                  </Button>
+                  </Key>
                 </span>
               ) : line.entry ? (
-                <a data-testid="money-act__title" className="lt-link lt-strong" href={detailHref(line.entry)}>
+                <a data-testid="money-act__title" className="app-actlink" href={detailHref(line.entry)}>
                   {titleOf(line, t)}
                 </a>
               ) : (
-                <span data-testid="money-act__title" className="lt-strong">
-                  {titleOf(line, t)}
-                </span>
+                <span data-testid="money-act__title">{titleOf(line, t)}</span>
               )}
               {sub ? (
-                <span data-testid="money-act__sub" className="lt-hint">
+                <span data-testid="money-act__sub" className="app-label app-t2 app-actwrap">
                   {sub}
                 </span>
               ) : null}
-              <span data-testid="money-act__source" className="lt-hint" data-source={line.source}>
+              <span data-testid="money-act__source" className="app-label app-t2" data-source={line.source}>
                 {sourceLabel(line, t)}
-                {test ? (
-                  <>
-                    {' '}
-                    <Tag tone="warn">{t('TEST')}</Tag>
-                  </>
-                ) : null}
               </span>
-              <span data-testid="money-act__ref" className="lt-hint lt-wrap">
+              <span data-testid="money-act__ref" className="app-label app-t3 app-actwrap">
                 {t('Source reference {ref}', { ref: line.ref })}
               </span>
             </span>
-          </div>
+          </span>
         </td>
-        <td data-testid="money-act__time" data-label={t('Date')} className="lt-nowrap">
-          <time className="lt-nowrap" dateTime={line.at}>
-            {stamp(line.at, zone)}
-          </time>
+        <td data-testid="money-act__time" data-label={t('Date')} className="app-table__l app-t2">
+          <time dateTime={line.at}>{stamp(line.at, zone)}</time>
         </td>
-        <td data-testid="money-act__amount" data-label={t('Amount')} className="lt-end">
-          <Amount
+        <td data-testid="money-act__amount" data-label={t('Amount')}>
+          <AmountText
             value={lineAmount(line, t, counted || holding ? (up ? '+' : '−') : '')}
             hidden={hidden}
-            className={counted ? AMOUNT_TONE[line.direction] : undefined}
-            data-direction={line.direction}
+            gain={counted && up}
+            direction={line.direction}
           />
         </td>
-        <td data-testid="money-act__status" data-label={t('Status')}>
+        <td data-testid="money-act__status" data-label={t('Status')} className="app-t2">
           {line.state === 'completed' ? (
-            <span data-testid="money-act__done" className="lt-row lt-row-nowrap lt-nowrap">
-              <Check size={14} aria-hidden="true" />
-              {t('Completed')}
-            </span>
+            <span data-testid="money-act__done">{t('Completed')}</span>
           ) : line.state === 'set_aside' ? (
-            <span data-testid="money-act__hold" className="lt-muted lt-nowrap">
-              {t('Set aside')}
-            </span>
+            <span data-testid="money-act__hold">{t('Set aside')}</span>
           ) : line.state === 'cancelled' ? (
             <span>{t('Cancelled')}</span>
           ) : line.state === 'confirming' && line.detail?.kind === 'confirming' ? (
@@ -682,6 +591,8 @@ function LineRow({
   );
 }
 
+const SOURCE_ICON: Record<SourceLine['source'], IconName> = { wallet: 'money', venue: 'trade', partner: 'pay' };
+
 function partWord(part: FillPartKind, fromHold: boolean, t: T): string {
   if (fromHold) return part === 'paid' ? t('Part paid from hold') : t('Part sold from hold');
   switch (part) {
@@ -693,6 +604,10 @@ function partWord(part: FillPartKind, fromHold: boolean, t: T): string {
       return t('Part paid');
     case 'got':
       return t('Part got');
+    case 'perp-buy':
+      return t('Part perp buy');
+    case 'perp-sell':
+      return t('Part perp sell');
     case 'fee':
       return t('Part fee');
     case 'rebate':
@@ -716,36 +631,38 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
   );
   const record = read.data?.value ?? null;
   const parts = fillParts(group, record);
-  const bought = line.detail?.kind === 'trade' && line.detail.side === 'buy';
+  const bought = line.detail?.kind === 'trade' && line.detail.side === 'buy' && perpFillOf(line) === null;
   const multiFill = line.detail?.kind === 'trade' && (line.detail.fills?.length ?? 1) > 1;
   return (
-    <tr data-testid="money-act__parts-row">
+    <tr data-testid="money-act__parts-row" className="app-actparts">
       <td colSpan={4}>
-        <section id={id} data-testid="money-act__parts" aria-label={t('Parts of this order')} className="lt-stack">
-          <h3 className="lt-heading">{t('Parts of this order')}</h3>
+        <section id={id} data-testid="money-act__parts" aria-label={t('Parts of this order')}>
+          <h3 className="app-head app-actpad">{t('Parts of this order')}</h3>
           {!multiFill ? (
-            <p className="lt-hint" data-label="fill-reference">
-              {t('Fill reference')} <code className="lt-mono">{line.ref}</code>
+            <p className="app-pline" data-label="fill-reference">
+              {t('Fill reference')} <code className="app-actmono">{line.ref}</code>
             </p>
           ) : null}
           {order ? (
-            <p className="lt-hint" data-label="order-reference">
-              {t('Order reference')} <code className="lt-mono">{order}</code>
+            <p className="app-pline" data-label="order-reference">
+              {t('Order reference')} <code className="app-actmono">{order}</code>
             </p>
           ) : null}
-          {record && OPEN.has(record.status) ? (
-            <p className="lt-hint" data-label="still-held">
-              {t('Still held', { amount: exact(record.locked), asset: record.lockedAsset })}
+          {!hidden && record && OPEN.has(record.status) && isHeld(record) ? (
+            <p className="app-pline" data-label="still-held">
+              {t('Still held', { amount: num.exact(record.locked), asset: coinOf(record.lockedAsset) })}
             </p>
           ) : null}
-          <table className="lt-table">
+          <table className="app-table">
             <thead>
               <tr>
-                <th scope="col">{t('Part')}</th>
-                <th scope="col">{t('Source reference')}</th>
-                <th scope="col" className="lt-end">
-                  {t('Amount')}
+                <th scope="col" className="app-table__l">
+                  {t('Part')}
                 </th>
+                <th scope="col" className="app-table__l">
+                  {t('Source reference')}
+                </th>
+                <th scope="col">{t('Amount')}</th>
               </tr>
             </thead>
             <tbody>
@@ -756,16 +673,18 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
                   data-part={part.part}
                   data-from-hold={part.fromHold ? 'yes' : undefined}
                 >
-                  <td data-label={t('Part')}>{partWord(part.part, part.fromHold, t)}</td>
-                  <td data-label={t('Source reference')}>
-                    <code className="lt-mono">{part.fill ?? order ?? ''}</code>
+                  <td data-label={t('Part')} className="app-table__l">
+                    {partWord(part.part, part.fromHold, t)}
                   </td>
-                  <td data-label={t('Amount')} className="lt-end">
-                    <Amount
-                      value={`${part.up ? '+' : '−'}${exact(part.amount)} ${part.asset}`}
+                  <td data-label={t('Source reference')} className="app-table__l">
+                    <code className="app-actmono">{part.fill ?? order ?? ''}</code>
+                  </td>
+                  <td data-label={t('Amount')}>
+                    <AmountText
+                      value={`${part.up ? '+' : '−'}${num.exact(part.amount)} ${part.asset}`}
                       hidden={hidden}
-                      className={part.up ? AMOUNT_TONE.in : AMOUNT_TONE.out}
-                      data-direction={part.up ? 'in' : 'out'}
+                      gain={part.up}
+                      direction={part.up ? 'in' : 'out'}
                     />
                   </td>
                 </tr>
@@ -773,9 +692,9 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
             </tbody>
           </table>
           {bought ? (
-            <a className="lt-button lt-button-secondary" href={coinHref(line.asset, 'simple')}>
-              {t('See {asset} history', { asset: line.asset })}
-            </a>
+            <div className="app-panelkeys">
+              <Door href={coinHref(line.asset)}>{t('See {asset} history', { asset: line.asset })}</Door>
+            </div>
           ) : null}
         </section>
       </td>

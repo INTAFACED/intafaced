@@ -30,10 +30,6 @@ vi.mock('../../features/session/session', async (original) => {
   const session = { api, userId: 'u-test', session: { userId: 'u-test' } };
   return { ...real, useApi: () => api, useSession: () => session };
 });
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -119,7 +115,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
   });
 
   it('/uc/safe/compromised: the addresses item says the address book is not in this beta, with no empty line and no "I reviewed" for a page it cannot open', async () => {
-    const { Compromised } = await import('../../features/account/Compromised');
+    const { CompromisedSheet } = await import('../../features/account/Compromised');
     answers['account.compromised.mine'] = {
       ok: true,
       data: {
@@ -136,7 +132,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
         },
       },
     };
-    const root = await draw(<Compromised />);
+    const root = await draw(<CompromisedSheet />);
     const addresses = host.querySelector('[data-item="addresses"]');
     expect(addresses?.textContent).toContain('Review your withdrawal addresses');
     expect(addresses?.textContent).toContain('not in this beta');
@@ -148,8 +144,8 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
   });
 
   it('/help/mule-policy: the report section offers support alone, with no empty bullet and no words about a scam report it cannot open', async () => {
-    const { MulePolicyRoom } = await import('../../features/public/help/MulePolicyRoom');
-    const root = await draw(<MulePolicyRoom />);
+    const { MulePolicyPart } = await import('../../features/public/help/MulePolicyRoom');
+    const root = await draw(<MulePolicyPart />);
     const report = host.querySelector('[aria-labelledby="mule-report"]');
     expect(report?.textContent).toContain('Tell us through a support request.');
     expect(report?.textContent).not.toMatch(/report the scam/i);

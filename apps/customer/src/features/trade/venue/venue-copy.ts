@@ -1,8 +1,7 @@
 import { defineCopy } from '../../../shared/i18n';
 
 export const venueCopy = defineCopy('trade.venue', {
-  TEST: 'TEST',
-  'Venue TEST note': 'Every figure here is a TEST figure from a TEST venue.',
+  'Venue TEST note': 'Figures reported by your venue.',
   'Not known': 'not known',
   'Liquidation none': 'none at this size: your account’s money covers it',
   'As of': 'As of {time}',
@@ -10,6 +9,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Trading mode': 'Trading mode',
   'Trading mode line':
     'Your own account on {venue}. Your wallet signs every order, cancel and withdrawal; INTAFACED holds none of your funds.',
+  'Trading mode line session':
+    'Your own account on {venue}. A trading session key made on this device signs your orders, cancels and closes; your wallet signs its approval and every withdrawal. INTAFACED holds none of your funds.',
   'Fee bps': '{bps} bps',
   'Fee line spot': 'Fees on {symbol}: maker {maker}, taker {taker} (the venue’s); our builder fee on a sell: {builder}; a buy carries none',
   'Builder fee blank spot': 'not published, so no sell can be placed',
@@ -19,6 +20,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Connect wallet': 'Connect {name}',
   'No wallet': 'No wallet found in this browser. Open a wallet that supports browser connections, then reload.',
   'Make wallet': 'Make your INTAFACED wallet: a passkey on this device, no seed phrase.',
+  'Make wallet short': 'Make a wallet',
   'Connected address': 'Connected address',
   Network: 'Network',
   'Switch network': 'Switch network',
@@ -179,8 +181,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Authenticator code': 'Authenticator code',
   'Authenticator hint': 'The 6-digit code from your authenticator app',
   'Enter six': 'Enter all 6 digits',
-  'No factor': 'You have no passkey or authenticator app, so this withdrawal cannot be confirmed.',
-  'Send without': 'Ask the venue without a confirmation',
+  'No factor':
+    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.',
   'Withdrawal status': 'Withdrawal',
   withdrawal_pending: 'Pending on the venue',
   withdrawal_done: 'Done',
@@ -202,6 +204,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Sub-account balances': 'Balances in {name}',
   'Enter name': 'Enter a name.',
   'Choose sub-account': 'Choose a sub-account.',
+  'No coin to move': 'You hold no coin here that this venue moves into a sub-account.',
 
   'Session ask': 'Let the desk place your orders',
   'Session title': 'Trading session',

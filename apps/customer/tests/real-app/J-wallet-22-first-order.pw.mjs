@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { signIn } from './desk.mjs';
 import { api, journeyState, restartService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
@@ -16,7 +17,7 @@ import { aboutYou, reachAboutYou } from './way-in.mjs';
 // before any order; it is signed with the key the person exports from their own wallet. Every figure is TEST.
 const J = 'J-wallet-22';
 const SYMBOL = 'BTC-PERP';
-const PROVIDER = 'TEST wallet provider';
+const PROVIDER = 'Passkey wallet provider';
 const run = journeyState(`${J}-first-order-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 /** A new TEST person through the sign-up sheet to the desk, with a wallet made and connected there; nothing traded yet. */
@@ -41,7 +42,7 @@ async function newWithWallet(page, prefix) {
  */
 async function readyToTrade(page, who) {
   await page.goto('/wallet');
-  await page.getByRole('link', { name: 'Open My wallet', exact: true }).click();
+  await walletSection(page, 'My wallet');
   await page.getByRole('button', { name: 'Export my key', exact: true }).click();
   const shown = page.locator('[data-exported-key]');
   await expect(shown).toHaveText(/^0x[0-9a-f]{64}$/, { timeout: 20_000 });

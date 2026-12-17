@@ -1,9 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 
-const { query, mutate } = vi.hoisted(() => ({
-  query: vi.fn(() => new Promise(() => undefined)),
-  mutate: vi.fn(() => new Promise(() => undefined)),
+import { TestSessionProvider } from '../session';
+import { Blueprint } from './Blueprint';
+import { blueprintSessionCopy } from './blueprint-session-copy';
+
+const query = vi.fn(() => new Promise(() => undefined));
+const mutate = vi.fn(() => new Promise(() => undefined));
+const api = {
+  query,
+  mutate,
+  canWrite: () => true,
   call(
     this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
     record: { kind: string; module: string; path: string; output: unknown },
@@ -18,38 +25,7 @@ const { query, mutate } = vi.hoisted(() => ({
       opts,
     ]);
   },
-}));
-
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  const api = {
-    query,
-    mutate,
-    canWrite: () => true,
-    call(
-      this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
-      record: { kind: string; module: string; path: string; output: unknown },
-      input?: unknown,
-      opts?: unknown,
-    ) {
-      return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
-        record.module,
-        record.path,
-        input,
-        record.output,
-        opts,
-      ]);
-    },
-  };
-  const session = { api, userId: 'a0000000-0000-4000-8000-000000000001', session: null };
-  return { ...real, useSession: () => session as unknown as ReturnType<typeof real.useSession>, useApi: () => api as never };
-});
-import { Blueprint } from './Blueprint';
-import { blueprintSessionCopy } from './blueprint-session-copy';
+};
 
 const render = () => {
   vi.stubGlobal('location', {
@@ -60,7 +36,11 @@ const render = () => {
     href: 'https://app.test/blueprint',
   });
   vi.stubGlobal('history', { length: 1, state: null });
-  const html = renderToStaticMarkup(<Blueprint />);
+  const html = renderToStaticMarkup(
+    <TestSessionProvider value={{ api, userId: 'a0000000-0000-4000-8000-000000000001', session: null }}>
+      <Blueprint />
+    </TestSessionProvider>,
+  );
   vi.unstubAllGlobals();
   return html;
 };

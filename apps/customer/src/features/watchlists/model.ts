@@ -15,7 +15,7 @@ export interface SortState {
   direction: SortDirection;
 }
 
-export function slugId(name: string, taken: ReadonlySet<string>): string {
+function slugId(name: string, taken: ReadonlySet<string>): string {
   const base =
     name
       .trim()

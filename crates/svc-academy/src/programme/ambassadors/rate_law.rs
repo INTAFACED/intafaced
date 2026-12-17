@@ -172,21 +172,13 @@ pub fn parse_revenue_share_law_json(
         return Ok(RevenueShareLaw::Unpublished);
     };
     let bps = match obj.get("shareOfFeeBps") {
-        Some(Json::Number(n))
-            if n.is_finite() && n.fract() == 0.0 && *n >= 0.0 && *n <= 10_000.0 =>
-        {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "a whole number in 0..=10000"
-            )]
-            let whole = *n as i64;
-            whole
-        }
-        _ => {
-            return Err(share_refuse(format!(
-                "{key}.shareOfFeeBps must be an integer 0..10000"
-            )));
-        }
+        Some(Json::Number(n)) => service_kit::json::whole(*n).filter(|w| (0..=10_000).contains(w)),
+        _ => None,
+    };
+    let Some(bps) = bps else {
+        return Err(share_refuse(format!(
+            "{key}.shareOfFeeBps must be an integer 0..10000"
+        )));
     };
     Ok(RevenueShareLaw::Published {
         share_of_fee_bps: bps,

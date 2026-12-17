@@ -474,11 +474,12 @@ pub fn handle(
             let measure = input("measure").unwrap_or("");
             let threshold = parse_threshold(measure, input("threshold"))?;
             let p = pool(store)?;
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "the schema bounds it to 1..1440"
-            )]
-            let window = ctx.input.get("windowMinutes").as_number().unwrap_or(0.0) as i32;
+            let window = ctx
+                .input
+                .get("windowMinutes")
+                .as_whole()
+                .and_then(|w| i32::try_from(w).ok())
+                .unwrap_or(0);
             let (name, agent_id) = (input("name").unwrap_or(""), input("agentId"));
             let operator_id = operator(ctx);
             let rows = db::with_client(p, |c| {

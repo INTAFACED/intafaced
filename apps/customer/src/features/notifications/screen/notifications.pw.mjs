@@ -11,7 +11,19 @@ import {
   NOTIFY_TARGETS,
   NOTIFY_UNREAD_COUNT,
 } from '@intafaced/contracts/notify-procedures';
-import { BTC_MARKET, cancelled, channelsEmail, channelsOff, fill, inbox, markets } from './notifications.fixtures.mjs';
+import { NOTIFY_CATEGORY_PREFS } from '@intafaced/contracts/notify-notify-procedures';
+import { NOTIFY_DELIVERIES } from '@intafaced/contracts/notify-procedures';
+import {
+  BTC_MARKET,
+  cancelled,
+  categoryPrefsEmail,
+  channelsEmail,
+  channelsOff,
+  deliveriesEmail,
+  fill,
+  inbox,
+  markets,
+} from './notifications.fixtures.mjs';
 
 const shots = process.env.NOTIFY_SHOTS ?? join(tmpdir(), 'intafaced-notify-shots');
 mkdirSync(shots, { recursive: true });
@@ -104,6 +116,10 @@ async function mock(page, options = {}) {
             { channel: 'email', address: 'test-friend@local.test', locale: 'en', verifiedAt: new Date().toISOString() },
           ]),
         );
+      case 'notify.categoryPrefs':
+        return route.fulfill(reply(NOTIFY_CATEGORY_PREFS, categoryPrefsEmail()));
+      case 'notify.deliveries':
+        return route.fulfill(reply(NOTIFY_DELIVERIES, deliveriesEmail()));
       case 'notify.setMute': {
         state.prefs = state.prefs.map((row) => (row.channel === input.channel ? { ...row, muted: input.muted } : row));
         return route.fulfill(reply(NOTIFY_SET_MUTE, state.prefs));
@@ -127,12 +143,17 @@ async function mock(page, options = {}) {
   };
 }
 
-const ROW_H = 41;
+const APP_TWO_LINE_ROW_H = 60;
 const fillHref = (item) => `/money/activity?tab=trades&asset=BTC&fill=${item.params.fillId}`;
 const title = (page) => page.getByRole('heading', { level: 1 });
-const ghosts = (locator) => locator.locator('[data-kind="loading"] .lt-ghost-item');
+const ghosts = (locator) => locator.locator('[data-kind="loading"] .app-skel > li');
 const bell = (page) => page.getByTestId('tb-bell');
 const popup = (page) => page.getByTestId('nf-pop');
+const unreadIs = async (page, count) => {
+  await expect(bell(page)).toHaveAttribute('aria-label', `Notifications, ${count} unread`);
+  await expect(bell(page).getByTestId('tb-badge')).toBeVisible();
+  await expect(bell(page)).toHaveText('');
+};
 const shoot = (page, name) => page.screenshot({ path: join(shots, `${name}.png`) });
 const sizes = [
   { width: 1440, height: 900 },
@@ -162,8 +183,7 @@ test('bell: count, popover layout, words, and a click opens the trade in Activit
   const errors = watch(page);
   const api = await mock(page);
   await page.goto('/home');
-  await expect(bell(page)).toHaveAttribute('aria-label', 'Notifications, 3 unread');
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText('3');
+  await unreadIs(page, 3);
   expect(api.calls('notify.unreadCount').length).toBe(1);
   expect(api.calls('notify.list').length).toBe(0);
 
@@ -172,10 +192,11 @@ test('bell: count, popover layout, words, and a click opens the trade in Activit
   await expect(page.getByTestId('nf-row').first()).toBeVisible();
   expect((await size(popup(page))).width).toBe(400);
   await expect(page.getByTestId('nf-pop__title')).toHaveText('Notifications');
+  await expect(page.getByTestId('nf-pop__count')).toHaveText('3 new');
   await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeEnabled();
   expect(await page.getByTestId('nf-row').count()).toBe(8);
   expect(api.calls('notify.list')[0].input).toEqual({ limit: 8 });
-  for (const row of await page.getByTestId('nf-row').all()) expect((await size(row)).height).toBe(ROW_H);
+  for (const row of await page.getByTestId('nf-row').all()) expect((await size(row)).height).toBe(APP_TWO_LINE_ROW_H);
   const first = page.getByTestId('nf-row').first();
   await expect(first.getByTestId('nf-title')).toHaveText('Order filled');
   await expect(first.getByTestId('nf-body')).toHaveText('Bought 0.00015 BTC at 64,733.35 USDT');
@@ -183,7 +204,8 @@ test('bell: count, popover layout, words, and a click opens the trade in Activit
   await expect(first.getByTestId('nf-dot')).toHaveCount(1);
   await expect(page.getByTestId('nf-row').nth(1).getByTestId('nf-body')).toHaveText('Buy 0.00017 BTC at 30,000 USDT');
   await expect(page.locator('[data-testid="nf-row"][data-unread]')).toHaveCount(3);
-  await expect(page.getByTestId('nf-pop__all')).toHaveText('See all');
+  await expect(page.getByTestId('nf-pop__all')).toHaveText('See all notifications');
+  await expect(popup(page)).toContainText('3 new');
   await expect(page.getByTestId('nf-pop__all')).toHaveAttribute('href', '/notifications');
   const words = await popup(page).innerText();
   expect(words).not.toMatch(forbidden);
@@ -196,7 +218,7 @@ test('bell: count, popover layout, words, and a click opens the trade in Activit
   await expect(popup(page)).toHaveCount(0);
   await expect.poll(() => api.calls('notify.markRead').length).toBe(1);
   expect(api.calls('notify.markRead')[0].input.ids).toHaveLength(1);
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText('2');
+  await unreadIs(page, 2);
   expect(errors).toEqual([]);
 });
 
@@ -254,7 +276,7 @@ test('bell: empty, loading, error with Try again, and a refused answer', async (
   await expect(popup(page).locator('[data-kind="loading"]')).toBeVisible();
   const skeletons = ghosts(popup(page));
   expect(await skeletons.count()).toBe(3);
-  for (const ghost of await skeletons.all()) expect((await size(ghost)).height).toBe(ROW_H);
+  for (const ghost of await skeletons.all()) expect((await size(ghost)).height).toBe(APP_TWO_LINE_ROW_H);
   await shootBoth(page, 'bell-loading');
 
   api.state.fail = true;
@@ -290,7 +312,7 @@ test('bell: a refused read shows plain words, never the raw code', async ({ page
   );
   await page.goto('/home');
   await bell(page).click();
-  await expect(popup(page).locator('[data-kind="refused"]')).toBeVisible();
+  await expect(popup(page).getByText('Paused for account checks', { exact: false }).first()).toBeVisible();
   const words = await popup(page).innerText();
   expect(words).toContain('Paused for account checks');
   expect(words).not.toMatch(forbidden);
@@ -301,13 +323,13 @@ test('bell: the count is read again every 60 seconds and when the page changes',
   const api = await mock(page);
   await page.clock.install();
   await page.goto('/home');
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText('3');
+  await unreadIs(page, 3);
   const before = api.calls('notify.unreadCount').length;
   api.state.items.unshift(fill(50, 0));
   await page.clock.runFor(45_000);
   expect(api.calls('notify.unreadCount').length).toBe(before);
   await page.clock.runFor(15_000);
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText('4');
+  await unreadIs(page, 4);
   expect(api.calls('notify.unreadCount').length).toBe(before + 1);
 });
 
@@ -319,20 +341,17 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
       : fill(20 + i, 5 + i * 20, i < 2 ? null : new Date().toISOString()),
   );
   many.push(fill(99, 60 * 24 * 3, new Date().toISOString()));
-  const api = await mock(page, { items: many });
+  const api = await mock(page, { items: many, channels: channelsEmail });
   await page.goto('/notifications');
   await expect(title(page)).toHaveText('Notifications');
-  await expect(page.locator('[data-template="record-list"]')).toHaveCount(1);
+  await expect(page.locator('[data-room="notifications"][data-system="app"]')).toHaveCount(1);
   await expect(page.getByTestId('nf-row')).toHaveCount(20);
   expect(api.calls('notify.list')[0].input).toEqual({ limit: 20 });
   await expect(page.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
-  expect(await texts(page.locator('[role="tab"]'))).toEqual(['All', 'Unread']);
-  expect(await texts(page.getByRole('navigation', { name: 'Notifications sections' }).getByRole('link'))).toEqual([
-    'Inbox',
-    'Price alerts',
-    'Preferences',
-    'Delivery history',
-  ]);
+  expect(await texts(page.getByRole('tablist', { name: 'Notification filters' }).getByRole('tab'))).toEqual(['All', 'Unread · 2']);
+  for (const name of ['Inbox', 'Delivery history', 'Ways we reach you', 'What reaches you, by category'])
+    await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Orders and trades, Email' })).toBeVisible();
   await shootBoth(page, 'page-loaded');
 
   await page.getByRole('button', { name: 'Load more' }).click();
@@ -354,7 +373,7 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
   await page.getByRole('button', { name: 'Load more' }).click();
   await expect(page.getByTestId('nf-row')).toHaveCount(31);
   const old = await page.getByTestId('nf-row').locator('time').last().textContent();
-  expect(old).toMatch(/^\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}$/);
+  expect(old).toMatch(/^(?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2}$/);
   const words = await page.locator('main').innerText();
   expect(words).not.toMatch(forbidden);
   expect(words).not.toMatch(uuidText);
@@ -366,7 +385,7 @@ test('page: empty inbox, error with Try again, and loading', async ({ page }) =>
   const api = await mock(page, { items: [], hold: true });
   await page.goto('/notifications');
   await expect(page.getByTestId('nf-card').locator('[data-kind="loading"]')).toBeVisible();
-  expect(await ghosts(page.getByTestId('nf-card')).count()).toBe(5);
+  expect(await page.getByTestId('nf-card').locator('[data-kind="loading"] .app-skel > li').count()).toBe(5);
   await shootBoth(page, 'page-loading');
   await api.release();
   await expect(page.getByText("You're all caught up.")).toBeVisible();
@@ -383,12 +402,11 @@ test('page: empty inbox, error with Try again, and loading', async ({ page }) =>
   await expect(page.getByText("You're all caught up.")).toBeVisible();
 });
 
-test('settings: the Preferences link opens every channel with its real state; a switch saves', async ({ page }) => {
+test('settings: the preferences view opens every channel with its real state; a switch saves', async ({ page }) => {
   const api = await mock(page, { channels: channelsEmail });
   await page.goto('/notifications');
-  const link = page.getByRole('navigation', { name: 'Notifications sections' }).getByRole('link', { name: 'Preferences' });
-  await expect(link).toHaveAttribute('href', '/notifications?view=settings');
-  await link.click();
+  await expect(page.getByRole('link', { name: 'All preferences' })).toHaveCount(0);
+  await page.goto('/notifications?view=settings');
   await expect(title(page)).toHaveText('Notification preferences');
   const card = (channel) => page.locator(`[data-testid="nf-channelcard"][data-channel="${channel}"]`);
   await expect(card('email').getByTestId('nf-title')).toHaveText('Email');

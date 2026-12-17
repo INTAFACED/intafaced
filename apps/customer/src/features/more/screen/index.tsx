@@ -1,4 +1,3 @@
-// volt-room: /more
 import './more-hub.css';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../app/screen-types';

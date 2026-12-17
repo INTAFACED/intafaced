@@ -2,7 +2,6 @@ import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Fetcher } from '../../data/poll';
 import { applicationSchema, vipApplicationReplySchema, vipApplicationsSchema } from '@intafaced/contracts/customer-public-vip-application';
-export { vipApplicationsSchema } from '@intafaced/contracts/customer-public-vip-application';
 
 export type VipApplications = z.infer<typeof vipApplicationsSchema>;
 export type VipApplication = z.infer<typeof applicationSchema>;
@@ -14,13 +13,13 @@ export const vipApplicationsFetcher =
   (signal) =>
     api.rest(VIP_APPLICATIONS, vipApplicationsSchema, { signal });
 
-export function toBase64(bytes: Uint8Array): string {
+function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
 }
 
-export async function vipRequestId(bytes: Uint8Array, fileName: string, note: string, after: string): Promise<string> {
+async function vipRequestId(bytes: Uint8Array, fileName: string, note: string, after: string): Promise<string> {
   const noteBytes = new TextEncoder().encode(`\n${fileName.trim()}\n${note.trim()}\n${after}`);
   const joined = new Uint8Array(bytes.length + noteBytes.length);
   joined.set(bytes);

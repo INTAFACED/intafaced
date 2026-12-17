@@ -52,9 +52,6 @@ describe('every on-chain suite sends from an account no other suite sends from',
   }, 30_000);
 
   it('leaves no suite picking an anvil index by hand', () => {
-    // The thing that actually drifted. `devChainClients(url, id, N)` is for
-    // `scripts/deploy-dev.ts`, which owns index 0 on purpose; a test file
-    // calling it is a suite choosing a sender out of a comment again.
     const offenders = testFiles.filter((f) => /\bdevChainClients\s*\(/.test(readFileSync(f, 'utf8')));
     expect(offenders.map(label)).toEqual([]);
   });

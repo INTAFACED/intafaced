@@ -178,35 +178,7 @@ if (!reachable) {
       expect(block!.events[2]).toMatchObject({ size: '-0.999999999999999999' });
     });
 
-    /**
-     * THE MOST IMPORTANT LINE IN THE ADAPTER, PINNED.
-     *
-     * Logs must be fetched by `blockHash`, never by `fromBlock`/`toBlock`.
-     * Reading a header at height N and then logs "at height N" asks about height
-     * N twice, and a reorg between the two calls has the node answer both
-     * correctly about two different blocks — stapling branch B's logs onto branch
-     * A's header. The result is a block that never existed, carrying a hash that
-     * says it did, recorded canonical, with nothing left to detect it by.
-     *
-     * That race cannot be staged deterministically, so this asserts the SHAPE of
-     * the call instead: it proves the adapter asks the reorg-safe question. It
-     * does not prove the node is honest about it, which is not something a test
-     * can establish. Without this, swapping the two is a one-line change nothing
-     * in the suite notices.
-     *
-     * ── Recorded on the WIRE, and the first attempt was not ──────────────────
-     *
-     * The obvious way to do this is to wrap `source.client.request`. It does not
-     * work, and worse, it does not work SILENTLY: viem's `createPublicClient`
-     * builds a base client and then `.extend()`s it, which returns a NEW object
-     * whose actions have closed over the base. Patching the extended client's
-     * `request` therefore intercepts nothing, `requests` stays empty, and the
-     * assertion fails for a reason that has nothing to do with the adapter.
-     *
-     * So the recording happens in a proxy the adapter actually talks to. That is
-     * strictly better evidence anyway: it asserts what goes over the wire rather
-     * than what a client object was asked to do.
-     */
+    // External: a node answers header and logs queries by height independently, so a reorg between the two calls mixes branches; logs must be fetched by blockHash.
     it('fetches logs by block hash, never by block number', async () => {
       const proxy = await recordingProxy(rpcUrl);
       try {

@@ -6,17 +6,20 @@ import { withdrawNetwork } from './DepositTerms';
 import {
   canonicalAmount,
   createVenueAccountApi,
+  doorAtPress,
   outcomeUnknown,
   plainDecimal,
   scaledDecimal,
   venueDepositRouteSchema,
   venueDepositsSchema,
   type VenueDeposit,
+  type VenueStatus,
   toTokenUnits,
   venueWithdrawalKey,
   withDomainTypes,
   withdrawalAfter,
 } from './venue-account-api';
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import { venueWalletCopy } from './venue-wallet-copy';
 import { createVenueWalletApi } from './venue-wallet-api';
 import type { ApiClient } from '../../../shared/api';
@@ -111,13 +114,13 @@ describe('the venue account (J-wallet-09 #3, #5)', () => {
     };
     const pending = renderToStaticMarkup(<WithdrawalView amount="10" record={base} t={t} />);
     expect(pending).toContain('Pending');
-    expect(pending).toMatch(/data-testid="venue-fee">1 TEST USDC</);
+    expect(pending).toMatch(/data-testid="venue-fee">1 USDC</);
     expect(pending).toMatch(/data-testid="network-fee">not known</);
     const done = renderToStaticMarkup(
       <WithdrawalView amount="10" record={{ ...base, status: 'done', networkFee: { known: true, value: '0.25' } }} t={t} />,
     );
     expect(done).toContain('Done');
-    expect(done).toMatch(/data-testid="network-fee">0.25 TEST USDC</);
+    expect(done).toMatch(/data-testid="network-fee">0.25 USDC</);
     expect(renderToStaticMarkup(<WithdrawalView amount="10" record={null} t={t} />)).toContain('Not known: the venue is checking it');
   });
 });
@@ -162,7 +165,7 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
 
   it('the terms are the venue’s own: its minimum and confirmations in words, or "publishes no" when it names none', () => {
     const html = renderToStaticMarkup(<DepositTerms route={route} t={t} />);
-    expect(html).toContain('Deposits under 5 TEST USDC are not credited by the venue.');
+    expect(html).toContain('Deposits under 5 USDC are not credited by the venue.');
     expect(html).toContain('The venue credits a deposit after 3 confirmations on TEST chain.');
     expect(html).toContain('Your wallet signs each deposit');
     const bare = renderToStaticMarkup(<DepositTerms route={{ ...route, minimum: null, confirmations: null, network: null }} t={t} />);
@@ -183,6 +186,13 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     );
     const same = renderToStaticMarkup(<DepositTerms route={{ ...route, network: 'Base Sepolia test network' }} t={t} />);
     expect(same).not.toContain('The venue’s name for it');
+  });
+
+  // Catches: Deposit naming the asset by the venue's perpetual-account name, USDC-PERP, not the coin a trader sends; both are plain strings.
+  it('names the coin the trader sends, USDC, when the venue credits it as its perpetual account’s USDC-PERP (#15210)', () => {
+    const html = renderToStaticMarkup(<DepositTerms route={{ ...route, asset: 'USDC-PERP' }} t={t} />);
+    expect(html).toContain('<dt>Asset</dt><dd>USDC</dd>');
+    expect(html).not.toContain('PERP');
   });
 
   // Catches: the withdraw form's network relabelled away from the venue's own name, which only a full journey run saw; both labels are plain strings, so no type tells them apart.
@@ -217,6 +227,39 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
   });
 });
 
+describe('the venue door as a press finds it', () => {
+  const open: VenueStatus = { enabled: true, available: true, test: true, label: 'TEST', chainId: 31337, deposit: null };
+  const reader = (answer: VenueStatus | null) => {
+    const calls: number[] = [];
+    const read = async () => {
+      calls.push(1);
+      return answer ? ({ ok: true, data: answer } as const) : ({ ok: false, reason: 'unreachable', message: 'down' } as const);
+    };
+    return { calls, read };
+  };
+
+  it('a press before the first read lands reads the door now, and goes on when it is open', async () => {
+    const { calls, read } = reader(open);
+    expect(await doorAtPress({ status: 'loading' }, read)).toEqual(open);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a read that failed is read again at the press: "try again in a moment" is true', async () => {
+    const { calls, read } = reader(open);
+    const failed = { status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'down' } } as const;
+    expect(await doorAtPress(failed, read)).toEqual(open);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a read already in is used as it is, with no second read; a door that is down at the press stays refused', async () => {
+    const { calls, read } = reader(open);
+    const down: VenueStatus = { enabled: true, available: false, refusal: { code: 'venue_down' } };
+    expect(await doorAtPress({ status: 'ready', data: down }, read)).toEqual(down);
+    expect(calls).toHaveLength(0);
+    expect(await doorAtPress({ status: 'loading' }, reader(null).read)).toBeNull();
+  });
+});
+
 describe('the asset the room moves is the venue’s own (#13164)', () => {
   const answers: Record<string, unknown> = {
     '/venue/account-summary': {
@@ -244,7 +287,7 @@ describe('the asset the room moves is the venue’s own (#13164)', () => {
     async () =>
       down === '/venue/account-summary'
         ? { ok: false, reason: 'unreachable', message: 'down' }
-        : { ok: true, data: answers['/venue/account-summary'] as { value: { asset: string } } };
+        : { ok: true, data: answers['/venue/account-summary'] as { value: { asset: VenueWithdrawalAsset } } };
 
   it('the figure is the free balance of the asset the venue withdraws, never spot USDC', async () => {
     expect(await readVenueFigure(createVenueAccountApi(client()), summaryOf(), '0xabc')).toEqual({

@@ -12,8 +12,7 @@ const CREDS = {
   NOTIFY_SMS_GATEWAY_TOKEN: 's'.repeat(24),
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let envSchema: any;
+let envSchema: (typeof import('./env.js'))['envSchema'];
 
 beforeAll(async () => {
   Object.assign(process.env, BASE);
@@ -32,13 +31,13 @@ describe('dev and test stay frictionless', () => {
   it('blank NOTIFY_MARKETS_LIST_LIMIT is unpublished — never 50', () => {
     const unset = parse({ APP_ENV: 'dev' });
     expect(unset.success).toBe(true);
-    expect(unset.data.NOTIFY_MARKETS_LIST_LIMIT).toBeUndefined();
+    expect(unset.data?.NOTIFY_MARKETS_LIST_LIMIT).toBeUndefined();
     const blank = parse({ APP_ENV: 'dev', NOTIFY_MARKETS_LIST_LIMIT: '' });
     expect(blank.success).toBe(true);
-    expect(blank.data.NOTIFY_MARKETS_LIST_LIMIT).toBeUndefined();
+    expect(blank.data?.NOTIFY_MARKETS_LIST_LIMIT).toBeUndefined();
     const set = parse({ APP_ENV: 'dev', NOTIFY_MARKETS_LIST_LIMIT: '500' });
     expect(set.success).toBe(true);
-    expect(set.data.NOTIFY_MARKETS_LIST_LIMIT).toBe(500);
+    expect(set.data?.NOTIFY_MARKETS_LIST_LIMIT).toBe(500);
     expect(parse({ APP_ENV: 'dev', NOTIFY_MARKETS_LIST_LIMIT: '0' }).success).toBe(false);
     expect(parse({ APP_ENV: 'dev', NOTIFY_MARKETS_LIST_LIMIT: '501' }).success).toBe(false);
   });
@@ -46,24 +45,24 @@ describe('dev and test stay frictionless', () => {
   it('blank whale-flow allow-list is absent — dark, never a wildcard', () => {
     const unset = parse({ APP_ENV: 'dev' });
     expect(unset.success).toBe(true);
-    expect(unset.data.NOTIFY_WHALE_FLOW_ALLOWLIST).toBeUndefined();
+    expect(unset.data?.NOTIFY_WHALE_FLOW_ALLOWLIST).toBeUndefined();
     const blank = parse({ APP_ENV: 'dev', NOTIFY_WHALE_FLOW_ALLOWLIST: '' });
     expect(blank.success).toBe(true);
-    expect(blank.data.NOTIFY_WHALE_FLOW_ALLOWLIST).toBeUndefined();
+    expect(blank.data?.NOTIFY_WHALE_FLOW_ALLOWLIST).toBeUndefined();
     const set = parse({ APP_ENV: 'dev', NOTIFY_WHALE_FLOW_ALLOWLIST: 'BTC-USD' });
     expect(set.success).toBe(true);
-    expect(set.data.NOTIFY_WHALE_FLOW_ALLOWLIST).toBe('BTC-USD');
+    expect(set.data?.NOTIFY_WHALE_FLOW_ALLOWLIST).toBe('BTC-USD');
   });
 
   it('blank MATCHING_URL is absent — never localhost, never an invented halt board', () => {
     const unset = parse({ APP_ENV: 'dev' });
     expect(unset.success).toBe(true);
-    expect(unset.data.MATCHING_URL).toBeUndefined();
-    expect(unset.data.NOTIFY_INCIDENT_SILENCE).toBe(false);
-    expect(unset.data.NOTIFY_INCIDENT_ALL_CLEAR).toBe(false);
+    expect(unset.data?.MATCHING_URL).toBeUndefined();
+    expect(unset.data?.NOTIFY_INCIDENT_SILENCE).toBe(false);
+    expect(unset.data?.NOTIFY_INCIDENT_ALL_CLEAR).toBe(false);
     const blank = parse({ APP_ENV: 'dev', MATCHING_URL: '' });
     expect(blank.success).toBe(true);
-    expect(blank.data.MATCHING_URL).toBeUndefined();
+    expect(blank.data?.MATCHING_URL).toBeUndefined();
   });
 });
 
@@ -76,8 +75,8 @@ describe('a blank bool is absent and a padded false is off', () => {
         NOTIFY_INCIDENT_ALL_CLEAR: blank,
       });
       expect(result.success, JSON.stringify(blank)).toBe(true);
-      expect(result.data.NOTIFY_INCIDENT_SILENCE, JSON.stringify(blank)).toBe(false);
-      expect(result.data.NOTIFY_INCIDENT_ALL_CLEAR, JSON.stringify(blank)).toBe(false);
+      expect(result.data?.NOTIFY_INCIDENT_SILENCE, JSON.stringify(blank)).toBe(false);
+      expect(result.data?.NOTIFY_INCIDENT_ALL_CLEAR, JSON.stringify(blank)).toBe(false);
     }
   });
 
@@ -89,8 +88,8 @@ describe('a blank bool is absent and a padded false is off', () => {
         NOTIFY_OUT_OF_APP_ENABLED: padded,
       });
       expect(result.success, JSON.stringify(padded)).toBe(true);
-      expect(result.data.NOTIFY_FANOUT_ENABLED, JSON.stringify(padded)).toBe(false);
-      expect(result.data.NOTIFY_OUT_OF_APP_ENABLED, JSON.stringify(padded)).toBe(false);
+      expect(result.data?.NOTIFY_FANOUT_ENABLED, JSON.stringify(padded)).toBe(false);
+      expect(result.data?.NOTIFY_OUT_OF_APP_ENABLED, JSON.stringify(padded)).toBe(false);
     }
   });
 
@@ -104,10 +103,10 @@ describe('a blank bool is absent and a padded false is off', () => {
         NOTIFY_OUT_OF_APP_ENABLED: on,
       });
       expect(result.success, JSON.stringify(on)).toBe(true);
-      expect(result.data.NOTIFY_INCIDENT_SILENCE, JSON.stringify(on)).toBe(true);
-      expect(result.data.NOTIFY_INCIDENT_ALL_CLEAR, JSON.stringify(on)).toBe(true);
-      expect(result.data.NOTIFY_FANOUT_ENABLED, JSON.stringify(on)).toBe(true);
-      expect(result.data.NOTIFY_OUT_OF_APP_ENABLED, JSON.stringify(on)).toBe(true);
+      expect(result.data?.NOTIFY_INCIDENT_SILENCE, JSON.stringify(on)).toBe(true);
+      expect(result.data?.NOTIFY_INCIDENT_ALL_CLEAR, JSON.stringify(on)).toBe(true);
+      expect(result.data?.NOTIFY_FANOUT_ENABLED, JSON.stringify(on)).toBe(true);
+      expect(result.data?.NOTIFY_OUT_OF_APP_ENABLED, JSON.stringify(on)).toBe(true);
     }
   });
 });
@@ -134,7 +133,7 @@ describe('an enforced environment must state what it depends on', () => {
   it('treats an empty gateway URL as not wired rather than as a malformed URL', () => {
     const result = parse({ APP_ENV: 'dev', NOTIFY_EMAIL_GATEWAY_URL: '', NOTIFY_EMAIL_GATEWAY_TOKEN: '' });
     expect(result.success).toBe(true);
-    expect(result.data.NOTIFY_EMAIL_GATEWAY_URL).toBeUndefined();
+    expect(result.data?.NOTIFY_EMAIL_GATEWAY_URL).toBeUndefined();
   });
 
   it('does not accept separators as a statement either — `,` is typed, so blankAsAbsent lets it through', () => {

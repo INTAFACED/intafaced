@@ -207,19 +207,6 @@ export const tokenFactoryAbi = [
   },
 ] as const;
 
-/**
- * The READ surface of a launched token. Reads only, on purpose.
- *
- * `transfer`, `approve` and `transferFrom` are absent and must stay absent.
- * Not because they would fail — this service holds no key, so it could not
- * originate any of them — but because their presence on an ABI this service
- * imports is the shape a custody bug takes on the way in. `custody-scan`
- * watches the ledger surface; this is the same instinct applied to the chain.
- *
- * `decimals` is `uint8`: decoding it as `uint256` would still work today and
- * break the moment a token returns something else in the high bytes, which is
- * exactly the class of silent corruption `artifacts.test.ts` exists to catch.
- */
 export const erc20ReadAbi = [
   { type: 'function', name: 'name', stateMutability: 'view', inputs: [], outputs: [{ type: 'string' }] },
   { type: 'function', name: 'symbol', stateMutability: 'view', inputs: [], outputs: [{ type: 'string' }] },
@@ -233,7 +220,7 @@ export const erc20ReadAbi = [
     inputs: [{ name: 'account', type: 'address' }],
     outputs: [{ type: 'uint256' }],
   },
-] as const;
+] as const satisfies readonly ({ readonly type: 'function'; readonly stateMutability: 'view' | 'pure' } & Record<string, unknown>)[];
 
 export const erc20ApprovalAbi = [
   {

@@ -1,10 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { describe, expect, it } from 'vitest';
 import type { PortalApi } from '../../api';
 import { groups } from '../../home-layout/groups';
 import { parsePortalRoute } from '../../routes';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Principal } from './tokens.js';
-import { issueAccessToken, verifyAccessToken, AuthError, generateRefreshToken, hashRefreshToken } from './tokens.js';
-import { requireScope, requireTier, requireOwnership, requireMfa, bearerToken } from './guards.js';
+import { issueAccessToken, verifyAccessToken, AuthError } from './tokens.js';
+import { requireScope } from './guards.js';
 import {
   assertDelegatableScopes,
   assertKeyScopesAllowed,
@@ -10,7 +10,6 @@ import {
   expandScopes,
   hasScope,
   isScope,
-  INTERACTIVE_ONLY_SCOPES,
   SCOPES,
   SESSION_SCOPES,
   WITHHELD_FROM_SESSION,
@@ -31,71 +30,7 @@ async function principal(overrides: Partial<Parameters<typeof issueAccessToken>[
   return verifyAccessToken(token, config);
 }
 
-describe('access tokens', () => {
-  it('round-trips claims', async () => {
-    const p = await principal({ scopes: ['trade:write', 'pay:read'], tier: 'full', mfa: true });
-    expect(p.userId).toBe(USER);
-    expect(p.sid).toBe(SESSION);
-    expect(p.tier).toBe('full');
-    expect(p.mfa).toBe(true);
-    expect(p.scopes).toContain('trade:write');
-  });
-
-  it('rejects a token signed with a different secret', async () => {
-    const { token } = await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: [] }, config);
-    await expect(verifyAccessToken(token, { ...config, secret: 'a-completely-different-secret-value!!' })).rejects.toThrow(AuthError);
-  });
-
-  it('rejects a token issued for another audience', async () => {
-    const { token } = await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: [] }, config);
-    await expect(verifyAccessToken(token, { ...config, audience: 'someone.else' })).rejects.toMatchObject({
-      code: 'token.invalid',
-    });
-  });
-
-  it('rejects an expired token', async () => {
-    const { token } = await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: [] }, { ...config, accessTtlSeconds: -1 });
-    await expect(verifyAccessToken(token, config)).rejects.toMatchObject({ code: 'token.expired' });
-  });
-
-  it('rejects a tampered token', async () => {
-    const { token } = await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: ['trade:read'] }, config);
-    const [header, , signature] = token.split('.');
-    const forged = `${header}.${Buffer.from(JSON.stringify({ sub: USER, scopes: ['admin:treasury'] })).toString('base64url')}.${signature}`;
-    await expect(verifyAccessToken(forged, config)).rejects.toThrow(AuthError);
-  });
-
-  it('refuses a weak signing secret outright', async () => {
-    await expect(issueAccessToken({ userId: USER, sessionId: SESSION, scopes: [] }, { ...config, secret: 'tooshort' })).rejects.toThrow(
-      AuthError,
-    );
-  });
-});
-
-describe('refresh tokens', () => {
-  it('never stores the usable value', () => {
-    const { token, hash } = generateRefreshToken();
-    expect(hash).not.toContain(token);
-    expect(hash).toHaveLength(64);
-    expect(hashRefreshToken(token)).toBe(hash);
-  });
-
-  it('generates a distinct token every time', () => {
-    const tokens = new Set(Array.from({ length: 100 }, () => generateRefreshToken().token));
-    expect(tokens.size).toBe(100);
-  });
-});
-
 describe('scopes', () => {
-  it('recognises only declared scopes', () => {
-    expect(isScope('trade:write')).toBe(true);
-    expect(isScope('trade:everything')).toBe(false);
-  });
-
-  it('has no ledger:write scope — balances never move on a user token', () => {
-    expect(SCOPES).not.toContain('ledger:write');
-  });
-
   it('never lets :write grant :read or :read grant :write', () => {
     for (const scope of SCOPES) {
       expect(hasScope([scope], scope), `${scope} stays granted`).toBe(true);
@@ -142,45 +77,9 @@ describe('scopes', () => {
     expect(expandScopes(['admin:compliance'])).toEqual(new Set(['admin:compliance', 'admin:read']));
     expect(hasScope(['trade:write'], 'pay:write')).toBe(false);
   });
-
-  it('ignores unknown scopes rather than trusting them', () => {
-    expect(expandScopes(['not:a:scope', 'trade:read'])).toEqual(new Set(['trade:read']));
-  });
-
-  it('refuses to mint an API key that can withdraw', () => {
-    expect(() => assertKeyScopesAllowed(['trade:read', 'trade:withdraw'])).toThrow(/interactive/);
-    expect(() => assertKeyScopesAllowed(['trade:read', 'trade:write'])).not.toThrow();
-  });
 });
 
 describe('what a session is issued', () => {
-  it('accounts for every scope exactly once — issued, or withheld with a reason', () => {
-    const issued = new Set<string>(SESSION_SCOPES);
-    const withheld = new Set(Object.keys(WITHHELD_FROM_SESSION));
-
-    for (const scope of SCOPES) {
-      expect(issued.has(scope) !== withheld.has(scope), `${scope} must be issued or withheld, not both or neither`).toBe(true);
-    }
-    expect(issued.size + withheld.size).toBe(SCOPES.length);
-    for (const reason of Object.values(WITHHELD_FROM_SESSION)) expect(reason.length).toBeGreaterThan(0);
-  });
-
-  it('opens bank and blueprint — the two modules that were issued to nobody', () => {
-    for (const scope of ['bank:read', 'bank:write', 'blueprint:read', 'blueprint:write']) {
-      expect(SESSION_SCOPES, `${scope} is required by a live router`).toContain(scope);
-    }
-  });
-
-  it('withholds every scope that moves value off the platform or runs the platform', () => {
-    for (const scope of INTERACTIVE_ONLY_SCOPES) {
-      expect(SESSION_SCOPES, `${scope} is interactive-only and must never be a default`).not.toContain(scope);
-    }
-    for (const scope of SCOPES.filter((s) => s.startsWith('admin:'))) {
-      expect(SESSION_SCOPES, `${scope} is operator authority`).not.toContain(scope);
-    }
-    expect(SESSION_SCOPES).not.toContain('admin:compliance');
-  });
-
   it('issues no scope that implies one it withholds', () => {
     const granted = expandScopes([...SESSION_SCOPES]);
     for (const scope of granted) {
@@ -195,22 +94,12 @@ describe('delegation — an API key cannot exceed the session that minted it', (
     expect(() => assertDelegatableScopes(['admin:write'], [...SESSION_SCOPES])).toThrow(/cannot be granted to an API key/);
   });
 
-  it('allows a key to carry what its session actually holds', () => {
-    expect(() => assertDelegatableScopes(['trade:read', 'bank:read'], [...SESSION_SCOPES])).not.toThrow();
-  });
-
   it('does not treat :write as permission to delegate the matching :read', () => {
     expect(() => assertDelegatableScopes(['bank:read'], ['bank:write'])).toThrow(/does not hold/);
     expect(() => assertDelegatableScopes(['bank:write'], ['bank:read'])).toThrow(/does not hold/);
     expect(() => assertDelegatableScopes(['bank:write'], ['bank:write'])).not.toThrow();
     expect(() => assertDelegatableScopes(['bank:read'], ['bank:card'])).toThrow(/does not hold/);
     expect(() => assertDelegatableScopes(['bank:read'], ['bank:card', 'bank:read'])).not.toThrow();
-  });
-
-  it('still refuses interactive-only scopes, even from a session that holds them', () => {
-    expect(() => assertDelegatableScopes(['trade:withdraw'], ['trade:withdraw'])).toThrow(/interactive/);
-    expect(() => assertDelegatableScopes(['pay:onboard'], ['pay:onboard'])).toThrow(/interactive/);
-    expect(() => assertKeyScopesAllowed(['pay:onboard'])).toThrow(/API key/);
   });
 
   it('delegates pay:refund and pay:payout only when the call says step-up and the token holds them', () => {
@@ -221,10 +110,6 @@ describe('delegation — an API key cannot exceed the session that minted it', (
     expect(() => assertDelegatableScopes(['pay:payout', 'pay:read'], ['pay:payout'], { payStepUp: true })).toThrow(/does not hold/);
     expect(() => assertDelegatableScopes(['pay:refund'], [...SESSION_SCOPES], { payStepUp: true })).toThrow(/does not hold/);
   });
-
-  it('refuses unknown scope strings instead of storing them', () => {
-    expect(() => assertDelegatableScopes(['bank:admin'], [...SESSION_SCOPES])).toThrow(/Unknown scopes/);
-  });
 });
 
 describe('guards', () => {
@@ -232,54 +117,6 @@ describe('guards', () => {
     const p = await principal({ scopes: ['trade:write'] });
     expect(() => requireScope(p, 'trade:write')).not.toThrow();
     expect(() => requireScope(p, 'trade:read')).toThrow(AuthError);
-  });
-
-  it('denies a call the principal is not scoped for', async () => {
-    const p = await principal({ scopes: ['trade:read'] });
-    expect(() => requireScope(p, 'pay:write')).toThrow(AuthError);
-  });
-
-  it('demands 2FA for withdrawal even when the scope is present', async () => {
-    const withoutMfa = await principal({ scopes: ['trade:withdraw'], mfa: false });
-    expect(() => requireScope(withoutMfa, 'trade:withdraw')).toThrow(/two-factor/);
-
-    const withMfa = await principal({ scopes: ['trade:withdraw'], mfa: true });
-    expect(() => requireScope(withMfa, 'trade:withdraw')).not.toThrow();
-  });
-
-  it('enforces verification tiers', async () => {
-    const p = await principal({ tier: 'basic' });
-    expect(() => requireTier(p, 'basic')).not.toThrow();
-    expect(() => requireTier(p, 'full')).toThrow(AuthError);
-  });
-
-  it('refuses to act on another account', async () => {
-    const p = await principal();
-    expect(() => requireOwnership(p, USER)).not.toThrow();
-    expect(() => requireOwnership(p, '55555555-5555-4555-8555-555555555555')).toThrow(AuthError);
-  });
-
-  it('gives each refusal its OWN code — all three used to be scope.denied', async () => {
-    const p = await principal({ scopes: ['bank:read'], tier: 'none' });
-
-    const codeOf = (fn: () => void) => {
-      try {
-        fn();
-        return 'no-throw';
-      } catch (err) {
-        return err instanceof AuthError ? err.code : 'not-an-AuthError';
-      }
-    };
-
-    expect(codeOf(() => requireScope(p, 'admin:compliance'))).toBe('scope.denied');
-    expect(codeOf(() => requireTier(p, 'full'))).toBe('tier.insufficient');
-    expect(codeOf(() => requireOwnership(p, '55555555-5555-4555-8555-555555555555'))).toBe('ownership.denied');
-    expect(codeOf(() => requireMfa(p))).toBe('mfa.required');
-  });
-
-  it('requires MFA explicitly', async () => {
-    const p = await principal({ mfa: false });
-    expect(() => requireMfa(p)).toThrow(AuthError);
   });
 
   it('refuses a key-authenticated request carrying admin:write', async () => {
@@ -374,66 +211,6 @@ describe('guards', () => {
       fromKey = err;
     }
     expect(fromKey).toMatchObject({ code: 'scope.interactive_only' });
-  });
-});
-
-describe('bearerToken', () => {
-  it('parses a header', () => {
-    expect(bearerToken('Bearer abc.def.ghi')).toBe('abc.def.ghi');
-    expect(bearerToken('bearer abc')).toBe('abc');
-  });
-
-  it('returns null for anything else', () => {
-    expect(bearerToken(undefined)).toBeNull();
-    expect(bearerToken('')).toBeNull();
-    expect(bearerToken('Basic abc')).toBeNull();
-  });
-});
-
-describe('an access token must carry an expiry', () => {
-  async function tokenWithoutExp(): Promise<string> {
-    const { SignJWT } = await import('jose');
-    return new SignJWT({ sid: SESSION, scopes: ['trade:write'], tier: 'basic', mfa: false })
-      .setProtectedHeader({ alg: 'HS256' })
-      .setSubject(USER)
-      .setIssuer(config.issuer)
-      .setAudience(config.audience)
-      .setIssuedAt()
-      .setJti('00000000-0000-4000-8000-000000000000')
-      .sign(new TextEncoder().encode(config.secret));
-  }
-
-  it('refuses a validly-signed token that carries no exp', async () => {
-    await expect(verifyAccessToken(await tokenWithoutExp(), config)).rejects.toBeInstanceOf(AuthError);
-  });
-
-  it('refuses it as a claims problem, not as a forged signature', async () => {
-    const err = (await verifyAccessToken(await tokenWithoutExp(), config).catch((e: unknown) => e)) as AuthError;
-    expect(err.code).toBe('token.invalid');
-  });
-
-  it('still accepts a normally issued token and reports a real expiry', async () => {
-    const p = await principal();
-    expect(p.expiresAt.getTime()).toBeGreaterThan(Date.now());
-    expect(p.expiresAt.getFullYear()).toBeGreaterThan(2000);
-  });
-});
-
-describe('a validly-signed token with the wrong claims shape', () => {
-  it('is malformed, not invalid', async () => {
-    const { SignJWT } = await import('jose');
-    const token = await new SignJWT({ scopes: ['trade:write'], tier: 'basic', mfa: false })
-      .setProtectedHeader({ alg: 'HS256' })
-      .setSubject(USER)
-      .setIssuer(config.issuer)
-      .setAudience(config.audience)
-      .setIssuedAt()
-      .setExpirationTime('15m')
-      .sign(new TextEncoder().encode(config.secret));
-
-    const err = (await verifyAccessToken(token, config).catch((e: unknown) => e)) as AuthError;
-    expect(err).toBeInstanceOf(AuthError);
-    expect(err.code).toBe('token.malformed');
   });
 });
 

@@ -10,7 +10,7 @@ import { ChannelSwitch, Panel, ResourceView } from '../bank-settings/parts';
 import { Refusal } from './CardJourney';
 import { cardBlocksCopy, declineKey } from '../card-blocks-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../../shared/Stamp';
 
 type CardRecord = z.infer<typeof cardSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -141,7 +141,9 @@ function Blocks({ card, stored }: { card: CardRecord; stored: CardControls }) {
                     <td>{t(`history_${row.status}` as 'history_frozen')}</td>
                     <td>{t(`by_${row.actor}` as 'by_owner')}</td>
                     <td>
-                      <time dateTime={row.at}>{localeDateTime(new Date(row.at))}</time>
+                      <time dateTime={row.at}>
+                        <Stamp at={row.at} />
+                      </time>
                     </td>
                   </tr>
                 ))}

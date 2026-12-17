@@ -56,7 +56,7 @@ const environ = (obj) =>
   Object.entries(obj)
     .map(([k, v]) => `${k}=${v}`)
     .join('\0') + '\0';
-const PAGE = '<body><div id="local-test-stack-banner">LOCAL TEST STACK — TEST PRICES · TEST FUNDS · not real money</div>';
+const PAGE = '<body><div id="local-test-stack-banner" hidden aria-hidden="true" data-money-mode="test"></div>';
 
 test('the link is the Customer port of the beta slot, as localhost, and the mailbox port is free on that slot', () => {
   const ports = slotPorts(BETA_SLOT);
@@ -451,6 +451,21 @@ test('reserved names never reach a service, so they pass; a real host that only 
   assert.deepEqual(found, []);
 });
 
+// Catches: publishing local-only sample policies, channels and loopback addresses on the hosted customer app.
+test('beta declines local host receipts and sample Help and developer policies even with local overrides', () => {
+  const keys = [
+    'LOCAL_STACK_HOSTS',
+    'LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS',
+    'LOCAL_STACK_SUPPORT_MULE_POLICY',
+    'LOCAL_STACK_TRADE_DEVELOPER_HOSTS',
+    'LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE',
+    'LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS',
+    'LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY',
+  ];
+  const settings = stackEnv(betaPaths('/home/x'), Object.fromEntries(keys.map((key) => [key, 'on'])));
+  for (const key of keys) assert.equal(settings[key], 'off', key);
+});
+
 test("the beta's Customer build shows only rooms finished in Volt; the switch is the beta's alone", () => {
   assert.equal(stackEnv(betaPaths('/home/x'), {}).INTAFACED_BETA_VOLT_ONLY, '1');
   assert.equal(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_USER_VENUE, 'hl-testnet');
@@ -733,9 +748,21 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
   assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'turnkey');
   assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_TEST_URL, 'http://127.0.0.1:14561', 'the TEST provider keeps serving its wallets');
   assert.equal(beta.PROTOCOL_PAID_SIGNATURES_PER_MONTH, '400');
+  assert.equal(beta.PROTOCOL_WALLET_NODE_URLS, undefined, 'no node without the live test network');
+  const live = protocolEnv({
+    LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey',
+    LOCAL_STACK_USER_VENUE: 'hl-testnet',
+    LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
+  });
+  assert.deepEqual(
+    JSON.parse(live.PROTOCOL_WALLET_NODE_URLS),
+    { 421614: HL_TESTNET_WALLET_NODE.url },
+    "#15498: a wallet made at the owner's provider reads the venue network's node the TEST provider reads",
+  );
   const journey = protocolEnv({});
   assert.equal(journey.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test', 'a journey stack stays on the TEST provider');
   assert.equal(journey.PROTOCOL_PAID_SIGNATURES_PER_MONTH, undefined);
+  assert.equal(journey.PROTOCOL_WALLET_NODE_URLS, undefined);
   const sha = 'a'.repeat(40);
   assert.match(statusLine({ state: 'up', sha, walletProvider: 'test' }), /new wallets at the TEST provider; invites refused/);
   assert.match(statusLine({ state: 'up', sha, walletProvider: 'turnkey' }), /new wallets at the owner's wallet provider/);
@@ -971,4 +998,39 @@ test("a tester's signed venue connection on the beta lasts a day, not the journe
   assert.ok(seconds <= 30 * 86_400, "inside svc-protocol's 30-day ceiling");
   assert.equal(protocolEnvWith({}).PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, 'TEST:60');
   assert.throws(() => venueConnectionTtl('a day'), /whole seconds/);
+});
+
+// Catches: the beta's Hyperliquid venue left on the protocol's chain id (84532) for wallet connections, so the Connect
+// message and the sign sheet name two chains; svc-protocol falls back to PROTOCOL_CHAIN_ID silently, so nothing else fails.
+test("#15815: the venue's Connect message names the venue's wallet chain, the chain the Venue account's Network line and the sign sheet name", () => {
+  const protocolEnvFor = (stack) => {
+    const prev = { ...process.env };
+    try {
+      Object.assign(process.env, stack);
+      return protocolService({
+        c: () => ({}),
+        secrets: { internal: 'x'.repeat(40) },
+        dbUrl: () => 'postgres://x',
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { protocol: 1, 'test-wallet-provider': 14561 },
+        UNUSED: 'http://127.0.0.1:1',
+        CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
+        CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+      }).env();
+    } finally {
+      for (const k of Object.keys(stack)) if (prev[k] === undefined) delete process.env[k];
+      Object.assign(process.env, prev);
+    }
+  };
+  const beta = protocolEnvFor(stackSettings(betaPaths('/home/x')));
+  assert.equal(beta.PROTOCOL_CHAIN_ID, '84532', "the protocol's own contracts stay on the TEST chain");
+  assert.equal(
+    beta.PROTOCOL_VENUE_CHAIN_ID,
+    String(HL_TESTNET_WALLET_NODE.chainId),
+    'the beta venue (Hyperliquid testnet) takes its wallets on Arbitrum Sepolia, so the Connect message names 421614',
+  );
+  for (const kind of ['hl-testnet', 'hl-recorded'])
+    assert.equal(protocolEnvFor({ LOCAL_STACK_USER_VENUE: kind }).PROTOCOL_VENUE_CHAIN_ID, '421614', kind);
+  const journey = protocolEnvFor({ LOCAL_STACK_USER_VENUE: 'on' });
+  assert.equal(journey.PROTOCOL_VENUE_CHAIN_ID, undefined, "the TEST venue takes wallets on the stack's TEST chain, the protocol's");
 });

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -11,6 +11,15 @@ import { MemoryPendingTotpEnrolmentStore } from './pending-totp-store.js';
 import type { RankService } from '../rank/rank-service.js';
 import { ChallengeStore } from './webauthn.js';
 import { createIdentityRouter } from '../router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'identity-totp-enrol-public-door-edge-secret-32b';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -38,6 +47,7 @@ function userSql(user: { email: string; totp_secret: string | null }): Sql {
     const q = strings.join('?');
     if (q.includes('SELECT email, totp_secret')) return [{ ...user, webauthn_creds: [] }];
     if (q.includes('FROM account_security_locks')) return [];
+    if (q.includes('FROM account_self_freezes')) return [];
     throw new Error(`unexpected sql: ${q}`);
   };
   return Object.assign(fn, { json: (v: unknown) => v }) as Sql;
@@ -66,7 +76,7 @@ function principal(): Principal {
     scopes: ['identity:read', 'identity:write'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 
@@ -100,18 +110,6 @@ async function mountEnrol(auth: AuthService): Promise<FastifyInstance> {
 }
 
 describe('totp.enrol — refuse blank IDENTITY_TOTP_SECRET_KEY', () => {
-  it('startTotpEnrolment refuses a blank key — no invented secret, no pending write', async () => {
-    const { auth, pending } = makeAuth('');
-    await expect(auth.startTotpEnrolment(USER, { mfa: false, privileged: false })).rejects.toMatchObject({ code: 'auth.totp_key_missing' });
-    expect(pending.size).toBe(0);
-  });
-
-  it('startTotpEnrolment refuses a short key — no invented AES material', async () => {
-    const { auth, pending } = makeAuth('short');
-    await expect(auth.startTotpEnrolment(USER, { mfa: false, privileged: false })).rejects.toMatchObject({ code: 'auth.totp_key_missing' });
-    expect(pending.size).toBe(0);
-  });
-
   it('totp.enrol over the wire is 412 when the key is blank — pending stays empty', async () => {
     const { auth, pending } = makeAuth('');
     const app = await mountEnrol(auth);

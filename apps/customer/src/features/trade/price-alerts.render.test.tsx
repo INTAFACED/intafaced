@@ -3,32 +3,25 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-const net = vi.hoisted(() => ({
+import { createApiClient as make } from '../../shared/api';
+import { TestSessionProvider } from '../session';
+import { PriceAlerts } from './PriceAlerts';
+
+const net = {
   calls: [] as { path: string; limit?: number }[],
   answer: (() => undefined) as (path: string, limit?: number) => unknown,
-}));
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  const { createApiClient: make } = await import('../../shared/api');
-  const api = make({
-    token: () => 'tok',
-    fetch: async (input: RequestInfo | URL) => {
-      const url = new URL(String(input), 'http://localhost');
-      const path = url.pathname.split('/').pop()!;
-      const raw = url.searchParams.get('input');
-      const limit = raw ? (JSON.parse(raw) as { limit?: number }).limit : undefined;
-      net.calls.push({ path, limit });
-      return new Response(JSON.stringify({ result: { data: net.answer(path, limit) } }), { status: 200 });
-    },
-  });
-  return { ...real, useSession: () => ({ api, mode: 'Personal', userId: USER }) };
+};
+const api = make({
+  token: () => 'tok',
+  fetch: async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), 'http://localhost');
+    const path = url.pathname.split('/').pop()!;
+    const raw = url.searchParams.get('input');
+    const limit = raw ? (JSON.parse(raw) as { limit?: number }).limit : undefined;
+    net.calls.push({ path, limit });
+    return new Response(JSON.stringify({ result: { data: net.answer(path, limit) } }), { status: 200 });
+  },
 });
-
-import { PriceAlerts } from './PriceAlerts';
 
 const USER = 'u1';
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -94,7 +87,13 @@ const press = async (label: string) => {
   await flush();
 };
 const open = async () => {
-  await act(async () => root.render(<PriceAlerts market={market} />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ api, mode: 'Personal', userId: USER }}>
+        <PriceAlerts market={market} />
+      </TestSessionProvider>,
+    ),
+  );
   await press('Price alerts');
 };
 const sent = (path: string) => net.calls.filter((call) => call.path === path).length;

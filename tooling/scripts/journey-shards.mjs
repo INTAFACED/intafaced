@@ -21,7 +21,7 @@ export const JOBS_PAGE = 100;
 const JOURNEY_LIMIT_MINUTES = Number(process.env.JOURNEY_GLOBAL_TIMEOUT_MS || 3_600_000) / 60_000;
 const LIMIT_MARGIN_MINUTES = 20;
 export const TARGETED_MAX_SHARDS = 10;
-export const PR_MAX_SHARDS = 60;
+export const PR_MAX_SHARDS = 90;
 const STEP = /^\s*test\(/gm;
 export const UNTIMED_STEP_MS = 16_000;
 const TIMED = new Set(['passed', 'failed', 'timedOut']);
@@ -421,7 +421,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const totalMs = [...durations.values()].reduce((a, b) => a + b, 0);
   const launchIds = readLaunchJourneyIds();
   const custodyOf = (f) => fileCustody(f, launchIds);
-  const { target, max } = only === null ? fullPlan() : { target: shardTarget(durations), max: pull ? PR_MAX_SHARDS : MAX_SHARDS };
+  const { target, max } =
+    only === null
+      ? fullPlan()
+      : pull
+        ? { target: Math.min(shardTarget(durations), fullPlan().target), max: PR_MAX_SHARDS }
+        : { target: shardTarget(durations), max: MAX_SHARDS };
   const shards =
     asked !== 'auto'
       ? Math.min(Number(asked), pull ? PR_MAX_SHARDS : Infinity)
