@@ -485,7 +485,7 @@ function RecentRow({
         name={titleOf(line, t)}
         sub={
           compact ? (
-            <time dateTime={line.at} title={source} aria-label={when + ' · ' + source}>
+            <time dateTime={line.at} aria-label={when + ' · ' + source}>
               {when}
             </time>
           ) : (
@@ -497,7 +497,7 @@ function RecentRow({
         value={<span className={trend === 'gain' ? 'app-gain' : undefined}>{hidden ? '••••' : amount}</span>}
         note={
           compact && line.state === 'completed' ? (
-            <span role="img" title={completed} aria-label={completed}>
+            <span role="img" aria-label={completed}>
               <Icon name="check" small />
             </span>
           ) : (

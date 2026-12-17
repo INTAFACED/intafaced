@@ -162,7 +162,7 @@ const quote = (quoteKey: string) => ({
   to: 'BTC',
   spend: '20',
   size: '19.9',
-  maxCost: '20',
+  maxCost: '19.98',
   bestPrice: { price: '1.002', asOf: new Date(TEST_NOW_MS).toISOString() },
   limitPrice: '1.012',
   slippageBps: 100,
@@ -315,6 +315,8 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(priced.body).toMatchObject({ owner: OWNER, from: 'USDC', to: 'BTC', amount: '20' });
     expect(sheet().textContent).toContain('Review your buy');
     const review = () => sheet().querySelector('[data-testid="cvt-review"]') as HTMLElement;
+    expect(review().querySelector('[data-testid="review-pay"]')?.textContent).toBe('19.98 USDC');
+    expect(review().textContent).toContain('Maximum order value');
     expect(review().querySelector('[data-testid="review-protection"]')?.textContent).toContain('We won’t buy above 1.012');
     expect(review().querySelector('[data-testid="review-get"]')?.textContent).toContain('19.92 BTC');
     await act(async () => button('Confirm buy')!.click());

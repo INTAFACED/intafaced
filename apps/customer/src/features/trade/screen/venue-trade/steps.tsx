@@ -86,8 +86,8 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
       ]
     : [
         {
-          label: buying ? t('You pay about') : t('You sell'),
-          value: buying ? inUnit(q.spend, q.from) : inUnit(q.size, q.from),
+          label: buying ? t('Maximum order value') : t('You sell'),
+          value: buying ? inUnit(q.maxCost, quoteAsset) : inUnit(q.size, q.from),
           line: 'spend',
           testId: 'review-pay',
         },
