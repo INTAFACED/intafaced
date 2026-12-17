@@ -192,6 +192,7 @@ function OffersPanel({ pay, userId, arrival, first }: Props & { first: OfferPage
   return (
     <div tabIndex={-1} ref={placeMarketHeading} aria-label={payCopy.t('p2pOffers')} role="group">
       <Panel
+        surface="ledger"
         title={payCopy.t('offers')}
         count={filter.asset && filter.fiatCurrency ? t('pair', { asset: filter.asset, fiat: filter.fiatCurrency }) : filter.asset}
         action={

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { BentoGrid, BentoTile } from './components/bento.js';
 import { MetalCard } from './components/metal-card.js';
-import { QuickActions } from './components/quick-actions.js';
+import { ActionBar } from './components/quick-actions.js';
 import { StudioHero } from './components/studio-hero.js';
 
 describe('Pure Direction B primitives', () => {
@@ -24,20 +24,34 @@ describe('Pure Direction B primitives', () => {
     expect(html).toContain('data-testid="emergency"');
   });
 
-  // Catches: bare QuickActions losing floating-orb class or danger crimson emergency tone for Security top actions.
-  it('QuickActions supports bare floating orbs and danger tone alongside lime', () => {
+  // Catches: a disabled freeze action losing its disabled state or inheriting the deposit treatment.
+  it('keeps emergency actions distinct from the primary action and blocks unavailable controls', () => {
     const html = renderToStaticMarkup(
-      <QuickActions
-        bare
+      <ActionBar
         actions={[
-          { id: 'freeze', label: 'Freeze', icon: 'lock', tone: 'danger', onPress: () => {} },
+          { id: 'freeze', label: 'Freeze', icon: 'lock', tone: 'danger', disabled: true, onPress: () => {} },
           { id: 'deposit', label: 'Deposit', icon: 'deposit', tone: 'lime', onPress: () => {} },
         ]}
       />,
     );
-    expect(html).toContain('app-actions--bare');
+    expect(html).toContain('app-actionbar');
+    expect(html.match(/app-plane--glass/g), 'The floating action bar owns one glass plane (project-state decision PR #4966)').toHaveLength(
+      1,
+    );
+    expect(html, 'Launcher widgets belong in Finder (project-state decision PR #4966)').not.toContain('app-widgets');
+    expect(html).toContain('disabled=""');
     expect(html).toContain('app-act--danger');
     expect(html).toContain('app-act--lime');
+  });
+
+  // Catches: the five-action Money row throwing or dropping Receive while the venue is pending.
+  it('keeps every Money action accessible while venue status is pending', () => {
+    const labels = ['Buy', 'Sell', 'Convert', 'Send', 'Receive'];
+    const html = renderToStaticMarkup(
+      <ActionBar actions={labels.map((label) => ({ id: label, label, icon: 'money' as const, onPress: () => {} }))} />,
+    );
+    expect(html.match(/<button /g)).toHaveLength(labels.length);
+    for (const label of labels) expect(html).toContain('>' + label + '</span>');
   });
 
   // Catches: BentoGrid/BentoTile or MetalCard dropping sculptural grid columns, link/button roles, or engraved brand mark.

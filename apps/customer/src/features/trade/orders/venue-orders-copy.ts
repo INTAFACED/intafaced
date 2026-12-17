@@ -71,7 +71,6 @@ export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   reasonSelfTrade: 'Your own new order would have traded with it, so the venue’s self-trade rule cancelled this one',
   reasonMargin: 'The position it was to close had shrunk, and your free margin did not cover what it would open, so the venue cancelled it',
   fills: 'Fills',
-  noFills: 'Nothing has filled.',
   fillSummary: '{amount} at {price}, {role}, {time}',
   fillPrice: 'Price',
   fillSize: 'Size',

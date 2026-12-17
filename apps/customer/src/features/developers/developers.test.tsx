@@ -60,8 +60,9 @@ describe("the portal on the desk's kit (#13328)", () => {
   it('#15111: is drawn in the app design system, its sections one tap from the home, each audience a panel and no old-kit part', () => {
     const html = portal('/developers', '?at=sections');
     expect(html).toMatch(/^<div data-system="app"/);
-    for (const id of ['dev-sections', 'dev-exchange', 'dev-institutional', 'dev-embedded', 'dev-broker', 'dev-practice', 'dev-access'])
-      expect(html).toContain(`<section class="app-panel" aria-labelledby="${id}">`);
+    expect(html).toContain('<section class="app-panel" aria-labelledby="dev-sections">');
+    for (const id of ['dev-exchange', 'dev-institutional', 'dev-embedded', 'dev-broker', 'dev-practice', 'dev-access'])
+      expect(html).toContain(`<section class="app-ledger-list" aria-labelledby="${id}">`);
     expect(html).not.toMatch(/class="lt-/);
   });
 

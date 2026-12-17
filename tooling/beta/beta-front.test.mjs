@@ -413,13 +413,20 @@ test("the front names when the viewer's account changed, and an open tab reloads
     front.close();
   }
 
-  const run = (answers) => {
+  const run = (answers, edits = []) => {
     let reloads = 0;
     let tick = null;
     let i = 0;
     const sandbox = {
+      document: { querySelectorAll: () => edits },
+      addEventListener: (type, fn) => {
+        if (type === 'input') for (const target of edits) fn({ target });
+      },
       fetch: async () => ({ json: async () => answers[Math.min(i++, answers.length - 1)] }),
-      setInterval: (fn) => ((tick = fn), 1),
+      setInterval: (fn, ms) => {
+        if (ms === 15000) tick = fn;
+        return ms;
+      },
       clearInterval: () => (tick = null),
       location: { reload: () => reloads++ },
     };
@@ -445,6 +452,30 @@ test("the front names when the viewer's account changed, and an open tab reloads
   await approved.tick();
   await approved.settle();
   assert.equal(approved.reloads(), 1, 'and only one');
+  const fields = [{ value: 'unsaved note' }];
+  const editing = run(
+    [
+      { hold: null, changed: null },
+      { hold: null, changed: 'funded' },
+    ],
+    fields,
+  );
+  await editing.settle();
+  await editing.tick();
+  assert.equal(editing.reloads(), 0, 'a routine funding update must not destroy a draft');
+  fields.length = 0;
+  await editing.tick();
+  assert.equal(editing.reloads(), 1, 'leaving the editor lets the pending update through');
+  const held = run(
+    [
+      { hold: null, changed: null },
+      { hold: 'updating', changed: null },
+    ],
+    [{ value: 'draft' }],
+  );
+  await held.settle();
+  await held.tick();
+  assert.equal(held.reloads(), 1, 'a mandatory hold takes precedence over edits');
   const loadedAfter = run([{ hold: null, changed: '2026-11-28T01:00:00.000Z' }]);
   await loadedAfter.settle();
   await loadedAfter.tick();
@@ -1500,5 +1531,66 @@ test('while the beta updates, a page load gets the drawn hold page, read from th
     assert.match(String(headers['content-security-policy']), /font-src data:;/, 'and the page may use it');
   } finally {
     front.close();
+  }
+});
+
+// Catches: ifc_rt and ifc_dk proxied to https://beta.intafaced.com without Secure because upstream sees loopback Host (#4973); preserves all cookie attributes, multiple Set-Cookie headers, logout clears, and loopback HTTP behavior.
+test('public HTTPS beta responses mark upstream Set-Cookie headers Secure while preserving attributes, multiple headers, logout clear, and loopback HTTP (#4973)', async () => {
+  const http = await import('node:http');
+  const { frontApp } = await import('./beta-front.mjs');
+  const loginCookies = [
+    'ifc_rt=SecureTok; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.refresh; Max-Age=2592000',
+    'ifc_rt=SecureTok; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.logout; Max-Age=2592000',
+    'ifc_dk=dev-key-1; HttpOnly; SameSite=Strict; Path=/api/identity/trpc; Max-Age=34560000',
+    'ifc_already=ok; HttpOnly; Secure; SameSite=Strict; Path=/api/identity/trpc; Max-Age=60',
+  ];
+  const logoutCookies = [
+    'ifc_rt=; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.refresh; Max-Age=0',
+    'ifc_rt=; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.logout; Max-Age=0',
+  ];
+  const upstream = http.createServer((req, res) => {
+    const cookies = req.url?.includes('auth.logout') ? logoutCookies : loginCookies;
+    res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': cookies });
+    res.end('{"result":{"data":{"ok":true}}}');
+  });
+  const upstreamPort = await new Promise((resolve) => upstream.listen(0, '127.0.0.1', () => resolve(upstream.address().port)));
+  const front = frontApp({ upstream: upstreamPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
+  const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
+  const ask = (reqPath, host) =>
+    new Promise((resolve, reject) => {
+      const r = http.request(
+        { host: '127.0.0.1', port, method: 'POST', path: reqPath, headers: { host, 'content-type': 'application/json' } },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve({ status: res.statusCode, setCookie: res.headers['set-cookie'] }));
+        },
+      );
+      r.on('error', reject);
+      r.end('{}');
+    });
+  try {
+    const login = await ask('/api/identity/trpc/auth.refresh', 'beta.intafaced.com');
+    assert.equal(login.status, 200);
+    assert.deepEqual(login.setCookie, [
+      'ifc_rt=SecureTok; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.refresh; Max-Age=2592000; Secure',
+      'ifc_rt=SecureTok; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.logout; Max-Age=2592000; Secure',
+      'ifc_dk=dev-key-1; HttpOnly; SameSite=Strict; Path=/api/identity/trpc; Max-Age=34560000; Secure',
+      'ifc_already=ok; HttpOnly; Secure; SameSite=Strict; Path=/api/identity/trpc; Max-Age=60',
+    ]);
+    for (const line of login.setCookie) assert.doesNotMatch(line, /;\s*Domain=/i, 'host-only ownership preserved');
+
+    const logout = await ask('/api/identity/trpc/auth.logout', 'beta.intafaced.com');
+    assert.equal(logout.status, 200);
+    assert.deepEqual(logout.setCookie, [
+      'ifc_rt=; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.refresh; Max-Age=0; Secure',
+      'ifc_rt=; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.logout; Max-Age=0; Secure',
+    ]);
+
+    const loopback = await ask('/api/identity/trpc/auth.refresh', '127.0.0.1:6211');
+    assert.equal(loopback.status, 200);
+    assert.deepEqual(loopback.setCookie, loginCookies, 'loopback HTTP keeps upstream Set-Cookie attributes unchanged');
+  } finally {
+    front.close();
+    upstream.close();
   }
 });

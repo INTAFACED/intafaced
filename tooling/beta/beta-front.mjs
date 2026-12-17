@@ -46,7 +46,7 @@
  * stack is readied) or is down, a page load gets a short "updating" page instead of the app, and an open app tab, which
  * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). The same
  * read names when the viewer's account was last approved or funded (`changed`), and the tab reloads once when that
- * moves, so a tester sees their new level and TEST funds with no sign-out (#11217).
+ * moves and edited fields have left the page, so a tester sees their new level and TEST funds with no sign-out (#11217).
  *
  * What a tester's trouble leaves behind (#12399), all on this machine, private: every identity call that answers 400 or
  * more, signed out included (the edge's own line names only a signed-in account), and the front's own refusals, is one
@@ -85,7 +85,8 @@ const JOIN_LOOPBACK_ORIGINS = ['http://localhost:6220', 'http://127.0.0.1:6220']
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade']);
 
 const servedHosts = (publicHost, port) => new Set([publicHost, `localhost:${port}`, `127.0.0.1:${port}`]);
-const APP_HOSTS = servedHosts(new URL(PUBLIC_ORIGIN).host, APP.listen);
+const APP_PUBLIC_HOST = new URL(PUBLIC_ORIGIN).host;
+const APP_HOSTS = servedHosts(APP_PUBLIC_HOST, APP.listen);
 const MAIL_HOSTS = servedHosts(MAIL_PUBLIC_HOST, MAIL.listen);
 const JOIN_HOSTS = servedHosts(new URL(JOIN_PUBLIC_ORIGIN).host, JOIN.listen);
 
@@ -280,11 +281,27 @@ export function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOri
   return location;
 }
 
-function responseHeaders(ur, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
+function withSecureCookie(line) {
+  if (typeof line !== 'string' || !line.trim()) return line;
+  const attrs = line.split(';').slice(1);
+  if (attrs.some((attr) => attr.trim().toLowerCase() === 'secure')) return line;
+  return `${line}; Secure`;
+}
+
+function publicSetCookie(value) {
+  return Array.isArray(value) ? value.map(withSecureCookie) : withSecureCookie(value);
+}
+
+function responseHeaders(ur, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN, { secureCookies = false } = {}) {
   const out = {};
   for (const [k, v] of Object.entries(ur.headers)) {
     if (HOP.has(k)) continue;
-    out[k] = k === 'location' && typeof v === 'string' ? publicLocation(v, loopbacks, publicOrigin) : v;
+    out[k] =
+      k === 'location' && typeof v === 'string'
+        ? publicLocation(v, loopbacks, publicOrigin)
+        : k === 'set-cookie' && secureCookies
+          ? publicSetCookie(v)
+          : v;
   }
   return out;
 }
@@ -471,9 +488,9 @@ const HOLD_SCRIPT =
   "for(const el of document.querySelectorAll('time[data-local]')){try{el.textContent=new Date(el.dateTime).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'})}catch{}}})();";
 const HOLD_SCRIPT_HASH = `sha256-${createHash('sha256').update(HOLD_SCRIPT).digest('base64')}`;
 
-const HOLD_STYLE = `:root{color-scheme:dark;--page:#050708;--panel:#0b0f10;--raised:#111819;--line:#16211e;--text-1:#eff5f2;--text-2:#95aba2;--text-3:#859d93;--warn:#f2c14e;--key:#3ce0a0;
+const HOLD_STYLE = `:root{color-scheme:dark;--page:#07080a;--panel:#101114;--raised:#1c1e22;--line:#24262a;--text-1:#f6f7f8;--text-2:#c3c6cb;--text-3:#a2a7b0;--warn:#f4c477;--key:#e4e7eb;
 --rim:color-mix(in srgb,var(--text-1) 6%,transparent);--rim-hi:color-mix(in srgb,var(--text-1) 10%,transparent);--edge:color-mix(in srgb,var(--text-1) 3.5%,transparent);--shade:color-mix(in srgb,black 55%,transparent);--shade-2:color-mix(in srgb,black 80%,transparent);
---line-2:#22322d;--ease:cubic-bezier(0.2,0.8,0.2,1);--font:'Manrope Variable',Manrope,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+--line-2:#383b41;--ease:cubic-bezier(0.2,0.8,0.2,1);--font:'Manrope Variable',Manrope,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
 *{box-sizing:border-box}html{background:var(--page)}body{margin:0;min-block-size:100vh;color:var(--text-1);font:400 15px/20px var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
 background:radial-gradient(120% 280px at 50% 0,color-mix(in srgb,var(--key) 9%,var(--page)),transparent) no-repeat var(--page)}
 .brand{display:flex;justify-content:center;padding:24px 16px 8px;color:var(--text-1)}.lockup{block-size:16px;inline-size:auto}
@@ -535,7 +552,11 @@ export function holdPage(kind, status = null) {
 }
 
 export const WATCH_SCRIPT =
-  `(()=>{let seen;const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
+  `(()=>{let seen;const edits=new WeakSet();if(typeof addEventListener==='function')addEventListener('input',e=>edits.add(e.target),true);
+` +
+  `const editing=()=>typeof document!=='undefined'&&Array.from(document.querySelectorAll('input,textarea,select,[contenteditable]')).some(el=>edits.has(el));
+` +
+  `const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
@@ -852,7 +873,7 @@ export function frontApp({
     if (page) delete headers['accept-encoding'];
     const forward = () => {
       const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
-        const out = responseHeaders(ur);
+        const out = responseHeaders(ur, LOOPBACK_ORIGINS, PUBLIC_ORIGIN, { secureCookies: req.headers.host === APP_PUBLIC_HOST });
         const html =
           page &&
           ur.statusCode === 200 &&

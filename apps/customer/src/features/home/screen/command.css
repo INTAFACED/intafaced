@@ -9,14 +9,6 @@
   margin: 0;
   padding-inline: var(--app-pad);
 }
-.hm-times {
-  display: flex;
-  justify-content: space-between;
-  padding-block-start: var(--app-sp-2);
-  padding-inline: var(--app-pad) calc(var(--app-chart-gutter) + var(--app-pad));
-  font-size: var(--app-t-label);
-  color: var(--app-text-3);
-}
 .hm-side {
   font-weight: var(--app-w-strong);
 }

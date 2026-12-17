@@ -378,11 +378,24 @@ test('a refused markets call shows plain words and a short reference, never the 
     markets: { status: 403, json: { error: { message: 'denied', data: { intafacedCode: 'denied.screening_fixture' } } } },
   });
   await open(page);
-  const block = page.locator('[data-slot="state-block"]');
+  const block = page.locator('[data-kind="refused"][data-refusal="refused"]');
   await expect(block).toContainText('Paused for account checks');
   await expect(block).toContainText('Ref SCR-1');
   await expect(block).not.toContainText('denied.screening_fixture');
   await page.screenshot({ path: join(shots, 'markets-state-refused.png') });
+});
+
+// Catches: refused tickers printing the raw refusal code inside mkt-notice instead of the short reference while rows stay listed.
+test('a refused tickers call shows plain words and a short reference while keeping market rows', async ({ page }) => {
+  await mock(page, {
+    tickers: { status: 403, json: { error: { message: 'denied', data: { intafacedCode: 'denied.screening_fixture' } } } },
+  });
+  await open(page);
+  const notice = page.getByTestId('mkt-notice');
+  await expect(notice).toContainText('Paused for account checks');
+  await expect(notice).toContainText('Ref SCR-1');
+  await expect(notice).not.toContainText('denied.screening_fixture');
+  await expect(page.locator('[data-testid="mkt-row"][data-symbol]')).toHaveCount(DEFAULT_ORDER.length);
 });
 
 test('failed prices: the list stays, prices show a dash, and a notice offers "Try again"', async ({ page }) => {

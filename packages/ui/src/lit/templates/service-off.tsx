@@ -1,26 +1,5 @@
-export const NOT_CONNECTED_CODES = [
-  'rail.bank',
-  'rail.card',
-  'rail.crypto',
-  'vendor.kyc',
-  'vendor.aml',
-  'feed.market',
-  'chain.go',
-  'hardware',
-  'licence',
-  'owner.decision',
-  'audit.external',
-  'vendor.sms',
-  'vendor.email',
-  'vendor.tax',
-  'vendor.travelrule',
-  'vendor.cloud',
-  'vendor.accounting',
-  'feed.news',
-  'idp.social',
-  'vendor.push',
-] as const;
-export type NotConnectedCode = (typeof NOT_CONNECTED_CODES)[number];
+import type { NotConnectedCode } from '../../contracts.js';
+export { NOT_CONNECTED_CODES, type NotConnectedCode } from '../../contracts.js';
 
 export interface ServiceOffNoticeProps {
   code: NotConnectedCode;

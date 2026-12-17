@@ -135,3 +135,85 @@ it('a deposit from an unconnected wallet says so in plain words and connects in 
   act(() => root.unmount());
   vi.useRealTimers();
 });
+
+// Catches: MoveMoneySheet switching wrapper <MoveMoney> to plain <Sheet> when wallet load resolves to zero,
+// unmounting the dialog, replaying entrance animation, and dropping focus; types allow both wrappers.
+it('keeps the same Sheet element and tab focus mounted when delayed wallet balance resolves to zero', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.parse(AT));
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  let resolveBalance!: (value: string) => void;
+  const api = {
+    canWrite: () => true,
+    query: () => new Promise(() => undefined),
+    mutate: () => new Promise(() => undefined),
+    call: async () => ({ ok: false, reason: 'error', message: 'unused' }),
+    rest: async (path: string) => {
+      if (path === '/venue/status')
+        return {
+          ok: true,
+          data: {
+            enabled: true,
+            available: true,
+            test: true,
+            chainId: 421614,
+            venue: { id: 'test-venue', displayName: 'TEST venue' },
+            deposit: ROUTE,
+          },
+        };
+      if (path === '/venue/balances')
+        return { ok: true, data: { asOf: AT, value: [{ asset: 'USDC', free: '25', locked: '0', total: '25', withdrawable: '25' }] } };
+      if (path === '/venue/account-summary' || path.includes('summary'))
+        return { ok: true, data: { venueId: 'test-venue', asOf: AT, value: { asset: 'USDC', withdrawable: '25' } } };
+      return { ok: false, reason: 'error', message: `unused ${path}` };
+    },
+  };
+  const wallet = {
+    status: 'connected',
+    address: OWNER,
+    chainId: 421614,
+    guard: null,
+    read: (method: string) => {
+      if (method === 'eth_call') return new Promise<string>((resolve) => (resolveBalance = resolve));
+      if (method === 'eth_getBlockByNumber') return Promise.resolve({ number: word(100n), timestamp: word(BigInt(Date.parse(AT) / 1000)) });
+      return Promise.resolve(null);
+    },
+    sign: async () => ({ status: 'rejected' }),
+  };
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ api, userId: 'TEST-user' } as never}>
+          <TestWalletProvider value={wallet}>
+            <MoveMoneySheet start="deposit" onClose={() => undefined} />
+          </TestWalletProvider>
+        </TestSessionProvider>,
+      ),
+    );
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(host.querySelector('[aria-label="Keypad"]')).not.toBeNull();
+    });
+    const sheetBefore = host.querySelector('.app-sheet[role="dialog"]');
+    const depositTab = host.querySelector<HTMLButtonElement>('.app-sheet button[role="tab"]');
+    expect(sheetBefore).not.toBeNull();
+    depositTab!.focus();
+    expect(document.activeElement).toBe(depositTab);
+
+    await act(async () => {
+      resolveBalance(`0x${'0'.repeat(64)}`);
+    });
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(host.querySelector('[data-testid="move-wallet-empty"]')).not.toBeNull();
+    });
+    expect(host.querySelector('.app-sheet[role="dialog"]')).toBe(sheetBefore);
+    expect(document.activeElement).toBe(depositTab);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    vi.useRealTimers();
+  }
+});

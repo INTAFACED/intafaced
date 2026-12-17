@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { BentoGrid, BentoTile, ChipGroup, Coin, Skel } from '@intafaced/ui/app';
+import { HeroBalance, BentoGrid, BentoTile, ChipGroup, Coin, Skel } from '@intafaced/ui/app';
 import { useCoinTicker } from './coin-prices';
 import { CoinChart } from './CoinChart';
 import { coinCopy } from './copy';
@@ -131,6 +131,7 @@ export function PriceCard({
   market,
   symbol,
   quote,
+  tickSize,
   perpetual,
   keys,
 }: {
@@ -139,6 +140,7 @@ export function PriceCard({
   market: ReactNode;
   symbol: string;
   quote: string;
+  tickSize?: string | null;
   perpetual: boolean;
   keys: ReactNode;
 }) {
@@ -147,46 +149,52 @@ export function PriceCard({
   const ticker = useCoinTicker(symbol);
   const [rangeId, setRangeId] = useState<RangeSpec['id']>(DEFAULT_RANGE);
   const range = rangeById(rangeId);
-  const { candles } = useRangeCandles(symbol, range);
+  const { candles, interval, limit } = useRangeCandles(symbol, range);
   const day = useDayCandles(symbol);
-  const [scrub, setScrub] = useState<Candle | null>(null);
+  const [scrubAt, setScrubAt] = useState<number | null>(null);
   const [shownFor, setShownFor] = useState(`${rangeId}:${symbol}`);
   if (shownFor !== `${rangeId}:${symbol}`) {
     setShownFor(`${rangeId}:${symbol}`);
-    setScrub(null);
+    setScrubAt(null);
   }
 
   const list = candles.status === 'ready' ? candles.data : null;
+  const scrub = scrubAt === null ? null : (list?.find((c) => c.t === scrubAt) ?? null);
+  if (scrubAt !== null && list && !scrub) setScrubAt(null);
   const candlesUnread = candles.status === 'loading' || candles.status === 'error' || candles.status === 'refused';
   const live = ticker.status === 'ready' ? ticker.data.last : null;
   const tickerRow = ticker.status === 'ready' ? ticker.data : null;
-  const liveMove: Move | null = useMemo(
-    () => (list ? moveSince(list, live) : range.id === '1D' && candlesUnread ? tickerMove(tickerRow) : null),
-    [list, live, range.id, tickerRow, candlesUnread],
+  const firstFilled = Boolean(list?.[0]?.filled);
+  const tickerFallback = range.id === '1D' && (candlesUnread || firstFilled) ? tickerMove(tickerRow) : null;
+  const liveFromList = useMemo(() => (list ? moveSince(list, live) : null), [list, live]);
+  const liveMove: Move | null = liveFromList ?? tickerFallback;
+  const usedTickerFallback = liveFromList === null && tickerFallback !== null;
+  const move: Move | null = useMemo(
+    () => (scrub ? (scrub.filled || !list ? null : moveSince(list, scrub.c)) : liveMove),
+    [list, scrub, liveMove],
   );
-  const move: Move | null = useMemo(() => (scrub && list ? moveSince(list, scrub.c) : liveMove), [list, scrub, liveMove]);
 
-  const tickerSince = fallbackSince(candlesUnread, range.id, tickerRow, Date.now());
-  const step = stepOf(range.interval);
+  const tickerSince = fallbackSince(candlesUnread || (firstFilled && usedTickerFallback), range.id, tickerRow, Date.now());
+  const step = stepOf(interval);
   const suffix = scrub
     ? dayAndTime(scrub.t, timeZone)
-    : list && startsLate(list, step, step * range.limit, Date.now())
-      ? t('Since {time}', {
-          time: dayAndTime(
-            Math.max(list[0]!.t, ticker.status === 'ready' ? (partialWindowStart(ticker.data, Date.now()) ?? 0) : 0),
-            timeZone,
-          ),
-        })
-      : tickerSince !== null
+    : usedTickerFallback
+      ? tickerSince !== null
         ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
-        : t(RANGE_SUFFIX[rangeId]);
+        : t(RANGE_SUFFIX[rangeId])
+      : list && startsLate(list, step, step * limit, Date.now())
+        ? t('Since {time}', {
+            time: dayAndTime(
+              Math.max(list[0]!.t, ticker.status === 'ready' ? (partialWindowStart(ticker.data, Date.now()) ?? 0) : 0),
+              timeZone,
+            ),
+          })
+        : tickerSince !== null
+          ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
+          : t(RANGE_SUFFIX[rangeId]);
 
   return (
-    <section
-      data-testid="coin-price-card"
-      className="app-panel app-heropanel app-heropanel--open"
-      aria-label={t('{name} price', { name: name ?? asset })}
-    >
+    <HeroBalance testId="coin-price-card" chartClass="coin-hero" label={t('{name} price', { name: name ?? asset })}>
       <div className="app-balance" data-testid="coin-price-card__figure">
         <CoinHead asset={asset} name={name} market={market} />
         {ticker.status === 'loading' ? (
@@ -196,7 +204,11 @@ export function PriceCard({
             <span className="coin-said" data-sr-only="" data-testid="price-label">
               {scrub ? t('Closing price') : perpetual ? t('Mark price') : t('Last trade price')}
             </span>
-            {scrub ? <Price value={scrub.c} unit={quote} testId="scrub-price" /> : <Price value={live} unit={quote} />}
+            {scrub ? (
+              <Price value={scrub.filled ? null : scrub.c} unit={quote} testId="scrub-price" />
+            ) : (
+              <Price value={live} unit={quote} />
+            )}
             <Change move={move} suffix={suffix} />
           </>
         ) : (
@@ -217,10 +229,18 @@ export function PriceCard({
 
       <DayFigures ticker={tickerRow} day={day} quote={quote} />
 
-      <div className="app-chartwrap app-bleed" data-testid="chart-area">
-        <ChartBody asset={asset} candles={candles} range={rangeId} onScrub={setScrub} />
+      <div className="app-chartwrap" data-testid="chart-area">
+        <ChartBody
+          interval={interval}
+          quote={quote}
+          tickSize={tickSize}
+          asset={asset}
+          candles={candles}
+          range={rangeId}
+          onScrub={(candle) => setScrubAt(candle?.t ?? null)}
+        />
       </div>
-    </section>
+    </HeroBalance>
   );
 }
 
@@ -255,12 +275,18 @@ function TickerProblem({ ticker }: { ticker: Loadable<TickerRow> }) {
 }
 
 function ChartBody({
+  interval,
+  quote,
+  tickSize,
   asset,
   candles,
   range,
   onScrub,
 }: {
   asset: string;
+  quote: string;
+  tickSize?: string | null;
+  interval: RangeSpec['interval'];
   candles: Loadable<Candle[]>;
   range: RangeSpec['id'];
   onScrub: (candle: Candle | null) => void;
@@ -275,13 +301,23 @@ function ChartBody({
     );
   if (candles.status === 'error' || candles.status === 'refused')
     return <Problem load={candles} title={t('Couldn’t load the chart')} testId="coin-chart-failed" />;
-  if (candles.status === 'empty' || candles.data.length < 2)
+  if (candles.status === 'empty' || candles.data.length === 0)
     return (
       <div style={{ display: 'grid', alignContent: 'center', minBlockSize: 'var(--app-chart-h)' }}>
         <Empty testId="chart-empty" name={t('No trades yet')} />
       </div>
     );
   return (
-    <CoinChart candles={candles.data} range={range} timeZone={timeZone} label={t('Price chart of {asset}', { asset })} onScrub={onScrub} />
+    <CoinChart
+      interval={interval}
+      asset={asset}
+      quote={quote}
+      tickSize={tickSize}
+      candles={candles.data}
+      range={range}
+      timeZone={timeZone}
+      label={t('Price chart of {asset}', { asset })}
+      onScrub={onScrub}
+    />
   );
 }

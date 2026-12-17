@@ -3,6 +3,43 @@
  * Do not edit by hand: src/app/app.test.ts fails if the two drift. Load after lit/lit.css and lit/fonts.css.
  */
 
+[data-system='app']:not(.app-bare, .app-workspace) {
+  --lit-page: #07080a;
+  --lit-page-2: #0a0b0d;
+  --lit-solid-bg: #101114;
+  --lit-solid-bg-raised: #1c1e22;
+  --lit-solid-bg-sunken: #050608;
+  --lit-line: #24262a;
+  --lit-line-strong: #383b41;
+  --lit-grid-line: #1e2024;
+  --lit-text-1: #f6f7f8;
+  --lit-text-2: #c3c6cb;
+  --lit-text-3: #a2a7b0;
+  --lit-text-disabled: #898f99;
+  --lit-primary-bg: #e4e7eb;
+  --lit-primary-fg: #101115;
+  --lit-up: #4bdba2;
+  --lit-down: #ff8291;
+  --lit-warn-text: #f4c477;
+  --lit-focus: #fafafc;
+  --lit-top-glow: #202227;
+  --lit-header-tint: #0b0c0f;
+  --lit-accent-fill: var(--lit-primary-bg);
+  --lit-accent-fill-2: var(--lit-primary-bg);
+  --lit-on-accent: var(--lit-primary-fg);
+  --lit-link-1: var(--lit-text-1);
+  --lit-link-2: var(--lit-text-2);
+  --lit-link-3: var(--lit-text-2);
+  --lit-link-4: var(--lit-text-2);
+  --lit-status-done: var(--lit-text-1);
+  --lit-up-text: var(--lit-up);
+  --lit-down-text: var(--lit-down);
+  --lit-error-text: var(--lit-down);
+  --lit-secondary-bg: var(--lit-solid-bg-raised);
+  --lit-secondary-fg: var(--lit-text-1);
+  --lit-control-bg: var(--lit-solid-bg-raised);
+}
+
 [data-system='app'] {
   --app-page: var(--lit-page); /* the page */
   --app-panel: var(--lit-solid-bg); /* a panel */
@@ -13,15 +50,15 @@
   --app-text-1: var(--lit-text-1); /* text */
   --app-text-2: var(--lit-text-2); /* secondary text */
   --app-text-3: var(--lit-text-3); /* quiet text */
-  --app-key: var(--lit-primary-bg); /* Bioluminescent Jade: the one key, the chosen tab or chip */
+  --app-key: var(--lit-primary-bg); /* primary action and selection */
   --app-on-key: var(--lit-primary-fg); /* text on the primary key */
   --app-gain: var(--lit-up); /* a gain */
   --app-down: var(--lit-down); /* a loss */
-  --app-warn: var(--lit-warn-text); /* TEST only */
+  --app-warn: var(--lit-warn-text); /* warning or pending risk */
   --app-focus: var(--lit-focus); /* the focus ring: never the colour of a lit or chosen thing */
   --app-control-rim-on: var(--lit-control-rim-active); /* a refused field's brighter rim (parts.css .field.bad, --control-rim-on) */
-  --app-key-hover: color-mix(in srgb, var(--app-key) 88%, var(--app-text-1)); /* the lime key, hovered */
-  --app-key-press: color-mix(in oklab, var(--app-key) 90%, var(--app-page)); /* the lime key, pressed */
+  --app-key-hover: color-mix(in srgb, var(--app-key) 88%, var(--app-text-1)); /* the primary key, hovered */
+  --app-key-press: color-mix(in oklab, var(--app-key) 90%, var(--app-page)); /* the primary key, pressed */
   --app-key-wash: color-mix(in oklab, var(--app-key) 10%, transparent); /* the chosen chip's pill */
   --app-gain-wash: color-mix(in oklab, var(--app-gain) 10%, transparent); /* a rising figure's flash */
   --app-down-wash: color-mix(in oklab, var(--app-down) 10%, transparent); /* a falling figure's flash */
@@ -44,7 +81,45 @@
   --app-focus-gap: 2px; /* the ring's gap */
   --app-r-action: 6px; /* action keys, as the desk builds them, in px: the app root is 14px, so a rem here draws wrong */
 
-  --app-glow: color-mix(in srgb, var(--app-key) 14%, var(--app-page)); /* the page's one obsidian-emerald wash from above */
+  --app-glow: var(--lit-top-glow); /* indirect light */
+  --app-canvas-light: radial-gradient(ellipse 78% 520px at 32% -18%, var(--app-glow), transparent 92%); /* matte black titanium */
+  --app-canvas-header: color-mix(in srgb, var(--lit-header-tint) 96%, transparent); /* stationary header */
+  --app-foil: var(--app-text-1); /* engraved lettering */
+  --app-foil-alt: var(--app-text-2); /* fine engraving */
+  --app-frost: blur(18px) saturate(75%); /* thin glass */
+  --app-glass-edge: color-mix(in srgb, var(--app-text-1) 19%, transparent); /* reflected edge */
+  --app-glass-shadow: 0 3px 5px -2px var(--app-shade-2), 0 20px 46px -16px var(--app-shade-2); /* floating elevation */
+  --app-polish: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--app-text-1) 9%, transparent),
+    transparent 44%,
+    color-mix(in srgb, var(--app-text-1) 3%, transparent)
+  ); /* reflected light */
+  --app-ingot: linear-gradient(
+    165deg,
+    var(--app-text-1),
+    var(--app-key) 60%,
+    color-mix(in srgb, var(--app-key) 86%, var(--app-text-3))
+  ); /* satin primary action */
+  --app-brushed: linear-gradient(
+    117deg,
+    var(--app-raised),
+    var(--app-panel) 46%,
+    var(--app-metal) 75%,
+    var(--app-raised)
+  ); /* machined surface */
+  --app-widget-limit: 42dvh; /* room for results above the phone keyboard */
+  --app-command-inset: min(18dvh, 160px); /* desktop command window top */
+  --app-canvas-width: 1280px; /* reading width */
+  --app-glass-film:
+    var(--app-polish),
+    linear-gradient(color-mix(in srgb, var(--app-raised) 69%, transparent), color-mix(in srgb, var(--app-panel) 75%, transparent)); /* clear graphite lens */
+  --app-glass-rim:
+    inset 0 1px 0 color-mix(in srgb, var(--app-text-1) 34%, transparent), inset 0 0 0 1px var(--app-glass-edge),
+    inset 0 -1px 1px var(--app-edge), inset 0 2px 5px var(--app-rim); /* rounded optical edge */
+  --app-balance-size: clamp(40px, 4.5vw, 64px); /* currency and minor units */
+  --app-balance-track: -0.052em; /* display numerals */
+  --app-press-scale: 0.965; /* tactile response */
   --app-glow-reach: 320px; /* how far down the top wash fades */
   --app-t-hero: 40px; /* the one monumental hero figure on phone, cents included */
   --app-lh-hero: 44px; /*  */
@@ -113,11 +188,7 @@
   --app-hairline: 1px; /* rows are divided, never boxed */
   --app-rim: color-mix(in srgb, var(--app-text-1) 6%, transparent); /* a panel's lit top edge */
   --app-rim-hi: color-mix(in srgb, var(--app-text-1) 10%, transparent); /* the same on raised keys, tiles and orbs */
-  --app-rim-e3: color-mix(
-    in srgb,
-    var(--app-key) 22%,
-    transparent
-  ); /* luminous emerald specular top hairline on elevated sheets and floating bars */
+  --app-rim-e3: color-mix(in srgb, var(--app-key) 22%, transparent); /* neutral specular top hairline on elevated sheets */
   --app-edge: color-mix(
     in srgb,
     var(--app-text-1) 3.5%,
@@ -245,6 +316,7 @@
   --app-pnlchart-h: 136px; /* the P&L chart on a phone (parts-money.css .pnlchart) */
   --app-pnlchart-h-l: 236px; /* the P&L chart on a laptop (parts-money.css .pnlchart) */
   --app-metal-h-wallet: 232px; /* the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal) */
+  --app-ease-clock: linear; /* elapsed time follows the clock */
   --app-m-held: 1000ms; /* a held price's bar running down (parts-money.css .held .bar i) */
   --app-dot-unread: 8px; /* an unread notification (parts-account.css .app-unread) */
   --app-chart-h-home: 316px; /* Home's chart on a laptop, level with What's moving beside it (parts-home.css) */

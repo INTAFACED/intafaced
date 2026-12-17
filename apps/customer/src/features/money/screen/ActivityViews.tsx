@@ -1,10 +1,11 @@
-import { PageHead, RemoveChip } from '@intafaced/ui/app';
-import { usePreferences } from '../../../shared/preferences';
+import { Key, PageHead, RemoveChip } from '@intafaced/ui/app';
+import { savePreferences, usePreferences } from '../../../shared/preferences';
 import type { VenueUp } from '../../trade';
 import { BackToActivity } from './ActivityFilters';
 import { NO_FILTERS } from './activity-filter';
 import { activityPageCopy } from './activity-page-copy';
 import { assetFromSearch, fillFromSearch, viewHref, type View } from './activity-view';
+import { moneyCopy } from './copy';
 import { navigate } from './deps';
 import { CopiedFees } from './CopiedFees';
 import { SourceActivity } from './SourceActivity';
@@ -15,6 +16,7 @@ const WORDS = { trades: 'Every trade words', orders: 'Every order words', source
 
 export function ActivityView({ view, search, status }: { view: View; search: string; status: VenueUp | null }) {
   const { t } = activityPageCopy.useCopy();
+  const money = moneyCopy.useCopy();
   const { hideBalances } = usePreferences();
   const asset = view === 'trades' ? assetFromSearch(search) : null;
   return (
@@ -22,7 +24,11 @@ export function ActivityView({ view, search, status }: { view: View; search: str
       <PageHead title={t(TITLE[view])} words={t(WORDS[view])} lede={t(WORDS[view])} />
       <BackToActivity />
       <div className="app-c12 app-stack app-stack--col" data-testid="money-card" data-view={view}>
-        {view === 'trades' ? (
+        {hideBalances && view !== 'sources' ? (
+          <Key variant="grey" onClick={() => savePreferences({ hideBalances: false })}>
+            {money.t('Show balances')}
+          </Key>
+        ) : view === 'trades' ? (
           <>
             <section className="app-panel app-actview" aria-label={t('Every trade')}>
               {asset ? (

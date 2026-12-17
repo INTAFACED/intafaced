@@ -416,7 +416,6 @@ export function SignInStep({
     </form>
   ) : (
     <form ref={form} method="post" className="app-wi__form" onSubmit={sendCode} aria-label={t('startTitle')}>
-      <WayInLede>{t('startBody')}</WayInLede>
       <TextField
         label={t('identifier')}
         formName="identifier"
@@ -436,21 +435,13 @@ export function SignInStep({
       <div className="app-box">
         <Rows label={t('otherWays')}>
           <li>
-            <Row
-              subApart
-              lead={<Icon name="passkey" small />}
-              name={t('passkey')}
-              sub={t('passkeySub')}
-              chevron
-              onPress={() => !held && passkey()}
-            />
+            <Row size="one" lead={<Icon name="passkey" small />} name={t('passkey')} chevron onPress={() => !held && passkey()} />
           </li>
           <li>
             <Row
-              subApart
+              size="one"
               lead={<Icon name="wallet" small />}
               name={t('wallet')}
-              sub={t('walletSub')}
               chevron
               onPress={() => !held && void once((signal) => withWallet(signal, ''))}
             />

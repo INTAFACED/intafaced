@@ -20,6 +20,7 @@ test("desk at 390x844: the demo world's connect reaches the Order part, connects
   await showPart(page, 'Order');
   await expect(page.getByTestId('perps-ticket')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect TEST Wallet' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Connect Demo Wallet' })).toHaveCount(0);
   await showPart(page, 'Positions');
   await expect(
     page.getByTestId('perps-blotter').getByTestId('venue-positions').getByRole('row').filter({ hasText: 'BTC-PERP' }).first(),

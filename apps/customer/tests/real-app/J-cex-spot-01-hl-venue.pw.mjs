@@ -13,6 +13,7 @@ import {
   sameDecimal,
   testDeposit,
   venueBalance,
+  venuePace,
   venueRecord,
 } from './venue.mjs';
 
@@ -38,13 +39,14 @@ const sessionVenue = venue.kind !== 'on';
 const SYMBOL = sessionVenue ? 'PURR-USDC' : 'BTC-USDC';
 const BASE = SYMBOL.split('-')[0];
 const SCALE = toUnits('1');
+const pace = venuePace(test, venue);
 
 /**
  * TEST teardown: any order this file left resting on the pair is cancelled from the desk, so the funded account holds no
  * lock into the next day's run. Declared before the venue's own switch, so it runs while the door is still on.
  */
 test.afterAll(async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const s = run.read();
   if (!s.account || !s.orderId || !s.owner) return;
   if (!(await openOrders(s.owner)).some((o) => o.venueClientOrderId === s.orderId)) return;
@@ -54,7 +56,9 @@ test.afterAll(async ({ browser }) => {
     await openOrdersTab(page);
     await listedRow(page, s.orderId).getByRole('button', { name: 'Cancel', exact: true }).click();
     await signed(page);
-    await expect.poll(async () => (await openOrders(owner)).length, { timeout: 30_000, message: 'the order cancelled' }).toBe(0);
+    await expect
+      .poll(async () => (await openOrders(owner)).length, { timeout: pace.within(30_000), message: 'the order cancelled' })
+      .toBe(0);
   } finally {
     await page.close();
   }
@@ -83,6 +87,7 @@ async function desk(page) {
   const { account, walletKey } = run.read();
   const key = venue.key ?? walletKey;
   if (!account || !key) throw new Error(`${J} setup made no account and wallet, so this step has no one to act as`);
+  await pace.ready();
   await connectVenueWallet(account, key);
   const wallet = await openVenueDesk(page, account, `/trade/spot/${SYMBOL}`, key);
   return { wallet, owner: wallet.address.toLowerCase() };

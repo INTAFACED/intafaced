@@ -1,3 +1,4 @@
+import { betaRooms } from './beta-volt';
 import type { Door, Room } from './rooms/room';
 import { publicRooms } from './rooms/public';
 import { homeRooms } from './rooms/home';
@@ -135,6 +136,7 @@ export function searchRooms(query: string, mode: 'Personal' | 'Business', locale
 }
 
 export const defaultDeskPair = 'BTC-USDT';
+export const spotMenuHref = betaRooms() ? '/trade/spot' : `/trade/spot/${defaultDeskPair}`;
 
 const MENU_SPOT_KEY = 'if.menuSpot';
 

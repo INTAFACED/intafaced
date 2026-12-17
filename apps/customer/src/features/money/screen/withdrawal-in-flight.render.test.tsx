@@ -30,8 +30,8 @@ const HELD_BACK: WithdrawalsRead = {
 };
 const PAID: WithdrawalsRead = { asOf: AS_OF, value: [{ ...HELD_BACK.value[0]!, status: 'done' }] };
 
-function totalOf(withdrawals: WithdrawalsRead) {
-  const moving = movingPart(withdrawals);
+function totalOf(withdrawals: WithdrawalsRead | null) {
+  const moving = movingPart({ data: withdrawals, failure: null });
   return standing(
     [
       { id: 'wallet', label: 'TEST chain', read: { state: 'read', asOf: AS_OF, rows: [] } },
@@ -43,18 +43,18 @@ function totalOf(withdrawals: WithdrawalsRead) {
   );
 }
 
-function page(withdrawals: WithdrawalsRead) {
+function page(withdrawals: WithdrawalsRead, failure: { message: string } | null = null) {
   const { t } = whereCopy.forLocale('en');
   const html = renderToString(
     <>
-      <MovingNow deposits={{ status: 'ready', data: { value: [] } }} withdrawals={{ data: withdrawals, failure: null }} t={t} />
+      <MovingNow deposits={{ status: 'ready', data: { value: [] } }} withdrawals={{ data: withdrawals, failure }} t={t} />
       <WhereTiles
         standing={totalOf(withdrawals)}
         venue={{ data: VENUE, failure: null }}
         wallet={{ data: null, failure: { message: 'no answer' } }}
         partner={{ state: 'none' }}
         deposits={{ status: 'ready', data: { value: [] } }}
-        withdrawals={{ data: withdrawals, failure: null }}
+        withdrawals={{ data: withdrawals, failure }}
         hidden={false}
         t={t}
       />
@@ -68,6 +68,8 @@ function page(withdrawals: WithdrawalsRead) {
 describe('#15557: a withdrawal the venue has taken but not paid stays on Money until it lands', () => {
   // Catches: the total dropping a withdrawal the venue took but has not paid, as it did for 5 minutes on the beta; each balance read alone is right, so only the sum shows it.
   it('the total still counts it, as its own part on its way to the wallet; once paid it leaves the total', () => {
+    expect(totalOf(null)).toMatchObject({ reading: true, totalUsd: null, valuation: null });
+    expect(movingPart({ data: null, failure: { message: 'unavailable' } })).toBeNull();
     const held = totalOf(HELD_BACK);
     expect(held.totalUsd).toBe('24.99');
     expect(held.parts.find((p) => p.id === 'moving')).toMatchObject({ state: 'read', valueUsd: '12.49' });
@@ -93,6 +95,19 @@ describe('#15557: a withdrawal the venue has taken but not paid stays on Money u
     const tile = page(HELD_BACK).querySelector('[data-tile="moving"]')!;
     expect(tile.getAttribute('data-value-usd')).toBe('12.49');
     expect(tile.textContent).toContain('12.49 USDC from the venue to your wallet');
+  });
+
+  // Catches: a retained pending withdrawal surviving a refresh error or being reported as settled.
+  it('stops counting and displaying retained transfers until the venue answers again', () => {
+    const failure = { message: 'offline' };
+    expect(movingPart({ data: HELD_BACK, failure })).toEqual({ state: 'unread' });
+    const doc = page(HELD_BACK, failure);
+    expect(doc.querySelector('[data-testid="assets-moving-out"]')).toBeNull();
+    expect(doc.querySelector('[data-testid="assets-moving"]')!.textContent).not.toContain('Nothing is on its way');
+    const tile = doc.querySelector('[data-tile="moving"]')!;
+    expect(tile.textContent).toContain('Transfer status unavailable');
+    expect(tile.getAttribute('data-value-usd')).toBe('');
+    expect(page(HELD_BACK).querySelector('[data-tile="moving"]')!.getAttribute('data-value-usd')).toBe('12.49');
   });
 
   // Catches: a pending withdrawal shown as completed or dropped from Activity; the state map is a plain record no other test reads for pending.

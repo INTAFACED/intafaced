@@ -6,7 +6,7 @@ import { router } from '@intafaced/contracts/trpc';
 import { VALUATION_PRICES_UNSET, valuationPriceSchema, valuationPricesOutputSchema } from '@intafaced/contracts/valuation-prices';
 
 const VALUATION_TEST_PRICES_OUTSIDE_TEST = 'ops.valuation_test_prices_outside_test' as const;
-const VALUATION_TEST_SOURCE = 'TEST price list';
+const VALUATION_TEST_SOURCE = 'Simulation prices';
 
 export function valuationPricesFromEnv(
   raw: string | undefined,

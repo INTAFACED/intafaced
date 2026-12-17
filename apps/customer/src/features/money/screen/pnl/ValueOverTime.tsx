@@ -68,7 +68,7 @@ function ValueRows({ data, hidden, copy }: { data: BankValueOverTime; hidden: bo
           </thead>
           <tbody>
             {data.points.map((point) => (
-              <tr key={point.at} data-value-point={point.at} data-usd={point.valueUsd ?? 'missing'}>
+              <tr key={point.at} data-value-point={point.at} data-usd={hidden ? undefined : (point.valueUsd ?? 'missing')}>
                 <th scope="row">{stamp(point.at, timeZone)}</th>
                 <td data-label={t('Value point total')} data-align="end">
                   {point.valueUsd === null ? t('Pnl point missing') : <Amount value={num.money(point.valueUsd)} hidden={hidden} />}
@@ -192,6 +192,8 @@ export function ValueOverTimeCard({
       {read.status === 'ready' ? (
         <>
           <TimeLine
+            key={search}
+            interval={read.data.interval}
             points={points}
             from={read.data.from}
             to={read.data.to}
@@ -205,7 +207,7 @@ export function ValueOverTimeCard({
           <p data-testid="money-note" className="app-pline" data-value-interval={read.data.interval}>
             {t(INTERVAL_COPY[read.data.interval])}
           </p>
-          <ValueRows data={read.data} hidden={hidden} copy={copy} />
+          {!hidden && <ValueRows data={read.data} hidden={hidden} copy={copy} />}
         </>
       ) : (
         read.note
@@ -257,7 +259,7 @@ export function ChangeInValueCard({ value, hidden }: { value: ValueTime; hidden:
               <tr
                 key={leg}
                 data-leg={leg}
-                data-usd={legValue ?? 'unknown'}
+                data-usd={hidden ? undefined : (legValue ?? 'unknown')}
                 className={leg === 'closing' ? 'app-pnl-lines__tot' : undefined}
               >
                 <th scope="row">{t(LEG_COPY[leg])}</th>

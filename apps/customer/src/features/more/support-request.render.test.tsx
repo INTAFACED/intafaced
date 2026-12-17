@@ -108,11 +108,9 @@ describe('a support request is the drawn screen', () => {
     expect(textOf(scope.querySelector('[data-testid="support-linked-record"]'))).toContain('2,000 USDC');
     const details = scope.querySelector('[data-testid="support-detail-head"]')!;
     expect([...details.querySelectorAll('dt')].map(textOf)).toEqual(['Status', 'Request', 'Type', 'Topic', 'Opened']);
-    expect([...scope.querySelectorAll('.app-panel h2, .app-panel h3')].map(textOf).slice(-3)).toEqual([
-      'Details',
-      'Allow support to read',
-      'My requests',
-    ]);
+    expect([...scope.querySelectorAll(':is(.app-ledger-list, .app-panel) > .app-panel__head > :is(h2, h3)')].map(textOf).slice(-3)).toEqual(
+      ['Details', 'Allow support to read', 'My requests'],
+    );
     expect([...scope.querySelectorAll('.app-composer .app-key')].map(textOf)).toEqual(['Send reply']);
     for (const undrawn of ['Priority', 'Last activity', 'Close this request', 'Check for new replies', 'Help articles'])
       expect(textOf(scope), undrawn).not.toContain(undrawn);
