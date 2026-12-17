@@ -180,7 +180,7 @@ describe('drawings on the workbench chart', () => {
     await mount(fake.host, baseOptions());
     await press('Horizontal line');
     await clickChart(fake.handlers, 105, 196, 'mouse');
-    const primitive = fake.attach.mock.calls[0]![0] as { priceAxisViews(): Array<{ text(): string; coordinate(): number }> };
-    expect(primitive.priceAxisViews().map((label) => [label.text(), label.coordinate()])).toEqual([['102.00', 196]]);
+    const primitive = fake.attach.mock.calls[0]![0] as { priceAxisViews?(): Array<{ text(): string; coordinate(): number }> };
+    expect((primitive.priceAxisViews?.() ?? []).map((label) => [label.text(), label.coordinate()])).toEqual([['102.00', 196]]);
   });
 });
