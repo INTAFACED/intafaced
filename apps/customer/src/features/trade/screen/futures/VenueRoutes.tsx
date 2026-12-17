@@ -21,7 +21,6 @@ import {
   AsOfLine,
   Known,
   OutcomeLine,
-  TestMark,
   VENUE_POLL_MS,
   useAsOfText,
   useVenueApi,
@@ -113,9 +112,7 @@ export function VenueRoutes({
             <tbody>
               {venues.map((v, i) => (
                 <tr key={v.venueId ?? `unreachable-${i}`} data-venue={v.venueId ?? ''} data-state={v.health.state} data-account={v.account}>
-                  <td data-cell="venue">
-                    {v.displayName ?? t('Venue not reached')} <TestMark test={v.test} />
-                  </td>
+                  <td data-cell="venue">{v.displayName ?? t('Venue not reached')}</td>
                   <td data-cell="state">{health(v)}</td>
                   {v.listed === false ? (
                     <td colSpan={6} data-cell="not-listed">
@@ -475,7 +472,6 @@ export function RoutedReview({
           </div>
         ) : (
           <>
-            <TestMark test={chosen.test} />
             {step === 'approval' && status.builder ? (
               <section
                 role="dialog"

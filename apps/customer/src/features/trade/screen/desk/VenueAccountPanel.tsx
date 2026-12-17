@@ -25,7 +25,6 @@ import {
   Known,
   OutcomeLine,
   ReadProblem,
-  TestMark,
   VENUE_POLL_MS,
   useOwner,
   useVenueActions,
@@ -97,7 +96,6 @@ function aboveZero(amount: string): boolean {
 }
 
 export function VenueAccountPanel({
-  status,
   market,
   balances,
   onDeposit,
@@ -122,9 +120,7 @@ export function VenueAccountPanel({
   const rowOf = (asset: string) => balances?.value.find((b) => b.asset === asset) ?? null;
   return (
     <section className="lt-panel" aria-label={t('Venue account')} data-testid="venue-account">
-      <h2 className="lt-panel-title">
-        {t('Venue account')} <TestMark test={status.test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Venue account')}</h2>
       <p className="lt-note">{t('Venue account note')}</p>
       <VenueWalletRow />
       <DeskSessionLine />
@@ -248,7 +244,7 @@ export function VenueWalletRow() {
   );
 }
 
-export function DepositDialog({ route, test, onClose }: { route: DepositRoute | null; test: boolean; onClose: () => void }) {
+export function DepositDialog({ route, onClose }: { route: DepositRoute | null; onClose: () => void }) {
   const { t } = spotVenueCopy.useCopy();
   const closeLabel = uiCopy.useCopy().t('closeDialog');
   const wallet = useWallet();
@@ -280,7 +276,6 @@ export function DepositDialog({ route, test, onClose }: { route: DepositRoute | 
   return (
     <Sheet open title={t('Deposit title')} onClose={onClose} closeLabel={closeLabel}>
       <div className="lt-stack" data-testid="venue-deposit">
-        <TestMark test={test} />
         {route ? (
           <>
             <p className="lt-note">{t('Deposit why', { asset })}</p>
@@ -401,7 +396,6 @@ export function WithdrawDialog({
     <>
       <Sheet open title={t('Withdraw title')} onClose={onClose} closeLabel={closeLabel}>
         <div className="lt-stack" data-testid="venue-withdraw">
-          <TestMark test={status.test} />
           <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
           <Field
             label={t('Withdraw amount', { asset: coin })}

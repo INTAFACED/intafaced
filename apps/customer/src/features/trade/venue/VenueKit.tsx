@@ -36,10 +36,6 @@ export { VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
-export function TestMark({ test: _test }: { test: boolean }) {
-  return null;
-}
-
 export function Known({
   value,
   render = (v) => displayAmount(v),
@@ -78,11 +74,9 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
   const { t } = venueCopy.useCopy();
   return (
     <header className="lt-panel" data-testid="venue-header" aria-label={t('Venue')}>
-      <h1 className="lt-panel-title">
-        {title} <TestMark test={status.test} />
-      </h1>
+      <h1 className="lt-panel-title">{title}</h1>
       <p data-testid="venue-name">
-        {t('Venue')}: {status.venue.displayName} <TestMark test={status.test} />
+        {t('Venue')}: {status.venue.displayName}
       </p>
       <p data-testid="venue-trading-mode">
         {t('Trading mode')}:{' '}
@@ -511,13 +505,11 @@ export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: strin
   );
 }
 
-export function BalancesPanel({ balances, test, hidden }: { balances: AsOf<VenueBalance[]> | null; test: boolean; hidden?: boolean }) {
+export function BalancesPanel({ balances, hidden }: { balances: AsOf<VenueBalance[]> | null; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
   return (
     <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
-      <h2 className="lt-panel-title">
-        {t('Balances')} <TestMark test={test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Balances')}</h2>
       {balances && balances.value.length > 0 ? (
         <BalanceTable label={t('Balances')} rows={balances.value} hidden={hidden} />
       ) : balances ? (
@@ -549,7 +541,6 @@ const newestFirst = (fills: readonly VenueFill[]): VenueFill[] =>
 
 export function FillsTable({
   fills,
-  test,
   symbol,
   tagOf,
   withTotal = false,
@@ -559,7 +550,6 @@ export function FillsTable({
   hidden: hiddenProp,
 }: {
   fills: AsOf<VenueFill[]> | null;
-  test: boolean;
   symbol?: string;
   withTotal?: boolean;
   tagOf?: (clientOrderId: string) => string | undefined;
@@ -593,7 +583,6 @@ export function FillsTable({
   const sorting = useDeskTable('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
   return (
     <div data-testid="venue-fills">
-      <TestMark test={test} />
       {tableRows.length === 0 ? (
         (desk?.empty ?? <p className="lt-quiet">{t('No fills')}</p>)
       ) : (
@@ -776,7 +765,6 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
 
 export function OrdersTable({
   orders,
-  test,
   onCancel,
   finished,
   isPerpetual,
@@ -788,7 +776,6 @@ export function OrdersTable({
   read,
 }: {
   orders: AsOf<VenueOrder[]> | null;
-  test: boolean;
   onCancel: (order: VenueOrder) => void;
   finished?: VenueOrder[];
   isPerpetual?: (symbol: string) => boolean;
@@ -808,7 +795,6 @@ export function OrdersTable({
   if (finished && rows.length === 0) return null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
-      <TestMark test={test} />
       {read ? <ReadProblem failure={failure} venueName={read.venueName} /> : null}
       {rows.length === 0 ? (
         failure && !orders ? null : (

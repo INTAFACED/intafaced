@@ -105,7 +105,7 @@
   inline-size: 100%;
   border-collapse: collapse;
 }
-.app-matrix th {
+.app-matrix thead th {
   block-size: var(--app-row-receipt);
   padding: 0 var(--app-sp-1);
   font-size: var(--app-t-label);
@@ -126,10 +126,11 @@
   text-align: start;
   padding-inline-start: var(--app-pad);
 }
+/* a category's name wraps when its column is narrow (a 4-of-12 column on a 1024px laptop, #16050) */
 .app-matrix tbody th {
   font-size: var(--app-t-body);
+  font-weight: var(--app-w-body);
   color: var(--app-text-1);
-  white-space: nowrap;
 }
 .app-matrix td:last-child,
 .app-matrix th:last-child {

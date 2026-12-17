@@ -30,8 +30,8 @@ const MAX_LIMIT = 200;
 const AMOUNT_PATTERN = '^\\d+(\\.\\d{1,18})?$';
 
 export interface PublicRestDeps {
-  edgeSecret: string;
-  edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits'>;
+  edgeSecret?: string | undefined;
+  edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits' | 'allowLegacyHmac'>;
   serviceName: string;
   pay: PayService;
   version?: string;

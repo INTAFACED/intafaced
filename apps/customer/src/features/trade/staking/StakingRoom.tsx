@@ -43,10 +43,6 @@ export function StakingRoom() {
   );
 }
 
-function TestMark({ test: _test, t: _t }: { test: boolean; t: T }) {
-  return null;
-}
-
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
   const { timeZone } = usePreferences();
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
@@ -137,7 +133,6 @@ function Room({ status }: { status: VenueUp }) {
       figures={figures}
       actions={
         <div>
-          <TestMark test={status.test} t={t} />
           <WalletBar />
           {owner ? null : <p>{t('connectFirst')}</p>}
         </div>
@@ -159,9 +154,7 @@ function Room({ status }: { status: VenueUp }) {
           ) : null}
           {s ? (
             <section data-testid="staking-terms" aria-label={t('termsTitle', { venue })}>
-              <h2>
-                {t('termsTitle', { venue })} <TestMark test={status.test} t={t} />
-              </h2>
+              <h2>{t('termsTitle', { venue })}</h2>
               <p data-testid="staking-source">
                 {t('source', { venue })} · <AsOf iso={terms.data?.asOf} t={t} />
               </p>

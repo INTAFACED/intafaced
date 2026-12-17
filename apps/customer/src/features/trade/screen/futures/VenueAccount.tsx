@@ -6,7 +6,7 @@ import { stamp } from '../../../../shared/time';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueFeeRates, VenueMarket, VenueOtherFee, VenuePublicFees, VenueUp } from '../../venue-api';
 import { isNotOffered } from '../../venue-api';
-import { ReadProblem, TestMark, useVenueApi } from '../../venue/VenueKit';
+import { ReadProblem, useVenueApi } from '../../venue/VenueKit';
 import { bpsToPercent, rateShown } from '../../venue/fee-rates';
 import { VenueTierView } from '../../../public';
 import { venueAccountCopy } from './venue-account-copy';
@@ -45,9 +45,7 @@ export function VenueAccount({ status, owner }: { status: VenueUp; owner: string
   };
   return (
     <section className="lt-panel" aria-label={t('Account title')} data-testid="venue-account">
-      <h2 className="lt-panel-title">
-        {t('Account title')} <TestMark test={status.test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Account title')}</h2>
       <p className="lt-quiet">{t('Account note')}</p>
       <Segmented
         options={TABS.map((x) => ({ value: x, label: tabWords[x] }))}
@@ -57,9 +55,7 @@ export function VenueAccount({ status, owner }: { status: VenueUp; owner: string
       />
       {venues.map((v) => (
         <section key={`${tab}:${v.id}`} aria-label={t('Venue heading', { venue: v.name })} data-venue={v.id} data-tab={tab}>
-          <h3 className="lt-panel-title">
-            {t('Venue heading', { venue: v.name })} <TestMark test={v.test} />
-          </h3>
+          <h3 className="lt-panel-title">{t('Venue heading', { venue: v.name })}</h3>
           {tab === 'fees' ? <FeesPanel venue={v} owner={owner} /> : null}
           {tab === 'vip' ? <VipPanel venue={v} owner={owner} /> : null}
           {tab === 'account' ? <AccountPanel venue={v} owner={owner} /> : null}

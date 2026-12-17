@@ -280,6 +280,11 @@ export function seededAccount(calls, { now, venueId }) {
     },
     '/api/v1/venue/status': venueThatTakesDeposits(calls['GET /api/v1/venue/status']),
     '/api/v1/venue/convert/history': { status: 200, json: { conversions, asOf: at(0) } },
+    '/api/trade/trpc/options.paperAccount': {
+      status: 200,
+      json: { result: { data: { asset: 'USDC', startBalance: '100000', cash: '100000', held: '0', buyingPower: '100000', paper: true } } },
+    },
+    '/api/trade/trpc/options.paperPositions': { status: 200, json: { result: { data: [] } } },
     '/api/v1/venue/session': (u) => ({
       status: 200,
       json: { venueId, owner: (u.searchParams.get('owner') ?? '').toLowerCase(), current: null, asOf: at(0) },

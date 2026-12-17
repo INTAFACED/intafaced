@@ -111,6 +111,20 @@ describe('TEST venue funding (J-derivatives-08)', () => {
     ).toEqual([['2026-11-18T07:00:00.000Z', '0.0000125', '0']]);
   });
 
+  it('ends a period now on its own clock: the payment is stamped when it is booked and the schedule stays (J-portfolio-18 #1)', async () => {
+    const w = await world();
+    const at = new Date(w.tick());
+    const closed = w.sim.settleFunding('XFND-PERP', { endsNow: true });
+    expect(closed).toMatchObject({ payments: 2 });
+    expect(closed.periodAt.toISOString()).toBe(at.toISOString());
+    const [paid] = (await w.sim.fundingPayments(w.main, w.since)).value;
+    expect(paid!.periodAt.toISOString()).toBe(at.toISOString());
+    expect(formatAmount(paid!.amount)).toBe('-0.0125');
+    const m = await w.market();
+    expect(m.funding.known && m.funding.value.nextFundingAt.toISOString()).toBe('2026-11-18T07:00:00.000Z');
+    expect(w.sim.settleFunding('XFND-PERP').periodAt.toISOString()).toBe('2026-11-18T07:00:00.000Z');
+  });
+
   it('flips the payer on a negative rate: the long receives', async () => {
     const w = await world();
     w.sim.setIndex('XFND-PERP', a('100.5'));
@@ -163,7 +177,7 @@ describe('TEST venue funding (J-derivatives-08)', () => {
     w.sim.setIndexPublished('XFND-PERP', false);
     expect((await w.sim.priceHistory('XFND-PERP', 'index', since)).value).toEqual({
       known: false,
-      reason: 'TEST venue simulator publishes no index for XFND-PERP',
+      reason: 'Venue simulator publishes no index for XFND-PERP',
     });
     const m = await w.market();
     expect(m.index).toEqual({ known: false });

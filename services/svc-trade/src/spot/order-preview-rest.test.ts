@@ -10,7 +10,7 @@ import {
   SCREENING_FAIL_CLOSED_ENV,
   SCREENING_REVIEWED_EMPTY,
 } from '@intafaced/config';
-import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { encodeForwardedPrincipal, generateEdgePrincipalKeyPair, signPrincipalHeaderEd25519 } from '@intafaced/contracts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { type MarketLifecyclePort } from '../market-lifecycle.js';
 import { READY_MARKET_LIFECYCLE, READY_MARKET_NOW, readyMarket } from './testing.js';
@@ -30,6 +30,8 @@ afterEach(() => {
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
 const EDGE_SECRET = 'spot-order-preview-edge-secret-long-enough';
+const EDGE_KEYS = generateEdgePrincipalKeyPair();
+const EDGE_TRUST = { edgePublicKey: EDGE_KEYS.publicKey, principalLimits: { maxLifetimeSeconds: 30, clockSkewSeconds: 5 } };
 const USER = '11111111-1111-4111-8111-111111111111';
 const MARKET = readyMarket('fixture-spot', {
   symbol: 'FIX/QUOTE',
@@ -54,10 +56,10 @@ function headers(scopes: string[] = ['trade:read'], region = 'DE'): Record<strin
     mfa: false,
     expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
-  const raw = encodePrincipal(principal);
+  const raw = encodeForwardedPrincipal(principal, EDGE_TRUST.principalLimits.maxLifetimeSeconds);
   return {
     'x-intafaced-principal': raw,
-    'x-intafaced-principal-sig': signPrincipalHeader(raw, EDGE_SECRET, region),
+    'x-intafaced-principal-sig': signPrincipalHeaderEd25519(raw, EDGE_KEYS.privateKey, region),
     'x-intafaced-region': region,
   };
 }
@@ -134,6 +136,7 @@ function appWith(input: {
     });
   registerSpotOrderPreviewRest(app, {
     edgeSecret: EDGE_SECRET,
+    edgeTrust: EDGE_TRUST,
     serviceName: 'svc-trade',
     now: READY_MARKET_NOW,
     marketBySymbol: async (symbol) => {
@@ -481,6 +484,7 @@ describe('POST /api/v1/orders/preview', () => {
       app,
       partial<PrivateRestDeps>({
         edgeSecret: EDGE_SECRET,
+        edgeTrust: EDGE_TRUST,
         serviceName: 'svc-trade',
         markets: async () => [listed],
         feeSchedule: schedule,

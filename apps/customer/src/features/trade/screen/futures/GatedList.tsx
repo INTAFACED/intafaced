@@ -1,6 +1,6 @@
 import type { VenueGatedContract, VenueUp } from '../../venue-api';
 import { useFreshAsOf, useVenueRead } from '../../venue/shared-read';
-import { ReadProblem, TestMark, useAsOfText, useVenueApi } from '../../venue/VenueKit';
+import { ReadProblem, useAsOfText, useVenueApi } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
 import { futuresVenueCopy } from './venue-copy';
 
@@ -19,9 +19,7 @@ export function GatedList({ status }: { status: VenueUp }) {
   return (
     <section className="lt-panel" aria-label={t('Gated list')} data-testid="venue-gated-list">
       <div className="lt-row lt-row-between">
-        <h2 className="lt-panel-title">
-          {t('Gated list')} <TestMark test={status.test} />
-        </h2>
+        <h2 className="lt-panel-title">{t('Gated list')}</h2>
         {gatedAt ? (
           <p className="lt-quiet" data-testid="venue-gated-as-of">
             {asOfText(gatedAt)}

@@ -7,7 +7,7 @@ import { useUnverified } from '../../venue/public-reads';
 import { useAccountHistoryOf } from '../../venue/account-history';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueUp } from '../../venue-api';
-import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
 import { fmtPct } from '../../../../data';
 import { dec, decOrNull, ratio } from '../../../../data/decimal';
@@ -79,9 +79,7 @@ export function AccountInfo({
   return (
     <>
       <div className="account-head">
-        <h2 data-panel-title="">
-          {t('Perp account')} <TestMark test={status.test} />
-        </h2>
+        <h2 data-panel-title="">{t('Perp account')}</h2>
         <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
           {t('Deposit')}
         </ButtonLink>

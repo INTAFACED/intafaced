@@ -5,7 +5,7 @@ import { stamp } from '../../../../shared/time';
 import { useVenueRead } from '../../venue/shared-read';
 import { useNow } from '../../../../shared/outside';
 import type { VenueFundingPayment, VenueMarket } from '../../venue-api';
-import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import { VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { useBalance, useDeskView } from './desk-view';
 import { countdown } from './ContractStrip';
 import { annualisedOf, intervalText } from './venue-funding-logic';
@@ -16,7 +16,7 @@ const FUNDING_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const RATE_HISTORY_MS = 24 * 60 * 60 * 1000;
 const RATE_HISTORY_POLL_MS = 60_000;
 
-export function VenueFunding({ market, owner, venueName, test }: { market: VenueMarket; owner: string; venueName: string; test: boolean }) {
+export function VenueFunding({ market, owner, venueName }: { market: VenueMarket; owner: string; venueName: string }) {
   const { t } = venueFundingCopy.useCopy();
   const venue = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
@@ -24,12 +24,10 @@ export function VenueFunding({ market, owner, venueName, test }: { market: Venue
   const payments = read.data?.value ?? null;
   return (
     <div className="lt-stack" data-testid="venue-funding-tab">
-      <FundingNow market={market} test={test} />
-      <RateHistory market={market} venueName={venueName} test={test} />
+      <FundingNow market={market} />
+      <RateHistory market={market} venueName={venueName} />
       <section aria-label={t('Payments title')} data-testid="venue-funding-payments">
-        <h3 className="lt-panel-title">
-          {t('Payments title')} <TestMark test={test} />
-        </h3>
+        <h3 className="lt-panel-title">{t('Payments title')}</h3>
         <p className="lt-quiet">{t('Payments note', { venue: venueName })}</p>
         {payments === null ? null : payments.length === 0 ? (
           <p data-testid="venue-funding-none">{t('Payments none')}</p>
@@ -37,12 +35,12 @@ export function VenueFunding({ market, owner, venueName, test }: { market: Venue
           <Payments payments={payments} />
         )}
       </section>
-      {payments && payments.length > 0 ? <Statement payments={payments} venueName={venueName} test={test} /> : null}
+      {payments && payments.length > 0 ? <Statement payments={payments} venueName={venueName} /> : null}
     </div>
   );
 }
 
-function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
+function FundingNow({ market }: { market: VenueMarket }) {
   const { t } = venueFundingCopy.useCopy();
   const funding = market.funding.known ? market.funding.value : null;
   const inputs = funding?.inputs?.known ? funding.inputs.value : null;
@@ -51,9 +49,7 @@ function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
   const annualised = funding ? annualisedOf(funding.rate, funding.intervalSeconds) : null;
   return (
     <section aria-label={t('Funding title', { symbol: market.symbol })} data-testid="venue-funding-now">
-      <h3 className="lt-panel-title">
-        {t('Funding title', { symbol: market.symbol })} <TestMark test={test} />
-      </h3>
+      <h3 className="lt-panel-title">{t('Funding title', { symbol: market.symbol })}</h3>
       {funding ? (
         <dl className="lt-kv">
           <div>
@@ -121,7 +117,7 @@ function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
   );
 }
 
-function RateHistory({ market, venueName, test }: { market: VenueMarket; venueName: string; test: boolean }) {
+function RateHistory({ market, venueName }: { market: VenueMarket; venueName: string }) {
   const { timeZone } = usePreferences();
   const { t } = venueFundingCopy.useCopy();
   const venue = useVenueApi();
@@ -134,9 +130,7 @@ function RateHistory({ market, venueName, test }: { market: VenueMarket; venueNa
   const rows = read.data && read.data.symbol === market.symbol ? [...read.data.value].reverse() : null;
   return (
     <section aria-label={t('History title')} data-testid="venue-funding-history">
-      <h3 className="lt-panel-title">
-        {t('History title')} <TestMark test={test || (read.data?.test ?? false)} />
-      </h3>
+      <h3 className="lt-panel-title">{t('History title')}</h3>
       <p className="lt-quiet">{t('History note', { venue: venueName, symbol: market.symbol })}</p>
       {rows === null ? (
         read.failure ? (
@@ -235,7 +229,7 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
   );
 }
 
-function Statement({ payments, venueName, test }: { payments: readonly VenueFundingPayment[]; venueName: string; test: boolean }) {
+function Statement({ payments, venueName }: { payments: readonly VenueFundingPayment[]; venueName: string }) {
   const { timeZone } = usePreferences();
   const { t } = venueFundingCopy.useCopy();
   const shown = useBalance();
@@ -249,9 +243,7 @@ function Statement({ payments, venueName, test }: { payments: readonly VenueFund
   for (const p of payments) totals.set(p.asset, (totals.get(p.asset) ?? 0n) + parseAmount(p.amount));
   return (
     <section aria-label={t('Statement title')} data-testid="venue-funding-statement">
-      <h3 className="lt-panel-title">
-        {t('Statement title')} <TestMark test={test} />
-      </h3>
+      <h3 className="lt-panel-title">{t('Statement title')}</h3>
       <p className="lt-quiet">{t('Statement note', { venue: venueName })}</p>
       {[...positions.entries()].map(([key, rows]) => {
         const first = rows[0]!;
