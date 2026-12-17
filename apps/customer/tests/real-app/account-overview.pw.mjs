@@ -8,8 +8,8 @@ import { sameDecimal, testDeposit, venueBalance, venueForThisFile } from './venu
 
 // The account overview's address (intafaced issue 14390), folded into Money by the beta blueprint (issue 15059): a new TEST
 // person makes their own wallet, holds TEST USDC in its venue account, and opens /account/investing. The address stays in
-// the bar and Money opens at its Trading account part (More's tile opens that part by Money's own address), whose free figure is the venue's own record for that wallet, read
-// here straight from the TEST venue; nothing on the page writes. Every figure is TEST.
+// the bar and Money opens at its Trading account part (More's tile opens that part by Money's own address), whose card opens the part's own figures; its free USDC is the venue's own record for that wallet,
+// read here straight from the TEST venue; nothing on the page writes. Every figure is TEST.
 
 test.use({ baseURL: PASSKEY_ORIGIN });
 venueForThisFile(test);
@@ -35,22 +35,25 @@ test("the account overview's address opens Money at the trading account, as the 
     .first()
     .click();
   await expect(page).toHaveURL('/money?at=trading');
-  const trading = page.getByRole('heading', { level: 2, name: /^Trading account/ });
+  // Money names its parts on account cards (intafaced pull request 16030); the Trading card's heading takes the focus.
+  const trading = page.getByRole('heading', { level: 3, name: /^Trading$/ });
   await expect(trading).toBeFocused({ timeout: 30_000 });
   // And by its old address, which stays in the bar.
   await page.goto('/account/investing');
   await expect(page).toHaveURL('/account/investing');
   await expect(trading).toBeFocused({ timeout: 30_000 });
 
-  // The venue's own free USDC for the wallet, and the part's "Free to trade" figure for it.
+  // The venue's own free USDC for the wallet, and the Free figure the Trading card opens for it.
   const usdc = await venueBalance(owner, 'USDC');
   expect(usdc.total, 'the TEST deposit is in the venue account').not.toBe('0');
-  // "Free to trade" is the Trading account part's own line; nothing else on Money says it.
-  const free = page.getByText(/^Free to trade/);
+  await trading.getByRole('button').click();
+  const venuePart = page.getByTestId('source-venue');
+  await expect(venuePart).toBeVisible();
+  const free = venuePart.locator('tr[data-asset="USDC"] [data-cell="free"]');
   await expect
     .poll(async () => {
-      const shown = /Free to trade\s+([\d,.]+)\s+USDC/.exec(await free.innerText())?.[1];
-      return shown !== undefined && sameDecimal(shown, usdc.free);
+      const shown = (await free.innerText().catch(() => '')).trim();
+      return shown !== '' && sameDecimal(shown, usdc.free);
     })
     .toBe(true);
 });
