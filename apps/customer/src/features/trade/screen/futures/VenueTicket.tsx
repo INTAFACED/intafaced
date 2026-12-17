@@ -51,6 +51,7 @@ import { betaRooms } from '../../../../app/beta-volt';
 import { useEmbeddedWalletAddress } from '../../../protocol';
 import { priceStepOf } from '../perps/price-step';
 import { useReveal } from '../../../../shared/reveal';
+import { keepRowsInRoom } from '../../../../shared/rows-in-room';
 import { RoutedReview } from './VenueRoutes';
 import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared, type Refusal } from './VenueProtect';
 import { exitStands, readExitBack } from './exit-read-back';
@@ -1190,7 +1191,7 @@ export function Ticket({
             })}
           </p>
         ) : null}
-        <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
+        <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly} data-pdt-least="exits">
           {p('Reduce-only')}
         </Checkbox>
         {type === 'limit' && view.orders ? (
@@ -2008,9 +2009,17 @@ function Refusal({ code, review, children }: { code: string | null; review: numb
   );
 }
 
+const keepPriceInView = keepRowsInRoom({
+  column: '.pd-panel-body',
+  under: ':scope > .xd-ticket-go',
+  always: '[data-testid="perps-ticket-price"]',
+  whenRoom: '[data-pdt-least="exits"]',
+  property: '--pdt-fields-least',
+});
+
 function TicketFields({ children }: { children: React.ReactNode }) {
   return (
-    <div className="pdt-fields" data-lit-part="fields">
+    <div ref={keepPriceInView} className="pdt-fields" data-lit-part="fields">
       {children}
     </div>
   );

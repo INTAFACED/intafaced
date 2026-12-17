@@ -47,13 +47,22 @@ test('desk at 1440x900, Order panel over Recent orders: typing a size in a Limit
       const noMargin = answer.json.value.map((b) => (b.asset === 'USDC-PERP' ? { ...b, free: '0', total: '0' } : b));
       return route.fulfill({ status: answer.status, json: { ...answer.json, value: noMargin } });
     });
+    await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+      const r = route.request();
+      const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+      if (!answer) return route.fallback();
+      const fees = { marginBalance: 'USDC-PERP', makerFeeBps: { known: true, value: '1' }, takerFeeBps: { known: true, value: '3' } };
+      const priced = answer.json.value.map((m) => (m.symbol === 'BTC-PERP' ? { ...m, ...fees } : m));
+      return route.fulfill({ status: answer.status, json: { ...answer.json, value: priced } });
+    });
   });
   const ticket = page.locator('[data-testid="perps-ticket"]').filter({ visible: true }).first();
   await expect(ticket).toBeVisible();
   await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
   await page.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
-  await expect(ticket.getByTestId('venue-ticket-summary')).toBeVisible();
+  await expect(ticket.getByTestId('venue-ticket-summary')).toBeAttached();
+  await expect(ticket.getByTestId('venue-margin-short')).toBeVisible();
   await ticket.evaluate(() => {
     for (const box of [document.scrollingElement, ...document.querySelectorAll('*')]) if (box.scrollTop) box.scrollTop = 0;
     return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
