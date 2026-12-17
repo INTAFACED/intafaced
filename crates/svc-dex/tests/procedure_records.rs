@@ -7,6 +7,8 @@
 )]
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use svc_dex::access::Jurisdiction;
@@ -49,11 +51,22 @@ fn now() -> Instant {
     zod_datetime("2026-11-19T00:00:00.000Z", false).unwrap()
 }
 
-fn serve() -> DexDoor {
-    let dir =
-        std::env::temp_dir().join(format!("svc-dex-procedure-records-{}", std::process::id()));
+// A fresh folder per call: the tests run as parallel threads of one process, so a folder named by the process id
+// alone was shared, and one test removed it while another was opening its book in it (#16054).
+fn book_dir() -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "svc-dex-procedure-records-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn serve() -> DexDoor {
+    let dir = book_dir();
     let trigger = Arc::new(trigger::Deps {
         settings: Settings::default(),
         price: Box::new(trigger::Unwired),
@@ -232,5 +245,25 @@ fn each_accepted_sample_is_answered_or_refused_with_a_refusal_its_record_lists()
             Some(listed.as_str()),
             "{name}: {code} is sent as {listed}"
         );
+    }
+}
+
+// Catches: serve() naming its book folder by the process id alone again, so this binary's parallel tests share one
+// folder and one removes it while another opens its book there (#16054: Rust (rest) flaked with "No such file or
+// directory"). Types and lint cannot see two calls colliding on a path, and the other tests only fail when the
+// threads happen to interleave.
+#[test]
+fn no_door_removes_another_doors_book_folder() {
+    let first = book_dir();
+    let kept = first.join("kept");
+    std::fs::write(&kept, "mine").unwrap();
+    let second = book_dir();
+    assert_ne!(first, second, "two doors share one book folder");
+    assert_eq!(std::fs::read_to_string(&kept).unwrap(), "mine");
+    let doors: Vec<_> = (0..8)
+        .map(|_| std::thread::spawn(|| drop(serve())))
+        .collect();
+    for door in doors {
+        door.join().unwrap();
     }
 }
