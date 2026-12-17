@@ -905,7 +905,7 @@ export function frontApp({
         });
       });
       up.on('error', () => {
-        if (identityCall) failed(502, 'beta.app_unreachable');
+        if (identityCall && !hold) failed(502, 'beta.app_unreachable');
         if (res.headersSent) return res.destroy();
         return page ? sendHold(req, res, 'closed', status()) : refuse(res, 502, 'beta app unreachable');
       });
