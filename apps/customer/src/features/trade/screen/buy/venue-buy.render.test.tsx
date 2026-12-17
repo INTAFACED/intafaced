@@ -317,6 +317,7 @@ describe('/trade/buy on the venue (the beta)', () => {
     const review = () => sheet().querySelector('[data-testid="cvt-review"]') as HTMLElement;
     expect(review().querySelector('[data-testid="review-pay"]')?.textContent).toBe('19.98 USDC');
     expect(review().textContent).toContain('Maximum order value');
+    expect(review().querySelector('[data-testid="review-rounding"]')?.textContent).toContain('0.02 USDC of your 20.00 USDC');
     expect(review().querySelector('[data-testid="review-protection"]')?.textContent).toContain('We won’t buy above 1.012');
     expect(review().querySelector('[data-testid="review-get"]')?.textContent).toContain('19.92 BTC');
     await act(async () => button('Confirm buy')!.click());

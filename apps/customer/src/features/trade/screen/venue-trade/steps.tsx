@@ -48,6 +48,9 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
   const net = netOf(q);
   const get = net === null ? t('Not known') : inUnit(net, q.to);
   const fee = fees(q, t);
+  const budget = buying && !converting && !q.cashLeg ? units(q.spend) : null;
+  const ceiling = units(q.maxCost);
+  const remainder = budget !== null && ceiling !== null && budget > ceiling ? budget - ceiling : null;
   const slippage = vt('Slippage value', { price: num.exact(q.limitPrice), quote: quoteAsset, bps: q.slippageBps });
   const lines: (Line | null)[] = converting
     ? [
@@ -130,6 +133,14 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
         )}
         <SheetLines lines={[...lines, { label: vt('Fresh until'), value: time(q.freshUntil, true), line: 'fresh-until' }]} />
       </div>
+      {remainder !== null ? (
+        <SheetLine testId="review-rounding">
+          {t('Rounded order', {
+            budget: inUnit(q.spend, q.from),
+            remainder: inUnit(formatAmount(remainder), q.from),
+          })}
+        </SheetLine>
+      ) : null}
       <SheetLine testId="cvt-no-hold">{vt('No hold')}</SheetLine>
       <SheetLine>{t(converting ? 'Check convert' : buying ? 'Check buy' : 'Check sell')}</SheetLine>
       {stale ? (

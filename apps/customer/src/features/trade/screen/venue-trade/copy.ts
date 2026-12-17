@@ -107,6 +107,7 @@ const messages = {
   'Sell on {market}': 'Sell on {market}, spot',
   'per {coin}': 'per {coin}',
   'Maximum order value': 'Maximum order value',
+  'Rounded order': 'The order rounds down to a valid size, leaving {remainder} of your {budget} budget outside the order.',
   'You pay': 'You pay',
   'You sell': 'You sell',
   'You get': 'You get',
