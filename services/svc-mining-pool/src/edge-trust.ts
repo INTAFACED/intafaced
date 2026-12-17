@@ -1,6 +1,7 @@
 import type { EdgeContextOptions } from '@intafaced/contracts';
+import { isProductionPosture } from '@intafaced/config';
 
-type EdgeTrust = Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits'>;
+type EdgeTrust = Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits' | 'allowLegacyHmac'>;
 
 const wholeSeconds = (raw: string | undefined): number | undefined => {
   const trimmed = raw?.trim() ?? '';
@@ -17,5 +18,6 @@ export function edgeTrustFromProcessEnv(env: Record<string, string | undefined>)
     ...(maxLifetimeSeconds !== undefined && clockSkewSeconds !== undefined
       ? { principalLimits: { maxLifetimeSeconds, clockSkewSeconds } }
       : {}),
+    ...(isProductionPosture(env) ? { allowLegacyHmac: false } : {}),
   };
 }

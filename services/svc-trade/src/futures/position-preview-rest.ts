@@ -97,7 +97,7 @@ export interface PositionPreviewWire {
 }
 
 export interface PositionPreviewRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   marketBySymbol(symbol: string): Promise<Market | null>;

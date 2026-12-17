@@ -44,7 +44,7 @@ function tierRates(
 const FEE_TIER_SNAPSHOT_ROWS = 10;
 
 export interface FeeTierRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   sql: Sql;
