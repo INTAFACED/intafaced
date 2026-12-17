@@ -5822,7 +5822,8 @@
     ],
     "apps/customer/tests/real-app/registry-retry.test.mjs": [
       "untilRegistryAnswers > never runs again on a failure of our own: it comes back at once, as it is",
-      "untilRegistryAnswers > runs compose up again after Docker Hub's 500, and names the registry when the fault outlasts every try"
+      "untilRegistryAnswers > runs compose up again after Docker Hub's 500, and names the registry when the fault outlasts every try",
+      "untilRegistryAnswers > waits out Docker Hub's rate limit with longer waits, and names the registry when it outlasts every try"
     ],
     "apps/customer/tests/real-app/resample-window.test.mjs": [
       "J-algo-dev-01 #5 window > is fixed once 8 closed bars hold a buy closed by a sale that fills",
