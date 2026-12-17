@@ -15,7 +15,7 @@ function load() {
   for (const group of [beta.calls.signedOut, beta.calls.signedIn]) {
     for (const { json } of Object.values(group)) {
       for (const venue of [json?.venue, json?.value?.venue, ...(json?.venues ?? [])]) {
-        if (venue?.id === 'hyperliquid-testnet') venue.displayName = 'Hyperliquid testnet';
+        if ((venue?.id ?? venue?.venueId) === 'hyperliquid-testnet') venue.displayName = 'Hyperliquid testnet';
       }
     }
   }

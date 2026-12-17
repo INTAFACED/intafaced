@@ -59,7 +59,11 @@ const PAIRS = {
 const rest = {
   fn: (async () => undefined) as (...args: unknown[]) => Promise<unknown>,
 };
-vi.mock('../futures/VenueProtect', () => ({ useExitSigner: () => () => ({ signer: undefined }) }));
+const session = { required: false };
+vi.mock('../futures/VenueProtect', () => ({
+  useExitSigner: () => () =>
+    session.required ? { refusal: { code: 'trade.venue_session_needed', message: 'Start a session first.' } } : { signer: undefined },
+}));
 vi.mock('../desk/VenueAccountPanel', () => ({ DepositDialog: () => <div data-testid="venue-deposit" /> }));
 vi.mock('../../../account', () => ({ EmailProofNotice: () => null, TradingHoldReason: () => null }));
 
@@ -72,6 +76,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  session.required = false;
   world.venue = 'on';
   world.balances = [{ asset: 'USDC', free: '25', locked: '0', total: '25' }];
   rest.fn = () => new Promise(() => undefined);
@@ -298,6 +303,25 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(requests.filter((path) => path.endsWith('/accept') || path.endsWith('/submit'))).toEqual(['/venue/convert/accept']);
   });
 
+  // Catches: offering a confirmation when only a trading session can sign, or accepting an order during recovery.
+  it('opens session setup directly from a blocked buy review without accepting the quote', async () => {
+    session.required = true;
+    const accepts: string[] = [];
+    rest.fn = async (path: unknown, _schema: unknown, options: unknown) => {
+      if (path === '/venue/convert/quote') return { ok: true, data: quote((options as { body: { quoteKey: string } }).body.quoteKey) };
+      if (path === '/venue/convert/accept') accepts.push(path);
+      return new Promise(() => undefined);
+    };
+    await render();
+    await act(async () => type('20'));
+    await act(async () => button('Review buy')!.click());
+    expect(sheet().querySelector('[data-testid="dlg-error"]')?.textContent).toContain('Start a session first.');
+    expect(button('Confirm buy')).toBeNull();
+    await act(async () => button('Wallet and trading session')!.click());
+    expect(sheet().querySelector('[data-testid="trade-wallet"]')).not.toBeNull();
+    expect(accepts).toEqual([]);
+  });
+
   // Catches: a buy the venue refuses at accept still showing a receipt, or accepting a quote other than the one reviewed; the accept's failure branch runs only against a venue answer, which types do not model.
   it('prices a buy from USDC, shows its price protection at review, and says so when the venue refuses the accept', async () => {
     const asked: Array<{ path: string; body: Record<string, string> }> = [];
@@ -317,6 +341,8 @@ describe('/trade/buy on the venue (the beta)', () => {
     const review = () => sheet().querySelector('[data-testid="cvt-review"]') as HTMLElement;
     expect(review().querySelector('[data-testid="review-pay"]')?.textContent).toBe('19.98 USDC');
     expect(review().textContent).toContain('Maximum order value');
+    expect(review().querySelector('[data-testid="review-rounding"]')?.textContent).toContain('increments of 0.01 BTC');
+    expect(review().querySelector('[data-testid="review-rounding"]')?.textContent).toContain('rounds down to 19.9 BTC');
     expect(review().querySelector('[data-testid="review-rounding"]')?.textContent).toContain('0.02 USDC of your 20.00 USDC');
     expect(review().querySelector('[data-testid="review-protection"]')?.textContent).toContain('We won’t buy above 1.012');
     expect(review().querySelector('[data-testid="review-get"]')?.textContent).toContain('19.92 BTC');
