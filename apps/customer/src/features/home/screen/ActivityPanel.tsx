@@ -82,7 +82,7 @@ function ActivityBody({
       action={
         ready ? (
           <a className="app-link" href={HOME_LINKS.activity}>
-            {t('Assets')}
+            {t('See all')}
           </a>
         ) : undefined
       }
@@ -102,7 +102,7 @@ function ActivityBody({
         </div>
       ) : venue ? (
         <div data-testid="home-activity">
-          <RecentSourceActivity status={venue} count={limit.count} hidden={hidden} />
+          <RecentSourceActivity compact status={venue} count={limit.count} hidden={hidden} />
         </div>
       ) : activity.status === 'empty' ? (
         <AppState kind="empty" title={t('No activity yet')} body={t('No activity body')} />

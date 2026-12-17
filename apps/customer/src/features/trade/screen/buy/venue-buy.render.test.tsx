@@ -183,7 +183,7 @@ describe('/trade/buy on the venue (the beta)', () => {
     const text = sheet().textContent;
     expect(text).toContain('Available on spot');
     expect(text).toContain('Order amount');
-    expect(text).toContain('Not quoted yet');
+    expect(text).toContain('Awaiting quote');
     expect(text).not.toContain('What this will cost');
   });
 

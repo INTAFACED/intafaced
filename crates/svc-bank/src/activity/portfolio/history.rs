@@ -925,6 +925,7 @@ pub(crate) mod tests {
         assert_eq!((sol.start_price, sol.end_price), (None, None));
     }
 
+    // Catches: a deposit and its reversal netting to zero and painting a cash movement as a gain.
     #[test]
     fn a_reversed_deposit_is_not_a_flow_free_history() {
         let btc = [("BTC", Some(daily(0)))];

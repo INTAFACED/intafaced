@@ -52,7 +52,7 @@ const messages = {
   Delete: 'Delete',
   'More order types on the desk': 'More order types on the desk',
   'Order amount': 'Order amount',
-  'Fee pending': 'Not quoted yet',
+  'Fee pending': 'Awaiting quote',
   'Spot available': 'Available on spot',
   'Futures available': 'Available in futures',
   'Up to {value}': 'Up to {value}',
