@@ -1103,12 +1103,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.fundingStateOf(this.settlingMarket(symbol)).published = published;
   }
 
-  settleFunding(symbol: string): { periodAt: Date; rate: Amount | null; payments: number } {
+  settleFunding(symbol: string, opts: { readonly endsNow?: boolean } = {}): { periodAt: Date; rate: Amount | null; payments: number } {
     const market = this.settlingMarket(symbol);
     const funding = market.funding!;
     const state = this.fundingStateOf(market);
-    const periodAt = new Date(this.nextFundingAt(market));
-    state.nextAt = periodAt.getTime() + funding.intervalSeconds * 1000;
+    const periodAt = opts.endsNow ? this.clock() : new Date(this.nextFundingAt(market));
+    if (!opts.endsNow) state.nextAt = periodAt.getTime() + funding.intervalSeconds * 1000;
     if (!state.published) return { periodAt, rate: null, payments: 0 };
     const { rate, inputs } = this.builtRate(market);
     const mark = inputs.markPrice;
