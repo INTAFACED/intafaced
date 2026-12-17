@@ -487,3 +487,22 @@ test('tied to market: a fill row is not drawn, so cannot be opened, before the m
   await expect(page.getByTestId('nf-row')).toHaveAttribute('href', fillHref(api.state.items[0]));
   await expect(page.getByTestId('nf-body')).toHaveText('Bought 0.00015 BTC at 64,733.35 USDT');
 });
+
+test('page: nothing runs off the side at 1024x768 with one unread, loading or loaded, All or Unread (#16050)', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const api = await mock(page, { items: [fill(1, 1), fill(2, 30, new Date().toISOString())], channels: channelsEmail, hold: true });
+  await page.goto('/notifications');
+  await expect(page.getByTestId('nf-card').locator('[data-kind="loading"]')).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(2);
+  await api.release();
+  await expect(page.getByTestId('nf-row')).toHaveCount(2);
+  expect(await overflow()).toBeLessThanOrEqual(2);
+  api.state.hold = true;
+  await page.getByRole('tab', { name: 'Unread' }).click();
+  await expect(page.getByTestId('nf-card').locator('[data-kind="loading"]')).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(2);
+  await api.release();
+  await expect(page.getByTestId('nf-row')).toHaveCount(1);
+  expect(await overflow()).toBeLessThanOrEqual(2);
+});
