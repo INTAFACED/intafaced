@@ -2,7 +2,7 @@ import { defineCopy } from '../../../../shared/i18n';
 
 const messages = {
   Markets: 'Markets',
-  Desk: 'Pro Desk',
+  'Buy on desk': 'Buy {asset} on Pro Desk',
   'Markets intro both': {
     one: '{count} market, spot and perpetuals. Open any row to trade.',
     other: '{count} markets, spot and perpetuals. Open any row to trade.',

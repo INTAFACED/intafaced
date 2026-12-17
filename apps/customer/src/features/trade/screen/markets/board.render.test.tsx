@@ -144,7 +144,7 @@ it('draws a venue spot market’s day from the venue’s candles, not our own en
     ),
   );
   expect(host.querySelector('[data-testid="mkt-hero"] .app-gridlink')?.getAttribute('href')).toBe('/coin/BTC?quote=USDC');
-  expect(host.querySelector('[data-testid="mkt-hero"] a[href="/trade/spot/BTC-USDC"]')?.textContent).toBe('Pro Desk');
+  expect(host.querySelector('[data-testid="mkt-hero"] a[href="/trade/spot/BTC-USDC"]')?.textContent).toBe('Buy BTC on Pro Desk');
   draw(venueBtc);
   const hero = host.querySelector('[data-testid="mkt-hero"]')!.textContent ?? '';
   expect(hero).not.toMatch(/Open interest|Funding 1h|Max leverage/);

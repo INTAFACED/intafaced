@@ -156,8 +156,10 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     if (told) return told;
   }
   if (signedIn && method === 'GET' && url.pathname === INBOX) return inboxAnswer(url);
-  if (method === 'GET' && url.pathname === '/api/v1/venue/chart-markets') {
-    const markets = recordedAnswer('/api/v1/venue/markets', method, { signedIn });
+  if (room?.startsWith('/coin/') && method === 'GET' && url.pathname === '/api/v1/venue/chart-markets') {
+    const recorded = recordedAnswer(href, method, { signedIn });
+    if (recorded) return recorded;
+    const markets = recordedAnswer('/api/v1/venue/markets' + url.search, method, { signedIn });
     const status = recordedAnswer('/api/v1/venue/status', method, { signedIn })?.json;
     if (Array.isArray(markets?.json?.value) && status?.venue)
       return {

@@ -190,8 +190,8 @@ function FeaturedMarket({
         )}
         {target && (
           <Key variant={signedIn ? 'lime' : 'grey'} href={target}>
-            {target.startsWith('/trade/spot/')
-              ? t('Desk')
+            {target.startsWith('/trade/spot/') && mode === 'simple'
+              ? t('Buy on desk', { asset: market.base })
               : mode === 'pro' || isPerp(hero)
                 ? t('Trade {pair}', { pair })
                 : t('Buy {asset}', { asset: market.base })}

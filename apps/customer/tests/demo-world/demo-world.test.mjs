@@ -201,8 +201,11 @@ describe("the demo world's account records (#13975)", () => {
 });
 
 // Catches: Coin shows a chart outage even though the demo venue has recorded markets and candles.
-it('serves the recorded venue catalogue to Coin and Markets', () => {
-  const read = (path) => demoAnswer('http://x/api/v1/venue/' + path, 'GET', null, { signedIn: true }).json;
+it('uses the recorded Markets catalogue for Coin without attributing its timestamp to unrelated venue status reads', () => {
+  const read = (path) => demoAnswer('http://x/api/v1/venue/' + path, 'GET', null, { signedIn: true, room: '/coin/PURR' }).json;
+  const desk = demoAnswer('http://x/api/v1/venue/chart-markets', 'GET', null, { signedIn: true, room: '/trade/futures' });
+  expect(desk).toMatchObject({ status: 404, json: { intafacedCode: 'trade.user_venue_off' } });
+  expect(desk.json).not.toHaveProperty('asOf');
   const chart = venueChartMarketsReadSchema.parse(read('chart-markets'));
   expect(chart.value.map((m) => m.symbol)).toEqual(read('markets').value.map((m) => m.symbol));
   expect(chart.intervals).toContain('5m');
