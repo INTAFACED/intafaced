@@ -1,9 +1,10 @@
+import { venueSpark, MarketSpark } from '../../../../shared/MarketSpark';
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
-import { AssetIcon, Button, GridTable, StarToggle, Tag, type GridColumn } from '@intafaced/ui/lit';
-import { sortRows, Sparkline, type SortState } from '@intafaced/ui/lit/templates';
+import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, type SortState } from '@intafaced/ui/app';
+import { num } from '../../../../data/figures';
 import { assetName, marketsCopy } from './copy';
 import { direction, isHiddenPath, navigate, type Decimal, type MarketData } from './deps';
-import { useDayLines, withDayRange } from './day-lines';
+import { useDayLines, withDayRange, type DayLines } from './day-lines';
 import { Pct } from './parts';
 import {
   displayName,
@@ -14,11 +15,11 @@ import {
   isPaused,
   isPerp,
   leverageText,
-  priceText,
   spreadRatio,
   spreadText,
   volumeText,
   type Entry,
+  type FavoriteControl,
   type Mode,
 } from './select';
 import { isSessionShut, opensLabel, rowStatus, type ListingStatusMap } from './listing-status';
@@ -26,30 +27,37 @@ import { maintenanceWhen, type MaintenanceWindowSoon } from '../../../../shared/
 import { ianaZone, partialWindowStart, sinceLabel } from './window';
 import { usePreferences } from '../../../../shared/preferences';
 import type { Density } from './view-state';
-import type { FavoriteControl } from './MarketRow';
 import { dayDate } from '../../../../shared/time';
 
 const PAGE_SIZE = 50;
 
 function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteControl }) {
   const { t } = marketsCopy.useCopy();
-  if ('signInHref' in favorite) return <StarToggle href={favorite.signInHref} label={t('Log in to star {asset}', { asset })} />;
+  if ('signInHref' in favorite)
+    return (
+      <a className="app-iconkey" href={favorite.signInHref} aria-label={t('Log in to star {asset}', { asset })}>
+        <Icon name="star" small />
+      </a>
+    );
   return (
-    <StarToggle
-      on={favorite.on}
-      onToggle={favorite.onToggle}
-      label={favorite.on ? t('Remove {asset} from favorites', { asset }) : t('Add {asset} to favorites', { asset })}
-    />
+    <Key
+      variant="quiet"
+      aria-pressed={favorite.on}
+      onPress={favorite.onToggle}
+      aria-label={favorite.on ? t('Remove {asset} from favorites', { asset }) : t('Add {asset} to favorites', { asset })}
+    >
+      <Icon name="star" small />
+    </Key>
   );
 }
 
 const EMPTY: Record<string, Decimal[]> = {};
-const SparkContext = createContext<Record<string, Decimal[]>>(EMPTY);
+const SparkContext = createContext<Pick<DayLines, 'lines' | 'days'>>({ lines: EMPTY, days: {} });
 
 type Tone = 'up' | 'down' | 'neutral';
 
 function StateTag({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return <Tag tone={tone}>{children}</Tag>;
+  return <span className={tone === 'down' ? 'app-down' : tone === 'up' ? 'app-gain' : 'app-t2'}>{children}</span>;
 }
 
 function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
@@ -64,7 +72,7 @@ function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
           : t('Maintenance in hours', { count: when.n })
         : t('Maintenance in minutes', { count: when.n });
   return (
-    <span data-testid="mkt-maintenance" className="lt-hint">
+    <span data-testid="mkt-maintenance" className="app-label app-t2">
       {text}
     </span>
   );
@@ -79,30 +87,30 @@ function ListingState({ market }: { market: MarketData }) {
   const { timeZone } = usePreferences();
   if (market.assetClass === 'equity')
     return (
-      <span data-testid="mkt-listing" data-listing="not-offered" className="lt-hint">
+      <span data-testid="mkt-listing" data-listing="not-offered" className="app-label app-t2">
         {t('Not available: licence not named')}
       </span>
     );
   if (market.listing === 'upcoming')
     return (
-      <span data-testid="mkt-listing" data-listing="upcoming" className="lt-lines">
+      <span data-testid="mkt-listing" data-listing="upcoming" className="app-gridlines">
         <StateTag tone="neutral">{t('Upcoming')}</StateTag>
       </span>
     );
   if (market.listing === 'delisting')
     return (
-      <span data-testid="mkt-listing" data-listing="delisting" className="lt-lines">
+      <span data-testid="mkt-listing" data-listing="delisting" className="app-gridlines">
         <StateTag tone="down">{t('Delisting')}</StateTag>
         {market.delistsAt ? (
-          <span className="lt-hint">{t('Leaves the board on {date}', { date: delistingDate(market.delistsAt, timeZone) })}</span>
+          <span className="app-label app-t2">{t('Leaves the board on {date}', { date: delistingDate(market.delistsAt, timeZone) })}</span>
         ) : null}
       </span>
     );
   if (market.listing === 'delisted')
     return (
-      <span data-testid="mkt-listing" data-listing="delisted" className="lt-lines">
+      <span data-testid="mkt-listing" data-listing="delisted" className="app-gridlines">
         <StateTag tone="down">{t('Delisting')}</StateTag>
-        <span className="lt-hint">
+        <span className="app-label app-t2">
           {market.delistsAt ? t('No new orders since {date}', { date: delistingDate(market.delistsAt, timeZone) }) : t('No new orders')}
         </span>
       </span>
@@ -110,11 +118,16 @@ function ListingState({ market }: { market: MarketData }) {
   return null;
 }
 
-function SparkCell({ symbol, label, trend }: { symbol: string; label: string; trend: Tone }) {
+function SparkCell({ symbol, label, trend }: { symbol: string; label: string; trend: ReturnType<typeof direction> }) {
   const { t } = marketsCopy.useCopy();
-  const values = useContext(SparkContext)[symbol] ?? [];
-  if (values.length < 2) return <span className="lt-sr">{t('No price history')}</span>;
-  return <Sparkline label={label} values={values} tone={trend} size="row" />;
+  const { lines, days } = useContext(SparkContext);
+  const values = lines[symbol] ?? [];
+  if (values.length < 2) return <span className="app-sr">{t('No price history')}</span>;
+  return (
+    <span role="img" aria-label={label}>
+      <MarketSpark {...venueSpark(days[symbol])} points={values} trend={trend === 'up' ? 'gain' : trend === 'down' ? 'loss' : 'flat'} />
+    </span>
+  );
 }
 
 export interface MarketsListProps {
@@ -179,7 +192,11 @@ export function MarketsList({
         sortType: 'decimal',
         sortLabel: t('Sort by {column}', { column: header }),
         headMarks: { 'data-col': key },
-        cellMarks: () => ({ 'data-col': key, 'data-cell': key }),
+        cellMarks: (entry) => ({
+          'data-col': key,
+          'data-cell': key,
+          ...((key === 'funding' || key === 'interest') && !isPerp(entry) ? { 'data-phone': 'hide' } : {}),
+        }),
         cell,
       };
     };
@@ -201,14 +218,14 @@ export function MarketsList({
         header,
         ({ ticker }) => ticker?.[upper.field] ?? null,
         ({ market, ticker }) => (
-          <span className="lt-lines">
-            <span className="lt-num" dir="ltr" data-slot={upper.field}>
-              <span className="lt-sr">{upper.label} </span>
-              {priceText(market, ticker?.[upper.field])}
+          <span className="app-gridlines">
+            <span className="app-num" dir="ltr" data-slot={upper.field}>
+              <span className="app-sr">{upper.label} </span>
+              {num.marketPrice(market, ticker?.[upper.field])}
             </span>
-            <span className="lt-num lt-muted" dir="ltr" data-slot={lower.field}>
-              <span className="lt-sr">{lower.label} </span>
-              {priceText(market, ticker?.[lower.field])}
+            <span className="app-num app-t2" dir="ltr" data-slot={lower.field}>
+              <span className="app-sr">{lower.label} </span>
+              {num.marketPrice(market, ticker?.[lower.field])}
             </span>
           </span>
         ),
@@ -219,7 +236,7 @@ export function MarketsList({
     };
     const since = (entry: Entry) =>
       sinceOf(entry) ? (
-        <span data-testid="mkt-since" className="lt-hint">
+        <span data-testid="mkt-since" className="app-label app-t2">
           {sinceOf(entry)}
         </span>
       ) : null;
@@ -239,47 +256,49 @@ export function MarketsList({
         const perp = isPerp(entry);
         const pair = (
           <>
-            <span className="lt-market-name">
+            <span className="app-gridpair">
               <span data-testid="mkt-name__ticker">
                 {market.base}
-                <span data-testid="mkt-name__quote" className="lt-muted">
+                <span data-testid="mkt-name__quote" className="app-t2">
                   {perp ? '-PERP' : `/${market.quote}`}
                 </span>
               </span>
-              <Tag tone="neutral" data-testid="mkt-kind">
+              <span className="app-tag" data-testid="mkt-kind">
                 {perp ? (leverageText(entry.perp) ?? t('Perp')) : t('Spot')}
-              </Tag>
+              </span>
               {market.assetClass === 'equity' ? (
-                <Tag tone="neutral" data-testid="mkt-class" data-class="equity">
+                <span className="app-tag" data-testid="mkt-class" data-class="equity">
                   {t('Equity')}
-                </Tag>
+                </span>
               ) : null}
             </span>
             {full && !dense ? (
-              <span data-testid="mkt-name__full" className="lt-hint">
+              <span data-testid="mkt-name__full" className="app-label app-t2">
                 {full}
               </span>
             ) : null}
           </>
         );
         return (
-          <span className="lt-cell-name">
+          <span className="app-gridasset">
             <FavoriteStar asset={market.base} favorite={favorite(market)} />
-            <AssetIcon asset={market.base} size={dense ? 'sm' : 'md'} />
-            <span className="lt-lines">
+            <Coin asset={market.base} />
+            <span className="app-gridlines">
               {isAnnounced(market) || target === null ? (
-                <span className="lt-lines">{pair}</span>
+                <span className="app-gridlines">{pair}</span>
               ) : (
-                <a className="lt-row-link" data-row-link="" href={target}>
-                  <span className="lt-lines">{pair}</span>
+                <a className="app-gridlink" data-row-link="" href={target}>
+                  <span className="app-gridlines">{pair}</span>
                 </a>
               )}
               <ListingState market={market} />
               {!pro && isSessionShut(statuses, market.symbol) ? (
-                <span data-testid="mkt-session" className="lt-lines">
+                <span data-testid="mkt-session" className="app-gridlines">
                   <StateTag tone="down">{t('Closed')}</StateTag>
                   {statuses?.[market.symbol]?.opensAt != null ? (
-                    <span className="lt-hint">{t('Opens {time}', { time: opensLabel(statuses[market.symbol]!.opensAt!, timeZone) })}</span>
+                    <span className="app-label app-t2">
+                      {t('Opens {time}', { time: opensLabel(statuses[market.symbol]!.opensAt!, timeZone) })}
+                    </span>
                   ) : null}
                 </span>
               ) : null}
@@ -294,8 +313,8 @@ export function MarketsList({
       t('Price'),
       ({ ticker }) => ticker?.last ?? null,
       ({ market, ticker }) => (
-        <span data-slot="price" className="lt-num" dir="ltr">
-          {priceText(market, ticker?.last)}
+        <span data-slot="price" className="app-num" dir="ltr">
+          {num.marketPrice(market, ticker?.last)}
         </span>
       ),
     );
@@ -304,7 +323,7 @@ export function MarketsList({
       t('24h'),
       ({ ticker }) => ticker?.changePct24h ?? null,
       (entry) => (
-        <span className="lt-lines">
+        <span className="app-gridlines">
           <Pct value={entry.ticker?.changePct24h} />
           {since(entry)}
         </span>
@@ -315,7 +334,7 @@ export function MarketsList({
       t('Spread'),
       ({ ticker }) => spreadRatio(ticker),
       ({ ticker }) => (
-        <span className="lt-num" dir="ltr">
+        <span className="app-num" dir="ltr">
           {spreadText(ticker)}
         </span>
       ),
@@ -325,8 +344,8 @@ export function MarketsList({
       t('Volume 24h'),
       ({ ticker }) => ticker?.quoteVolume24h ?? null,
       (entry) => (
-        <span className="lt-lines">
-          <span className="lt-num" data-slot="volume" dir="ltr">
+        <span className="app-gridlines">
+          <span className="app-num" data-slot="volume" dir="ltr">
             {volumeText(entry.market, entry.ticker)}
           </span>
           {since(entry)}
@@ -344,7 +363,7 @@ export function MarketsList({
       t('Open interest'),
       ({ perp }) => perp?.openInterest ?? null,
       ({ market, perp }) => (
-        <span className="lt-num" dir="ltr">
+        <span className="app-num" dir="ltr">
           {interestText(market, perp)}
         </span>
       ),
@@ -353,7 +372,7 @@ export function MarketsList({
       <SparkCell
         symbol={entry.market.symbol}
         label={`${displayName(entry)} ${t('Last 24h')}`}
-        trend={(direction(entry.ticker?.changePct24h) ?? 'flat') === 'flat' ? 'neutral' : (direction(entry.ticker?.changePct24h) as Tone)}
+        trend={direction(entry.ticker?.changePct24h)}
       />
     ));
     const status = unsortedColumn('status', t('Status'), (entry) => {
@@ -362,10 +381,10 @@ export function MarketsList({
       const flag = maintenance ? <MaintenanceFlag window={maintenance} /> : null;
       if (state.kind === 'closed')
         return (
-          <span className="lt-lines">
+          <span className="app-gridlines">
             <StateTag tone="down">{t('Closed')}</StateTag>
             {state.opensAt !== null ? (
-              <span data-testid="mkt-since" className="lt-hint">
+              <span data-testid="mkt-since" className="app-label app-t2">
                 {t('Opens {time}', { time: opensLabel(state.opensAt, timeZone) })}
               </span>
             ) : null}
@@ -374,7 +393,7 @@ export function MarketsList({
         );
       const tag = state.kind === 'paused' ? <StateTag tone="down">{t('Paused')}</StateTag> : <StateTag tone="up">{t('Open')}</StateTag>;
       return flag ? (
-        <span className="lt-lines">
+        <span className="app-gridlines">
           {tag}
           {flag}
         </span>
@@ -398,12 +417,12 @@ export function MarketsList({
           : pro
             ? t('Trade {pair}', { pair: `${market.base}/${market.quote}` })
             : t('Buy {asset}', { asset: market.base });
-        const wrap = (button: ReactNode) => <span className="lt-actions">{button}</span>;
+        const wrap = (button: ReactNode) => <span className="app-gridactions">{button}</span>;
         const refused = (title: string, describedBy?: string) =>
           wrap(
-            <Button aria-disabled="true" aria-label={aria} aria-describedby={describedBy} title={title}>
+            <Key variant="grey" aria-disabled="true" aria-label={aria} aria-describedby={describedBy} title={title}>
               {text}
-            </Button>,
+            </Key>,
           );
         if (isAnnounced(market))
           return refused(
@@ -419,7 +438,7 @@ export function MarketsList({
         const target = targetOf(entry);
         if (target === null) return wrap(null);
         return wrap(
-          <a className="lt-button lt-button-secondary" role="button" href={target} aria-label={aria}>
+          <a className="app-key app-key--grey" href={target} aria-label={aria}>
             {text}
           </a>,
         );
@@ -451,7 +470,7 @@ export function MarketsList({
     };
     const placed = columns.map((column) => ({ ...column, phone: PHONE[column.key], reveal: column.key === 'action' || undefined }));
     return { columns: placed, sorting };
-  }, [pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy.renderedLocale]);
+  }, [pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t]);
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);
   const page = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
@@ -461,7 +480,7 @@ export function MarketsList({
   const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market) && entry.market.listing !== 'delisted');
 
   return (
-    <SparkContext.Provider value={lines}>
+    <SparkContext.Provider value={{ lines, days }}>
       <GridTable
         caption={label}
         columns={columns}
@@ -483,14 +502,16 @@ export function MarketsList({
         headMarks={{ 'data-testid': 'mkt-header' }}
       />
       {anyPausedShown ? (
-        <span id={pausedNote} className="lt-sr">
+        <span id={pausedNote} className="app-sr">
           {t('Orders are paused on this market')}
         </span>
       ) : null}
       {more > 0 ? (
-        <div className="lt-toolbar">
-          <span className="lt-hint">{t('Showing of markets', { shown: shown.length, count: sorted.length })}</span>
-          <Button onClick={() => setLimit(limit + PAGE_SIZE)}>{t('Show more markets', { count: more })}</Button>
+        <div className="app-gridmore">
+          <span className="app-label app-t2">{t('Showing of markets', { shown: shown.length, count: sorted.length })}</span>
+          <Key variant="grey" onClick={() => setLimit(limit + PAGE_SIZE)}>
+            {t('Show more markets', { count: more })}
+          </Key>
         </div>
       ) : null}
     </SparkContext.Provider>

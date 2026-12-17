@@ -4,7 +4,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, api, journeyState, restartWithSetting } from './stack.mjs';
 import { closeHow, openHow, signIn, signUp, verify } from './desk.mjs';
-import { CHAIN_ID, TOKEN_USD, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, TOKEN_USD, connectWhenAsked, fundOnTestChain, testChain, openMoneyBreakdown } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { setPartner } from './partner.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
@@ -70,7 +70,7 @@ function cents(value) {
 /** What the total must be: each read part's holdings at its published price, summed, then rounded once to cents. */
 async function expectedTotal({ owner, partner = true }) {
   const prices = await publishedPrices();
-  expect(prices).toMatchObject({ published: true, test: true, source: 'TEST price list' });
+  expect(prices).toMatchObject({ published: true, test: true, source: 'Simulation prices' });
   const price = new Map(prices.prices.map((row) => [row.asset, units(row.usd)]));
   expect(price.has('BTC'), 'the TEST price list publishes no BTC price').toBe(false);
   const venue = await venueBalance(owner, 'USDC');
@@ -237,7 +237,7 @@ test(`${J} #1 Home's total adds what the wallet, the venue account and the partn
   const { prices, venue, parts } = await expectedTotal({ owner });
   expect(venue.total).toBe(VENUE_USDC);
   await expect(standing.getByText('TEST', { exact: true })).toHaveCount(0);
-  await expect(standing.getByTestId('standing-prices')).toContainText('Valued at the prices TEST price list states.');
+  await expect(standing.getByTestId('standing-prices')).toContainText('Price source · Simulation prices.');
   await expect(standing.getByTestId('standing-prices-as-of')).toHaveAttribute('datetime', prices.asOf);
 
   // Each part with its source and its own as-of time.
@@ -353,8 +353,10 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
     expect(await amounts.count()).toBeGreaterThan(2);
     for (const amount of await amounts.all()) await expect(amount).toHaveAttribute('data-hidden', 'true');
     await expect(standing.getByTestId('standing-part-value').first()).toHaveText(/^•+$/);
+    await expect(page.getByTestId('home-started')).toHaveCount(0);
+    await expect(page.getByTestId('home-step')).toHaveCount(0);
     // Prices are not amounts: the price source line and Home's market prices still show, none of them masked.
-    await expect(standing.getByTestId('standing-prices')).toContainText('Valued at the prices TEST price list states.');
+    await expect(standing.getByTestId('standing-prices')).toContainText('Price source · Simulation prices.');
     const markets = page.locator('section[aria-labelledby="home-markets-title"], [data-testid="hp-markets"]').first();
     // The busiest markets, unmasked: BTC's own row, at exactly the price it last traded at on the venue.
     await markets.getByRole('button', { name: 'Volume', exact: true }).click();
@@ -372,6 +374,8 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
       const there = await openHome(second);
       await expect(there.locator('[data-slot="hero-number"]')).toHaveAttribute('data-hidden', 'true');
       await expect(there.getByTestId('standing-part-value').first()).toHaveText(/^•+$/);
+      await expect(second.getByTestId('home-started')).toHaveCount(0);
+      await expect(second.getByTestId('home-step')).toHaveCount(0);
       await expect(second.getByRole('button', { name: 'Show balances' }).first()).toBeVisible();
     } finally {
       await other.close();
@@ -401,7 +405,8 @@ test(`${J} #3 the total's Assets link opens Assets with the same total and the s
   await openHow(page);
   await page.getByTestId('home-where').getByRole('link', { name: 'Money', exact: true }).click();
   await expect(page).toHaveURL(/\/money(\?|#|$)/);
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await openMoneyBreakdown(page);
+  await expect(page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`)).toBeVisible();
   const assets = page.getByTestId('assets-total');
   await expect(assets.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   // The same total and the same value for each part as Home showed, or a newer reading of the same sources.

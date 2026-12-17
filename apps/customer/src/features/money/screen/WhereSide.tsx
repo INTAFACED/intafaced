@@ -16,12 +16,26 @@ type T = ReturnType<typeof whereCopy.useCopy>['t'];
 export type DepositsRead = Resource<{ value: readonly VenueDeposit[] }>;
 export type OutRead = { data: WithdrawalsRead | null; failure: unknown };
 
-export function WhereSide({ owner, deposits, withdrawals, t }: { owner: string; deposits: DepositsRead; withdrawals: OutRead; t: T }) {
+export function WhereSide({
+  owner,
+  deposits,
+  withdrawals,
+  t,
+  hidden = false,
+  showWallet = true,
+}: {
+  hidden?: boolean;
+  showWallet?: boolean;
+  owner: string;
+  deposits: DepositsRead;
+  withdrawals: OutRead;
+  t: T;
+}) {
   return (
     <>
-      <MovingNow deposits={deposits} withdrawals={withdrawals} t={t} />
-      <WithdrawTo owner={owner} t={t} />
-      <OwnWallet owner={owner} t={t} />
+      {!hidden && <MovingNow deposits={deposits} withdrawals={withdrawals} t={t} />}
+      {!hidden && <WithdrawTo owner={owner} t={t} />}
+      {showWallet && <OwnWallet owner={hidden ? null : owner} t={t} />}
       <Emergency t={t} />
       <YourLevel t={t} />
     </>
@@ -39,7 +53,7 @@ function stagesOf(labels: readonly [string, string, string], current: number): r
 
 export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead; withdrawals: OutRead; t: T }) {
   const moving = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status === 'confirming') : [];
-  const outgoing = pendingWithdrawals(withdrawals.data);
+  const outgoing = pendingWithdrawals(withdrawals);
   const outSteps = [t('Moving out signed'), t('Moving out paying'), t('Moving out arrived')] as const;
   const recent = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status !== 'confirming').slice(0, 2) : [];
   const steps = [t('Moving signed'), t('Moving on chain'), t('Moving credited')] as const;
@@ -51,8 +65,8 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
       >
         {deposits.status === 'loading' ? <p className="app-pline">{t('Moving reading')}</p> : null}
         {deposits.status === 'failed' ? <Fail name={t('Moving unread')} /> : null}
-        {withdrawals.data === null && withdrawals.failure && deposits.status !== 'failed' ? <Fail name={t('Moving out unread')} /> : null}
-        {deposits.status === 'ready' && moving.length === 0 && outgoing.length === 0 ? (
+        {withdrawals.failure && deposits.status !== 'failed' ? <Fail name={t('Moving out unread')} /> : null}
+        {deposits.status === 'ready' && withdrawals.data && !withdrawals.failure && moving.length === 0 && outgoing.length === 0 ? (
           <p className="app-pline">{t('Moving none')}</p>
         ) : null}
         {recent.length > 0 ? (
@@ -110,7 +124,7 @@ function WithdrawTo({ owner, t }: { owner: string; t: T }) {
   );
 }
 
-function OwnWallet({ owner, t }: { owner: string; t: T }) {
+function OwnWallet({ owner, t }: { owner: string | null; t: T }) {
   const wallet = useWallet();
   const onVenueNetwork = !wallet.guard || wallet.guard.ok;
   if (wallet.status !== 'connected' || !onVenueNetwork) return <WalletBar />;
@@ -123,16 +137,22 @@ function OwnWallet({ owner, t }: { owner: string; t: T }) {
         <div className="app-row app-row--plain">
           <span className="app-row__main">
             <span className="app-row__name">{wallet.connected?.info.name ?? t('Own wallet unnamed')}</span>
-            <span className="app-row__sub app-num">{shortAddress(owner)}</span>
-            <small className="app-row__sub app-mono" data-testid="venue-wallet-address" data-address={owner}>
-              {owner}
-            </small>
+            {owner && (
+              <>
+                <span className="app-row__sub app-num">{shortAddress(owner)}</span>
+                <small className="app-row__sub app-mono" data-testid="venue-wallet-address" data-address={owner}>
+                  {owner}
+                </small>
+              </>
+            )}
           </span>
         </div>
         <p className="app-pline">{t('Own wallet note')}</p>
-        <div className="app-pline">
-          <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
-        </div>
+        {owner && (
+          <div className="app-pline">
+            <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
+          </div>
+        )}
         <div className="app-panelkeys">
           <Key variant="grey" onClick={wallet.disconnect} data-testid="assets-disconnect">
             {t('Disconnect')}

@@ -6,7 +6,7 @@ import { test, expect } from './journey.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { api, journeyState, restartWithSetting, startService, stopService } from './stack.mjs';
 import { confirm, reviewSheet, signUp, verify } from './desk.mjs';
-import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain, openMoneyBreakdown } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { setPartner } from './partner.mjs';
 import {
@@ -201,18 +201,9 @@ async function openAssets(page, { fresh = true } = {}) {
   await page.mouse.move(0, 600);
   const sources = page.getByTestId('assets-by-source');
   await expect(sources).toBeVisible({ timeout: 30_000 });
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await openMoneyBreakdown(page);
+  await expect(page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`)).toBeVisible();
   return sources;
-}
-/**
- * Opens the total's "How this is worked out" fold on Assets, where the valuation note and the movers sit off the face
- * (the owner's pick A): a person opens it to read them, and a closed fold hides them from sight and from assistive tech.
- */
-async function openTotalFold(page) {
-  const fold = page.getByTestId('assets-total').getByTestId('standing-worked-out');
-  await expect(fold).toBeVisible({ timeout: 30_000 });
-  if ((await fold.getAttribute('open')) === null) await fold.locator('summary').click();
-  await expect(fold).toHaveAttribute('open', '');
 }
 const cell = async (row, name) =>
   (
@@ -353,7 +344,7 @@ test(`${J} #1 opens /money: every holding in the wallet, the venue account and t
   const { account: who, owner, ledgerStart } = state();
   const { displayName: venueName } = await venueInfo();
   const prices = await pricesPublished();
-  expect(prices).toMatchObject({ published: true, test: true, source: 'TEST price list' });
+  expect(prices).toMatchObject({ published: true, test: true, source: 'Simulation prices' });
   const price = new Map(prices.prices.map((row) => [row.asset, units(row.usd)]));
   const btcFill = (await venueRecord(owner, '/fills', { since: new Date(0).toISOString() })).value.find((f) => f.symbol === SYMBOL);
   expect(btcFill, 'the TEST venue recorded the BTC-USDC fill from setup').toBeTruthy();
@@ -433,7 +424,7 @@ test(`${J} #1 opens /money: every holding in the wallet, the venue account and t
   // source and as-of time, and what is left out named.
   const standing = page.getByTestId('assets-total');
   await expect(standing.getByTestId('standing-figure')).toHaveAttribute('data-total-usd', fixed(round(total, 2), 2));
-  await expect(standing.getByTestId('standing-prices')).toContainText('TEST price list');
+  await expect(standing.getByTestId('standing-prices')).toContainText('Simulation prices');
   const parts = standing.getByTestId('standing-part');
   await expect(parts).toHaveCount(3);
   for (const [id, label] of [
@@ -482,7 +473,7 @@ test(`${J} #2 reads the valuation note: the price source and refresh rate, stabl
   const { owner } = state();
   const { displayName: venueName } = await venueInfo();
   const prices = await pricesPublished();
-  expect(prices).toMatchObject({ published: true, test: true, source: 'TEST price list' });
+  expect(prices).toMatchObject({ published: true, test: true, source: 'Simulation prices' });
   // Read the venue's own record for the BTC holding and its BTC-USDC spot market print.
   const btcHolding = await venueBalance(owner, 'BTC');
   expect(units(btcHolding.total)).toBeGreaterThan(0n);
@@ -492,7 +483,6 @@ test(`${J} #2 reads the valuation note: the price source and refresh rate, stabl
   expect(btcQuote.last).toBe(units(btcFill.price));
 
   await openAssets(page);
-  await openTotalFold(page);
   const note = page.getByRole('region', { name: 'How these values are worked out', exact: true });
   await expect(note).toBeVisible({ timeout: 30_000 });
   await expect(note.locator('tr[data-coin="BTC"] [data-col="price"]')).toHaveText(dollars(btcQuote.last), { timeout: 30_000 });
@@ -526,6 +516,7 @@ test(`${J} #2 reads the valuation note: the price source and refresh rate, stabl
 /** Places #3's TEST limit sell of BTC on the desk, signed in the wallet; returns the venue's order. */
 async function sellOnDesk(page, owner) {
   await page.goto('/money');
+  await openMoneyBreakdown(page);
   await page
     .getByRole('link', { name: /^Open the desk/ })
     .first()
@@ -720,7 +711,8 @@ test(`${J} #6 opens what makes a number: the source records behind it (chain tra
     ['partner', 'source-partner', 'USDT', partner, 'partner lines'],
   ]) {
     await page.goto('/money');
-    await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+    await openMoneyBreakdown(page);
+    await expect(page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`)).toBeVisible();
     const link = page.getByTestId(section).locator(`tr[data-asset="${asset}"]`).getByTestId('source-entries-link');
     await link.click();
     await expect(page).toHaveURL(new RegExp(`/money/balance/${asset}\\?source=${source}$`));
@@ -826,7 +818,6 @@ test(`${J} #7 reads best and worst movers: the assets that moved most today, fro
   const expectedTotal = units(usdcBal.total) + btcVal + upVal + downVal + partnerUsdt;
 
   await openAssets(page);
-  await openTotalFold(page);
   const movers = page.getByRole('region', { name: 'Best and worst today', exact: true });
   await expect(movers).toBeVisible({ timeout: 30_000 });
   await expect(movers.locator(`[data-side="best"] li[data-asset="${up.base}"]`)).toBeVisible({ timeout: 30_000 });

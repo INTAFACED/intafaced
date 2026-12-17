@@ -1,3 +1,4 @@
+import { useCommandValue } from '../../../shared/command-values';
 import { Coin, Door, EmptyPreview, Fail, Icon, Note, OnlyOn, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { useSession } from '../../session';
@@ -52,6 +53,7 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
   const open = useOpenPositionsRead();
   const positions = open.status === 'ready' ? open.data.positions : [];
   const total = positions.length > 0 ? sumOf(positions.map((position) => position.unrealisedPnl)) : null;
+  useCommandValue('pnl', hidden ? null : total);
   const columns: TableColumn<Column>[] = [
     { id: 'market', label: t('Market'), start: true },
     { id: 'side', label: t('Side') },
@@ -188,7 +190,7 @@ export function PositionsPreview() {
   const { t } = commandCopy.useCopy();
   return (
     <HomePanel id="home-open-title" testId="home-open" title={t('Positions')}>
-      <EmptyPreview preview={<Skel rows={3} label={t('Positions')} />} words={t('Positions preview')} />
+      <EmptyPreview preview={<Skel rows={3} still />} words={t('Positions preview')} />
     </HomePanel>
   );
 }

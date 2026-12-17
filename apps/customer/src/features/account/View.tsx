@@ -141,7 +141,7 @@ export function View() {
             </div>
           )}
           <Col span={6} stack="col">
-            <Panel title={copyText('view.display')} id="view-display">
+            <Panel surface="ledger" title={copyText('view.display')} id="view-display">
               <Rows>
                 <PickRow
                   icon="money"
@@ -163,7 +163,7 @@ export function View() {
                 />
               </Rows>
             </Panel>
-            <Panel title={copyText('view.appearance')}>
+            <Panel surface="ledger" title={copyText('view.appearance')}>
               <OptRow name={copyText('view.theme')}>
                 <Seg
                   pressed
@@ -205,7 +205,7 @@ export function View() {
                 </p>
               )}
             </Panel>
-            <Panel title={copyText('view.money')}>
+            <Panel surface="ledger" title={copyText('view.money')}>
               <Rows>
                 <SwitchRow
                   icon="eyeoff"
@@ -227,7 +227,7 @@ export function View() {
             </p>
           </Col>
           <Col span={6} stack="col">
-            <Panel title={copyText('view.charts.and.trading')} id="view-trading">
+            <Panel surface="ledger" title={copyText('view.charts.and.trading')} id="view-trading">
               <Rows>
                 <PickRow
                   icon="chart"

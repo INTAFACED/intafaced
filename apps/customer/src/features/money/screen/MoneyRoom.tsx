@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-import { OverviewTemplate, type OverviewProps } from '@intafaced/ui/lit/templates';
 import { useVenueMode } from '../../trade';
 import Portfolio from './Portfolio';
 import { WhereItSits } from './WhereItSits';
@@ -19,13 +17,4 @@ export function MoneyRoom({ move = false, moveAt, at }: { move?: boolean; moveAt
       {move && venue.mode !== 'checking' ? <MoveMoneySheet start="deposit" at={moveAt} onClose={leaveMove} /> : null}
     </>
   );
-}
-
-export type MoneyOverviewProps = Omit<OverviewProps, 'state' | 'mode'> & {
-  state?: OverviewProps['state'];
-  hero: ReactNode;
-};
-
-export function MoneyOverview({ state = { kind: 'ready' }, ...props }: MoneyOverviewProps) {
-  return <OverviewTemplate {...props} state={state} />;
 }

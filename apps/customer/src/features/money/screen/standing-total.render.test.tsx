@@ -20,9 +20,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const draw = (parts: Parameters<typeof standing>[0]) =>
+const draw = (parts: Parameters<typeof standing>[0], hidden = false) =>
   renderToString(
-    <StandingTotal standing={standing(parts, PRICES, 'USD')} pricesFailed={false} displayCurrency="USD" hidden={false} testId="t" />,
+    <StandingTotal standing={standing(parts, PRICES, 'USD')} pricesFailed={false} displayCurrency="USD" hidden={hidden} testId="t" />,
   );
 
 describe('Where you stand: a TEST part names its TEST adapter (J-home-ia-11 #3)', () => {
@@ -41,4 +41,28 @@ describe('Where you stand: a TEST part names its TEST adapter (J-home-ia-11 #3)'
     expect(part('partner')).not.toContain('standing-part-test');
     expect(part('partner')).not.toContain('standing-part-adapter');
   });
+});
+
+// Catches: hidden totals and per-account values surviving in attributes or screen reader text.
+it('leaves no recoverable amount in a masked standing figure', () => {
+  const read = { state: 'read' as const, asOf: FRESH, rows: [{ asset: 'USDC', amount: '8246.23' }] };
+  const wallet = { id: 'wallet' as const, label: 'Wallet', read };
+  expect(draw([wallet])).toContain('data-total-usd="8246.23"');
+  expect(draw([wallet], true)).not.toMatch(/8,?246\.23|data-(total|value)-usd/);
+});
+
+// Catches: the masked breakdown distinguishing empty and unpriced accounts from funded ones.
+it('keeps the price source but hides empty and unvalued holdings in the breakdown', () => {
+  const read = { state: 'read' as const, asOf: FRESH };
+  const parts = [
+    { id: 'wallet' as const, label: 'Wallet', read: { ...read, rows: [{ asset: 'DUST', amount: '1' }] } },
+    { id: 'partner' as const, label: 'Partner', read: { ...read, rows: [] } },
+  ];
+  const shown = draw(parts);
+  expect(shown).toContain('Holds nothing');
+  expect(shown).toContain('DUST');
+  expect(shown).toContain('No total');
+  const masked = draw(parts, true);
+  expect(masked).toContain('TEST prices');
+  expect(masked).not.toMatch(/Holds nothing|DUST|No total|Not valued|standing-unpriced|standing-part-amounts/i);
 });

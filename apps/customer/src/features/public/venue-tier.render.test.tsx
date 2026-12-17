@@ -101,6 +101,19 @@ describe("/fees: a withdrawal's cost beside the trading fees", () => {
 
 describe('My tier: what you paid carries its unit (#15595)', () => {
   const owner = '0x00000000000000000000000000000000000000aa';
+  // Catches: the fee page promising the desk while linking to Markets.
+  it('links Open desk to the futures desk', () => {
+    const html = renderToString(
+      <TierHero
+        read={{ state: 'ready', owner, made: false, tier }}
+        paid={{ state: 'none', asset: 'USDC' }}
+        fees={null}
+        onVip={() => undefined}
+      />,
+    );
+    expect(html).toContain('href="/trade/futures"');
+  });
+
   const paidCell = (paid: PaidRead) => {
     const html = renderToString(
       <TierHero read={{ state: 'ready', owner, made: false, tier }} paid={paid} fees={null} onVip={() => undefined} />,

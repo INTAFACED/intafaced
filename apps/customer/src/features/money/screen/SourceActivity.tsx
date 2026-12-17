@@ -506,7 +506,7 @@ function LineRow({
   const up = lineUp(line);
   const counted = line.state === 'completed';
   const holding = line.state === 'set_aside';
-  const sub = subOf(line, t);
+  const sub = hidden ? null : subOf(line, t);
   const [open, setOpen] = useState(false);
   const fill = line.source === 'venue' && line.detail?.kind === 'trade' ? line.detail : null;
   const orderId = line.detail?.kind === 'trade' || line.detail?.kind === 'order' ? (line.detail.order ?? undefined) : undefined;
@@ -648,7 +648,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
               {t('Order reference')} <code className="app-actmono">{order}</code>
             </p>
           ) : null}
-          {record && OPEN.has(record.status) && isHeld(record) ? (
+          {!hidden && record && OPEN.has(record.status) && isHeld(record) ? (
             <p className="app-pline" data-label="still-held">
               {t('Still held', { amount: num.exact(record.locked), asset: coinOf(record.lockedAsset) })}
             </p>

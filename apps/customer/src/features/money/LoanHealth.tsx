@@ -8,7 +8,6 @@ import { t as copyText } from './copy';
 import { availableRow, loanFormFacts, loanLiveRows } from './form-preview';
 import { useHoldings } from './holdings';
 import { loanCopy, loanStatusLabel } from './loan-copy';
-import './loan.css';
 import { BANK_LOANS_PRODUCTS, BANK_LOANS_LIST, BANK_LOANS_HEALTH, BANK_LOANS_RELEASABLE } from '@intafaced/contracts/bank-loans-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import {

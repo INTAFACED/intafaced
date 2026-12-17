@@ -1,4 +1,5 @@
-import { createContext, createElement, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, createElement, useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { documentVisibility } from '../../../data/poll';
 import type { ApiResult } from '../../../shared/api';
 import { useBackoffPoll } from '../../../shared/backoff-poll';
 import { sameRefusal, share } from '../../../shared/same-answer';
@@ -15,7 +16,21 @@ export function TestPolledProvider({ value, children }: { value: PolledOverride;
   return createElement(PolledOverrideContext.Provider, { value }, children);
 }
 
-export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T> | null>, key: string, everyMs: number) {
+const page = documentVisibility();
+const always = () => true;
+const noSubscription = () => () => undefined;
+
+export function usePolled<T>(
+  load: (signal: AbortSignal) => Promise<ApiResult<T> | null>,
+  key: string,
+  everyMs: number,
+  when: 'always' | 'foreground' = 'always',
+) {
+  const visible = useSyncExternalStore(
+    when === 'foreground' ? page.subscribe : noSubscription,
+    when === 'foreground' ? page.isVisible : always,
+    always,
+  );
   const override = useContext(PolledOverrideContext);
   const [state, setState] = useState<{ key: string; data: T | null; failure: Extract<ApiResult<T>, { ok: false }> | null }>({
     key,
@@ -24,7 +39,7 @@ export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T>
   });
   const [revision, setRevision] = useState(0);
   useBackoffPoll(
-    override ? null : JSON.stringify([key, everyMs, revision]),
+    override || !visible ? null : JSON.stringify([key, everyMs, revision]),
     async (signal) => {
       if (override) return;
       try {

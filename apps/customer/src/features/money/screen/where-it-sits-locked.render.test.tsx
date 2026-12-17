@@ -2,6 +2,7 @@ import { Window } from 'happy-dom';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
+import { savePreferences } from '../../../shared/preferences';
 import type { VenueRead } from './standing-data';
 import { venueRows } from './where-it-sits';
 
@@ -30,7 +31,7 @@ vi.mock('./standing-data', async (original) => {
       },
       partner: { state: 'none' },
       withdrawals: { data: null, failure: null },
-      standing: { totalUsd: null, parts: [], prices: null, valuation: null },
+      standing: { totalUsd: null, btc: null, parts: [], reading: false, unread: [], unpriced: [], prices: null, valuation: null },
       pricesFailed: false,
       prices: null,
     }),
@@ -46,7 +47,9 @@ const STATUS = {
   venue: { id: 'test-venue', displayName: 'TEST venue (testnet)' },
 } as never;
 
-function renderVenue(rows: VenueRead['rows']) {
+const address = '0x00000000000000000000000000000000000000aa';
+
+function renderMoney(rows: VenueRead['rows'], connected = true) {
   state.rows = rows;
   const win = new Window({ url: 'https://example.test/money' });
   const prevLocation = globalThis.location;
@@ -54,13 +57,25 @@ function renderVenue(rows: VenueRead['rows']) {
   try {
     win.document.body.innerHTML = renderToString(
       <TestResourceProvider
-        value={(_load, key) =>
-          key.startsWith('where-moving:')
-            ? { resource: { status: 'ready', data: { value: [] } as never }, reload: () => undefined }
-            : { resource: { status: 'loading' }, reload: () => undefined }
-        }
+        value={(_load, key) => {
+          const data = key.startsWith('where-moving:')
+            ? { value: [] }
+            : !connected && key.startsWith('embedded-wallet-address:')
+              ? { wallet: { address } }
+              : null;
+          return { resource: data ? { status: 'ready', data: data as never } : { status: 'loading' }, reload: () => undefined };
+        }}
       >
-        <TestWalletProvider value={{ status: 'connected', address: '0x00000000000000000000000000000000000000aa' }}>
+        <TestWalletProvider
+          value={
+            connected
+              ? { status: 'connected', address }
+              : {
+                  status: 'disconnected',
+                  wallets: [{ info: { uuid: 'embedded', name: 'INTAFACED wallet' } }],
+                }
+          }
+        >
           <TestSessionProvider value={{ api: {}, userId: null }}>
             <WhereItSits status={STATUS} />
           </TestSessionProvider>
@@ -70,7 +85,22 @@ function renderVenue(rows: VenueRead['rows']) {
   } finally {
     Object.defineProperty(globalThis, 'location', { value: prevLocation, configurable: true });
   }
-  return win.document.querySelector('section[data-testid="source-venue"]');
+  return win.document;
+}
+
+// Catches: a known address moves Connect inside the closed breakdown while the wallet is still disconnected.
+it('keeps one Connect button in reach once the embedded address is known', () => {
+  const doc = renderMoney([], false);
+  expect(doc.querySelector('[data-testid="assets-total"]')).not.toBeNull();
+  expect(doc.querySelector('[data-testid="standing-worked-out"]')?.hasAttribute('open')).toBe(false);
+  const buttons = doc.querySelectorAll('[data-testid="venue-wallet"] button');
+  expect(buttons).toHaveLength(1);
+  expect(buttons[0]?.textContent).toBe('Connect INTAFACED wallet');
+  expect(buttons[0]?.closest('details')).toBeNull();
+});
+
+function renderVenue(rows: VenueRead['rows']) {
+  return renderMoney(rows).querySelector('section[data-testid="source-venue"]');
 }
 
 function renderLockedCells(rows: VenueRead['rows']) {
@@ -133,4 +163,25 @@ describe('the perp account’s USDC by a name a person understands (#12908)', ()
     expect(perp?.textContent).not.toContain('PERP');
     expect(section?.querySelector('tr[data-asset="USDC"] td strong')?.textContent).toBe('USDC');
   });
+});
+
+// Catches: opening a masked breakdown reveals balances, locked amounts and the connected account.
+it('removes private rows and raw amounts but keeps safety controls when balances are hidden', () => {
+  const rows = [{ asset: 'USDC', free: '22976.9', locked: '2466.52', total: '25443.42', withdrawable: '22976.9', split: null, orders: [] }];
+  const visible = renderMoney(rows).body.innerHTML;
+  expect(visible).toContain('2,466.52');
+  expect(visible).toContain(address);
+  savePreferences({ hideBalances: true });
+  try {
+    const doc = renderMoney(rows);
+    const html = doc.body.innerHTML;
+    expect(html).not.toMatch(/2,?466\.52|25,?443\.42|22,?976\.9/);
+    expect(html).not.toContain(address);
+    expect(html).not.toMatch(/data-(total-usd|value-usd|address|share)=/);
+    expect(doc.querySelector('[data-testid="assets-disconnect"]')).not.toBeNull();
+    expect(doc.querySelector('[data-testid="assets-emergency"]')).not.toBeNull();
+  } finally {
+    savePreferences({ hideBalances: false });
+  }
+  expect(renderMoney(rows).body.innerHTML).toContain('2,466.52');
 });

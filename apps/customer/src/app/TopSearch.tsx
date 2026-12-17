@@ -1,3 +1,4 @@
+import type { CommandValues } from '../shared/command-values';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { SearchKey } from '@intafaced/ui/app';
 import { useLocation } from './location';
@@ -19,6 +20,7 @@ export function openTopSearch() {
 }
 
 export function useHeldSearch() {
+  const [values, setValues] = useState<CommandValues>({});
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false);
   const [query, setQuery] = useState('');
@@ -26,7 +28,23 @@ export function useHeldSearch() {
   const [kind, setKind] = useState<Kind>('all');
   const [watchPage, setWatchPage] = useState(0);
   const counted = useRef<string | null>(null);
-  return { open, setOpen, used, setUsed, query, setQuery, active, setActive, kind, setKind, watchPage, setWatchPage, counted };
+  return {
+    values,
+    setValues,
+    open,
+    setOpen,
+    used,
+    setUsed,
+    query,
+    setQuery,
+    active,
+    setActive,
+    kind,
+    setKind,
+    watchPage,
+    setWatchPage,
+    counted,
+  };
 }
 
 export type Held = ReturnType<typeof useHeldSearch>;
@@ -45,11 +63,13 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
 
   function show() {
     if (!open) {
+      if (document.querySelector('dialog[open], [aria-modal="true"]')) return false;
       returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
       setKind('all');
     }
     setUsed(true);
     setOpen(true);
+    return true;
   }
   function close(restoreFocus = false) {
     setOpen(false);
@@ -60,15 +80,18 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
   }
 
   useEventListener<globalThis.KeyboardEvent>(window, 'keydown', (event) => {
-    const slash =
-      event.key === '/' && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.altKey && !typingTarget(event.target);
+    const slash = event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typingTarget(event.target);
     const chord = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k';
-    if (slash || chord) {
+    if ((slash || chord) && !event.defaultPrevented) {
+      if (!open && !show()) return;
       event.preventDefault();
       if (open && chord) return close(true);
       inputRef.current?.focus();
-      inputRef.current?.select();
-      show();
+      if (slash && !location.pathname.startsWith('/trade')) {
+        held.setQuery('/');
+        held.setActive(0);
+        held.setKind('all');
+      } else inputRef.current?.select();
     }
   });
   useEventListener<Event>(window, OPEN_SEARCH, () => {

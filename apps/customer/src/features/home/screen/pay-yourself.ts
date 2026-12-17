@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import { formatAmount, parseAmount } from '../../../shared/money';
 
-const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDC-PERP', 'USDT', 'USD', 'TESTUSD'];
+const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDC-PERP', 'USDT', 'USD'];
 export const PAY_ASSET = 'USDC';
 
 export interface SourceFigure {
@@ -54,7 +54,7 @@ export function spendableFrom(reads: {
     sourceFigure('partner', partner),
     sourceFigure(
       'venue',
-      venue.data
+      venue.data && !venue.failure
         ? { state: 'read', asOf: venue.data.asOf, rows: venue.data.rows.map((r) => ({ asset: r.asset, amount: r.withdrawable })) }
         : { state: venue.failure ? 'unread' : 'reading' },
     ),

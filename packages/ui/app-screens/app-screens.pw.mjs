@@ -126,8 +126,13 @@ test.describe('Home on a laptop', () => {
   test('the chart answers the pointer and rests when it leaves; Ctrl K opens search and Esc closes it', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/#/home');
-    expect(await limeKeys(page), "on a laptop the bar's Trade key is the one lime key").toBe(1);
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Trade', exact: true }).first()).toBeVisible();
+    expect(await limeKeys(page), 'one primary action on Home').toBe(1);
+    await expect(page.getByRole('group', { name: 'Quick actions' }).getByRole('button', { name: 'Deposit', exact: true })).toHaveClass(
+      /app-act--lime/,
+    );
+    const trade = page.getByRole('banner').getByRole('link', { name: 'Trade', exact: true });
+    await expect(trade).toBeVisible();
+    await expect(trade).toHaveAttribute('href', '#/trade');
     const hero = page.locator('[data-hero]');
     const rest = await hero.textContent();
     const chart = page.getByRole('img', { name: 'Balance chart, TEST' });

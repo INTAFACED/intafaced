@@ -117,7 +117,9 @@ export function CoinDetails({
         ) : null}
         <dl className="app-lines app-lines--tips">
           <Stat testId="stat-balance" label={t('Your balance')} rule={t('Your balance rule')}>
-            {portfolio.status === 'loading' || held === 'unknown' ? (
+            {hideBalances ? (
+              <Amount value="" hidden />
+            ) : portfolio.status === 'loading' || held === 'unknown' ? (
               UNKNOWN
             ) : held === null ? (
               <Amount value={`0 ${asset}`} hidden={hideBalances} />

@@ -206,7 +206,6 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "/^(Open|Close) DOM$/", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
-    { "kind": "role", "role": "button", "name": "/^(Trade|Buy) /", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     {
       "kind": "role",
       "role": "button",
@@ -1320,6 +1319,7 @@
         "apps/customer/tests/real-app/J-portfolio-19.pw.mjs"
       ]
     },
+    { "kind": "role", "role": "link", "name": "/^(Trade|Buy) /", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "role", "role": "link", "name": "Details", "from": ["apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs"] },
     {
       "kind": "role",

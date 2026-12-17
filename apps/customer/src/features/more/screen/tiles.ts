@@ -37,7 +37,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { isHiddenPath } from '../../../app/feature-registry';
-import { defaultDeskPair, rooms, type Door, type Room } from '../../../app/navigation';
+import { spotMenuHref, rooms, type Door, type Room } from '../../../app/navigation';
 import { bankPath } from '../../../app/rooms/money';
 import { roomStandingBlockers, type Slug as ProtocolSlug } from '../../protocol';
 import type { moreCopy } from './copy';
@@ -60,7 +60,7 @@ export const TILES: readonly Tile[] = [
   { id: 'markets', href: '/trade', icon: ChartNoAxesColumn, title: 'Markets tile', line: 'Markets line', section: 'Your trading' },
   {
     id: 'spot',
-    href: `/trade/spot/${defaultDeskPair}`,
+    href: spotMenuHref,
     icon: TrendingUp,
     title: 'Spot tile',
     line: 'Spot line',

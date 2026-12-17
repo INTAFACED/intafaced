@@ -37,11 +37,13 @@ const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
   '/uc/withdraw/approvals',
 ]);
 
-function roomFrame(area: LegacyArea, path: string): string {
+function roomFrame(area: LegacyArea, path: string): string | null {
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
   if (MONEY_DESK_PATHS.has(route)) return 'money-room';
   if (isAlgoRoom(path)) return 'desk-room algo-room';
-  if (findRoom(route)?.kit === true) return 'desk-room';
+  const room = findRoom(route);
+  if (room && ['/agents', '/agents/:agentId', '/p2p', '/support/tickets/:ticketId'].includes(room.path)) return null;
+  if (room?.kit) return 'desk-room';
   if (area === 'money' && isBankRoom(path)) return 'bank-room';
   if (area === 'pay') return isPayRoom(path) ? 'pay-room' : 'if-business';
   return 'desk-room';
@@ -61,9 +63,7 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     ) : (
       <AccountRoutes path={path} />
     );
-  return (
-    <div className={roomFrame(area, path)}>
-      <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
-    </div>
-  );
+  const frame = roomFrame(area, path);
+  const content = <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>;
+  return frame ? <div className={frame}>{content}</div> : content;
 }

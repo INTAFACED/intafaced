@@ -161,15 +161,9 @@ describe('the key list on the app system (#15109)', () => {
     expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
     const scope = host.querySelector('[data-system="app"]')!;
     expect(scope.querySelector('h1')?.textContent).toBe('API keys');
-    expect([...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent)).toEqual([
-      'Keys on this account',
-      'Usage',
-      'Call log',
-      'Keeping a key safe',
-      'Connected apps',
-      'Limits',
-      'API version',
-    ]);
+    expect(
+      [...scope.querySelectorAll('section.app-ledger-list:not(.app-panel) > .app-panel__head > h2')].map((h) => h.textContent),
+    ).toEqual(['Keys on this account', 'Usage', 'Call log', 'Keeping a key safe', 'Connected apps', 'Limits', 'API version']);
     await settleUntil(shows('Left this minute'));
     expect(
       [...scope.querySelectorAll('[data-testid="api-keys__usage"] dl div')].map((d) => [
@@ -261,7 +255,7 @@ describe('the key list on the app system (#15109)', () => {
     expect(scope.textContent).toContain('0 of 3 keys in use.');
     const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
     expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
-    const heads = [...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent);
+    const heads = [...scope.querySelectorAll('section.app-ledger-list:not(.app-panel) > .app-panel__head > h2')].map((h) => h.textContent);
     expect(heads).toEqual([
       'Keys on this account',
       'What a key can do',

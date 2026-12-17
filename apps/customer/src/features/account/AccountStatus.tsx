@@ -1,14 +1,15 @@
 import { accountStatusSchema, type AccountRestriction } from '@intafaced/contracts/identity-account-status';
-import { useSession } from '../session';
-import { useResource } from '../../shared/resource';
-import { Failure, Loading } from './kit-parts';
-import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../shared/time';
-import { accountStatusCopy as copy } from './account-status-copy';
-import { verificationCapabilitiesCopy } from './verification-capabilities-copy';
-import { AccountAppeals } from './AccountAppeals';
-import { callAs } from '../../shared/api';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
+import { Panel, PLine, Row, StatusWord } from '@intafaced/ui/app';
+import { dates } from '../../data';
+import { callAs } from '../../shared/api';
+import { usePreferences } from '../../shared/preferences';
+import { useResource } from '../../shared/resource';
+import { useSession } from '../session';
+import { AccountAppeals } from './AccountAppeals';
+import { accountStatusCopy as copy } from './account-status-copy';
+import { Failure, Loading } from '../../shared/app-feedback';
+import { verificationCapabilitiesCopy } from './verification-capabilities-copy';
 
 export function AccountStatus() {
   const { api, userId } = useSession();
@@ -27,61 +28,66 @@ export function AccountStatus() {
     if (resource.status === 'failed')
       return (
         <>
-          <h3>
-            <Copy k="failedTitle" />
-          </h3>
+          <PLine>
+            <strong className="app-t1">
+              <Copy k="failedTitle" />
+            </strong>
+          </PLine>
           <Failure result={resource.failure} retry={reload} />
         </>
       );
     const status = resource.data;
     if (!status) return null;
     const graceUntil = status.state === 'closed' ? (status.restrictions.find((r) => r.kind === 'closed')?.graceUntil ?? null) : null;
+    const stateTone = status.state === 'active' ? 'done' : status.state === 'restricted' ? 'waiting' : 'plain';
     return (
       <div>
-        <p data-testid="account-status__state" data-state={status.state} data-grace-until={graceUntil ?? undefined}>
-          {graceUntil ? (
-            <Copy k="closing" params={{ time: stamp(graceUntil, timeZone) }} />
+        <PLine>
+          <StatusWord tone={stateTone}>
+            <span data-testid="account-status__state" data-state={status.state} data-grace-until={graceUntil ?? undefined}>
+              {graceUntil ? (
+                <Copy k="closing" params={{ time: dates.stamp(graceUntil, timeZone) }} />
+              ) : (
+                <Copy k={status.state === 'active' && status.restrictions.length > 0 ? 'activeWithRecords' : status.state} />
+              )}
+            </span>
+          </StatusWord>
+        </PLine>
+        <h3 className="app-subhead">
+          <Copy k="canStill" />
+        </h3>
+        <ul className="app-rows" data-testid="account-status__can">
+          {status.canStill.length === 0 ? (
+            <li>
+              <Row size="one" name={<Copy k="nothing" />} />
+            </li>
           ) : (
-            <Copy k={status.state === 'active' && status.restrictions.length > 0 ? 'activeWithRecords' : status.state} />
+            status.canStill.map((action) => (
+              <li key={action}>
+                <Row size="one" name={t(`action_${action}`)} />
+              </li>
+            ))
           )}
-        </p>
-        <div className="lt-stack">
-          <div>
-            <h3>
-              <Copy k="canStill" />
-            </h3>
-            <ul className="lt-rows" data-testid="account-status__can">
-              {status.canStill.length === 0 ? (
-                <li>
-                  <Copy k="nothing" />
-                </li>
-              ) : (
-                status.canStill.map((action) => <li key={action}>{t(`action_${action}`)}</li>)
-              )}
-            </ul>
-          </div>
-          <div>
-            <h3>
-              <Copy k="cannot" />
-            </h3>
-            <ul className="lt-rows" data-testid="account-status__cannot">
-              {status.cannot.length === 0 ? (
-                <li>
-                  <Copy k="nothing" />
-                </li>
-              ) : (
-                status.cannot.map((c) => (
-                  <li key={c.action} data-kind={c.kind}>
-                    {t(`action_${c.action}`)}
-                  </li>
-                ))
-              )}
-            </ul>
-          </div>
-        </div>
+        </ul>
+        <h3 className="app-subhead">
+          <Copy k="cannot" />
+        </h3>
+        <ul className="app-rows" data-testid="account-status__cannot">
+          {status.cannot.length === 0 ? (
+            <li>
+              <Row size="one" name={<Copy k="nothing" />} />
+            </li>
+          ) : (
+            status.cannot.map((c) => (
+              <li key={c.action} data-kind={c.kind}>
+                <Row size="one" name={t(`action_${c.action}`)} />
+              </li>
+            ))
+          )}
+        </ul>
         {status.restrictions.length > 0 && (
           <>
-            <h3>
+            <h3 className="app-subhead">
               <Copy k="restrictionsTitle" />
             </h3>
             <RestrictionList restrictions={status.restrictions} />
@@ -93,12 +99,9 @@ export function AccountStatus() {
   };
 
   return (
-    <section id="account-status" aria-labelledby="account-status-title" data-testid="account-status">
-      <h2 id="account-status-title">
-        <Copy k="title" />
-      </h2>
+    <Panel title={<Copy k="title" />} headingId="account-status-title" id="account-status" testId="account-status">
       {body()}
-    </section>
+    </Panel>
   );
 }
 
@@ -111,14 +114,23 @@ export function RestrictionList({ restrictions, labelledBy }: { restrictions: re
       case 'staff':
         return (
           <>
-            <Copy k="liftStaff" /> <a href="/help">{t('contactSupport')}</a>
+            <Copy k="liftStaff" />{' '}
+            <a className="app-link" href="/help">
+              {t('contactSupport')}
+            </a>
           </>
         );
       case 'owner_after_wait':
         return (
           <>
-            {r.lift.availableAt ? <Copy k="liftWait" params={{ time: stamp(r.lift.availableAt, timeZone) }} /> : <Copy k="liftWaitUnset" />}{' '}
-            <a href="/uc/safe">{t('manageFreeze')}</a>
+            {r.lift.availableAt ? (
+              <Copy k="liftWait" params={{ time: dates.stamp(r.lift.availableAt, timeZone) }} />
+            ) : (
+              <Copy k="liftWaitUnset" />
+            )}{' '}
+            <a className="app-link" href="/uc/safe">
+              {t('manageFreeze')}
+            </a>
           </>
         );
       case 'none':
@@ -127,11 +139,13 @@ export function RestrictionList({ restrictions, labelledBy }: { restrictions: re
         return (
           <>
             {r.lift.endsAt ? (
-              <Copy k="liftUnlockAsked" params={{ time: stamp(r.lift.endsAt, timeZone) }} />
+              <Copy k="liftUnlockAsked" params={{ time: dates.stamp(r.lift.endsAt, timeZone) }} />
             ) : (
               <Copy k="liftUnlockNotAsked" />
             )}{' '}
-            <a href="/uc/safe">{t('manageLock')}</a>
+            <a className="app-link" href="/uc/safe">
+              {t('manageLock')}
+            </a>
           </>
         );
     }
@@ -147,7 +161,7 @@ export function RestrictionList({ restrictions, labelledBy }: { restrictions: re
     return r.reasonCode ? <Copy k="reason" params={{ reason: t(`reason_${r.reasonCode}`) }} /> : <Copy k="noReason" />;
   };
   return (
-    <ul data-testid="account-status__restrictions" aria-labelledby={labelledBy}>
+    <ul className="app-rows" data-testid="account-status__restrictions" aria-labelledby={labelledBy}>
       {restrictions.map((r) => (
         <li
           key={`${r.kind}:${r.capability ?? ''}`}
@@ -155,31 +169,39 @@ export function RestrictionList({ restrictions, labelledBy }: { restrictions: re
           data-capability={r.capability ?? ''}
           data-reason={r.reasonCode ?? r.owner?.code ?? ''}
         >
-          <strong>
-            {r.capability ? (
+          <Row
+            name={
+              <strong>
+                {r.capability ? (
+                  <>
+                    <capabilities.Copy k={r.capability} /> <Copy k="switchedOff" />
+                  </>
+                ) : (
+                  t(`kind_${r.kind as Exclude<AccountRestriction['kind'], 'capability_off'>}`)
+                )}
+              </strong>
+            }
+            sub={
               <>
-                <capabilities.Copy k={r.capability} /> <Copy k="switchedOff" />
+                {reason(r)} {r.since && <Copy k="since" params={{ time: dates.stamp(r.since, timeZone) }} />}{' '}
+                {r.kind === 'trading_restricted' && <Copy k="stops_trading_restricted" />}
+                {r.kind === 'capability_off' && (
+                  <Copy
+                    k={
+                      r.blocks.includes('trade')
+                        ? 'capabilityStopsTrade'
+                        : r.blocks.includes('withdraw_to_address')
+                          ? 'capabilityStopsTransfer'
+                          : r.blocks.length > 0
+                            ? 'capabilityStops'
+                            : 'capabilityStopsNothing'
+                    }
+                  />
+                )}{' '}
+                {lift(r)}
               </>
-            ) : (
-              t(`kind_${r.kind as Exclude<AccountRestriction['kind'], 'capability_off'>}`)
-            )}
-          </strong>{' '}
-          {reason(r)} {r.since && <Copy k="since" params={{ time: stamp(r.since, timeZone) }} />}{' '}
-          {r.kind === 'trading_restricted' && <Copy k="stops_trading_restricted" />}
-          {r.kind === 'capability_off' && (
-            <Copy
-              k={
-                r.blocks.includes('trade')
-                  ? 'capabilityStopsTrade'
-                  : r.blocks.includes('withdraw_to_address')
-                    ? 'capabilityStopsTransfer'
-                    : r.blocks.length > 0
-                      ? 'capabilityStops'
-                      : 'capabilityStopsNothing'
-              }
-            />
-          )}{' '}
-          {lift(r)}
+            }
+          />
         </li>
       ))}
     </ul>

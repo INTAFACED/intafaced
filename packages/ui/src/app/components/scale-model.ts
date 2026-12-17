@@ -1,0 +1,215 @@
+import { fromScaled, toScaled } from '../../components/amount-input-logic.js';
+
+export interface ScalePoint {
+  at: string;
+  time?: number;
+  tick?: string;
+  value: string | null;
+  open?: string;
+  high?: string;
+  low?: string;
+  volume?: string;
+}
+export type ScaleKind = 'balance' | 'pnl' | 'market';
+const fixed = (n: string) => toScaled(n, 18);
+const abs = (n: bigint) => (n < 0n ? -n : n);
+export const difference = (a: string, b: string) => fromScaled(fixed(b) - fixed(a), 18).replace(/\.?0+$/, '');
+const min = (a: bigint, b: bigint) => (a < b ? a : b);
+const max = (a: bigint, b: bigint) => (a > b ? a : b);
+const coord = (x: number, y: number) => x + ' ' + y;
+const n1 = (n: number) => Math.round(n * 10) / 10;
+const n3 = (n: number) => Math.round(n * 1000) / 1000;
+
+export function scaleModel(
+  points: readonly ScalePoint[],
+  kind: ScaleKind,
+  {
+    width,
+    interval,
+    chartValue,
+    baseline = 'auto',
+  }: { width: number; interval?: number; chartValue: (coordinate: string) => number; baseline?: string | null | 'auto' },
+) {
+  const fraction = (v: bigint, d: bigint) => (d === 0n ? 0.5 : chartValue(String((v * 1000000n) / d)) / 1000000);
+  const first = points[0],
+    last = points.at(-1);
+  if (!first || !last) return null;
+  const start = first.time ?? 0;
+  const duration = (last.time ?? start) - start;
+  const timed = points.every(
+    (p, i) => p.time !== undefined && Number.isFinite(p.time) && (!i || p.time > (points[i - 1]?.time ?? Infinity)),
+  );
+  const xs = points.map((p, i) =>
+    points.length === 1 ? 500 : 1000 * (timed ? ((p.time ?? start) - start) / duration : i / (points.length - 1)),
+  );
+  const gap = (i: number) =>
+    i > 0 &&
+    (!timed ||
+      points[i - 1]?.value === null ||
+      points[i]?.value === null ||
+      (interval !== undefined && (points[i]?.time ?? 0) - (points[i - 1]?.time ?? 0) > interval));
+  const runs: number[][] = [];
+  let high: string | undefined, low: string | undefined;
+  const runFor: number[] = [];
+  for (const [i, p] of points.entries()) {
+    if (p.value === null) continue;
+    const h = p.high ?? p.value,
+      l = p.low ?? p.value;
+    if (high === undefined || fixed(h) > fixed(high)) high = h;
+    if (low === undefined || fixed(l) < fixed(low)) low = l;
+    if (!runs.length || gap(i)) runs.push([]);
+    runs.at(-1)?.push(i);
+    runFor[i] = runs.length - 1;
+  }
+  if (high === undefined || low === undefined) return null;
+  const lo = fixed(low),
+    hi = fixed(high);
+  const level = (v: bigint) => 92 - 84 * fraction(v - lo, hi - lo);
+  const y = (v: string) => level(fixed(v));
+  const base =
+    baseline === null
+      ? null
+      : baseline !== 'auto'
+        ? baseline
+        : kind === 'pnl'
+          ? '0'
+          : kind === 'market' && timed && first.value !== null
+            ? (first.open ?? null)
+            : null;
+  const baseVal = base === null ? null : fixed(base);
+  const signal = baseVal === null ? null : baseVal < lo ? 100 : baseVal > hi ? 0 : level(baseVal);
+  const hasAbove = baseVal !== null && points.some((p) => p.value !== null && fixed(p.value) > baseVal);
+  const allAbove = hasAbove && baseVal !== null && points.every((p) => p.value === null || fixed(p.value) > baseVal);
+  const x = (i: number) => xs[i] ?? 0;
+  const nearest = (at: number) => {
+    let l = 0,
+      r = xs.length - 1;
+    while (l < r) {
+      const mid = (l + r) >> 1;
+      if (at > (x(mid) + x(mid + 1)) / 2) l = mid + 1;
+      else r = mid;
+    }
+    return l;
+  };
+  const ribs: Array<{ from: number; to: number; x: number; top: number; bottom: number; open: number; size: bigint | null }> = [];
+  const paths = runs.map((run) => {
+    const vertices = run.map((i) => {
+      const v = points[i]?.value;
+      return { x: n1(x(i)), y: v == null ? 0 : n1(y(v)) };
+    });
+    const crest = vertices
+      .map((point, j) => {
+        const prev = vertices[j - 1];
+        if (!prev) return 'M' + coord(point.x, point.y);
+        const absolute = 'L' + coord(point.x, point.y);
+        const relative = 'l' + coord(n1(point.x - prev.x), n1(point.y - prev.y));
+        return relative.length < absolute.length ? relative : absolute;
+      })
+      .join('');
+    const a = run[0] ?? 0,
+      b = run.at(-1) ?? a;
+    const single = a === b;
+    const step = Math.max(1, Math.ceil(run.length / Math.max(1, (width * (x(b) - x(a))) / 5000)));
+    for (let j = 0; j < run.length; j += step) {
+      const i = run[j] ?? a,
+        end = run[Math.min(j + step - 1, run.length - 1)] ?? i;
+      const from = kind === 'balance' && j > 0 ? i - 1 : i;
+      const p = points[from],
+        q = points[end];
+      if (p?.value == null || q?.value == null) continue;
+      const open = fixed(p.open ?? p.value);
+      let top = open,
+        bottom = open;
+      let size: bigint | null = kind === 'balance' && from !== end ? abs(fixed(q.value) - open) : null;
+      let volume: bigint | null = 0n;
+      for (let k = from; k <= end; k++) {
+        const row = points[k];
+        if (row?.value == null) continue;
+        top = max(top, fixed(row.high ?? row.value));
+        bottom = min(bottom, fixed(row.low ?? row.value));
+        volume = row.volume === undefined || volume === null ? null : volume + fixed(row.volume);
+      }
+      if (kind === 'market') size = volume;
+      ribs.push({ from, to: end, x: (x(i) + x(end)) / 2, top: level(top), bottom: level(bottom), open: level(open), size });
+    }
+    let mark: { x1: number; x2: number; y: number } | undefined;
+    if (single && vertices[0]) {
+      const cx = x(a);
+      const desired = ((width <= 120 ? 1.75 : 5) / Math.max(1, width)) * 1000;
+      const gapLeft = a > 0 ? cx - x(a - 1) : Infinity;
+      const gapRight = a < points.length - 1 ? x(a + 1) - cx : Infinity;
+      const w = Math.min(desired, Math.min(gapLeft, gapRight) * 0.6);
+      const x1 = n3(Math.max(0, Math.min(1000 - w, cx - w / 2)));
+      const x2 = n3(Math.min(1000, x1 + w));
+      mark = { x1, x2, y: vertices[0].y };
+    }
+    let gain = '';
+    if (hasAbove && baseVal !== null) {
+      if (allAbove) gain = mark ? 'M' + mark.x1 + ' ' + mark.y + 'H' + mark.x2 : crest;
+      else if (single) {
+        const v = points[a]?.value;
+        if (v != null && fixed(v) > baseVal && mark) gain = 'M' + mark.x1 + ' ' + mark.y + 'H' + mark.x2;
+      } else {
+        const segs: string[] = [];
+        let openSeg = false;
+        for (let k = 0; k < run.length - 1; k++) {
+          const i0 = run[k],
+            i1 = run[k + 1],
+            p0 = vertices[k],
+            p1 = vertices[k + 1];
+          const v0 = i0 === undefined ? null : points[i0]?.value;
+          const v1 = i1 === undefined ? null : points[i1]?.value;
+          const aboveSeg = (v0 != null && fixed(v0) > baseVal) || (v1 != null && fixed(v1) > baseVal);
+          if (aboveSeg && p0 && p1) {
+            segs.push(openSeg ? 'L' + coord(p1.x, p1.y) : 'M' + coord(p0.x, p0.y) + ' L' + coord(p1.x, p1.y));
+            openSeg = true;
+          } else openSeg = false;
+        }
+        gain = segs.join(' ');
+      }
+    }
+    return {
+      vertices,
+      mark,
+      crest: mark ? 'M' + mark.x1 + ' ' + mark.y + 'H' + mark.x2 : crest,
+      gain,
+      area: single ? '' : crest + 'L' + n1(x(b)) + ' 100L' + n1(x(a)) + ' 100Z',
+    };
+  });
+  const peak = ribs.reduce((v, r) => max(v, r.size ?? 0n), 0n);
+  const activity = ribs.map((r) => ({
+    ...r,
+    amount: r.size === null ? null : fromScaled(r.size, 18).replace(/\.?0+$/, ''),
+    height: peak === 0n ? 0 : 20 * fraction(r.size ?? 0n, peak),
+  }));
+  const middle = nearest(500);
+  const ticks = points.length === 1 ? [0] : x(middle) > 340 && x(middle) < 660 ? [0, middle, points.length - 1] : [0, points.length - 1];
+  return {
+    high,
+    low,
+    flat: hi === lo,
+    signal,
+    hasAbove,
+    allAbove,
+    paths,
+    activity,
+    ticks,
+    timed,
+    x,
+    y,
+    nearest,
+    runFor,
+    hasGap: runs.length > 1 || points.some((p) => p.value === null),
+  };
+}
+
+export function precision(distance: number, count: number) {
+  const t = Math.min(1, Math.max(0, (Math.abs(distance) - 12) / 96));
+  const limit = count > 135 ? 16 : count > 75 ? 8 : count > 20 ? 4 : 2;
+  return limit ** (t * t * (3 - 2 * t));
+}
+export function advance(x: number, { dx, oldY, newY }: { dx: number; oldY: number; newY: number }, count: number) {
+  const n = Math.min(64, Math.max(1, Math.ceil(Math.abs(newY - oldY) / 4)));
+  for (let i = 0; i < n; i++) x += dx / n / precision(oldY + ((newY - oldY) * (i + 0.5)) / n, count);
+  return x;
+}
