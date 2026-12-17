@@ -1,5 +1,3 @@
-import type {} from './commission.js';
-
 export type FreezeRecord = {
   readonly beneficiaryId: string;
   readonly frozenAt: Date;
