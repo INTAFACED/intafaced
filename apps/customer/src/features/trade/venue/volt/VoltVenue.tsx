@@ -9,10 +9,6 @@ import { VENUE_POLL_MS } from '../poll';
 import { SETTLED_STATUSES, outcomeText, unknownText, useAsOfText, useVenueApi, word } from '../venue-words';
 import type { ActionResult } from '../VenueKit';
 
-export function TestMark({ test: _test }: { test: boolean }) {
-  return null;
-}
-
 export function Known({
   value,
   render = (v) => displayAmount(v),

@@ -367,7 +367,7 @@ test(`${J} #1 pauses the follow: new mirrors refused as paused, and existing pos
   const shown = await openFollow(page, leaderRef);
   await expect(shown.getByText('Paused', { exact: true })).toBeVisible();
   await shown.getByRole('tab', { name: 'Positions', exact: true }).click();
-  await expect(shown.getByTestId('copied-positions-source')).toContainText('As TEST venue simulator reports them');
+  await expect(shown.getByTestId('copied-positions-source')).toContainText('As Venue simulator reports them');
   await expect(shown.getByRole('table', { name: 'Copied positions', exact: true }).locator('tbody tr')).toHaveCount(openFillIds.length);
   // Reopen at the top of the dialog so the step picture shows the Paused state header cleanly.
   const top = await openFollow(page, leaderRef);
@@ -555,7 +555,7 @@ test(`${J} #3 opens Positions and closes one order, then a part larger than open
   await detail.getByRole('tab', { name: 'Positions' }).click();
   const table = detail.getByRole('table', { name: 'Copied positions' });
   // The positions are the venue's own record of the sub-account, and the screen says so.
-  await expect(detail.getByTestId('copied-positions-source')).toContainText('As TEST venue simulator reports them');
+  await expect(detail.getByTestId('copied-positions-source')).toContainText('As Venue simulator reports them');
   const rowOf = async (list, positionId) => {
     const at = list.findIndex((p) => p.positionId === positionId);
     const row = table.locator('tbody tr').nth(at);

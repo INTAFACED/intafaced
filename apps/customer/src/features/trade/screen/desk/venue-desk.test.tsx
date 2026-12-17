@@ -565,7 +565,6 @@ describe('an order the desk placed that filled (J-cex-spot-01 #8)', () => {
       <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
         <OrdersTable
           orders={null}
-          test
           onCancel={() => undefined}
           finished={[order('0xdone', 'filled', '0.001', '0'), order('0xgone', 'canceled', '0', '0')]}
         />
@@ -599,7 +598,6 @@ describe('an order the desk placed that filled (J-cex-spot-01 #8)', () => {
       <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
         <OrdersTable
           orders={open([order('0xspot', 'open', '0', '60'), { ...order('0xperp', 'open', '0', '60'), symbol: 'BTC-PERP' }])}
-          test
           onCancel={() => undefined}
           isPerpetual={(symbol) => symbol === 'BTC-PERP'}
         />

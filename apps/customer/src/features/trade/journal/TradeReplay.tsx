@@ -14,7 +14,6 @@ import { isVerifyFirst } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { Waiting } from '../../more';
 import { useApi } from '../../session';
-import { TestMark } from '../venue/volt/VoltVenue';
 import { useAsOfText } from '../venue/VenueKit';
 import { journalCopy } from './journal-copy';
 import { tradePrice } from './journal-model';
@@ -169,12 +168,10 @@ function ReplayChart({ replay, plan }: { replay: Replay; plan: ReplayPlan }) {
       </ol>
       {replay.bars.source === 'venue' ? (
         <p className="lt-hint" data-testid="replay-source" data-source="venue">
-          <TestMark test={replay.venue.test} />{' '}
           {t('replaySource', { venue: replay.venue.name, interval: replay.interval, asOf: asOfText(replay.bars.asOf) })}
         </p>
       ) : replay.bars.source === 'record' ? (
         <p className="lt-hint" data-testid="replay-source" data-source="record" data-stored-at={replay.bars.storedAt}>
-          <TestMark test={replay.venue.test} />{' '}
           {t('replaySourceRecord', { interval: replay.interval, stored: when(Date.parse(replay.bars.storedAt)) })}
         </p>
       ) : null}

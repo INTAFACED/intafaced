@@ -12,7 +12,7 @@ export const TEST_SPOT_RULES = {
   maxOpenOrders: 1000,
 } as const;
 
-const VENUE_LISTED = { kind: 'venue', name: 'TEST venue simulator' } as const;
+const VENUE_LISTED = { kind: 'venue', name: 'Venue simulator' } as const;
 
 export const DEFAULT_LADDER = { mid: parseAmount('100'), step: parseAmount('0.1') } as const;
 

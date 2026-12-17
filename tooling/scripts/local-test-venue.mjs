@@ -60,7 +60,7 @@ export function userVenueKind(raw) {
 }
 
 const FIRST_TEST_VENUE_ORDERS_PER_ACTION = 10;
-const SECOND_TEST_VENUE = { id: 'test-venue-sim-b', displayName: 'TEST venue simulator B', levelSize: '5' };
+const SECOND_TEST_VENUE = { id: 'test-venue-sim-b', displayName: 'Venue simulator B', levelSize: '5' };
 
 export const TEST_VENUE_DEPOSIT_ADDRESS = '0x00000000000000000000000000000000de905170';
 const TEST_VENUE_DEPOSIT_ASSET = 'USDC';

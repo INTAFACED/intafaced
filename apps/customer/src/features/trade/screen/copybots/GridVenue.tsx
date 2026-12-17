@@ -4,7 +4,7 @@ import { add, dec, str } from '../../../../data/decimal';
 import { displayAmount } from '../../../../shared/money';
 import { useResource } from '../../../../shared/resource';
 import { useWallet } from '../../../protocol';
-import { TestMark, WalletBar, useOwner, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
+import { WalletBar, useOwner, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { draftId, keys, preparedAnswerSchema, walletTypedData, type PreparedAnswer, type VenueUp } from '../../venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import type { GridBot, GridRequest, RoomApi } from './api';
@@ -172,7 +172,6 @@ export function GridWallet({ status }: { status: VenueUp }) {
             venue: status.venue.displayName,
           },
         )}{' '}
-        <TestMark test={status.test} />
       </InfoNote>
       <WalletBar />
     </>
@@ -204,7 +203,7 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
   return (
     <>
       <KeyValue items={agentRows(venue, t)} />
-      <TestMark test={venue.test} />
+
       {waits ? <PermissionPrompt revoke={isRevoke} renew={isRenew} disabled={!owner || busy} onSign={() => void signNow()} /> : null}
       {failure ? <RefusalNote failure={failure} /> : null}
     </>

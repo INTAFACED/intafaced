@@ -4,7 +4,7 @@ import { Button } from '@intafaced/ui/lit';
 import { dec, roundScaled, toFixedString } from '../../../../data/decimal';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueUp } from '../../venue-api';
-import { ReadProblem, TestMark, useVenueApi } from '../../venue/VenueKit';
+import { ReadProblem, useVenueApi } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { dayResults, monthBy, monthStart, utcMonth, weeksOf, type DayResult } from './day-results';
@@ -86,10 +86,7 @@ export function DayCalendar({
   };
   return (
     <div className="pdl" data-testid="perps-calendar">
-      <div className="pdl-bar">
-        {viewKeys}
-        <TestMark test={status.test} />
-      </div>
+      <div className="pdl-bar">{viewKeys}</div>
       <div className="pdl-bar">
         <Button size="sm" tone="quiet" aria-label={t('Month before')} onClick={() => step(-1)}>
           <ChevronLeft size={16} aria-hidden="true" />

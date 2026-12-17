@@ -15,7 +15,6 @@ import { displayAmount } from '../../../shared/money';
 import { isVerifyFirst } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { JOURNAL_POLL_MS } from '../venue/poll';
-import { TestMark } from '../venue/volt/VoltVenue';
 import { useAsOfText } from '../venue/VenueKit';
 import { journalCopy } from './journal-copy';
 import { equityOf, equityPlaces, feesOf, minusOneRLessFees, tradePrice, type EquityPoint } from './journal-model';
@@ -94,7 +93,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       )}
       {journal ? (
         <p className="lt-hint" data-testid="journal-as-of">
-          <TestMark test={journal.venue.test} /> {journal.venue.name} · {asOfText(journal.asOf)}
+          {journal.venue.name} · {asOfText(journal.asOf)}
         </p>
       ) : null}
     </TabList>

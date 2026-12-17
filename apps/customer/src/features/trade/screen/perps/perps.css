@@ -558,13 +558,6 @@
 [data-type='account'] > .pd-panel-body > .lt-note {
   padding-inline: 0.875rem;
 }
-/* A panel's own TEST mark, small enough to sit between its title and its figures. */
-.pd-room [data-testid='venue-test'] {
-  padding: 0 0.375rem;
-  font-size: var(--lit-type-caption-size);
-  line-height: 0.9375rem;
-}
-
 /* The widgets' own cards lie flat in their panel: the panel is the box, so no card sits inside another. */
 .pd-panel-body > .lt-panel,
 .pd-panel-body > .lt-stack > .lt-panel {

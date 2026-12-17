@@ -33,7 +33,6 @@ import {
   Known,
   OrdersTable,
   OutcomeLine,
-  TestMark,
   VENUE_POLL_MS,
   heldKeys,
   heldTags,
@@ -219,7 +218,7 @@ export function Blotter({
       )}
       {venuesKey && headKeys ? createPortal(venuesKey, headKeys) : headKeys === undefined ? venuesKey : null}
       {tab === 'venues' ? desk.allVenues : null}
-      {tab === 'funding' ? <VenueFunding market={market} owner={owner} venueName={status.venue.displayName} test={status.test} /> : null}
+      {tab === 'funding' ? <VenueFunding market={market} owner={owner} venueName={status.venue.displayName} /> : null}
       {tab === 'calculator' ? (
         <VenueCalculatorWithFees
           key={market.symbol}
@@ -238,7 +237,6 @@ export function Blotter({
           perps={perps}
           owner={owner}
           run={run}
-          test={status.test}
           venueName={status.venue.displayName}
           ordersPerAction={status.ordersPerAction ?? 1}
           closeSlippageBps={status.closeSlippageBps ?? null}
@@ -254,7 +252,6 @@ export function Blotter({
           <OrdersTable
             orders={shownOrders}
             read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
-            test={status.test}
             hidden={hideBalances}
             tagOf={tagOf}
             onEdit={setEditing}
@@ -316,9 +313,9 @@ export function Blotter({
         </>
       ) : tab === 'funding' || tab === 'calculator' || tab === 'venues' ? null : (
         <>
-          <Settlements owner={owner} test={status.test} />
-          <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} test={status.test} />
-          <History fills={account.fills.data} test={status.test} desk={empty('history', v('No fills'))} />
+          <Settlements owner={owner} />
+          <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} />
+          <History fills={account.fills.data} desk={empty('history', v('No fills'))} />
         </>
       )}
     </section>
@@ -331,7 +328,6 @@ function PositionsTable({
   perps,
   owner,
   run,
-  test,
   venueName,
   ordersPerAction,
   closeSlippageBps,
@@ -347,7 +343,6 @@ function PositionsTable({
   perps: readonly VenueMarket[];
   owner: string;
   run: RunAction;
-  test: boolean;
   venueName: string;
   ordersPerAction: number;
   closeSlippageBps: number | null;
@@ -509,7 +504,6 @@ function PositionsTable({
   ];
   return (
     <div data-testid="venue-positions" data-lit-keys="row">
-      <TestMark test={test} />
       <ReadProblem failure={failure} venueName={venueName} />
       {rows.length === 0 && !positions ? (
         failure ? null : (
@@ -813,7 +807,7 @@ function CloseControl({
   );
 }
 
-function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test: boolean; desk: { empty: React.ReactNode } }) {
+function History({ fills, desk }: { fills: AsOf<VenueFill[]> | null; desk: { empty: React.ReactNode } }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
@@ -857,7 +851,7 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
           rowMarks={(r) => ({ 'data-closed': r.symbol, 'data-closed-at': r.closedAt })}
         />
       ) : null}
-      <FillsTable fills={fills} test={test} desk={desk} hidden={hideBalances} />
+      <FillsTable fills={fills} desk={desk} hidden={hideBalances} />
     </div>
   );
 }
@@ -905,12 +899,10 @@ function placeAgainFill(order: VenueOrder): TicketFill | null {
 export function RecentOrders({
   owner,
   fills,
-  test,
   panel,
 }: {
   owner: string;
   fills: readonly VenueFill[] | null;
-  test: boolean;
   panel?: BlotterDesk & {
     venueName: string;
     asset: string;
@@ -947,7 +939,6 @@ export function RecentOrders({
   if (rows.length === 0 && !panel) return null;
   return (
     <div className={panel ? 'pd-blotter' : undefined} data-testid={panel ? 'perps-recent-orders' : 'venue-recent-orders'}>
-      {panel ? null : <TestMark test={test} />}
       <Table
         caption={t('Recent orders')}
         dense
@@ -1094,7 +1085,7 @@ const CLOSED_SORT: DeskColumnKeys<ClosedRow> = {
 
 const SETTLEMENTS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 
-function Settlements({ owner, test }: { owner: string; test: boolean }) {
+function Settlements({ owner }: { owner: string }) {
   const { timeZone } = usePreferences();
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
@@ -1121,11 +1112,7 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
           {
             key: 'market',
             label: t('Settlement market'),
-            cell: (s) => (
-              <>
-                {s.symbol} <TestMark test={test} />
-              </>
-            ),
+            cell: (s) => <>{s.symbol}</>,
           },
           { key: 'why', label: t('Settlement why'), cell: (s) => t(`settlement_${s.kind}`), cellMarks: () => ({ 'data-cell': 'why' }) },
           {

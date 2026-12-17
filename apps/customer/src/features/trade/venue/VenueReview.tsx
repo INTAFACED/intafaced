@@ -4,7 +4,7 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import { draftId, keys, type AsOf, type OrderIntent, type VenuePreview, type VenueUp } from '../venue-api';
-import { AsOfLine, Known, OutcomeLine, TestMark, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
+import { AsOfLine, Known, OutcomeLine, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
 import { venueCopy } from './venue-copy';
 
 export const bpsPercent = (bps: number): string => String(bps / 100);
@@ -176,7 +176,6 @@ export function ReviewDialog({
   return (
     <Sheet open title={title} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
       <div data-testid="venue-review" className="lt-stack">
-        <TestMark test={status.test} />
         {beforeConfirm ? actions : null}
         <dl className="lt-kv">
           <div>

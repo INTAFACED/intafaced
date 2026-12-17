@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Button, Field, Radio } from '@intafaced/ui/lit';
 import { leverageFieldId } from './leverage-field';
 import { draftId, keys, leverageBpsOf, leverageTimes, type VenueMarginMode, type VenueMarket } from '../../venue-api';
-import { OutcomeLine, TestMark, VENUE_POLL_MS, keepsDraft, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
+import { OutcomeLine, VENUE_POLL_MS, keepsDraft, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
@@ -41,7 +41,6 @@ export function MarginStep({
   market,
   owner,
   run,
-  test,
   disabled,
   held,
   draft,
@@ -51,7 +50,6 @@ export function MarginStep({
   market: VenueMarket;
   owner: string;
   run: RunAction;
-  test: boolean;
   disabled: boolean;
   held: boolean;
   draft: LeverageDraft;
@@ -92,7 +90,6 @@ export function MarginStep({
 
   return (
     <div className="lt-stack-tight" role="group" aria-label={t('Margin step')} data-testid="venue-margin" data-lit-part="leverage-step">
-      <TestMark test={test} />
       <div role="radiogroup" aria-label={t('Margin mode')} className="lt-row">
         {MODES.map((m) => {
           const offered = market.marginModes.includes(m);

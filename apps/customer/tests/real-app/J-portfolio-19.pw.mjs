@@ -296,7 +296,7 @@ test(`${J} #1 opens Journal, Equity: two lines over time, "What I made" and "Kee
   await expect(equity.getByTestId('equity-end-rules')).toHaveText(`Keeping my rules: ${usdc(rules)}`);
   await expect(equity.getByTestId('equity-gap').locator('strong')).toHaveText(`Gap at the end: ${usdc(rules - made)}`);
   await expect(equity.getByTestId('equity-gap')).toContainText(`Keeping my rules less what I made, over the same ${TRADES.length} trades.`);
-  await expect(page.getByTestId('journal-as-of').getByTestId('venue-test')).toHaveCount(0);
+  await expect(page.getByTestId('journal-as-of')).not.toContainText(/\btest\b/i);
   await stepPicture();
 });
 

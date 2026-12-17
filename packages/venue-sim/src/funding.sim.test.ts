@@ -177,7 +177,7 @@ describe('TEST venue funding (J-derivatives-08)', () => {
     w.sim.setIndexPublished('XFND-PERP', false);
     expect((await w.sim.priceHistory('XFND-PERP', 'index', since)).value).toEqual({
       known: false,
-      reason: 'TEST venue simulator publishes no index for XFND-PERP',
+      reason: 'Venue simulator publishes no index for XFND-PERP',
     });
     const m = await w.market();
     expect(m.index).toEqual({ known: false });
