@@ -47,9 +47,7 @@ export function shapeOf(value) {
       if (crypto.createPrivateKey({ key: Buffer.from(value, 'base64url'), format: 'der', type: 'pkcs8' }).asymmetricKeyType === 'ed25519') {
         return { encoding: 'ed25519-pkcs8', bytes };
       }
-    } catch {
-      // Not a PKCS8 Ed25519 key; treat as plain base64url bytes.
-    }
+    } catch {}
     return { encoding: 'base64url', bytes };
   }
   if (/^[A-Za-z0-9+/]+={0,2}$/.test(value) && Buffer.from(value, 'base64').toString('base64') === value)

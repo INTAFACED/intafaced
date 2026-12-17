@@ -481,6 +481,7 @@ mod tests {
         );
     }
 
+    // Catches: a Rust receiver refusing to boot without EDGE_PRINCIPAL_SECRET once compose stops handing it out (#12633); the env slice is parsed at runtime
     #[test]
     fn edge_slice_boots_on_public_key_alone_without_shared_secret() {
         let key = "A".repeat(43);

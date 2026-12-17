@@ -23,9 +23,7 @@ export default ({
     delete shared.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS;
     const env = {
       ...shared,
-      // Asymmetric principal signing: held by svc-edge alone, never given to receivers.
       EDGE_PRINCIPAL_PRIVATE_KEY: secrets.edgePrincipalPrivateKey,
-      // Required with the signing key, no default. LOCAL TEST value, never an owner decision.
       EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
       IDENTITY_OWNERSHIP_SECRET: secrets.edgeAuthority,
       EDGE_ALLOWED_ORIGINS: `${CUSTOMER_ORIGIN},${CUSTOMER_LOCALHOST_ORIGIN},${INVITATION_ORIGIN}`,

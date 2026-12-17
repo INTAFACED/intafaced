@@ -82,7 +82,6 @@ export function rehearsalEnv({ example, compose, random = () => randomBytes(32).
     env.set(name, random());
     generated.push(name);
   }
-  // Fresh Ed25519 key pair for forwarded principals: private key masked on the runner, matching public key to receivers.
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   env.set('EDGE_PRINCIPAL_PRIVATE_KEY', privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url'));
   env.set('EDGE_PRINCIPAL_PUBLIC_KEY', publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url'));

@@ -149,6 +149,7 @@ describe('svc-edge boot refuses local-test stand-ins outside explicit dev/test',
     90_000,
   );
 
+  // Catches: svc-edge in prod or staging signing forwarded principals with the shared secret alone (#12633); only a real boot reads the environment
   it.each(['staging', 'prod'])(
     'refuses to start under APP_ENV=%s signing forwarded principals with the shared secret alone (#12633)',
     async (appEnv) => {
@@ -163,6 +164,5 @@ describe('svc-edge boot refuses local-test stand-ins outside explicit dev/test',
       expect(out.listened).toBe(false);
       expect(out.output).toContain(EDGE_PRINCIPAL_REFUSE_CODE);
     },
-    90_000,
   );
 });
