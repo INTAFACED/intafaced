@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Reads a page's script coverage over its CDP session (journey.mjs readCoverage), giving up after `within` ms.
@@ -137,8 +138,8 @@ export async function processesWhileStuck(browserCdp, before, { proc = '/proc', 
   return `over ${seconds.toFixed(1)} s: ${words.length ? words.join('; ') : 'no renderer named'}`;
 }
 
-/** How many frames of a frozen process's main thread are named. */
-const STACK_FRAMES = 16;
+/** Reads every thread's stack of the process gdb attached to, one JSON line a thread. */
+const STACKS_SCRIPT = fileURLToPath(new URL('./frozen-stacks.py', import.meta.url));
 
 /** Runs a command, killed after `within` ms; resolves its exit code and output, never rejects. */
 function runBounded(cmd, args, within) {
@@ -181,46 +182,33 @@ async function findDebugger(run) {
   }
 }
 
-/** A process's mapped files as [start, end, file offset, file name], for naming a stripped frame by its library and offset. */
-function parseMaps(text) {
-  return text
+/**
+ * frozen-stacks.py's lines in words: the main thread's stack first, then each other stack once, with the threads that share
+ * it. '' when no thread was read.
+ */
+export function threadsInWords(printed) {
+  const threads = printed
     .split('\n')
-    .map((line) => line.trim().split(/\s+/))
-    .filter((f) => f.length >= 6 && f[5].startsWith('/'))
-    .map(([range, , offset, , , file]) => {
-      const [start, end] = range.split('-').map((h) => BigInt(`0x${h}`));
-      return { start, end, offset: BigInt(`0x${offset}`), name: file.split('/').pop() };
-    });
-}
-
-/** gdb's backtrace of one thread (the attached process's main thread) in words: each frame's function where it has a name, and its library and offset. */
-export function framesInWords(backtrace, mapsText = '') {
-  const maps = parseMaps(mapsText);
-  const frames = [];
-  for (const line of backtrace.split('\n')) {
-    const m = /^#\d+\s+(?:(0x[0-9a-f]+) in )?(\S+)(?:.*? from (\S+))?/.exec(line.trim());
-    if (!m) continue;
-    const [, address, name, from] = m;
-    if (address && BigInt(address) === 0n) continue; // the unwinder's end, no frame
-    let place = from ? from.split('/').pop() : '';
-    if (address) {
-      const at = BigInt(address);
-      const map = maps.find((r) => at >= r.start && at < r.end);
-      if (map) place = `${map.name}+0x${(at - map.start + map.offset).toString(16)}`;
-      else if (!place) place = address;
-    }
-    frames.push([name === '??' ? '' : name, place].filter(Boolean).join(' '));
-    if (frames.length === STACK_FRAMES) break;
+    .filter((line) => line.startsWith('{"main"'))
+    .map((line) => JSON.parse(line));
+  const shared = new Map(); // stack -> its threads' names, each with its count
+  for (const { main, name, frames } of threads.sort((a, b) => Number(b.main) - Number(a.main))) {
+    const stack = frames.join(' < ');
+    const names = shared.get(stack) ?? shared.set(stack, new Map()).get(stack);
+    const called = main ? 'main' : name;
+    names.set(called, (names.get(called) ?? 0) + 1);
   }
-  return frames;
+  return [...shared]
+    .map(([stack, names]) => `${[...names].map(([name, count]) => (count > 1 ? `${name} x${count}` : name)).join(', ')}: ${stack}`)
+    .join(' | ');
 }
 
 /**
- * Where each of the browser's processes (`list`, a processSample's) was waiting while a page was frozen outside its own
- * script, in words for the run's log: its main thread's user-space stack, read with gdb as root. `futex_do_wait` says only
- * that a thread waits; the stack says on what (a synchronous IPC to the GPU or the browser, a lock, a task). Each process is
- * given up after `within` ms, and finding (or, on CI, installing) gdb after `findWithin` ms, so a frozen page's close
- * stays bounded. `run(cmd, args, within)` is the command runner.
+ * Where every thread of each of the browser's processes (`list`, a processSample's) was waiting while a page was frozen
+ * outside its own script, in words for the run's log: its user-space stack, read with gdb as root (frozen-stacks.py).
+ * `futex_do_wait` says only that a thread waits; the main thread's callers say on what, and the other threads' stacks say
+ * why the one that should wake it has not. Each process is given up after `within` ms, and finding (or, on CI, installing)
+ * gdb after `findWithin` ms, so a frozen page's close stays bounded. `run(cmd, args, within)` is the command runner.
  */
 export async function stacksWhileStuck(list, { run = runBounded, within = 30_000, findWithin = 180_000 } = {}) {
   const signal = AbortSignal.timeout(findWithin);
@@ -232,27 +220,8 @@ export async function stacksWhileStuck(list, { run = runBounded, within = 30_000
   const words = await Promise.all(
     list.map(async (p) => {
       const pid = String(p.id);
-      const [maps, bt] = await Promise.all([
-        run(...asRoot('cat', [`/proc/${pid}/maps`]), within),
-        run(
-          ...asRoot('gdb', [
-            '-p',
-            pid,
-            '-batch',
-            '-nx',
-            '-q',
-            '-ex',
-            'set pagination off',
-            '-ex',
-            'set print frame-arguments none',
-            '-ex',
-            `bt ${STACK_FRAMES}`,
-          ]),
-          within,
-        ),
-      ]);
-      const frames = framesInWords(bt.out, maps.code === 0 ? maps.out : '');
-      return `${kindOf(p)} ${pid} main: ${frames.length ? frames.join(' < ') : `not read (gdb exit ${bt.code})`}`;
+      const read = await run(...asRoot('gdb', ['-p', pid, '-batch', '-nx', '-q', '-x', STACKS_SCRIPT]), within);
+      return `${kindOf(p)} ${pid} ${threadsInWords(read.out) || `not read (gdb exit ${read.code})`}`;
     }),
   );
   return `stacks: ${words.length ? words.join('; ') : 'no process named'}`;
