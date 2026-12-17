@@ -1594,3 +1594,74 @@ test('public HTTPS beta responses mark upstream Set-Cookie headers Secure while 
     upstream.close();
   }
 });
+
+// Catches: the beta's own update going live (status "updating") stops the app, an open tab's auth.refresh then
+// finds nothing on the upstream port, and the front filed that declared hold as a tester's identity failure (#16069).
+test('an identity call the app drops while a hold is declared is not a tester failure; outside a hold it still is (#16069)', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { frontApp, FRONT_EVENT } = await import('./beta-front.mjs');
+  const { readFrontEvents } = await import('./beta-testers.mjs');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const gone = http.createServer();
+  const deadPort = await listen(gone);
+  await new Promise((resolve) => gone.close(resolve));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const refreshOn = async (state) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-hold-'));
+    const eventsFile = path.join(dir, 'front-events.log');
+    const statusFile = path.join(dir, 'status.json');
+    fs.writeFileSync(statusFile, JSON.stringify(state));
+    const front = frontApp({ upstream: deadPort, dir, statusFile, cacheMs: 0, eventsFile, seenFile: path.join(dir, 'seen.json') });
+    const port = await listen(front);
+    try {
+      const status = await new Promise((resolve, reject) => {
+        const r = http.request(
+          {
+            host: '127.0.0.1',
+            port,
+            method: 'POST',
+            path: '/api/identity/trpc/auth.refresh',
+            headers: {
+              host: 'beta.intafaced.com',
+              'content-type': 'application/json',
+              'content-length': 2,
+              cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`,
+            },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          },
+        );
+        r.on('error', reject);
+        r.end('{}');
+      });
+      return { status, events: fs.existsSync(eventsFile) ? readFrontEvents(eventsFile) : [] };
+    } finally {
+      front.close();
+    }
+  };
+  const updating = await refreshOn({ state: 'updating', phase: 'going-live', since: '2026-12-17T20:12:12Z' });
+  assert.equal(updating.status, 502);
+  assert.deepEqual(updating.events, [], 'the update going live is the hold, not a tester failure');
+  const down = await refreshOn({ state: 'down', at: '2026-12-17T20:12:12Z' });
+  assert.deepEqual(down.events, [], 'the beta down is the hold, not a tester failure');
+  const up = await refreshOn({ state: 'up' });
+  assert.equal(up.status, 502);
+  assert.deepEqual(
+    up.events.map(({ time: _t, ...e }) => e),
+    [
+      {
+        msg: FRONT_EVENT.identity,
+        viewer: viewerToken('alice@gmail.com'),
+        call: 'auth.refresh',
+        status: 502,
+        code: 'beta.app_unreachable',
+      },
+    ],
+    'an app unreachable while the beta says it is up is still a tester failure',
+  );
+});
