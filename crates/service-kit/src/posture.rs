@@ -546,16 +546,46 @@ mod tests {
 
     #[test]
     fn a_real_server_refuses_shared_secret_principals_without_the_edge_key() {
-        let secret = ("EDGE_PRINCIPAL_SECRET", "a-real-looking-edge-secret-0123456789abcdef");
+        let secret = (
+            "EDGE_PRINCIPAL_SECRET",
+            "a-real-looking-edge-secret-0123456789abcdef",
+        );
         for app_env in ["prod", "staging"] {
             let e = assert_production_posture(&env(&[("APP_ENV", app_env), secret])).unwrap_err();
-            assert!(e.message.contains(EDGE_PRINCIPAL_REFUSE_CODE), "{app_env}: {}", e.message);
-            assert!(e.issues[0].starts_with("EDGE_PRINCIPAL_SECRET is set without EDGE_PRINCIPAL_PUBLIC_KEY"));
+            assert!(
+                e.message.contains(EDGE_PRINCIPAL_REFUSE_CODE),
+                "{app_env}: {}",
+                e.message
+            );
+            assert!(
+                e.issues[0]
+                    .starts_with("EDGE_PRINCIPAL_SECRET is set without EDGE_PRINCIPAL_PUBLIC_KEY")
+            );
         }
         let key = "A".repeat(43);
-        assert!(assert_production_posture(&env(&[("APP_ENV", "prod"), secret, ("EDGE_PRINCIPAL_PUBLIC_KEY", &key)])).is_ok());
-        assert!(assert_production_posture(&env(&[("APP_ENV", "prod"), secret, ("EDGE_PRINCIPAL_PRIVATE_KEY", &key)])).is_ok());
-        assert!(assert_production_posture(&env(&[("APP_ENV", "prod"), ("EDGE_PRINCIPAL_PUBLIC_KEY", &key)])).is_ok());
+        assert!(
+            assert_production_posture(&env(&[
+                ("APP_ENV", "prod"),
+                secret,
+                ("EDGE_PRINCIPAL_PUBLIC_KEY", &key)
+            ]))
+            .is_ok()
+        );
+        assert!(
+            assert_production_posture(&env(&[
+                ("APP_ENV", "prod"),
+                secret,
+                ("EDGE_PRINCIPAL_PRIVATE_KEY", &key)
+            ]))
+            .is_ok()
+        );
+        assert!(
+            assert_production_posture(&env(&[
+                ("APP_ENV", "prod"),
+                ("EDGE_PRINCIPAL_PUBLIC_KEY", &key)
+            ]))
+            .is_ok()
+        );
         assert!(assert_production_posture(&env(&[("APP_ENV", "test"), secret])).is_ok());
     }
 

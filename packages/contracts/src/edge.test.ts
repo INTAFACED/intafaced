@@ -1,5 +1,6 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
+import { EDGE_PRINCIPAL_REFUSE_CODE, EdgePostureError } from '@intafaced/config';
 import {
   createEdgeContext,
   encodePrincipal,
@@ -604,6 +605,23 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
         if (prevAppEnv === undefined) delete process.env.APP_ENV;
         else process.env.APP_ENV = prevAppEnv;
       }
+    }
+  });
+
+  it('refuses to boot a prod or staging receiver that would verify with the shared secret alone (#12633)', () => {
+    const prevAppEnv = process.env.APP_ENV;
+    try {
+      for (const appEnv of ['prod', 'staging']) {
+        process.env.APP_ENV = appEnv;
+        expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-test' })).toThrow(EdgePostureError);
+        expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-test' })).toThrow(EDGE_PRINCIPAL_REFUSE_CODE);
+        expect(() => createEdgeContext({ edgePublicKey: edge.publicKey, principalLimits: LIMITS, serviceName: 'svc-test' })).not.toThrow();
+      }
+      process.env.APP_ENV = 'test';
+      expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-test' })).not.toThrow();
+    } finally {
+      if (prevAppEnv === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = prevAppEnv;
     }
   });
 

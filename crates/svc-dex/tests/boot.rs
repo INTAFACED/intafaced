@@ -58,7 +58,8 @@ fn compose_runs_the_rust_binary_on_4010_with_no_database_and_no_internal_secret(
     ] {
         assert_eq!(count(&b, line), 1, "svc-dex's block holds `{line}` once");
     }
-    assert_eq!(count(&b, "<<: [*service-env, *edge-secret]"), 1);
+    assert_eq!(count(&b, "<<: [*service-env, *edge-verify]"), 1);
+    assert_eq!(assignments(&b, "EDGE_PRINCIPAL_SECRET"), 0);
     assert!(!b.contains("internal-secret"), "no internal service secret");
     assert_eq!(assignments(&b, "INTERNAL_SERVICE_SECRET"), 0);
     assert_eq!(
@@ -205,7 +206,12 @@ fn boot(extra: &[(&str, Option<&str>)]) -> Outcome {
         .env("HTTP_PORT", port.to_string())
         .env("LOG_LEVEL", "fatal")
         .env("OTEL_ENABLED", "false")
-        .env("EDGE_PRINCIPAL_SECRET", "e".repeat(48))
+        .env(
+            "EDGE_PRINCIPAL_PUBLIC_KEY",
+            "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+        )
+        .env("EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS", "30")
+        .env("EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS", "5")
         .env("DEX_ORDER_STORE_DIR", &dir)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

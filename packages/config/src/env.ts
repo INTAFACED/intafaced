@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { assertProductionPosture, isProductionPosture } from './production-posture.js';
 import { assertBetaPosture } from './beta-posture.js';
-import { assertEdgePosture } from './edge-posture.js';
 import { assertNoLocalTestFixtures } from './local-test-guard.js';
 
 const bool = z
@@ -121,7 +120,6 @@ export class EnvError extends Error {
 
 export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string, unknown> = process.env): z.infer<T> {
   assertProductionPosture(source);
-  assertEdgePosture(source);
   assertBetaPosture(source);
   assertNoLocalTestFixtures(source);
   const result = schema.safeParse(source);

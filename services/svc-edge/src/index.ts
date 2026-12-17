@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import { API_VERSION_HEADER } from '@intafaced/contracts/api-versions';
 import { AuthError, type Principal } from '@intafaced/auth';
-import { assertNoLocalTestFixtures, assertScreeningConfigured } from '@intafaced/config';
+import { EdgePostureError, assertNoLocalTestFixtures, assertScreeningConfigured, isProductionPosture } from '@intafaced/config';
 import { createAdminApi, httpLedgerOperator } from './admin-api.js';
 import { readEdgeAuthority } from './live-authority.js';
 import { authorityTimeoutFor } from './authority-timeout.js';
@@ -110,6 +110,9 @@ const routeCosts = parseRouteCosts(env.EDGE_RATE_ROUTE_COSTS);
 const sandboxHosts = parseSandboxHosts(env.EDGE_SANDBOX_HOSTS);
 
 const edgeEd25519 = edgeEd25519Config(env);
+if (!edgeEd25519 && isProductionPosture(process.env)) {
+  throw new EdgePostureError(env.APP_ENV ?? null);
+}
 if (!edgeEd25519 && !env.EDGE_PRINCIPAL_SECRET) {
   throw new Error('svc-edge: set EDGE_PRINCIPAL_PRIVATE_KEY with EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS (or legacy EDGE_PRINCIPAL_SECRET).');
 }

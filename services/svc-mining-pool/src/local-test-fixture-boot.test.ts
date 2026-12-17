@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -9,6 +10,10 @@ import { describe, expect, it } from 'vitest';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'server.ts');
 
+const EDGE_PUBLIC_KEY = generateKeyPairSync('ed25519')
+  .publicKey.export({ format: 'der', type: 'spki' })
+  .subarray(-32)
+  .toString('base64url');
 const ZZ_LIST = 'ZZ:local-test-stand-in';
 const REAL_LIST = 'KP:UN resolution ref,XK:counsel-reviewed ref';
 const REAL_SOURCE = 'counsel-reviewed-2026-10';
@@ -52,6 +57,9 @@ async function boot(extra: Record<string, string | undefined>, port?: number): P
     LOG_LEVEL: 'fatal',
     OTEL_ENABLED: 'false',
     EDGE_PRINCIPAL_SECRET: 'e'.repeat(48),
+    EDGE_PRINCIPAL_PUBLIC_KEY: EDGE_PUBLIC_KEY,
+    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
+    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
   };
   for (const [k, v] of Object.entries(extra)) if (v !== undefined) childEnv[k] = v;
 

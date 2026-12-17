@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LOCAL_TEST_FIXTURE_REFUSE_CODE } from '@intafaced/config';
+import { EDGE_PRINCIPAL_REFUSE_CODE, LOCAL_TEST_FIXTURE_REFUSE_CODE } from '@intafaced/config';
 import { describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -36,13 +37,17 @@ async function boot(extra: Record<string, string | undefined>): Promise<Outcome>
     LOG_LEVEL: 'fatal',
     OTEL_ENABLED: 'false',
     JWT_ACCESS_SECRET: 'j'.repeat(48),
-    EDGE_PRINCIPAL_SECRET: 'e'.repeat(48),
+    EDGE_PRINCIPAL_PRIVATE_KEY: generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url'),
+    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
     EDGE_RATE_LIMIT_MAX: '300',
     EDGE_RATE_LIMIT_WINDOW_MS: '60000',
     EDGE_BODY_LIMIT_BYTES: '1048576',
     EDGE_KILL_STATE_PATH: '',
   };
-  for (const [k, v] of Object.entries(extra)) if (v !== undefined) childEnv[k] = v;
+  for (const [k, v] of Object.entries(extra)) {
+    if (v === undefined) delete childEnv[k];
+    else childEnv[k] = v;
+  }
 
   let output = '';
   const child: ChildProcess = spawn(process.execPath, ['--import', 'tsx', ENTRYPOINT], {
@@ -140,6 +145,23 @@ describe('svc-edge boot refuses local-test stand-ins outside explicit dev/test',
       });
       expect(out.output).not.toContain(LOCAL_TEST_FIXTURE_REFUSE_CODE);
       expect(out.listened).toBe(true);
+    },
+    90_000,
+  );
+
+  it.each(['staging', 'prod'])(
+    'refuses to start under APP_ENV=%s signing forwarded principals with the shared secret alone (#12633)',
+    async (appEnv) => {
+      const out = await boot({
+        APP_ENV: appEnv,
+        INTAFACED_SANCTIONS_REGIONS: REAL_LIST,
+        INTAFACED_SANCTIONS_LIST_SOURCE: REAL_SOURCE,
+        EDGE_PRINCIPAL_SECRET: 'e'.repeat(48),
+        EDGE_PRINCIPAL_PRIVATE_KEY: undefined,
+        EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: undefined,
+      });
+      expect(out.listened).toBe(false);
+      expect(out.output).toContain(EDGE_PRINCIPAL_REFUSE_CODE);
     },
     90_000,
   );

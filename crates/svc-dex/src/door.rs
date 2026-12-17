@@ -125,7 +125,11 @@ fn hide_refused(r: hide_list::Refused) -> TrpcError {
 }
 
 impl DexDoor {
-    pub fn new(secret: impl Into<Option<String>>, jurisdiction: Jurisdiction, deps: Deps) -> DexDoor {
+    pub fn new(
+        secret: impl Into<Option<String>>,
+        jurisdiction: Jurisdiction,
+        deps: Deps,
+    ) -> DexDoor {
         DexDoor {
             secret: secret.into(),
             edge_key: None,
