@@ -1072,8 +1072,10 @@ async function route(
       sim.setIndex(str(body, 'symbol'), price as Amount);
       return { ok: true, label: 'TEST' };
     }
-    case '/test/settle-funding':
-      return { ...sim.settleFunding(str(body, 'symbol')), label: 'TEST' };
+    case '/test/settle-funding': {
+      if (body.endsNow !== undefined && typeof body.endsNow !== 'boolean') throw new VenueWireError('endsNow is true or false');
+      return { ...sim.settleFunding(str(body, 'symbol'), { endsNow: body.endsNow === true }), label: 'TEST' };
+    }
     case '/test/funding-published': {
       if (typeof body.published !== 'boolean') throw new VenueWireError('published is true or false');
       sim.setFundingPublished(str(body, 'symbol'), body.published);
