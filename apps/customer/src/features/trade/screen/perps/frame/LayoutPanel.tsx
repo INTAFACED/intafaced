@@ -7,7 +7,6 @@ import {
   type DeskPanel,
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
-import { TestMark } from '../../../venue/VenueKit';
 import { usePublicStep } from '../../../venue/public-reads';
 import type { TableViews } from '../../../venue/table-view';
 import { useMediaQuery } from '../../../../../shared/outside';
@@ -45,7 +44,7 @@ import {
   type LinkChange,
 } from '../layouts';
 import { dropAt, type Drag } from './panel-drag';
-import { isRecent, usePanelName, wordsOf } from './panel-names';
+import { usePanelName, wordsOf } from './panel-names';
 import { ContractChart, PanelBody, totalsHost } from './PanelBody';
 import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
@@ -294,9 +293,7 @@ export function LayoutPanel({
       views={views}
       account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
-      mark={
-        panel.type === 'social' ? <SocialInfo /> : isRecent(desk, panel) || ordersHere ? <TestMark test={parts.status.test} /> : undefined
-      }
+      mark={panel.type === 'social' ? <SocialInfo /> : undefined}
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
         panel.type === 'account' ? (

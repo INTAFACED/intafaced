@@ -637,7 +637,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const id = options.id ?? 'test-venue-sim';
     this.venue = {
       id,
-      displayName: options.displayName ?? 'TEST venue simulator',
+      displayName: options.displayName ?? 'Venue simulator',
       kind: 'external-dex',
       sequencedDepth: true,
       proofLevel: 'simulator',

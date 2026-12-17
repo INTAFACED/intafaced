@@ -109,7 +109,7 @@ export function Picker({
               <Row
                 lead={<Icon name="trade" />}
                 name={t('{asset} balance', { asset: PAY })}
-                sub={status.test ? t('Trading account test') : t('Trading account')}
+                sub={t('Trading account')}
                 value={cents(freeOf(balances, PAY))}
                 note={<Grey>{t('Available')}</Grey>}
                 trailing={<Chosen />}
@@ -148,7 +148,7 @@ export function Picker({
                       <span data-testid="picker__ticker">{marketName(asset)}</span>
                     </>
                   }
-                  sub={kind === 'coin' ? (status.test ? t('Spot test') : t('Spot')) : limitOf(asset)}
+                  sub={kind === 'coin' ? t('Spot') : limitOf(asset)}
                   value={value}
                   note={
                     kind === 'to' && asset === PAY ? undefined : (

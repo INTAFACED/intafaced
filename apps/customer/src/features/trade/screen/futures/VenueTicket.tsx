@@ -1252,7 +1252,6 @@ export function Ticket({
           market={market}
           owner={owner}
           run={run}
-          test={status.test}
           disabled={false}
           held={heldPosition !== undefined}
           draft={leverageDraft}

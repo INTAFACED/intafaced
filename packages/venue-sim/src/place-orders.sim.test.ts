@@ -141,7 +141,7 @@ describe('TEST venue simulator: orders signed together (J-derivatives-03 #9)', {
   it('a venue that takes one order per signature refuses orders signed together, before anything is signed', async () => {
     const w = await long();
     await expect(w.sim.prepare(w.account, w.signer, reverse('reverse:trader:5'))).rejects.toMatchObject({
-      refusal: { code: 'not_offered', detail: 'TEST venue simulator takes one order per signature: sign each order on its own' },
+      refusal: { code: 'not_offered', detail: 'Venue simulator takes one order per signature: sign each order on its own' },
     });
     expect(await position(w)).toMatchObject({ side: 'long', size: a('1') });
   });

@@ -14,7 +14,7 @@ import { journalCopy } from '../../journal/journal-copy';
 import { useLocation } from '../../../../app/location';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueUp } from '../../venue-api';
-import { ReadProblem, TestMark } from '../../venue/VenueKit';
+import { ReadProblem } from '../../venue/VenueKit';
 import { JOURNAL_POLL_MS } from '../../venue/poll';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { displayAmount } from '../../../../shared/money';
@@ -105,7 +105,6 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
           onChange={setRange}
           options={RANGES.map((r) => ({ value: r, label: RANGE_WORD[r], name: words(RANGE_NAME[r]) }))}
         />
-        <TestMark test={status.test} />
       </div>
       <ReadProblem failure={summary.failure ?? problem} venueName={status.venue.displayName} />
       <div className="pdl-lines">
@@ -217,7 +216,6 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
               trades: t('Trades bound trades', { count: TRADE_JOURNAL_MAX_TRADES }),
               days: t('Trades bound days', { count: TRADE_JOURNAL_MAX_DAYS }),
             })}{' '}
-            <TestMark test={journal.venue.test} />
           </p>
           <Table
             caption={t('Closed trades')}

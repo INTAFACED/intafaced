@@ -96,7 +96,7 @@ export function PanelBody({
       />
     </PortalContainer>
   ) : panel.type === 'asset' ? (
-    <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
+    <DeskAsset market={shown} toTicket={parts.toTicketOn(shown)} />
   ) : panel.type === 'positions' ? (
     <PanelKeysProvider value={keys}>
       {parts.blotter}

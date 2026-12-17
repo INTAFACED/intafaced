@@ -8,7 +8,6 @@ import { fmtPct, useDataEnv, useVenueMarketStates, useVenueTickers, venuePrices 
 import { useSession } from '../../../session';
 import { displayAmount } from '../../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../venue-api';
-import { TestMark } from '../../venue/VenueKit';
 import { liveMarket } from '../../venue/live-market';
 import { useLiveMarketWatch } from '../../../../shared/live-market-watch';
 import { useDeskTable } from '../../venue/table-view';
@@ -418,9 +417,7 @@ export function DeskMarkets({
             scroll
             mode="pro"
           />
-          <p className="pdm-test">
-            <TestMark test={status.test} />
-          </p>
+          <p className="pdm-test"></p>
         </div>
         <Button
           tone="bare"
