@@ -156,6 +156,29 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     if (told) return told;
   }
   if (signedIn && method === 'GET' && url.pathname === INBOX) return inboxAnswer(url);
+  if (method === 'GET' && url.pathname === '/api/v1/venue/chart-markets') {
+    const markets = recordedAnswer('/api/v1/venue/markets', method, { signedIn });
+    const status = recordedAnswer('/api/v1/venue/status', method, { signedIn })?.json;
+    if (Array.isArray(markets?.json?.value) && status?.venue)
+      return {
+        ...markets,
+        json: {
+          ...markets.json,
+          value: markets.json.value.map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, listing }) => ({
+            symbol,
+            kind,
+            baseAsset,
+            quoteAsset,
+            tickSize,
+            lotSize,
+            listing,
+          })),
+          test: status.test,
+          venueName: status.venue.displayName,
+          intervals: ['5m', '15m', '1h', '4h', '1d'],
+        },
+      };
+  }
   const chart = chartCandlesAnswer(url, method, { signedIn });
   if (chart) return chart;
   return (

@@ -1,7 +1,7 @@
 import { venueSpark, MarketSpark, marketDirection } from '../../../../shared/MarketSpark';
 import { useMemo, useState } from 'react';
 import { HistoryChart } from '../../../../shared/HistoryChart';
-import { ChipGroup, Coin, Figures, Key, Ledger, Row, Skel, Tag } from '@intafaced/ui/app';
+import { ChipGroup, Coin, Figures, Icon, Key, Ledger, Row, Skel, Tag } from '@intafaced/ui/app';
 import { usePreferences } from '../../../../shared/preferences';
 import { dates } from '../../../../data/dates';
 import { num } from '../../../../data/figures';
@@ -30,7 +30,10 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
   const { t } = marketsCopy.useCopy();
   const signedIn = Boolean(useSession().session);
   const open = useMemo(() => priced(entries), [entries]);
-  const top = useMemo(() => byVolume(open), [open]);
+  const top = useMemo(() => {
+    const ranked = byVolume(open);
+    return mode === 'simple' ? [...ranked.filter((entry) => !isPerp(entry)), ...ranked.filter(isPerp)] : ranked;
+  }, [open, mode]);
   const movers = useMemo(() => topMovers(open, 6), [open]);
   const [shown, setShown] = useState<string | null>(null);
   const kept = open.find((entry) => entry.market.symbol === shown);
@@ -118,6 +121,23 @@ function FeaturedMarket({
   const { market, ticker, perp } = hero;
   const pair = displayName(hero);
   const target = entryTarget(hero, mode, isHiddenPath, signedIn);
+  const details =
+    signedIn && !isPerp(hero) && market.venue && !isHiddenPath('/coin/:asset') && (market.quote === 'USDC' || market.quote === 'USDT')
+      ? '/coin/' + encodeURIComponent(market.base) + '?quote=' + encodeURIComponent(market.quote)
+      : null;
+  const identity = (
+    <>
+      <Coin asset={market.base} large />
+      <div className="app-gridlines">
+        <div className="app-gridpair">
+          <strong>{pair}</strong>
+          <Tag>{isPerp(hero) ? (leverageText(perp) ?? t('Perp')) : t('Spot')}</Tag>
+        </div>
+        <span className="app-label app-t2">{assetName(market.base, copy) ?? market.base}</span>
+      </div>
+      {details && <Icon name="chev" small />}
+    </>
+  );
   const samples = lines[market.symbol] ?? [];
   const { timeZone } = usePreferences();
   const points = samples.map((value, index) => {
@@ -161,19 +181,20 @@ function FeaturedMarket({
         />
       )}
       <div className="app-gridmore">
-        <div className="app-gridasset">
-          <Coin asset={market.base} large />
-          <div className="app-gridlines">
-            <div className="app-gridpair">
-              <strong>{pair}</strong>
-              <Tag>{isPerp(hero) ? (leverageText(perp) ?? t('Perp')) : t('Spot')}</Tag>
-            </div>
-            <span className="app-label app-t2">{assetName(market.base, copy) ?? market.base}</span>
-          </div>
-        </div>
+        {details ? (
+          <a className="app-gridasset app-gridlink" href={details}>
+            {identity}
+          </a>
+        ) : (
+          <div className="app-gridasset">{identity}</div>
+        )}
         {target && (
           <Key variant={signedIn ? 'lime' : 'grey'} href={target}>
-            {mode === 'pro' || isPerp(hero) ? t('Trade {pair}', { pair }) : t('Buy {asset}', { asset: market.base })}
+            {target.startsWith('/trade/spot/')
+              ? t('Desk')
+              : mode === 'pro' || isPerp(hero)
+                ? t('Trade {pair}', { pair })
+                : t('Buy {asset}', { asset: market.base })}
           </Key>
         )}
       </div>

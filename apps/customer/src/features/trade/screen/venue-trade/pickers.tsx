@@ -111,7 +111,7 @@ export function Picker({
                 name={t('{asset} balance', { asset: PAY })}
                 sub={status.test ? t('Trading account test') : t('Trading account')}
                 value={cents(freeOf(balances, PAY))}
-                note={<Grey>{t('Available')}</Grey>}
+                note={<Grey>{t('Spot available')}</Grey>}
                 trailing={<Chosen />}
                 onPress={onPicked}
               />

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { venueConvertHistorySchema, venueFeeTierSchema, venuePublicFeesSchema } from '@intafaced/contracts/trade-venue-door';
+import {
+  venueChartMarketsReadSchema,
+  venueConvertHistorySchema,
+  venueFeeTierSchema,
+  venuePublicFeesSchema,
+} from '@intafaced/contracts/trade-venue-door';
 import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
 import { optionsPolicySchema } from '@intafaced/contracts/trade-rooms';
 import { TRADE_OPTIONS_CATALOGUE } from '@intafaced/contracts/trade-options-procedures';
@@ -20,6 +25,9 @@ describe('the demo world', () => {
   it.each(['/home', '/money', '/money/move'])('keeps %s priced at the Home chart close', (room) => {
     const home = (path) => demoAnswer('http://x/api/' + path, 'GET', null, { signedIn: true, room }).json;
     const prices = home('v1/venue/tickers').value;
+    const bars = home('v1/venue/chart-candles?interval=1h&limit=24&symbol=PURR-USDC').value;
+    expect(Number(prices['PURR-USDC'].high)).toEqual(Math.max(...bars.map((r) => Number(r.highPrice))));
+    expect(Number(prices['PURR-USDC'].low)).toEqual(Math.min(...bars.map((r) => Number(r.lowPrice))));
     const baseline = demoAnswer('http://x/api/v1/venue/tickers', 'GET', null, { signedIn: true, room: '/home' }).json.value;
     expect(prices['ETH-USDC'].last).toBe(baseline['ETH-USDC'].last);
     const venue = home('v1/venue/balances').value.reduce(
@@ -182,4 +190,13 @@ describe("the demo world's account records (#13975)", () => {
       demoAnswer('http://x/api/identity/trpc/preferences.get', 'GET', null, { signedIn: true, now: DEMO_NOW, preferences: store }),
     ).toBeNull();
   });
+});
+
+// Catches: Coin shows a chart outage even though the demo venue has recorded markets and candles.
+it('serves the recorded venue catalogue to Coin and Markets', () => {
+  const read = (path) => demoAnswer('http://x/api/v1/venue/' + path, 'GET', null, { signedIn: true }).json;
+  const chart = venueChartMarketsReadSchema.parse(read('chart-markets'));
+  expect(chart.value.map((m) => m.symbol)).toEqual(read('markets').value.map((m) => m.symbol));
+  expect(chart.intervals).toContain('5m');
+  expect(chart.test).toBe(true);
 });

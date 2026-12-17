@@ -158,7 +158,7 @@ describe('Home ValueChart 1-point funded baseline', () => {
       feesUsd: '1',
       missing: [],
     };
-    const draw = (changes: Partial<typeof bridge>, end = '109', middle: string | null = '100') => {
+    const draw = (changes: Partial<typeof bridge> & { flowFree?: boolean }, end = '109', middle: string | null = '100') => {
       const value = homeValueOf({
         range: '1D',
         bank: {
@@ -169,6 +169,7 @@ describe('Home ValueChart 1-point funded baseline', () => {
               { at: '2026-12-14T11:30:00.000Z', valueUsd: middle },
               { at: NOW.toISOString(), valueUsd: end },
             ],
+            interval: '1h',
             bridge: { ...bridge, ...changes },
           },
         },
@@ -183,6 +184,13 @@ describe('Home ValueChart 1-point funded baseline', () => {
     expect(gain).toContain('app-scale__wedge app-gain');
     expect(gain).toContain('app-scale__close app-gain');
     expect(gain).toContain('Balance change +$9.00');
+    const wash = /<linearGradient[^>]+class="app-gain"/;
+    expect(gain).not.toMatch(wash);
+    expect(draw({ flowFree: false })).not.toMatch(wash);
+    expect(draw({ flowFree: false })).not.toContain('app-scale__close');
+    expect(draw({ flowFree: true })).toMatch(wash);
+    expect(draw({ flowFree: true, depositsUsd: '9' })).not.toMatch(wash);
+    expect(draw({ flowFree: true }, '109', null)).not.toMatch(wash);
     const spike = draw({}, '109', '5000');
     expect(spike).toContain('app-scale__close app-gain');
     expect(spike.match(/<svg[^>]*>.*?<\/svg>/g)?.join('')).not.toMatch(/class="app-gain"|stroke="var\(--app-gain\)"/);

@@ -406,6 +406,7 @@ export function useReceiptStep(trade: Trade, owner: string, onDone: () => void):
           />
         </div>
         <Door href={ACTIVITY_HREF}>{t('View in Activity')}</Door>
+        <Door href="/money">{t('Open Money')}</Door>
       </div>
     ),
     foot: foot(t('Done'), onDone),

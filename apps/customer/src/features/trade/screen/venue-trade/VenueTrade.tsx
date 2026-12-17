@@ -78,13 +78,15 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
   const [tab, setTab] = useState(firstTab);
   const [open, setOpen] = useState(true);
   const [coin, setCoin] = useState<{ asset: string; turn: number } | null>(null);
-  const onTab = (next: TradeTab) => {
+  const onTab = (next: TradeTab, asset?: string) => {
     setTab(next);
-    window.history.replaceState(window.history.state, '', HREF[next]);
+    const url = new URL(HREF[next], window.location.origin);
+    if (asset && next !== 'convert') url.searchParams.set('asset', asset);
+    window.history.replaceState(window.history.state, '', url.pathname + url.search);
   };
   const onOpen = (asset?: string) => {
     if (asset) {
-      if (tab === 'convert') onTab('buy');
+      onTab(tab === 'convert' ? 'buy' : tab, asset);
       setCoin((was) => ({ asset, turn: (was?.turn ?? 0) + 1 }));
     }
     setOpen(true);
@@ -116,7 +118,14 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
   );
 }
 
-type Shared = { status: VenueUp; tab: TradeTab; onTab: (tab: TradeTab) => void; open: boolean; onClose: () => void; onOpen: () => void };
+type Shared = {
+  status: VenueUp;
+  tab: TradeTab;
+  onTab: (tab: TradeTab, asset?: string) => void;
+  open: boolean;
+  onClose: () => void;
+  onOpen: () => void;
+};
 
 function Tabs({ tab, onTab }: { tab: TradeTab; onTab: (tab: TradeTab) => void }) {
   const { t } = venueTradeCopy.useCopy();
@@ -182,6 +191,7 @@ function Trading({
 }: Shared & { owner: string; session: DeskSession; pairs: NonNullable<PairsRead['data']>; asked: Asked }) {
   const { t } = venueTradeCopy.useCopy();
   const connectMade = useMadeWalletConnect();
+  const vt = venueConvertCopy.useCopy().t;
   const trade = useTrade({
     owner,
     status,
@@ -190,6 +200,7 @@ function Trading({
     paused: pairs.paused,
     tab,
     asked,
+    onAssetChange: (asset) => onTab(tab, asset),
     t,
   });
   const { conversion } = trade;
@@ -301,10 +312,25 @@ function Trading({
         tab={tab}
         onTab={(next) => {
           trade.restart();
-          onTab(next);
+          onTab(next, trade.selectedAsset);
         }}
       />
     );
+    if (tab !== 'convert' && !trade.pair)
+      return {
+        step: 'route',
+        title: t('Trade'),
+        tabs,
+        foot: null,
+        body: (
+          <SheetState
+            kind="empty"
+            title={t('Pair unavailable')}
+            body={vt('Unlisted body', { from: trade.from, to: trade.to })}
+            action={{ label: t('Go to Markets'), href: '/trade' }}
+          />
+        ),
+      };
     if (tab === 'convert' && !trade.pair)
       return {
         step: 'route',

@@ -9,7 +9,7 @@ import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNo
 import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
-import { hasFilters, type ActivityFilters } from './activity-filter';
+import { NO_FILTERS, hasFilters, type ActivityFilters } from './activity-filter';
 import { useActivityReading, type Part } from './activity-reading';
 import {
   coinOf,
@@ -50,6 +50,10 @@ const lineUp = (line: SourceLine): boolean => {
 };
 
 const READ_EVERY_MS = 3_000;
+
+export function RecentSourceActivity({ status, hidden, count }: { status: VenueUp; hidden: boolean; count: number }) {
+  return <SourceActivity status={status} filters={NO_FILTERS} asset={null} hidden={hidden} recent={count} />;
+}
 
 export function SourceActivity({
   status,

@@ -136,6 +136,15 @@ it('draws a venue spot market’s day from the venue’s candles, not our own en
   const venueBtc: Entry = { ...btc, market: { ...btc.market, venue: true }, ticker: { ...btc.ticker!, last: '60010' } };
   reads.spot = { status: 'ready', asOf: 1, data: { 'BTC-USDC': ['64990', '65186.35'] } };
   reads.days = { status: 'ready', asOf: 1, data: { 'BTC-USDC': { closes: ['59981.3', '60010'], high: '60010', low: '59981.3' } } };
+  act(() =>
+    root.render(
+      <TestSessionProvider value={{ session: { userId: 'test' } }}>
+        <Board entries={[perp('BTC', '8000'), venueBtc]} mode="simple" />
+      </TestSessionProvider>,
+    ),
+  );
+  expect(host.querySelector('[data-testid="mkt-hero"] .app-gridlink')?.getAttribute('href')).toBe('/coin/BTC?quote=USDC');
+  expect(host.querySelector('[data-testid="mkt-hero"] a[href="/trade/spot/BTC-USDC"]')?.textContent).toBe('Pro Desk');
   draw(venueBtc);
   const hero = host.querySelector('[data-testid="mkt-hero"]')!.textContent ?? '';
   expect(hero).not.toMatch(/Open interest|Funding 1h|Max leverage/);

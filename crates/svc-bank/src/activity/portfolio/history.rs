@@ -500,6 +500,7 @@ pub struct Bridge {
     pub withdrawals: Option<Amount>,
     pub fees: Option<Amount>,
     pub other_flows: Option<Amount>,
+    pub flow_free: bool,
     pub market_move: Option<Amount>,
     pub closing: Option<Amount>,
     pub missing: Vec<String>,
@@ -557,6 +558,7 @@ impl ValueOverTime {
                     ("withdrawalsUsd", money(b.withdrawals)),
                     ("feesUsd", money(b.fees)),
                     ("otherFlowsUsd", money(b.other_flows)),
+                    ("flowFree", Json::Bool(b.flow_free)),
                     ("marketMoveUsd", money(b.market_move)),
                     ("closingUsd", money(b.closing)),
                     ("missing", missing_json(&b.missing)),
@@ -606,6 +608,7 @@ pub fn value_over_time(input: &ValueInputs) -> ValueOverTime {
     let opening = points.first().unwrap_or(&empty);
     let closing = points.last().unwrap_or(&empty);
 
+    let mut flow_free = true;
     let mut deposits: Amount = Amount::ZERO;
     let mut withdrawals: Amount = Amount::ZERO;
     let mut fees: Amount = Amount::ZERO;
@@ -624,6 +627,12 @@ pub fn value_over_time(input: &ValueInputs) -> ValueOverTime {
         .iter()
         .filter(|row| input.live || row.bucket_start < end)
     {
+        if matches!(
+            row.leg,
+            Some(Leg::Deposits | Leg::Withdrawals | Leg::OtherFlows)
+        ) {
+            flow_free = false;
+        }
         if row.leg.is_none() && row.fee == Amount::ZERO {
             continue;
         }
@@ -659,6 +668,7 @@ pub fn value_over_time(input: &ValueInputs) -> ValueOverTime {
         withdrawals: usd(withdrawals),
         fees: usd(fees),
         other_flows: usd(other),
+        flow_free: known && flow_free && points.iter().all(|p| p.value.is_some()),
         market_move: usd(market_move),
         closing: closing.value,
         missing,
@@ -913,6 +923,27 @@ pub(crate) mod tests {
         );
         let sol = &out.rows[1];
         assert_eq!((sol.start_price, sol.end_price), (None, None));
+    }
+
+    #[test]
+    fn a_reversed_deposit_is_not_a_flow_free_history() {
+        let btc = [("BTC", Some(daily(0)))];
+        let run = |moves| {
+            value_over_time(&inputs(
+                vec![history(&[("BTC", "1")], moves)],
+                samples(),
+                false,
+                &btc,
+            ))
+        };
+        let clean = run(vec![]);
+        assert!(clean.bridge.flow_free);
+        let reversal = run(vec![
+            mv(2, "USDT", "ledger", "deposit.credited", "1000", "0", "0"),
+            mv(3, "USDT", "ledger", "deposit.reversed", "0", "1000", "0"),
+        ]);
+        assert_eq!(reversal.bridge.deposits, Some(Amount::ZERO));
+        assert!(!reversal.bridge.flow_free);
     }
 
     fn bridge_text(b: &Bridge) -> Vec<Option<String>> {

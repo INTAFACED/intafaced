@@ -6,6 +6,7 @@ import { YourOrders } from './YourOrders';
 import { EmailProofNotice } from '../../../account';
 import { AppScope } from '../../../../shared/app-system';
 import { useVenueMode } from '../../use-venue-mode';
+import { SheetStateFrame } from './BuyTicket';
 import { TradePageHead } from '../sheet-page';
 import type { ScreenProps } from '../../../../app/screen-types';
 
@@ -20,6 +21,17 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
   const { asset, side: initialSide } = readSearch(search);
   const [side, setSide] = useState(initialSide);
   const venue = useVenueMode();
+  if (asset === null && new URLSearchParams(search).has('asset'))
+    return (
+      <AppScope>
+        <SheetStateFrame
+          head={t('Trade')}
+          kind="empty"
+          title={t('No coins title')}
+          action={{ label: t('Go to Markets'), href: '/trade' }}
+        />
+      </AppScope>
+    );
   const selling = side === 'sell';
   const crumbs = (
     <nav data-testid="buy-crumbs" className="app-tradepage__crumbs" aria-label={selling ? t('Sell crypto') : t('Buy crypto')}>
