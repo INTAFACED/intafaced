@@ -263,6 +263,7 @@ const webhookTestDns = testDnsResolver(process.env.PAY_WEBHOOK_TEST_DNS, systemR
 const merchantWebhooks = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql, webhookSecretKey), {
   allowLocalHttp: isExplicitDevOrTestEnv(process.env),
   retryScheduleSeconds: webhookSettings.retryScheduleSeconds ?? null,
+  disableAfterSeconds: webhookSettings.disableAfterSeconds ?? null,
 });
 
 const payoutDestinations = new MerchantPayoutDestinationStore(sql);

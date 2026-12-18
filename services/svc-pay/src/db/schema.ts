@@ -395,6 +395,7 @@ export const merchantWebhookEndpoints = pay.table(
     status: text('status').notNull().default('active'),
     disabledReason: text('disabled_reason'),
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    failingSince: tstz('failing_since'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
