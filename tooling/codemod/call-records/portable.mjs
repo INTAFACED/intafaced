@@ -1,0 +1,652 @@
+#!/usr/bin/env node
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { applyEdits, bindingOf, forget, keyOf, literal, load, resolveRelative, text, walk } from './ast.mjs';
+import { doorRefines, squash, wordsOf } from './door-refine.mjs';
+
+const REPO = resolve(new URL('../../..', import.meta.url).pathname);
+const CONTRACTS = join(REPO, 'packages/contracts/src');
+const UNKNOWN = 'z.unknown (no shape: accepts anything)';
+const REFINEMENT = '.refine/.superRefine (a TypeScript predicate the export drops)';
+const LOOKAROUND = /^regex \/(.*)\/ uses lookaround/;
+const DATE = 'Date object (not JSON)';
+const ISO = 'z.iso.datetime({ offset: true })';
+
+export function parseWhy(why) {
+  const m = /^(\S+) cannot be exported without losing meaning: (.*)$/s.exec(why);
+  if (!m) return undefined;
+  const findings = m[2].split(/; (?=\S+ \()/).map((f) => {
+    const i = f.indexOf(' (');
+    return { at: f.slice(0, i), construct: f.slice(i + 2, -1) };
+  });
+  return { label: m[1], findings };
+}
+
+function stepsOf(at, root) {
+  const out = [];
+  const re = /\.([A-Za-z_$][\w$]*)|\[\]|\|(\d+)|\{value\}|\[(\d+)\]|\{key\}/gy;
+  let rest = at.slice(root.length);
+  re.lastIndex = 0;
+  let m;
+  while ((m = re.exec(rest))) {
+    if (m[1] !== undefined) out.push({ prop: m[1] });
+    else if (m[0] === '[]') out.push({ elem: true });
+    else if (m[2] !== undefined) out.push({ option: Number(m[2]) });
+    else if (m[0] === '{value}') out.push({ value: true });
+    else return undefined;
+    if (re.lastIndex === rest.length) return out;
+  }
+  return rest.length === 0 ? out : undefined;
+}
+
+const unwrap = (n) => {
+  while (n && (n.type === 'ParenthesizedExpression' || n.type === 'TSAsExpression' || n.type === 'TSSatisfiesExpression')) n = n.expression;
+  return n;
+};
+
+function follow(q, n) {
+  for (let i = 0; i < 20; i++) {
+    n = unwrap(n);
+    if (n?.type !== 'Identifier') return { q, n };
+    const b = bindingOf(q, n, n.name);
+    if (b.kind === 'var' && b.declarator.init) {
+      n = b.declarator.init;
+      continue;
+    }
+    if (b.kind !== 'import') return undefined;
+    const file = b.from.startsWith('.')
+      ? resolveRelative(q.file, b.from)
+      : b.from.startsWith('@intafaced/contracts')
+        ? resolveRelative(join(CONTRACTS, 'x.ts'), `./${b.from === '@intafaced/contracts' ? 'index' : b.from.split('/').pop()}.js`)
+        : undefined;
+    if (!file) return undefined;
+    q = load(file);
+    const d = top(q, b.imported);
+    if (d.kind !== 'var' || !d.declarator.init) {
+      const again = reexported(q, b.imported);
+      if (!again) return undefined;
+      ({ q, n } = again);
+      continue;
+    }
+    n = d.declarator.init;
+  }
+  return undefined;
+}
+
+const top = (q, name) => bindingOf(q, q.program.body[0] ?? q.program, name);
+
+function reexported(q, name) {
+  for (const s of q.program.body) {
+    if ((s.type !== 'ExportAllDeclaration' && s.type !== 'ExportNamedDeclaration') || !s.source) continue;
+    if (s.type === 'ExportNamedDeclaration' && !s.specifiers.some((x) => (x.exported.name ?? x.exported.value) === name)) continue;
+    const file = resolveRelative(q.file, s.source.value);
+    if (!file) continue;
+    const r = load(file);
+    const d = top(r, name);
+    if (d.kind === 'var' && d.declarator.init) return { q: r, n: d.declarator.init };
+  }
+  return undefined;
+}
+
+function chainOf(n) {
+  const methods = [];
+  n = unwrap(n);
+  while (n?.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed) {
+    const obj = unwrap(n.callee.object);
+    if (obj?.type === 'Identifier' && obj.name === 'z') return { base: n, factory: n.callee.property.name, methods };
+    methods.push({ name: n.callee.property.name, call: n, receiver: obj });
+    n = obj;
+  }
+  return { base: n, factory: undefined, methods };
+}
+
+function returnedExpr(fn) {
+  fn = unwrap(fn);
+  if (!fn || !/^(ArrowFunctionExpression|FunctionExpression|FunctionDeclaration)$/.test(fn.type)) return undefined;
+  if (fn.body.type !== 'BlockStatement') return unwrap(fn.body);
+  const body = fn.body.body;
+  if (body.length === 1 && body[0].type === 'ReturnStatement' && body[0].argument) return unwrap(body[0].argument);
+  return undefined;
+}
+
+function followFunction(q, id) {
+  let fn = id;
+  for (let i = 0; i < 5 && unwrap(fn)?.type === 'Identifier'; i++) {
+    const b = bindingOf(q, fn, unwrap(fn).name);
+    if (b.kind === 'function') return { q, fn: b.declaration };
+    if (b.kind === 'var' && b.declarator.init) {
+      fn = b.declarator.init;
+      continue;
+    }
+    if (b.kind === 'import') {
+      const file = b.from.startsWith('.')
+        ? resolveRelative(q.file, b.from)
+        : b.from.startsWith('@intafaced/contracts')
+          ? resolveRelative(join(CONTRACTS, 'x.ts'), `./${b.from === '@intafaced/contracts' ? 'index' : b.from.split('/').pop()}.js`)
+          : undefined;
+      if (!file) break;
+      q = load(file);
+      const d = top(q, b.imported);
+      if (d.kind === 'function') return { q, fn: d.declaration };
+      if (d.kind === 'var' && d.declarator.init) {
+        fn = d.declarator.init;
+        continue;
+      }
+    }
+    break;
+  }
+  fn = unwrap(fn);
+  return fn && /^(ArrowFunctionExpression|FunctionExpression|FunctionDeclaration)$/.test(fn.type) ? { q, fn } : undefined;
+}
+
+function down(q, n, step) {
+  const f = follow(q, n);
+  if (!f) return undefined;
+  ({ q, n } = f);
+  const { base, factory, methods } = chainOf(n);
+  for (const m of methods) {
+    if (step.elem && m.name === 'array') return { q, n: m.receiver };
+    if (step.prop && (m.name === 'extend' || m.name === 'safeExtend')) {
+      const hit = propIn(q, m.call.arguments[0], step.prop);
+      if (hit) return hit;
+    }
+  }
+  if (!factory) {
+    return base && base !== n ? down(q, base, step) : undefined;
+  }
+  const a = base.arguments;
+  if (factory === 'lazy') {
+    const inner = returnedExpr(a[0]);
+    return inner ? down(q, inner, step) : undefined;
+  }
+  if (step.prop && (factory === 'object' || factory === 'strictObject' || factory === 'looseObject')) return propIn(q, a[0], step.prop);
+  if (step.elem && factory === 'array') return { q, n: a[0] };
+  if (step.option !== undefined && (factory === 'union' || factory === 'discriminatedUnion')) {
+    const list = follow(q, factory === 'union' ? a[0] : a[1]);
+    const el = list?.n?.type === 'ArrayExpression' ? list.n.elements[step.option] : undefined;
+    return el ? { q: list.q, n: el } : undefined;
+  }
+  if (step.value && factory === 'record') return { q, n: a[1] };
+  return undefined;
+}
+
+function fromEntriesValue(q, n, name) {
+  n = unwrap(n);
+  if (n?.type !== 'CallExpression' || text(q, n.callee) !== 'Object.fromEntries' || n.arguments.length !== 1) return undefined;
+  const map = unwrap(n.arguments[0]);
+  if (map?.type !== 'CallExpression' || map.callee.type !== 'MemberExpression' || map.callee.property?.name !== 'map') return undefined;
+  const fn = unwrap(map.arguments[0]);
+  const pair = fn?.type === 'ArrowFunctionExpression' && fn.params.length === 1 ? returnedExpr(fn) : undefined;
+  const param = fn?.params[0]?.type === 'Identifier' ? fn.params[0].name : undefined;
+  if (pair?.type !== 'ArrayExpression' || pair.elements.length !== 2 || unwrap(pair.elements[0])?.type !== 'Identifier') return undefined;
+  if (unwrap(pair.elements[0]).name !== param) return undefined;
+  const names = keyList(q, map.callee.object);
+  if (!names || names.some((k) => typeof k !== 'string') || !names.includes(name)) return undefined;
+  return keyedValue(q, pair.elements[1], param, name) ?? { q, n: pair.elements[1] };
+}
+
+function keyList(q, n, depth = 0) {
+  const f = depth < 5 ? follow(q, n) : undefined;
+  if (f?.n?.type !== 'ArrayExpression') return undefined;
+  const out = [];
+  for (const e of f.n.elements) {
+    if (e?.type !== 'SpreadElement') {
+      out.push(literal(e));
+      continue;
+    }
+    const inner = keyList(f.q, e.argument, depth + 1);
+    if (!inner) return undefined;
+    out.push(...inner);
+  }
+  return out;
+}
+
+function keyedValue(q, value, param, name) {
+  let n = unwrap(value);
+  while (n?.type === 'CallExpression' && n.callee.type === 'MemberExpression' && WRAPPERS.includes(n.callee.property?.name))
+    n = unwrap(n.callee.object);
+  if (n?.type !== 'MemberExpression' || !n.computed || unwrap(n.property)?.type !== 'Identifier' || unwrap(n.property).name !== param)
+    return undefined;
+  const map = follow(q, n.object);
+  if (map?.n?.type !== 'ObjectExpression') return undefined;
+  const prop = map.n.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === name);
+  return prop ? { q: map.q, n: prop.value, prop } : undefined;
+}
+
+function propIn(q, shapeNode, name) {
+  const f = follow(q, shapeNode);
+  const built = f && fromEntriesValue(f.q, f.n, name);
+  if (built) return built;
+  if (!f || f.n?.type !== 'ObjectExpression') return undefined;
+  for (const pr of [...f.n.properties].reverse()) {
+    if (pr.type === 'Property' && keyOf(pr) === name) return { q: f.q, n: pr.value, prop: pr };
+    if (pr.type === 'SpreadElement') {
+      const arg = unwrap(pr.argument);
+      const inner = arg?.type === 'MemberExpression' && !arg.computed && arg.property.name === 'shape' ? arg.object : arg;
+      const hit = inner?.type === 'MemberExpression' ? undefined : (down(f.q, inner, { prop: name }) ?? propIn(f.q, inner, name));
+      if (hit) return hit;
+    }
+  }
+  return undefined;
+}
+
+function recordSide(files, name, side) {
+  for (const file of files) {
+    const q = load(file);
+    let hit;
+    walk(q.program, (n) => {
+      if (hit || n.type !== 'ObjectExpression') return;
+      const nameProp = n.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === 'name');
+      if (!nameProp || literal(nameProp.value) !== name) return;
+      const prop = n.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === side);
+      if (prop) hit = { q, n: prop.value, prop, record: n };
+    });
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+export function withoutLeadingLookahead(source) {
+  const m = /^\^\(\?!(\\?.)\)\[([^\]]+)\]\+(.*)$/s.exec(source);
+  if (!m) return undefined;
+  const [, bar, cls, rest] = m;
+  const plain = bar.replace(/^\\/, '');
+  if (!/^(?:[a-z]-[a-z]|[A-Z]-[A-Z]|[0-9]-[0-9]|\\?[^\\\]])+$/.test(cls) || !cls.endsWith(plain) || plain.length !== 1) return undefined;
+  const first = cls.slice(0, -plain.length);
+  if (!first || first.endsWith('\\')) return undefined;
+  return `^[${first}][${cls}]*${rest}`;
+}
+
+function chainStart(node) {
+  let start = node;
+  const methods = [];
+  while (
+    start?.type === 'CallExpression' &&
+    start.callee.type === 'MemberExpression' &&
+    unwrap(start.callee.object)?.type === 'CallExpression'
+  ) {
+    methods.push(start.callee.property.name);
+    start = unwrap(start.callee.object);
+  }
+  return { start, methods };
+}
+const WRAPPERS = ['optional', 'nullable', 'nullish', 'describe', 'meta'];
+
+function fix(target, construct) {
+  const found = follow(target.q, target.n);
+  if (!found) return { why: 'the codemod cannot follow the schema to it' };
+  const { q } = found;
+  const node = unwrap(found.n);
+  if (construct === UNKNOWN) {
+    const { start, methods } = chainStart(node);
+    if (!(start?.type === 'CallExpression' && text(q, start.callee) === 'z.unknown' && start.arguments.length === 0))
+      return { why: 'its z.unknown() is not written here as z.unknown()' };
+    if (methods.some((m) => !WRAPPERS.includes(m))) return { why: `its z.unknown() carries ${methods.join(', ')}` };
+    // External: zod 4 requires a key `z.unknown()` (absent is refused as `expected nonoptional`), unlike `z.json()`.
+    const absent = methods.includes('optional') || methods.includes('nullish');
+    const json = absent ? 'jsonValueSchema' : 'jsonValueSchema.optional().nonoptional()';
+    return { q, edit: { start: start.start, end: start.end, text: json }, needs: 'jsonValueSchema' };
+  }
+  if (construct === DATE) {
+    const { start, methods } = chainStart(node);
+    if (!(start?.type === 'CallExpression' && /^z(\.coerce)?\.date$/.test(text(q, start.callee)) && start.arguments.length === 0))
+      return { why: 'its Date is not written here as z.date() or z.coerce.date()' };
+    if (methods.some((m) => !WRAPPERS.includes(m))) return { why: `its Date carries ${methods.join(', ')}` };
+    return { q, edit: { start: start.start, end: start.end, text: ISO } };
+  }
+  const look = LOOKAROUND.exec(construct);
+  if (look) {
+    let hit;
+    walk(node, (m) => {
+      if (!hit && m.type === 'Literal' && m.regex && m.regex.pattern === look[1]) hit = m;
+    });
+    if (!hit) return { why: 'its regex is not written here as a literal' };
+    const plain = withoutLeadingLookahead(hit.regex.pattern);
+    if (!plain) return { why: `regex /${hit.regex.pattern}/ has a lookaround with no plain form the codemod knows` };
+    return { q, edit: { start: hit.start, end: hit.end, text: `/${plain}/${hit.regex.flags}` } };
+  }
+  return { why: construct };
+}
+
+function wordsIn(q, node, env) {
+  for (let i = 0; i < 5; i++) {
+    const words = literal(node);
+    if (words !== undefined) return words;
+    if (node?.type === 'Literal' && typeof node.value === 'number') return String(node.value);
+    if (node?.type === 'TemplateLiteral') {
+      let said = node.quasis[0].value.cooked;
+      for (const [j, e] of node.expressions.entries()) {
+        const part = wordsIn(q, e, env);
+        if (part === undefined) return undefined;
+        said += part + node.quasis[j + 1].value.cooked;
+      }
+      return said;
+    }
+    if (node?.type !== 'Identifier') return undefined;
+    if (env?.has(node.name)) {
+      env.read = true;
+      return env.get(node.name);
+    }
+    const held = constHeld(q, node);
+    if (!held) return undefined;
+    ({ q, node } = held);
+  }
+  return undefined;
+}
+
+function constHeld(q, node) {
+  const b = bindingOf(q, node, node.name);
+  if (b.kind === 'var' && b.declaration.kind === 'const' && b.declarator.id.type === 'Identifier') return { q, node: b.declarator.init };
+  if (!(b.kind === 'import' && !b.typeOnly && b.from.startsWith('.'))) return undefined;
+  const file = resolveRelative(q.file, b.from);
+  if (!file) return undefined;
+  const from = load(file);
+  const d = top(from, b.imported);
+  if (!(d.kind === 'var' && d.declaration.kind === 'const' && d.declarator.id.type === 'Identifier')) return undefined;
+  return { q: from, node: d.declarator.init };
+}
+
+function refineWords(q, msg, env) {
+  for (let i = 0; msg?.type === 'Identifier' && !env?.has(msg.name) && i < 5; i++) {
+    const held = constHeld(q, msg);
+    if (!held || (held.node?.type !== 'ObjectExpression' && held.node?.type !== 'Identifier')) break;
+    ({ q, node: msg } = held);
+  }
+  return msg?.type === 'ObjectExpression' ? messageOf(q, msg, env) : wordsIn(q, msg, env);
+}
+
+const messageOf = (q, obj, env) =>
+  wordsIn(q, obj.properties.find((pr) => pr.type === 'Property' && (keyOf(pr) === 'message' || keyOf(pr) === 'error'))?.value, env);
+
+function refinementOf(target, doorNames) {
+  let found = follow(target.q, target.n);
+  let named = unwrap(target.n)?.type === 'Identifier' ? unwrap(target.n).name : undefined;
+  let env;
+  const transparent = (name) => WRAPPERS.includes(name) || name === 'default' || name === 'readonly';
+  for (let i = 0; found && i < 10; i++) {
+    const { base, factory, methods } = chainOf(found.n);
+    const pipe = !factory && methods.find((m) => m.name === 'pipe');
+    if (pipe && methods.every((m) => m === pipe || transparent(m.name)) && !refinedChain(found.q, pipe.call.arguments[0])) {
+      if (unwrap(pipe.receiver)?.type === 'Identifier') named = unwrap(pipe.receiver).name;
+      found = follow(found.q, pipe.receiver);
+      continue;
+    }
+    if (factory === 'lazy' && methods.every((m) => transparent(m.name))) {
+      const inner = returnedExpr(base.arguments[0]);
+      if (!inner) break;
+      found = follow(found.q, inner);
+      continue;
+    }
+    const ownRefine = methods.some((m) => m.name === 'refine' || m.name === 'superRefine' || m.name === 'pipe');
+    if (!factory && methods.length && (methods.every((m) => transparent(m.name)) || !ownRefine)) {
+      if (unwrap(base)?.type === 'Identifier') named = unwrap(base).name;
+      found = follow(found.q, base);
+      continue;
+    }
+    const call = !factory && !methods.length ? unwrap(found.n) : undefined;
+    if (call?.type === 'CallExpression' && call.callee.type === 'Identifier') {
+      const resolved = followFunction(found.q, call.callee);
+      const inner = resolved && returnedExpr(resolved.fn);
+      if (!inner) break;
+      const given = new Map();
+      for (const [j, param] of unwrap(resolved.fn).params.entries()) {
+        const words = param.type === 'Identifier' && call.arguments[j] ? wordsIn(found.q, call.arguments[j], env) : undefined;
+        if (words !== undefined) given.set(param.name, words);
+      }
+      env = given;
+      named = call.callee.name;
+      found = { q: resolved.q, n: inner };
+      continue;
+    }
+    break;
+  }
+  if (!found) return { why: 'the codemod cannot follow the schema to it' };
+  const says = [];
+  const byDoor = [];
+  for (const m of chainOf(found.n).methods) {
+    if (m.name === 'superRefine') {
+      const r = superRefineWords(found.q, m.call.arguments[0], env);
+      if (r.why) return r;
+      says.push(...r.says);
+      continue;
+    }
+    if (m.name !== 'refine') continue;
+    const msg = m.call.arguments[1];
+    const words = refineWords(found.q, msg, env);
+    if (!words) {
+      const fn = m.call.arguments[0];
+      const doorName = fn && msg === undefined ? doorNames?.get(squash(text(found.q, fn))) : undefined;
+      if (!doorName) return { why: 'its .refine has no message to name the rule by' };
+      byDoor.push(doorName);
+      says.push(wordsOf(doorName));
+      continue;
+    }
+    says.push(words);
+  }
+  if (!says.length) return { why: "its refinement is not a .refine written in the schema's chain" };
+  if (env?.read) named = undefined;
+  const own = named ? named.replace(/Schema$/, '') : target.prop ? keyOf(target.prop) : 'answer';
+  const name = byDoor.length === 1 && says.length === 1 ? byDoor[0] : `${own.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()}_holds`;
+  return { key: `${found.q.file}:${found.n.start}:${says.join('; ')}`, name, says: says.join('; ') };
+}
+
+function refinedChain(q, n) {
+  const f = follow(q, n);
+  return !f || chainOf(f.n).methods.some((m) => m.name === 'refine' || m.name === 'superRefine');
+}
+
+function superRefineWords(q, fn, env) {
+  for (let i = 0; i < 5 && unwrap(fn)?.type === 'Identifier'; i++) {
+    const b = bindingOf(q, fn, unwrap(fn).name);
+    if (b.kind === 'function') fn = b.declaration;
+    else if (b.kind === 'var' && b.declarator.init) fn = b.declarator.init;
+    else if (b.kind === 'import' && b.from.startsWith('.')) {
+      const file = resolveRelative(q.file, b.from);
+      if (!file) break;
+      q = load(file);
+      const d = top(q, b.imported);
+      fn = d.kind === 'function' ? d.declaration : d.kind === 'var' ? d.declarator.init : undefined;
+    } else break;
+  }
+  fn = unwrap(fn);
+  if (!fn || !/^(ArrowFunctionExpression|FunctionExpression|FunctionDeclaration)$/.test(fn.type))
+    return { why: 'its .superRefine is not a function the codemod can read' };
+  const says = [];
+  let unnamed = false;
+  walk(fn.body, (n) => {
+    if (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression') return;
+    const prop = n.callee.property?.name;
+    if (prop === 'push' && n.callee.object.type === 'MemberExpression' && n.callee.object.property?.name === 'issues') unnamed = true;
+    if (prop !== 'addIssue') return;
+    const arg = unwrap(n.arguments[0]);
+    const words = refineWords(q, arg, env);
+    if (words === undefined) unnamed = true;
+    else if (!says.includes(words)) says.push(words);
+  });
+  if (unnamed) return { why: 'its .superRefine raises an issue with no message written as a string' };
+  if (!says.length) return { why: 'its .superRefine raises no issue the codemod can read' };
+  return { says };
+}
+
+function checksText(named) {
+  const used = new Set();
+  const entries = [...named.values()].map((c) => {
+    let name = c.name;
+    for (let i = 2; used.has(name); i++) name = `${c.name}_${i}`;
+    used.add(name);
+    const at = c.at.length === 1 ? JSON.stringify(c.at[0]) : `[${c.at.map((a) => JSON.stringify(a)).join(', ')}]`;
+    return `${name}: { at: ${at}, says: ${JSON.stringify(c.says)} }`;
+  });
+  return { text: `{ ${entries.join(', ')} }`, names: [...used] };
+}
+
+const jsonValueFrom = (file) =>
+  file.startsWith(CONTRACTS) ? './procedure-strict-schema.js' : '@intafaced/contracts/procedure-strict-schema';
+
+export function plan(skipped, recordFiles, { door = false, doorNames } = {}) {
+  const edits = new Map();
+  const left = [];
+  const replays = new Set();
+  const add = (q, edit, needs) => {
+    if (!edits.has(q.file)) edits.set(q.file, { edits: new Map(), needs: new Set() });
+    const f = edits.get(q.file);
+    f.edits.set(`${edit.start}:${edit.end}`, edit);
+    if (needs) f.needs.add(needs);
+  };
+  for (const why of Object.values(skipped)) {
+    const parsed = parseWhy(why);
+    if (!parsed) continue;
+    const side = parsed.label.endsWith('.input') ? 'input' : parsed.label.endsWith('.output') ? 'output' : undefined;
+    const name = parsed.label.slice(0, parsed.label.lastIndexOf('.'));
+    const start = side && recordSide(recordFiles, name, side);
+    const named = new Map();
+    for (const f of parsed.findings) {
+      const root = side === 'input' ? 'input' : parsed.label;
+      const steps = f.at.startsWith(root) ? stepsOf(f.at, root) : undefined;
+      let target = start && steps ? { q: start.q, n: start.n } : undefined;
+      for (const step of steps ?? []) {
+        const next = target && down(target.q, target.n, step);
+        target = next && { ...next, prop: next.prop ?? target.prop };
+      }
+      if (target && side && f.construct === REFINEMENT) {
+        const r = refinementOf(target, doorNames);
+        if (r.why) left.push({ record: name, at: f.at, why: r.why });
+        else {
+          const at = `${side}${f.at.slice(root.length)}`;
+          if (!named.has(r.key)) named.set(r.key, { name: r.name, says: r.says, at: [] });
+          if (!named.get(r.key).at.includes(at)) named.get(r.key).at.push(at);
+        }
+        continue;
+      }
+      if (door && side === 'input' && f.construct === UNKNOWN) {
+        left.push({ record: name, at: f.at, why: "the door's input runs z.unknown() here, and a door record's input is the door's" });
+        continue;
+      }
+      if (f.construct === DATE && !(door && side === 'output')) {
+        left.push({
+          record: name,
+          at: f.at,
+          why:
+            side === 'output'
+              ? "a Date answer of a service that mounts its records: its handler's Date is checked against it"
+              : 'a Date in the input',
+        });
+        continue;
+      }
+      const r = target ? fix(target, f.construct) : { why: 'the codemod cannot follow the schema to it' };
+      if (r.needs === 'jsonValueSchema') {
+        const svc = /service: '(svc-[a-z-]+)'/.exec(start.q.src)?.[1];
+        if (svc) replays.add(svc);
+      }
+      if (r.edit) add(r.q, r.edit, r.needs);
+      else left.push({ record: name, at: f.at, why: r.why });
+    }
+    if (named.size) {
+      const key = side === 'input' ? 'checks' : 'outputChecks';
+      const samples = start.record.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === 'samples')?.value;
+      if (start.record.properties.some((pr) => pr.type === 'Property' && keyOf(pr) === key)) {
+        for (const c of named.values()) for (const at of c.at) left.push({ record: name, at, why: `the record already has ${key}` });
+      } else if (side === 'input' && samples?.type !== 'ArrayExpression') {
+        for (const c of named.values())
+          for (const at of c.at) left.push({ record: name, at, why: 'its samples are not written as a list' });
+      } else {
+        const { text: checks, names } = checksText(named);
+        add(start.q, { start: start.prop.end, end: start.prop.end, text: `, ${key}: ${checks}` });
+        if (side === 'input') {
+          const end = samples.elements.length ? samples.elements.at(-1).end : samples.start + 1;
+          const sep = samples.elements.length ? ', ' : '';
+          add(start.q, { start: end, end, text: `${sep}${names.map((n) => `{ verdict: 'refuse', input: 42, by: '${n}' }`).join(', ')}` });
+        }
+      }
+    }
+  }
+  return { edits, left, replays };
+}
+
+const REPLAY_LINE = '  if (acceptsAnyJson(schema)) return null;';
+const REPLAY_HELPER = `
+/**
+ * \`jsonValueSchema\` (z.json()) as JSON Schema: a choice of every JSON kind. Main had \`z.unknown()\` there (\`{}\`), which
+ * the sampler read as null; this reads the same, so the replay sends main's request (tooling/codemod/call-records/portable.mjs).
+ */
+function acceptsAnyJson(schema: unknown): boolean {
+  if (typeof schema !== 'object' || schema === null) return false;
+  const options = (schema as { anyOf?: unknown }).anyOf;
+  if (!Array.isArray(options)) return false;
+  const kinds = new Set(options.map((o: unknown) => (typeof o === 'object' && o !== null ? (o as { type?: unknown }).type : undefined)));
+  return ['string', 'number', 'boolean', 'null', 'array', 'object'].every((k) => kinds.has(k));
+}
+`;
+export function withReplayJson(src) {
+  if (src.includes('function acceptsAnyJson(')) return src;
+  const m = /^function sample\([^)]*\)[^{]*\{\n/m.exec(src);
+  if (!m) return /schema\.json|toJSONSchema|anyOf/.test(src) ? undefined : src;
+  const at = m.index + m[0].length;
+  return `${src.slice(0, at)}${REPLAY_LINE}\n${src.slice(at).trimEnd()}\n${REPLAY_HELPER}`;
+}
+
+function writeReplays(services) {
+  const out = [];
+  for (const svc of services) {
+    const file = join(REPO, 'services', svc, 'src/wire-replay.test.ts');
+    let src;
+    try {
+      src = readFileSync(file, 'utf8');
+    } catch {
+      continue;
+    }
+    const next = withReplayJson(src);
+    if (next === undefined) throw new Error(`${relative(REPO, file)}: no \`function sample(\` to teach jsonValueSchema`);
+    if (next !== src) {
+      writeFileSync(file, next);
+      out.push(relative(REPO, file));
+    }
+  }
+  return out;
+}
+
+function write(edits) {
+  for (const [file, f] of edits) {
+    let src = applyEdits(readFileSync(file, 'utf8'), [...f.edits.values()]);
+    for (const name of f.needs) {
+      if (
+        new RegExp(`\\b${name}\\b[^;]*\\} from`).test(
+          src
+            .split('\n')
+            .filter((l) => l.startsWith('import'))
+            .join('\n'),
+        )
+      )
+        continue;
+      const from = jsonValueFrom(file);
+      const lastImport = [...src.matchAll(/^import [^;]+;\n/gm)].at(-1);
+      const at = lastImport ? lastImport.index + lastImport[0].length : 0;
+      src = `${src.slice(0, at)}import { ${name} } from '${from}';\n${src.slice(at)}`;
+    }
+    writeFileSync(file, src);
+    forget(file);
+  }
+}
+
+function main() {
+  const argv = process.argv.slice(2);
+  const i = argv.indexOf('--unportable');
+  const skipped = JSON.parse(readFileSync(argv[i + 1], 'utf8'));
+  const d = argv.indexOf('--door');
+  const files = argv.filter((a, j) => j !== i && j !== i + 1 && (d < 0 || j !== d + 1) && !a.startsWith('--')).map((f) => resolve(f));
+  const { edits, left, replays } = plan(skipped, files, { door: d >= 0, doorNames: d >= 0 ? doorRefines(argv[d + 1]) : undefined });
+  const replayFiles = argv.includes('--write') ? (write(edits), writeReplays(replays)) : [];
+  console.log(
+    JSON.stringify(
+      {
+        fixed: [...edits.values()].reduce((n, f) => n + f.edits.size, 0),
+        files: [...[...edits.keys()].map((f) => relative(REPO, f)), ...replayFiles],
+        left,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main();
