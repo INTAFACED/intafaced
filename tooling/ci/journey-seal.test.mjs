@@ -4829,7 +4829,7 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
       ['services/svc-pay/src/index.ts', 'services/svc-pay/src/rails/evm-chain.ts', 'services/svc-pay/drizzle/2_y.sql'],
     ),
     [],
-    'two services that every journey starts do not cross by that alone (#16101 against #16099)',
+    'two services that every journey starts do not cross by that alone',
   );
   for (const [pr, main] of [
     [['services/svc-pay/src/index.ts'], ['packages/contracts/src/identity.ts']],
