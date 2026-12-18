@@ -31,6 +31,7 @@ export interface WebhookSettings {
   readonly overlapMaxSeconds?: number;
   readonly resendWindowSeconds?: number;
   readonly retryScheduleSeconds?: readonly number[];
+  readonly disableAfterSeconds?: number;
   readonly toleranceSeconds?: number;
   readonly senderIps?: readonly string[];
 }
@@ -69,6 +70,7 @@ export function loadWebhookSettings(env: Record<string, string | undefined>): We
     overlapMaxSeconds: positive(env.PAY_WEBHOOK_SECRET_OVERLAP_MAX_SECONDS),
     resendWindowSeconds: positive(env.PAY_WEBHOOK_RESEND_WINDOW_SECONDS),
     retryScheduleSeconds: loadWebhookRetrySchedule(env),
+    disableAfterSeconds: positive(env.PAY_WEBHOOK_DISABLE_AFTER_SECONDS),
     toleranceSeconds: positive(env.PAY_WEBHOOK_TOLERANCE_SECONDS),
     ...(senderIps.length > 0 ? { senderIps } : {}),
   };
@@ -274,7 +276,7 @@ export class WebhookOps {
     await this.checkUrl(input.url);
     const sql = this.sql;
     const rows = await sql<EndpointRow[]>`
-      UPDATE pay.merchant_webhook_endpoints SET url = ${input.url}, updated_at = now()
+      UPDATE pay.merchant_webhook_endpoints SET url = ${input.url}, failing_since = NULL, updated_at = now()
        WHERE id = ${input.endpointId}::uuid AND merchant_id = ${caller.merchantId}
        RETURNING ${ENDPOINT_FIELDS(sql)}`;
     if (!rows[0]) throw notFound();
