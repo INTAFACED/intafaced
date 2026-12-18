@@ -61,7 +61,7 @@ export interface EscrowSetting {
   mainnet: boolean;
 }
 
-export const orderRefOf = (orderId: string): Hex => sha256(stringToHex(orderId.toLowerCase()));
+const orderRefOf = (orderId: string): Hex => sha256(stringToHex(orderId.toLowerCase()));
 
 function networkLabel(chainId: number): string {
   return chainId === 84532 ? 'Base Sepolia testnet, not INTACHAIN' : `TEST chain ${chainId}, not INTACHAIN`;
