@@ -76,7 +76,7 @@ jobs:
           [ -s "$RUNNER_TEMP/list.txt" ] || { echo "nothing to cut"; exit 0; }
           cp tooling/ci/test-catches.json "$RUNNER_TEMP/test-catches.json"
           for attempt in 1 2 3 4 5 6 7 8; do
-            node tooling/ci/test-snap.mjs --list "$RUNNER_TEMP/list.txt" --keep-out "$RUNNER_TEMP/keep.txt"; rc=$?
+            node tooling/ci/test-snap.mjs --list "$RUNNER_TEMP/list.txt" --keep-out "$RUNNER_TEMP/keep.txt" && rc=0 || rc=$?
             [ "$rc" -ne 3 ] && break
             grep -v -x -F -f "$RUNNER_TEMP/keep.txt" "$RUNNER_TEMP/list.txt" > "$RUNNER_TEMP/rest.txt" || true
             mv "$RUNNER_TEMP/rest.txt" "$RUNNER_TEMP/list.txt"
