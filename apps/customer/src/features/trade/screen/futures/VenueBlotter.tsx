@@ -167,7 +167,19 @@ export function Blotter({
   const tags = useMemo(() => heldTags(owner), [owner]);
   const open = account.openOrders.data?.value ?? [];
   const tagOf = (clientOrderId: string) => open.find((o) => o.venueClientOrderId === clientOrderId)?.label ?? tags.get(clientOrderId);
-  const [cancelResult, setCancelResult] = useState<ActionResult | null>(null);
+  const [cancelResult, setCancelResult] = useState<{ order: VenueOrder; answer: ActionResult } | null>(null);
+  const cancelOne = (order: VenueOrder) => {
+    const id = order.venueClientOrderId;
+    if (!id) return;
+    const key = keysHeld.get(id);
+    const done = (answer: ActionResult) => (setCancelResult({ order, answer }), account.reload());
+    if (key) void run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key }, { removesStop: true }).then(done);
+    else if ((status.cancelsPerAction ?? 0) >= 1)
+      void run(
+        { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
+        { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), removesStop: true },
+      ).then(done);
+  };
   const [editing, setEditing] = useState<VenueOrder | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const narrowed = usePanelMarket();
@@ -268,20 +280,15 @@ export function Blotter({
                   return next;
                 }),
             }}
-            onCancel={(o) => {
-              const id = o.venueClientOrderId;
-              if (!id) return;
-              const key = keysHeld.get(id);
-              const done = (r: ActionResult) => (setCancelResult(r), account.reload());
-              if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }, { removesStop: true }).then(done);
-              else if ((status.cancelsPerAction ?? 0) >= 1)
-                void run(
-                  { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: id }] },
-                  { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), removesStop: true },
-                ).then(done);
+            onCancel={cancelOne}
+          />
+          <OutcomeLine
+            result={cancelResult?.answer ?? null}
+            owner={owner}
+            onSession={() => {
+              if (cancelResult) cancelOne(cancelResult.order);
             }}
           />
-          <OutcomeLine result={cancelResult} owner={owner} />
           <VenueDeadMan status={status} owner={owner} run={run} />
           <VenueCancelMany
             orders={open}

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { SessionStartHere } from '../../venue/VenueSession';
 import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../../shared/money';
@@ -117,6 +118,7 @@ export function TriggerEdit({
           {note.text}
         </p>
       ) : null}
+      <SessionStartHere code={note?.code ?? undefined} />
     </Sheet>
   );
 }

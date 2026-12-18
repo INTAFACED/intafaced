@@ -416,12 +416,7 @@ export function affectedToolingTests(changedFiles, root = ROOT, { maxTargeted = 
   })
     .split('\n')
     .filter(Boolean)
-    .filter(
-      (f) =>
-        f !== 'tooling/scripts/gate-tools.test.mjs' &&
-        f !== 'tooling/preview/outreach/fixture.test.mjs' &&
-        f !== 'tooling/lint/deep-entries.test.mjs',
-    );
+    .filter((f) => f !== 'tooling/scripts/gate-tools.test.mjs' && f !== 'tooling/lint/deep-entries.test.mjs');
   const toolingChanges = files.filter(
     (f) =>
       f.startsWith('tooling/') ||
