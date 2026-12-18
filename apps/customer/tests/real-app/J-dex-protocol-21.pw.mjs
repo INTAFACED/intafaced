@@ -154,7 +154,7 @@ test(`${J} #6 chooses the sovereign escrow for a P2P trade: funds lock; release 
     'Your funds lock in a contract. Release pays the seller in full; refund returns them; once the payment is marked sent they stay locked until a release, a return or support’s decision on a dispute.',
   );
   const trades = tableIn(page.getByRole('main'), 'Escrow trades');
-  // No timer settles a dispute (project-state decision PR #4986); the decision itself is proven in J-p2p-21 #5.
+  // No timer settles a dispute; the decision itself is proven in J-p2p-21 #5.
   for (const state of ['Released', 'Refunded', 'Decided by support'])
     await expect(bodyRows(trades).filter({ hasText: state }).filter({ hasText: 'Left in contract: 0' })).not.toHaveCount(0);
 });

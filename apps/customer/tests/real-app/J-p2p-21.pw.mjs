@@ -463,7 +463,7 @@ async function judgeSigns(page, key, tradeId) {
   return desk;
 }
 
-// Catches: a disputed contract deal nobody can decide, or one that one person alone can (project-state#4984); the ruling, its
+// Catches: a disputed contract deal nobody can decide, or one that one person alone can (#4984); the ruling, its
 // approval, the two signatures and the coins' move cross the console, two services and the chain, so no lower layer holds it.
 for (const { resolution, ruleAs, phrase, opener, moved } of [
   { resolution: 'release', ruleAs: 'Pay the buyer', phrase: 'PAY BUYER', opener: 'buyer', moved: 'Released to the buyer' },

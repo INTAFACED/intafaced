@@ -150,7 +150,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     await expect(act(buyer, { action: 'returnToSeller', dealId })).rejects.toThrow();
   });
 
-  // Catches: a deal opened with no judge, or one judge alone moving the coins (project-state#4984).
+  // Catches: a deal opened with no judge, or one judge alone moving the coins (#4984).
   it('two support judges settle a disputed deal, each way; one alone and anyone else cannot', async () => {
     for (const releaseToBuyer of [true, false]) {
       const dealId = await locked();
@@ -158,6 +158,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
       await act(buyer, { action: 'dispute', dealId });
       const rule = { action: 'rule', dealId, releaseToBuyer } as const;
       await expect(act(buyer, rule)).rejects.toThrow();
+      await expect(act(seller, rule)).rejects.toThrow();
       const winner = releaseToBuyer ? buyer.deployer : seller.deployer;
       const before = await balance(winner);
       await act(judges[0]!, rule);
@@ -171,7 +172,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
       expect((await balance(winner)) - before).toBe(amount);
       expect(await deal(dealId)).toMatchObject({ state: releaseToBuyer ? 'released' : 'refunded', held: '0', pendingRuling: null });
     }
-  }, 60_000);
+  });
 
   it('opens no deal when the judge is unset, has no code, or serves another escrow', async () => {
     const other = (await deploy('SovereignEscrow')).address;

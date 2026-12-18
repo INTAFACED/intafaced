@@ -120,16 +120,16 @@ async function requireJudge(chain: EscrowChain, setting: EscrowSetting, escrow: 
 
 export async function escrowStatus(chain: EscrowChain, setting: EscrowSetting): Promise<ProtocolEscrowStatus> {
   refuseMainnet(setting);
-  const deployed = setting.escrow !== null && !isZeroAddress(setting.escrow);
-  const judge = deployed ? await judgeOf(chain, setting, getAddress(setting.escrow!)) : null;
+  const escrow = setting.escrow !== null && !isZeroAddress(setting.escrow) ? getAddress(setting.escrow) : null;
+  const judge = escrow ? await judgeOf(chain, setting, escrow) : null;
   return {
     testnet: {
       chainId: setting.chainId,
       label: networkLabel(setting.chainId),
-      deployed,
-      escrow: deployed ? getAddress(setting.escrow!) : null,
+      deployed: escrow !== null,
+      escrow,
       judge,
-      blocker: !deployed ? ESCROW_NOT_DEPLOYED : judge === null ? ESCROW_JUDGE_UNSET : null,
+      blocker: escrow === null ? ESCROW_NOT_DEPLOYED : judge === null ? ESCROW_JUDGE_UNSET : null,
     },
     mainnet: { available: false, blocker: ESCROW_AUDIT_EXTERNAL },
     audited: false,

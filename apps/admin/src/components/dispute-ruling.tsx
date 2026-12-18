@@ -1,10 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import { REASON_MAX, REASON_MIN } from '@/lib/approval-fields';
 import type { DisputeResolution } from '@/lib/desk/approval-packet';
-import { signRuling, watchWallets, type JudgeWallet } from '@/lib/judge-wallet';
+import { useJudgeWallets } from '@/lib/hooks/use-judge-wallets';
+import { useKept } from '@/lib/hooks/use-kept';
+import { useResource } from '@/lib/hooks/use-resource';
+import { signRuling, type JudgeWallet } from '@/lib/judge-wallet';
 import { rowText } from '@/lib/ops-desk/actions-model';
 import {
   evidenceLines,
@@ -79,9 +82,8 @@ function RuleForm({ dispute, userId, onChanged }: { dispute: DisputeCase; userId
 function SignRuling({ contract, onChanged }: { contract: ContractRuling; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [wallets, setWallets] = useState<readonly JudgeWallet[]>([]);
+  const wallets = useJudgeWallets();
   const lock = useRef(false);
-  useEffect(() => watchWallets((found) => setWallets((now) => [...now.filter((w) => w.id !== found.id), found])), []);
   const { call, ruling, signedBy } = contract;
   if (call === null || ruling === null) return null;
   async function sign(wallet: JudgeWallet) {
@@ -130,18 +132,18 @@ function SignRuling({ contract, onChanged }: { contract: ContractRuling; onChang
 
 export function DisputeRuling({ row, userId, onChanged }: { row: Row; userId: string; onChanged: () => void }) {
   const tradeId = rowText(row, 'tradeId');
-  const [file, setFile] = useState<DisputeFile | null | 'reading'>('reading');
-  const [round, setRound] = useState(0);
-  useEffect(() => {
-    if (tradeId === null) return;
-    const controller = new AbortController();
-    void fetchDisputeFile(tradeId, controller.signal).then((next) => {
-      if (!controller.signal.aborted) setFile(next);
-    });
-    return () => controller.abort();
-  }, [tradeId, round]);
-  const again = () => setRound((n) => n + 1);
-  if (file === 'reading') return <p className="dk-muted">Reading the case and its escrow…</p>;
+  return tradeId === null ? null : <RulingCase key={tradeId} tradeId={tradeId} userId={userId} onChanged={onChanged} />;
+}
+
+const readCase = async (tradeId: string, signal: AbortSignal): Promise<{ file: DisputeFile | null }> => ({
+  file: await fetchDisputeFile(tradeId, signal),
+});
+
+function RulingCase({ tradeId, userId, onChanged }: { tradeId: string; userId: string; onChanged: () => void }) {
+  const { resource, reload: again } = useResource((signal) => readCase(tradeId, signal), tradeId);
+  const read = useKept(resource.status === 'ready' ? resource.data : null);
+  if (read === null) return <p className="dk-muted">Reading the case and its escrow…</p>;
+  const { file } = read;
   if (file === null || !file.ok) {
     return (
       <div className="adm-callout" data-tone="warn" data-testid="dispute-file-failed">
