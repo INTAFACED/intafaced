@@ -168,7 +168,7 @@ function CoinPage({
   const trialCoin = getWorld().ready && coinOf(asset) && actionById('buy') ? ({ kind: 'coin', coin: asset } as const) : null;
   const keys = market ? (
     <>
-      {perpetual || (venue && market.quote !== 'USDC') || isHiddenPath('/trade/buy') ? null : trialCoin ? (
+      {perpetual || (venue && (market.quote !== 'USDC' || market.limitOnly)) || isHiddenPath('/trade/buy') ? null : trialCoin ? (
         <Key variant={wide ? 'grey' : 'lime'} onPress={() => doAction('buy', trialCoin)} data-testid="buy-button">
           <Icon name="trade" small />
           {t('Buy or sell')}

@@ -171,9 +171,11 @@ test(`${J} #1 opens Trade, then Futures, and presses Add panel: a gallery of the
   const { chainId } = await venueInfo();
   await installTestWallet(page, { chainId, privateKey: s.walletKey });
   await signIn(page, s.account);
-  // Trade, then Futures: the top bar's one Trade key opens the desk, the futures desk (the beta blueprint's spine).
+  // Trade, then Pro Desk: the top bar's one Trade key opens the list of markets, whose Pro Desk door opens the futures desk.
   await page.goto('/home');
   await page.getByRole('banner').getByRole('link', { name: 'Trade', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === '/trade');
+  await page.getByRole('link', { name: 'Pro Desk', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/futures/);
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
   await page.getByRole('button', { name: 'Add panel', exact: true }).click();
