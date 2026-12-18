@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeOf } from '../source-text/classify.mjs';
 
 const RULE = 'no-effect-in-product';
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -26,6 +25,62 @@ const LOAD = /\b(?:api\.(?:call|query|mutate)|fetch|load\w*|read\w*)\s*\(|\.then
 const SYNC =
   /\b(?:add|remove)EventListener\b|\bset(?:Timeout|Interval)\b|\brequestAnimationFrame\b|\b\w*Observer\s*\(|\.focus\s*\(|\.scroll\w*\s*\(|\.current\b|\bdocument\.|\bwindow\.|\b(?:local|session)Storage\b|\bsubscribe\w*\s*\(|\bhistory\.|\bnavigator\.|\bmatchMedia\b/;
 const CONSTANT = /^(?:null|undefined|true|false|''|""|``|\[\]|\{\}|-?\d[\d_.]*|[A-Z][A-Z0-9_]*|new\s+(?:Set|Map)\(\)|\w+\(\))$/;
+
+export function closeOf(text, open) {
+  const pairs = { '(': ')', '{': '}', '[': ']' };
+  const stack = [];
+  let prev = '';
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (c === '/' && text[i + 1] === '/') {
+      i = text.indexOf('\n', i);
+      if (i < 0) return -1;
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '*') {
+      i = text.indexOf('*/', i + 2) + 1;
+      if (i <= 0) return -1;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      for (i++; i < text.length && text[i] !== c; i++) {
+        if (text[i] === '\\') i++;
+        else if (c === '`' && text[i] === '$' && text[i + 1] === '{') {
+          const e = closeOf(text, i + 1);
+          if (e < 0) return -1;
+          i = e - 1;
+        }
+      }
+      prev = c;
+      continue;
+    }
+    if (
+      c === '/' &&
+      (/[(,=:[!&|?{};+\-*%<>~^]/.test(prev) || prev === '' || /\b(return|typeof|in|of)$/.test(text.slice(Math.max(0, i - 8), i).trimEnd()))
+    ) {
+      let cls = false;
+      for (i++; i < text.length; i++) {
+        if (text[i] === '\\') {
+          i++;
+          continue;
+        }
+        if (text[i] === '[') cls = true;
+        else if (text[i] === ']') cls = false;
+        else if (text[i] === '/' && !cls) break;
+        else if (text[i] === '\n') return -1;
+      }
+      prev = 'r';
+      continue;
+    }
+    if (pairs[c]) stack.push(pairs[c]);
+    else if (c === ')' || c === '}' || c === ']') {
+      if (stack.pop() !== c) return -1;
+      if (!stack.length) return i + 1;
+    }
+    if (!/\s/.test(c)) prev = c;
+  }
+  return -1;
+}
 
 export function bodyOf(text, at) {
   const open = text.indexOf('(', at);

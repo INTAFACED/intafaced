@@ -887,6 +887,15 @@ console.log('local-test-stack: 6 refusal checks passed');
 }
 
 const repo = resolve(here, '..', '..');
+const recordName = (mod, path) =>
+  [mod, ...path.split('.').filter((seg, i) => !(i === 0 && seg === mod && path.includes('.')))]
+    .map((s) =>
+      s
+        .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+        .replace(/-/g, '_')
+        .toUpperCase(),
+    )
+    .join('_');
 const planHome = mkdtempSync(join(tmpdir(), 'local-test-stack-plan-'));
 try {
   const r = spawnSync(process.execPath, [script, 'plan', '--json'], { env: homeEnv(planHome), encoding: 'utf8' });
@@ -955,7 +964,6 @@ try {
       if (statSync(full).isDirectory()) return f === 'vendor' || f === 'node_modules' ? [] : walk(full);
       return /\.(ts|tsx)$/.test(f) && !/\.(test|pw|spec)\./.test(f) ? [full] : [];
     });
-  const { recordName } = await import('../codemod/call-records/index.mjs');
   const recordModule = new Map();
   const published = join(repo, 'packages', 'contracts', 'procedures');
   for (const f of readdirSync(published).filter((x) => x.endsWith('.schema.json'))) {
@@ -2569,7 +2577,6 @@ console.log('local-test-stack: customer folder override checks passed');
 {
   const { parseSync } = await import('oxc-parser');
   const { PROFILES } = await import('./local-stack-profile.mjs');
-  const { recordName } = await import('../codemod/call-records/index.mjs');
   const { UPSTREAMS } = await tsImport('../../services/svc-edge/src/routes.ts', import.meta.url);
   const { betaRoomList } = await tsImport('../../apps/customer/src/app/beta-volt.ts', import.meta.url);
   const { betaOffFeatureFor } = await tsImport('../../apps/customer/src/app/feature-registry.ts', import.meta.url);

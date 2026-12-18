@@ -35,7 +35,7 @@ test('the scan finds what the journeys run and the unit-test jobs are known to u
   for (const f of [
     'tooling/design/RECIPE.md',
     'tooling/design/volt-recipe.mjs',
-    'tooling/codemod/call-records/index.mjs',
+    'tooling/codemod/contracts-subpaths/rewrite.mjs',
     'tooling/beta/beta-host.mjs',
     'tooling/t3/setup-worktree.mjs',
   ])
@@ -153,16 +153,21 @@ test('planted fault 2: a tooling file a package test reads still runs that test;
     'packages/ui/src/note.test.ts': '// tooling/beta/beta-host.mjs is named in a comment only\n',
     'tooling/design/RECIPE.md': '',
     'tooling/design/volt-recipe.mjs': '',
-    'tooling/codemod/call-records/index.mjs': '',
+    'tooling/codemod/contracts-subpaths/rewrite.mjs': '',
     'tooling/beta/beta-host.mjs': '',
   });
   const r = readersOf(
-    ['tooling/design/RECIPE.md', 'tooling/design/volt-recipe.mjs', 'tooling/codemod/call-records/index.mjs', 'tooling/beta/beta-host.mjs'],
+    [
+      'tooling/design/RECIPE.md',
+      'tooling/design/volt-recipe.mjs',
+      'tooling/codemod/contracts-subpaths/rewrite.mjs',
+      'tooling/beta/beta-host.mjs',
+    ],
     t,
   );
   assert.deepEqual(r, {
     'packages/config': ['tooling/design/RECIPE.md'],
-    'packages/ui': ['tooling/design/volt-recipe.mjs', 'tooling/codemod/call-records/index.mjs'],
+    'packages/ui': ['tooling/design/volt-recipe.mjs', 'tooling/codemod/contracts-subpaths/rewrite.mjs'],
   });
   const reach = { journeys: [], tests: [] };
   assert.deepEqual(classify(['tooling/design/RECIPE.md'], { reach, readers: r, edges: {} }), { full: false, affected: true, rust: false });
@@ -252,7 +257,7 @@ test('#9552 and the factory pull requests: tooling that reaches no journey runs 
       'tooling/design/volt-keep-ids.mjs',
       'tooling/design/volt-keep-ids.test.mjs',
     ],
-    ['tooling/codemod/call-records/report.mjs'],
+    ['tooling/codemod/contracts-subpaths/rewrite.mjs'],
     ['tooling/beta/beta-host.mjs', 'tooling/beta/beta-host.test.mjs'],
     ['tooling/ci/ci-review.mjs', 'tooling/ci/ci-review.test.mjs', '.github/workflows/ci-review.yml', 'AGENTS.md'],
   ]) {

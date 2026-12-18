@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DESK, KINDS, MOVES, bodyOf, classify, kindOf } from './classify.mjs';
+import { DESK, KINDS, MOVES, bodyOf, classify, closeOf, kindOf } from './classify.mjs';
 
 const kind = (src) => kindOf(bodyOf(src, 0));
 
@@ -45,4 +45,9 @@ test('every kind has its move, and the desk is kept apart', () => {
     classify([{ file, line: 2, column: 3 }], () => text).map((r) => [r.kind, r.desk]),
     [['reset', false]],
   );
+});
+
+test('a bracket closes past strings, templates, comments and regex literals', () => {
+  const t = "f(a, '(', `${g(')')}`, /\\)(/, // )\n b /* ) */)";
+  assert.equal(closeOf(t, 1), t.length);
 });
