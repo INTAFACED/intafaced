@@ -182,6 +182,7 @@ export function createReplayPayRouter() {
       webhookRetry: loadWebhookRetryLimit(ENV),
       webhookSettings: stub('webhookSettings'),
       webhookResolver: stub('webhookResolver'),
+      webhookSecretKey: Buffer.alloc(32, 7),
       teamEmailInvite: loadTeamEmailInviteLimit(ENV),
       disputes: disputeCases,
       pay,

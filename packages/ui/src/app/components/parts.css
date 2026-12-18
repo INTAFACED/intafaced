@@ -1538,6 +1538,23 @@ html[data-app-sheet='open'] {
     background var(--app-m-quick) var(--app-ease),
     transform var(--app-m-quick) var(--app-ease);
 }
+.app-bento--compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+}
+.app-bento--compact > .app-bento__tile {
+  flex: 1 1 max-content;
+  min-block-size: 0;
+  padding: var(--app-sp-2);
+  gap: var(--app-sp-1);
+  border-radius: var(--app-r-panel);
+}
+.app-bento--compact .app-bento__value {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  letter-spacing: normal;
+}
 .app-bento__tile--press {
   cursor: pointer;
 }

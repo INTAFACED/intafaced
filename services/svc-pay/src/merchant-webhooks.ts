@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { z } from 'zod';
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import {
   PayError,
@@ -20,9 +21,9 @@ import {
   type WebhookResolver,
 } from './webhook-url-guard.js';
 import { MERCHANT_WEBHOOK_EVENT_TYPES } from '@intafaced/contracts/pay-merchant-ops-procedures';
+import { SEALED_WEBHOOK_SECRET_PREFIX, WEBHOOK_SECRET_KEY_UNSET, openWebhookSecret, sealWebhookSecret } from './webhook-secret-seal.js';
 import { recordMerchantNotification, type NewNotification } from './merchant-ops/notifications.js';
 import type { Sql } from 'postgres';
-import { z } from 'zod';
 
 export type MerchantWebhookEventType = (typeof MERCHANT_WEBHOOK_EVENT_TYPES)[number];
 
@@ -63,7 +64,7 @@ export interface MerchantWebhookDelivery {
 }
 
 export interface ClaimedWebhookDelivery extends MerchantWebhookDelivery {
-  readonly secret: string;
+  readonly secret: string | null;
   readonly url: string;
   readonly previousSecret: string | null;
   readonly previousSecretUntil: Date | null;
@@ -230,17 +231,19 @@ function hashSecret(secret: string): string {
 }
 
 export interface MerchantWebhookStore {
+  readonly canReadSecrets: boolean;
+  sealStoredSecrets(): Promise<number>;
   insertEndpoint(row: {
     id: string;
     merchantId: string;
     url: string;
     secretHash: string;
-    secretEncrypted: string;
+    secret: string;
     eventTypes?: readonly MerchantWebhookEventType[];
   }): Promise<MerchantWebhookEndpoint>;
   listEndpoints(merchantId: string, opts: { limit: number }): Promise<MerchantWebhookEndpoint[]>;
   listSubscribedEndpoints(merchantId: string, eventType: MerchantWebhookEventType): Promise<MerchantWebhookEndpoint[]>;
-  getEndpoint(id: string): Promise<(MerchantWebhookEndpoint & { secret: string }) | null>;
+  getEndpoint(id: string): Promise<MerchantWebhookEndpoint | null>;
   setEndpointStatus(id: string, status: WebhookEndpointStatus, reason: string | null, consecutiveFailures: number): Promise<void>;
   recordEndpointFailure(id: string, failure: EndpointFailure): Promise<boolean>;
   resetEndpointFailures(id: string): Promise<void>;
@@ -295,17 +298,22 @@ type MemDelivery = {
 const CLAIMABLE: ReadonlySet<WebhookDeliveryStatus> = new Set(['pending', 'failed', 'unknown']);
 
 export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
+  readonly canReadSecrets: boolean = true;
   readonly endpoints = new Map<string, MemEndpoint>();
   readonly deliveries = new Map<string, MemDelivery>();
   readonly attempts: WebhookAttempt[] = [];
   readonly notices: NewNotification[] = [];
+
+  async sealStoredSecrets(): Promise<number> {
+    return 0;
+  }
 
   async insertEndpoint(row: {
     id: string;
     merchantId: string;
     url: string;
     secretHash: string;
-    secretEncrypted: string;
+    secret: string;
     eventTypes?: readonly MerchantWebhookEventType[];
   }): Promise<MerchantWebhookEndpoint> {
     const now = new Date();
@@ -320,7 +328,7 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
       eventTypes: [...(row.eventTypes ?? MERCHANT_WEBHOOK_EVENT_TYPES)],
       createdAt: now,
       updatedAt: now,
-      secret: row.secretEncrypted,
+      secret: row.secret,
       secretHash: row.secretHash,
       previousSecret: null,
       previousSecretUntil: null,
@@ -341,10 +349,9 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
     return [...this.endpoints.values()].filter((e) => e.merchantId === merchantId && e.eventTypes.includes(eventType)).map(publicEndpoint);
   }
 
-  async getEndpoint(id: string): Promise<(MerchantWebhookEndpoint & { secret: string }) | null> {
+  async getEndpoint(id: string): Promise<MerchantWebhookEndpoint | null> {
     const ep = this.endpoints.get(id);
-    if (!ep) return null;
-    return { ...publicEndpoint(ep), secret: ep.secret };
+    return ep ? publicEndpoint(ep) : null;
   }
 
   async setEndpointStatus(id: string, status: WebhookEndpointStatus, reason: string | null, consecutiveFailures: number): Promise<void> {
@@ -508,15 +515,64 @@ const FailingEndpoint = z.object({
   failing_since: z.date(),
 });
 
+const StoredSecretsRow = z.object({
+  id: z.string(),
+  signing_secret: z.string(),
+  previous_signing_secret: z.string().nullable(),
+});
+
 export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
-  constructor(private readonly sql: Sql) {}
+  constructor(
+    private readonly sql: Sql,
+    private readonly secretKey: Buffer | null,
+  ) {}
+
+  get canReadSecrets(): boolean {
+    return this.secretKey !== null;
+  }
+
+  async sealStoredSecrets(): Promise<number> {
+    const sealed = `${SEALED_WEBHOOK_SECRET_PREFIX}%`;
+    const rows = StoredSecretsRow.array().parse(
+      await this.sql`
+      SELECT id, signing_secret, previous_signing_secret
+        FROM pay.merchant_webhook_endpoints
+       WHERE signing_secret NOT LIKE ${sealed} OR previous_signing_secret NOT LIKE ${sealed}
+    `,
+    );
+    const seal = (id: string, stored: string) =>
+      stored.startsWith(SEALED_WEBHOOK_SECRET_PREFIX) ? stored : sealWebhookSecret(this.secretKey, id, stored);
+    let converted = 0;
+    for (const row of rows) {
+      const previous = row.previous_signing_secret;
+      const updated = await this.sql`
+        UPDATE pay.merchant_webhook_endpoints
+           SET signing_secret = ${seal(row.id, row.signing_secret)},
+               previous_signing_secret = ${previous === null ? null : seal(row.id, previous)}
+         WHERE id = ${row.id}
+           AND signing_secret = ${row.signing_secret}
+           AND previous_signing_secret IS NOT DISTINCT FROM ${previous}
+         RETURNING id
+      `;
+      converted += updated.length;
+    }
+    return converted;
+  }
+
+  private open(endpointId: string, stored: string): string | null {
+    try {
+      return openWebhookSecret(this.secretKey, endpointId, stored);
+    } catch {
+      return null;
+    }
+  }
 
   async insertEndpoint(row: {
     id: string;
     merchantId: string;
     url: string;
     secretHash: string;
-    secretEncrypted: string;
+    secret: string;
     eventTypes?: readonly MerchantWebhookEventType[];
   }): Promise<MerchantWebhookEndpoint> {
     const eventTypes = [...(row.eventTypes ?? MERCHANT_WEBHOOK_EVENT_TYPES)];
@@ -524,7 +580,7 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
       INSERT INTO pay.merchant_webhook_endpoints
         (id, merchant_id, url, secret_hash, signing_secret, status, consecutive_failures, event_types)
       VALUES
-        (${row.id}, ${row.merchantId}, ${row.url}, ${row.secretHash}, ${row.secretEncrypted}, 'active', 0, ${eventTypes}::text[])
+        (${row.id}, ${row.merchantId}, ${row.url}, ${row.secretHash}, ${sealWebhookSecret(this.secretKey, row.id, row.secret)}, 'active', 0, ${eventTypes}::text[])
       RETURNING id, merchant_id, url, status, disabled_reason, consecutive_failures, event_types, created_at, updated_at
     `) as ReadonlyArray<EndpointRow>;
     return mapEndpoint(rows[0]!);
@@ -551,16 +607,14 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
     return rows.map(mapEndpoint);
   }
 
-  async getEndpoint(id: string): Promise<(MerchantWebhookEndpoint & { secret: string }) | null> {
+  async getEndpoint(id: string): Promise<MerchantWebhookEndpoint | null> {
     const rows = (await this.sql`
       SELECT id, merchant_id, url, status, disabled_reason, consecutive_failures, event_types,
-             created_at, updated_at, signing_secret
+             created_at, updated_at
         FROM pay.merchant_webhook_endpoints
        WHERE id = ${id}
-    `) as ReadonlyArray<EndpointRow & { signing_secret: string }>;
-    const row = rows[0];
-    if (!row) return null;
-    return { ...mapEndpoint(row), secret: row.signing_secret };
+    `) as ReadonlyArray<EndpointRow>;
+    return rows[0] ? mapEndpoint(rows[0]) : null;
   }
 
   async setEndpointStatus(id: string, status: WebhookEndpointStatus, reason: string | null, consecutiveFailures: number): Promise<void> {
@@ -667,9 +721,9 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
     >;
     return rows.map((r) => ({
       ...mapDelivery(r),
-      secret: r.signing_secret,
+      secret: this.open(r.endpoint_id, r.signing_secret),
       url: r.url,
-      previousSecret: r.previous_signing_secret,
+      previousSecret: r.previous_signing_secret === null ? null : this.open(r.endpoint_id, r.previous_signing_secret),
       previousSecretUntil: r.previous_secret_until ? new Date(r.previous_secret_until) : null,
       resendRequestId: r.resend_request_id,
     }));
@@ -818,7 +872,9 @@ export interface WebhookDrainResult {
   readonly failed: number;
   readonly unknown: number;
   readonly disabled: number;
-  readonly paused?: 'pay.webhook_retry_policy_unset';
+  readonly sealed?: number;
+  readonly unreadable?: number;
+  readonly paused?: 'pay.webhook_retry_policy_unset' | typeof WEBHOOK_SECRET_KEY_UNSET;
 }
 
 export class MerchantWebhookService {
@@ -857,7 +913,7 @@ export class MerchantWebhookService {
       merchantId,
       url,
       secretHash: hashSecret(secret),
-      secretEncrypted: secret,
+      secret,
     });
     return { ...endpoint, secret };
   }
@@ -884,8 +940,7 @@ export class MerchantWebhookService {
     if (!refreshed) {
       throw new PayError('Webhook endpoint not found', 'pay.webhook_endpoint_not_found');
     }
-    const { secret: _secret, ...publicEp } = refreshed;
-    return publicEp;
+    return refreshed;
   }
 
   async enqueue(event: PaymentEventNotify): Promise<number> {
@@ -926,13 +981,18 @@ export class MerchantWebhookService {
 
   async processDue(limit?: number): Promise<WebhookDrainResult> {
     const batch = assertDueWebhookDeliveriesBatchLimit(limit);
+    const idle = { delivered: 0, failed: 0, unknown: 0, disabled: 0 };
+    const sealed = this.store.canReadSecrets ? await this.store.sealStoredSecrets() : 0;
+    const converted = sealed > 0 ? { sealed } : {};
     const schedule = this.retrySchedule;
-    if (!schedule) return { delivered: 0, failed: 0, unknown: 0, disabled: 0, paused: 'pay.webhook_retry_policy_unset' };
+    if (!schedule) return { ...idle, ...converted, paused: 'pay.webhook_retry_policy_unset' };
+    if (!this.store.canReadSecrets) return { ...idle, paused: WEBHOOK_SECRET_KEY_UNSET };
     const due = await this.store.claimDue(batch, this.now());
     let delivered = 0;
     let failed = 0;
     let unknown = 0;
     let disabled = 0;
+    let unreadable = 0;
 
     const attemptOf = (
       item: ClaimedWebhookDelivery,
@@ -991,6 +1051,10 @@ export class MerchantWebhookService {
       const liveEndpoint = await this.store.getEndpoint(item.endpointId);
       if (!liveEndpoint || liveEndpoint.status !== 'active') continue;
 
+      if (item.secret === null) {
+        unreadable += 1;
+        continue;
+      }
       const startedAt = this.now();
       if (!item.secret || item.secret.trim().length < 32) {
         await fail(item, startedAt, null, 'pay.webhook_not_configured');
@@ -1060,7 +1124,7 @@ export class MerchantWebhookService {
       await fail(item, startedAt, res.status, err);
     }
 
-    return { delivered, failed, unknown, disabled };
+    return { delivered, failed, unknown, disabled, ...converted, ...(unreadable > 0 ? { unreadable } : {}) };
   }
 }
 export { MERCHANT_WEBHOOK_EVENT_TYPES };

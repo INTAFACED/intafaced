@@ -433,6 +433,30 @@ test("the front names when the viewer's account changed, and an open tab reloads
     vm.runInNewContext(WATCH_SCRIPT, sandbox);
     return { tick: async () => tick?.(), reloads: () => reloads, settle: () => new Promise((r) => setImmediate(r)) };
   };
+  const asked = [];
+  const on = {};
+  let look = null;
+  vm.runInNewContext(WATCH_SCRIPT, {
+    document: { querySelectorAll: () => [] },
+    addEventListener: (type, fn) => (on[type] ??= []).push(fn),
+    fetch: async (url) => (asked.push(url), { json: async () => ({ hold: null, changed: null }) }),
+    setInterval: (fn, ms) => (ms === 15000 && (look = fn), ms),
+    clearInterval: () => {},
+    location: { reload: () => {} },
+  });
+  await look();
+  for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    for (const fn of on[type]) fn({ target: {} });
+    await look();
+    await look();
+  }
+  const idle = '/__beta/state';
+  const touched = `${idle}?used=1`;
+  assert.deepEqual(
+    asked,
+    [idle, idle, touched, idle, touched, idle, touched, idle],
+    'a tap, key or scroll is told once, with the next look',
+  );
   const quiet = run([{ hold: null, changed: null }]);
   for (let n = 0; n < 3; n++) await quiet.tick();
   await quiet.settle();
@@ -652,7 +676,7 @@ test("every address-taking identity call is refused at the front for any address
   }
 });
 
-test('#12399: failed identity calls, signed out included, and app crashes are logged by viewer at the front; any request marks the viewer seen', async () => {
+test('#12399: failed identity calls, signed out included, and app crashes are logged by viewer at the front; only a touched page marks the viewer seen', async () => {
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
@@ -751,9 +775,12 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
     assert.ok(events.every((e) => Number.isFinite(e.time)));
     assert.ok(!fs.readFileSync(eventsFile, 'utf8').includes('alice@gmail.com'), 'never an address in the log');
     assert.equal(fs.statSync(eventsFile).mode & 0o777, 0o600);
+    await send('GET', '/__beta/state');
+    assert.equal(fs.existsSync(seenFile), false, 'a tab nobody touches asks every 15 s, and marks nobody');
+    await send('GET', '/__beta/state?used=1');
     assert.ok(
       Date.parse(JSON.parse(fs.readFileSync(seenFile, 'utf8')).tokens[token]) > Date.now() - 60_000,
-      'any request marks the viewer seen',
+      'a touch marks the viewer seen',
     );
   } finally {
     front.close();

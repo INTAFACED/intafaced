@@ -1,3 +1,4 @@
+import { DESK_PATH } from './way-in';
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-tools.css';
 import './finder.css';
@@ -121,7 +122,7 @@ const SLASH_ACTIONS: readonly SlashAction[] = [
   { command: '/buy', labelKey: 'Buy crypto', href: '/trade/buy', icon: 'deposit', keywords: 'buy sell crypto order' },
   { command: '/convert', labelKey: 'Convert between assets', href: '/trade/convert', icon: 'swap', keywords: 'convert swap exchange' },
   { command: '/move', labelKey: 'Deposit, withdraw or send', href: '/money/move', icon: 'send', keywords: 'move deposit withdraw send' },
-  { command: '/trade', labelKey: 'Open trading desk', href: '/trade/futures', icon: 'trade', keywords: 'trade desk perps futures' },
+  { command: '/trade', labelKey: 'Open trading desk', href: DESK_PATH, icon: 'trade', keywords: 'trade desk perps futures' },
   { command: '/wallet', labelKey: 'Open wallet', href: '/wallet', icon: 'wallet', keywords: 'wallet card balance' },
   { command: '/home', labelKey: 'Go to Home', href: '/home', icon: 'home', keywords: 'home portfolio overview' },
   { command: '/money', labelKey: 'Open Money', href: '/money', icon: 'money', keywords: 'money cash funds activity' },
@@ -471,7 +472,7 @@ function SearchPanel({
       volume: ticker?.quoteVolume24h ?? null,
       funding: facts[market.symbol]?.funding ?? null,
       interest: facts[market.symbol]?.interest ?? null,
-      desk: perp ? `/trade/futures/${encodeURIComponent(market.symbol)}` : `/trade/spot/${market.symbol.replace('/', '-')}`,
+      desk: perp ? `${DESK_PATH}/${encodeURIComponent(market.symbol)}` : `/trade/spot/${market.symbol.replace('/', '-')}`,
       coinPage: coinHref(market.base, signedIn),
     };
   };
@@ -514,7 +515,7 @@ function SearchPanel({
       }
     }
     for (const item of SLASH_ACTIONS) {
-      const href = item.href === '/trade/futures' && isHiddenPath('/trade/futures') ? '/trade' : item.href;
+      const href = item.href;
       if (isHiddenPath(href)) continue;
       const hint = fc.t(item.labelKey);
       if (!`${item.command} ${hint} ${item.keywords}`.toLowerCase().includes(needle.slice(1))) continue;
@@ -525,7 +526,7 @@ function SearchPanel({
 
   const orderedMarkets = ((): MarketView[] => {
     if (source.status !== 'ready') return [];
-    const futuresHidden = isHiddenPath('/trade/futures');
+    const futuresHidden = isHiddenPath(DESK_PATH);
     const favoriteSet = new Set(favorites);
     return source.data
       .filter((market) => market.orderable && !(perps.has(market.symbol) && futuresHidden))
@@ -638,7 +639,7 @@ function SearchPanel({
     if (isSlash) return slashRows;
     if (source.status !== 'ready') return [...pages, ...helpList, ...paymentList, ...activityList];
     const listed = source.data.filter((market) => market.orderable);
-    const futuresHidden = isHiddenPath('/trade/futures');
+    const futuresHidden = isHiddenPath(DESK_PATH);
     const marketRows = listed
       .filter((market) => !(perps.has(market.symbol) && futuresHidden))
       .filter((market) => {
