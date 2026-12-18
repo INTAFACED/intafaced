@@ -23,7 +23,7 @@ describe('the TEST venue per-account switches', () => {
   sim.deposit(acct(mine), 'USDC', parseAmount('1000'), 'seed:mine');
   sim.deposit(acct(other), 'USDC', parseAmount('1000'), 'seed:other');
 
-  async function signedOrder(k: typeof mine, n: number) {
+  async function signedOrder(k: typeof mine, n: number, venue = sim) {
     const signer = { role: 'owner' as const, address: k.address.toLowerCase() };
     const intent = {
       kind: 'place_order',
@@ -37,7 +37,7 @@ describe('the TEST venue per-account switches', () => {
       clientOrderKey: `order:switches:${n}`,
       builderFee: null,
     };
-    const { out: prepared } = await call(sim, '/prepare', { account: acct(k), signer, intent });
+    const { out: prepared } = await call(venue, '/prepare', { account: acct(k), signer, intent });
     const t = (prepared as unknown as PreparedVenueAction).typedData as TestVenueTypedData;
     const signature = await k.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
     return { prepared, signature: { digest: (prepared as unknown as PreparedVenueAction).digest, signature, signedBy: signer.address } };
@@ -58,6 +58,18 @@ describe('the TEST venue per-account switches', () => {
 
     const theirs = await call(sim, '/submit', await signedOrder(other, 2));
     expect(theirs.out).toMatchObject({ definite: true, accepted: true });
+  });
+
+  // Catches: a reader finding the order between its lost answer and the account going down, so a journey that needs an unknown order sees an accepted one; it is timing, which no type holds.
+  it('downAfterLostAnswer takes the account down with the lost answer, so no read can find the order in between', async () => {
+    const local = new TestVenueSimulator({ clock: () => new Date(Date.UTC(2026, 10, 10, 3)), markets: TEST_VENUE_MARKETS });
+    local.deposit(acct(mine), 'USDC', parseAmount('1000'), 'seed:mine');
+    await call(local, '/test/account-switches', { owner: mine.address, loseAnswers: 1, downAfterLostAnswer: true });
+    expect((await call(local, '/open-orders', { account: acct(mine) })).status).toBe(200);
+    expect((await call(local, '/submit', await signedOrder(mine, 5, local))).out).toEqual({ definite: false, reason: 'timeout' });
+    expect((await call(local, '/open-orders', { account: acct(mine) })).out).toMatchObject({ refusal: { code: 'venue_down' } });
+    await call(local, '/test/account-switches', { owner: mine.address, down: false });
+    expect((await call(local, '/open-orders', { account: acct(mine) })).out.value).toHaveLength(1);
   });
 
   it('dropAnswers applies nothing and answers not definite; the same bytes again are applied once', async () => {
