@@ -10,6 +10,16 @@ export function assertNotDevKey(key: Hex): void {
     throw new Error('deploy refused: PROTOCOL_DEPLOYER_KEY is a public Anvil/Hardhat key; deploy with a fresh key');
   }
 }
+
+const TEST_NETWORK_ONLY_DEPLOYERS = new Set<string>(['0xedc808aacf685c713c50dfdfa0888420c59b9d2d']);
+const TEST_NETWORK_CHAIN_IDS = new Set<number>([SEPOLIA_CHAIN_ID, 31337]);
+
+export function assertDeployerForChain(deployer: Address, chainId: number): void {
+  if (TEST_NETWORK_ONLY_DEPLOYERS.has(deployer.toLowerCase()) && !TEST_NETWORK_CHAIN_IDS.has(chainId)) {
+    throw new Error(`deploy refused: ${deployer} deploys to test networks only, and chain ${chainId} is not one; use a fresh deployer`);
+  }
+}
+
 export const CIRCLE_USDC_BASE_SEPOLIA = '0x036CbD53842c5426634e7929541eC2318f3dCF7e' as Address;
 export const ENTRYPOINT_V07 = '0x0000000071727De22E5E9d8BAf0edAc6f37da032' as Address;
 const BANNED_LIVE_CHAIN_IDS = [5042, 31337, 8453] as const;
