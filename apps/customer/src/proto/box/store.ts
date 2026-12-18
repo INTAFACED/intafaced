@@ -1,8 +1,3 @@
-/**
- * TRIAL ONLY, never merged. What the box knows, in memory: coins, positions, orders, balances, pins and short words.
- * Read once from the demo when the app starts, so opening the box and typing in it never waits for the network.
- * A confirmation changes this copy only. No order, signing or money endpoint is ever called.
- */
 import { useSyncExternalStore } from 'react';
 import { add, dec, ratio, str, sub, times, SCALE, type Scaled } from '../../data/decimal';
 
@@ -28,6 +23,7 @@ export type Position = {
 };
 export type Order = { id: string; symbol: string; coin: string; side: 'buy' | 'sell'; price: string; amount: string };
 export type Alert = { id: string; coin: string; price: string; when: 'above' | 'below' };
+export type Protection = { symbol: string; takeProfit: string | null; stopLoss: string | null };
 export type PinSize = 1 | 2;
 export type Pin = { thing: string; size: PinSize };
 export type Word = { word: string; action: string; thing: string };
@@ -37,17 +33,13 @@ export type World = {
   coins: Coin[];
   positions: Position[];
   orders: Order[];
-  /** Free to use in each account, USDC. */
+  protections: Record<string, Protection>;
   cash: { spot: string; futures: string };
-  /** Coins in the Spot account. */
   held: Record<string, string>;
-  /** Highest fee the demo publishes for this person, in basis points, our own fee included. Null: the demo has none. */
   feeBps: { spot: string | null; perp: string | null };
   alerts: Alert[];
-  lines: Record<string, number[]>;
-  /** performance.now() of the last price read. The demo stops Date, so ages come from here. */
+  lines: Record<string, Scaled[]>;
   readAt: number;
-  /** Goes up with each confirmation, so pages can read again. */
   version: number;
 };
 
@@ -68,6 +60,7 @@ let world: World = {
   coins: [],
   positions: [],
   orders: [],
+  protections: {},
   cash: { spot: '0', futures: '0' },
   held: {},
   feeBps: { spot: null, perp: null },
@@ -94,7 +87,6 @@ export const coinOf = (coin: string) => world.coins.find((c) => c.coin === coin)
 export const baseOf = (symbol: string) => symbol.replace(/-PERP$/, '').split('-')[0]!;
 
 type Read = { json: { value?: unknown } & Record<string, unknown> };
-/** Asked as if from Home, because the demo knows the whole market list only there. */
 const read = async (path: string): Promise<Read['json'] | null> => {
   try {
     const answer = await plainFetch(`/api/v1/venue/${path}`, { referrer: `${location.origin}/home` });
@@ -116,7 +108,17 @@ function toCoins(tickers: Record<string, RawTicker>): Coin[] {
       const spot = rawMarkets.find((m) => m.baseAsset === coin && m.kind === 'spot')?.symbol ?? null;
       const ticker = tickers[perp ?? ''] ?? tickers[spot ?? ''];
       return ticker?.last
-        ? [{ coin, name: coinName(coin), perp, spot, last: ticker.last, change: ticker.changePct ?? null, volume: ticker.quoteVolume ?? null }]
+        ? [
+            {
+              coin,
+              name: coinName(coin),
+              perp,
+              spot,
+              last: ticker.last,
+              change: ticker.changePct ?? null,
+              volume: ticker.quoteVolume ?? null,
+            },
+          ]
         : [];
     })
     .sort((a, b) => (n(b.volume) > n(a.volume) ? 1 : n(b.volume) < n(a.volume) ? -1 : 0));
@@ -130,6 +132,20 @@ export function readPrices(): Promise<void> {
     reading = null;
   })();
   return reading;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('player:prices', (e) => {
+    if (!world.ready) return;
+    const now = (e as CustomEvent<Record<string, { last: string; changePct: string }>>).detail;
+    set({
+      coins: world.coins.map((c) => {
+        const t = now[c.perp ?? ''] ?? now[c.spot ?? ''];
+        return t ? { ...c, last: t.last, change: t.changePct } : c;
+      }),
+      readAt: performance.now(),
+    });
+  });
 }
 
 let started = false;
@@ -168,15 +184,15 @@ export async function startWorld() {
   });
   for (const coin of world.coins) {
     const candles = await read(`candles?interval=1h&limit=240&symbol=${coin.perp ?? coin.spot}`);
-    const closes = ((candles?.value as { closePrice: string }[]) ?? []).slice(-24).map((c) => Number.parseFloat(c.closePrice));
+    const closes = ((candles?.value as { closePrice: string }[]) ?? [])
+      .slice(-24)
+      .map((c) => dec(c.closePrice))
+      .filter((v): v is Scaled => v !== null);
     if (closes.length > 1) set({ lines: { ...world.lines, [coin.coin]: closes } });
   }
 }
 
-/* ---- what a confirmation changes ---- */
-
 const BPS = n('10000');
-/** Never shown lower than it can be: rounded up to the cent. */
 export function feeOn(usdc: Scaled, kind: 'spot' | 'perp'): Scaled | null {
   const bps = world.feeBps[kind];
   if (bps === null) return null;
@@ -206,9 +222,41 @@ export const apply = {
       cash: { ...world.cash, futures: str(futuresAfterClose(freed, fee)) },
     });
   },
+  protect(symbol: string, takeProfit: string | null, stopLoss: string | null) {
+    confirmed({
+      protections: { ...world.protections, [symbol]: { symbol, takeProfit, stopLoss } },
+    });
+  },
+  reverse(symbol: string, fee: Scaled) {
+    confirmed({
+      positions: world.positions.map((p) =>
+        p.symbol === symbol ? { ...p, side: p.side === 'long' ? 'short' : 'long', entryPrice: p.markPrice, unrealisedPnl: '0' } : p,
+      ),
+      cash: { ...world.cash, futures: str(sub(n(world.cash.futures), fee)) },
+    });
+  },
   move(from: 'spot' | 'futures', amount: Scaled) {
     const to = from === 'spot' ? 'futures' : 'spot';
     confirmed({ cash: { ...world.cash, [from]: str(sub(n(world.cash[from]), amount)), [to]: str(add(n(world.cash[to]), amount)) } });
+  },
+  deposit(amount: Scaled) {
+    confirmed({ cash: { ...world.cash, spot: str(add(n(world.cash.spot), amount)) } });
+  },
+  withdraw(amount: Scaled) {
+    confirmed({ cash: { ...world.cash, spot: str(sub(n(world.cash.spot), amount)) } });
+  },
+  convert(from: string, to: string, give: Scaled, receive: Scaled) {
+    const nextCash = { ...world.cash };
+    const nextHeld = { ...world.held };
+    if (from === 'USDC') nextCash.spot = str(sub(n(nextCash.spot), give));
+    else {
+      const left = sub(n(nextHeld[from]), give);
+      if (left <= 0n) delete nextHeld[from];
+      else nextHeld[from] = str(left);
+    }
+    if (to === 'USDC') nextCash.spot = str(add(n(nextCash.spot), receive));
+    else nextHeld[to] = str(add(n(nextHeld[to]), receive));
+    confirmed({ cash: nextCash, held: nextHeld });
   },
   cancel(id: string) {
     confirmed({ orders: world.orders.filter((o) => o.id !== id) });
@@ -217,12 +265,9 @@ export const apply = {
     confirmed({ alerts: [...world.alerts, { id: `${coin}:${price}:${world.version}`, coin, price, when }] });
   },
 };
-/** The free balance already counts the open result, so closing frees the margin and costs the fee. */
 export const futuresAfterClose = (freed: Scaled, fee: Scaled): Scaled => sub(add(n(world.cash.futures), freed), fee);
 
-/* ---- the pages show the same demo state ---- */
-
-/** Pages keep reading the demo themselves. After a confirmation their own reads are answered with this changed copy. */
+type RawRow = Record<string, unknown>;
 const plainFetch: typeof fetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const answer = await plainFetch(input, init);
@@ -231,23 +276,28 @@ window.fetch = async (input, init) => {
   const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
   const name = /^\/api\/v1\/venue\/(positions|balances|orders\/open)$/.exec(path)?.[1];
   if (method !== 'GET' || !name) return answer;
-  const body = (await answer.json()) as { value: Record<string, string>[] };
+  const body = (await answer.json()) as { value: RawRow[] };
   const value =
     name === 'positions'
       ? body.value.flatMap((row) => {
           const p = world.positions.find((x) => x.symbol === row.symbol);
-          return p ? [{ ...row, size: p.size, unrealisedPnl: p.unrealisedPnl, margin: p.margin }] : [];
+          return p
+            ? [{ ...row, side: p.side, size: p.size, entryPrice: p.entryPrice, unrealisedPnl: p.unrealisedPnl, margin: p.margin }]
+            : [];
         })
       : name === 'orders/open'
         ? body.value.filter((row) => world.orders.some((o) => o.id === row.venueOrderId))
         : [
             ...body.value
-              .filter((row) => row.asset!.startsWith('USDC'))
+              .filter((row) => typeof row.asset === 'string' && row.asset.startsWith('USDC'))
               .map((row) => {
                 const free = row.asset === 'USDC' ? world.cash.spot : world.cash.futures;
-                const locked = row.asset === 'USDC' ? n(row.locked) : world.positions.reduce((sum, p) => add(sum, n(p.margin)), 0n);
-                const out: Record<string, unknown> = { ...row, free, locked: str(locked), total: str(add(n(free), locked)) };
-                if (row.lockedBy) out.lockedBy = { ...(row.lockedBy as unknown as object), margin: str(locked) };
+                const locked =
+                  row.asset === 'USDC'
+                    ? n(typeof row.locked === 'string' ? row.locked : '0')
+                    : world.positions.reduce((sum, p) => add(sum, n(p.margin)), 0n);
+                const out: RawRow = { ...row, free, locked: str(locked), total: str(add(n(free), locked)) };
+                if (row.lockedBy && typeof row.lockedBy === 'object') out.lockedBy = { ...row.lockedBy, margin: str(locked) };
                 return out;
               }),
             ...Object.entries(world.held).map(([asset, amount]) => ({ asset, free: amount, locked: '0', total: amount })),

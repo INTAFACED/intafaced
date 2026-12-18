@@ -156,7 +156,6 @@ export function App() {
     openWayIn({ step: 'start', email, invite, returnTo: hasReturn ? destination : undefined });
   });
   const openingHome = path === '/' && Boolean(session);
-  const frameKey = web3Frame ? 'web3' : path === '/' ? '/home' : path;
   const notOffered = room?.alias || arrival ? undefined : betaAddressRedirect(path);
   const signedInArrival = path === '/register' ? publicAuthContext(path, search).destination : '/home';
   const destination = session ? signedInArrival : DESK_PATH;
@@ -211,6 +210,8 @@ export function App() {
     !isLaunchCataloguePath(path) &&
     !isQuantPreviewPath(path);
   const guestRequest = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
+  const barePublic = (room?.area === 'public' && Boolean(room.publicFrame)) || guestRequest;
+  const frameKey = web3Frame ? 'web3' : barePublic ? 'public' : 'shell';
   const willRender = !needsSession || Boolean(session) || restoring;
   useWhenSet(room && willRender ? path : null, () => {
     if (!room) return;
@@ -279,24 +280,39 @@ export function App() {
         <NotFound path={path} />
       </Suspense>
     );
-  const content = openingHome ? (
-    framedFallback
+  const shellDoor =
+    room?.area === 'public' || room?.area === 'team' ? undefined : (room?.door ?? (room?.area === 'web3' ? 'Money' : undefined));
+  const shellBody = openingHome ? (
+    fallback
   ) : redirectTo ? null : restoring ? (
-    framedFallback
+    fallback
   ) : arrival && restoreFailed ? (
-    <Shell door={room?.door} path={path}>
-      <SessionRetryPanel retry={retryRestore} />
-    </Shell>
+    <SessionRetryPanel retry={retryRestore} />
   ) : room?.area === 'public' && !room.publicFrame && !guestRequest ? (
-    <Shell door={undefined} path={path}>
+    <>
       {ribbon}
       <RoomBoundary key={path}>
         <Suspense fallback={fallback}>
           <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} framed />
         </Suspense>
       </RoomBoundary>
-    </Shell>
-  ) : room?.area === 'public' || guestRequest ? (
+    </>
+  ) : room?.area === 'team' ? (
+    <>
+      {ribbon}
+      <Suspense fallback={fallback}>
+        <TeamDesk href={teamHref} />
+      </Suspense>
+    </>
+  ) : (
+    <>
+      {ribbon}
+      <NotOfferedNote path={path} />
+      {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
+      <RoomBoundary key={path}>{body}</RoomBoundary>
+    </>
+  );
+  const content = barePublic ? (
     path === '/findPwd' || path === '/confirm-email' ? (
       <>
         {ribbon}
@@ -314,13 +330,6 @@ export function App() {
         </Suspense>
       </div>
     )
-  ) : room?.area === 'team' ? (
-    <Shell door={undefined} path={path}>
-      {ribbon}
-      <Suspense fallback={fallback}>
-        <TeamDesk href={teamHref} />
-      </Suspense>
-    </Shell>
   ) : web3Frame ? (
     <Suspense fallback={framedFallback}>
       <Web3Shell path={path}>
@@ -333,11 +342,8 @@ export function App() {
       </Web3Shell>
     </Suspense>
   ) : (
-    <Shell door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
-      {ribbon}
-      <NotOfferedNote path={path} />
-      {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
-      <RoomBoundary key={path}>{body}</RoomBoundary>
+    <Shell door={shellDoor} path={path}>
+      {shellBody}
     </Shell>
   );
   const coveredByModal = wayIn ? true : undefined;

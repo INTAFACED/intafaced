@@ -1,22 +1,18 @@
-/** TRIAL ONLY. What belongs to this person on this device: pins, short words, how often each thing is used. */
 import { useSyncExternalStore } from 'react';
 import type { Pin, Word } from './store';
 
 export type Mine = {
   pins: Pin[];
   words: Word[];
-  /** How often a result was picked, by result id. */
+  watched: string[];
   uses: Record<string, number>;
-  /** How often an action was done on a thing, `action|thing`. */
   done: Record<string, number>;
-  /** Suggestions already made once. They are never made again. */
   offered: string[];
   keysOff: boolean;
-  /** Page keys changed by this person, by action id. */
   keys: Record<string, string>;
 };
 const KEY = 'intafaced.trial.box.v1';
-const EMPTY: Mine = { pins: [], words: [], uses: {}, done: {}, offered: [], keysOff: false, keys: {} };
+const EMPTY: Mine = { pins: [], words: [], watched: [], uses: {}, done: {}, offered: [], keysOff: false, keys: {} };
 
 function load(): Mine {
   try {
@@ -36,13 +32,10 @@ export function setMine(next: Partial<Mine>) {
   for (const listener of listeners) listener();
 }
 export const useMine = () =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-    getMine,
-  );
+  useSyncExternalStore((listener) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }, getMine);
 
 export const used = (id: string) => setMine({ uses: { ...mine.uses, [id]: (mine.uses[id] ?? 0) + 1 } });
 
@@ -60,8 +53,28 @@ export const pin = {
   },
 };
 
-const VERBS = ['buy', 'sell', 'move', 'close', 'half', 'all', 'deposit', 'withdraw', 'alert', 'tell', 'convert', 'swap', 'in', 'words', 'usdc', 'usd'];
-/** Why a word can't be used, in plain words, or null when it can. */
+const VERBS = [
+  'buy',
+  'sell',
+  'move',
+  'close',
+  'half',
+  'all',
+  'deposit',
+  'withdraw',
+  'alert',
+  'tell',
+  'convert',
+  'swap',
+  'protect',
+  'stop',
+  'reverse',
+  'flip',
+  'in',
+  'words',
+  'usdc',
+  'usd',
+];
 export function wordProblem(word: string, coins: readonly { coin: string; name: string }[], except?: string): string | null {
   if (!/^[a-z][a-z0-9]{0,11}$/.test(word)) return 'Use 1 to 12 letters or numbers, starting with a letter.';
   if (VERBS.includes(word)) return `“${word}” already means something here.`;
@@ -80,7 +93,11 @@ export function suggestWord(label: string, coins: readonly { coin: string; name:
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((part) => part && !['of', 'your', 'to', 'it', 'a', 'the'].includes(part));
-  const base = letters.map((part) => part[0]).join('').slice(0, 4) || 'a';
+  const base =
+    letters
+      .map((part) => part[0])
+      .join('')
+      .slice(0, 4) || 'a';
   if (!wordProblem(base, coins)) return base;
   for (let i = 2; i < 100; i += 1) if (!wordProblem(`${base}${i}`, coins)) return `${base}${i}`;
   return `${base}x`;

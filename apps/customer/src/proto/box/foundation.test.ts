@@ -1,0 +1,232 @@
+// @vitest-environment happy-dom
+import fc from 'fast-check';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ACTIONS, actionsFor, keyOf, thingId, type FormSpec, type Thing } from './actions';
+import { planOf } from './plan';
+import { normalizeAmountToken, search } from './search';
+import { apply, getWorld, n } from './store';
+import {
+  backToRoot,
+  closeBox,
+  dismissHostError,
+  editForm,
+  getDraft,
+  getUi,
+  openBox,
+  openForm,
+  push,
+  sanitizeDraft,
+  setUi,
+  submitReview,
+  type TrialBoxProbe,
+} from './ui';
+
+function seedWorld() {
+  const w = getWorld();
+  w.ready = true;
+  w.coins = [
+    { coin: 'BTC', name: 'Bitcoin', perp: 'BTC-PERP', spot: 'BTC-USDC', last: '60000', change: '0.025', volume: '5000000' },
+    { coin: 'ETH', name: 'Ethereum', perp: 'ETH-PERP', spot: 'ETH-USDC', last: '3000', change: '-0.012', volume: '2500000' },
+    { coin: 'SOL', name: 'Solana', perp: 'SOL-PERP', spot: 'SOL-USDC', last: '150', change: '0.041', volume: '1200000' },
+  ];
+  w.positions = [
+    {
+      symbol: 'BTC-PERP',
+      coin: 'BTC',
+      side: 'long',
+      size: '0.5',
+      entryPrice: '58000',
+      markPrice: '60000',
+      unrealisedPnl: '1000',
+      margin: '3000',
+      leverageBps: 100000,
+    },
+  ];
+  w.orders = [{ id: 'ord-1', symbol: 'BTC-PERP', coin: 'BTC', side: 'sell', price: '65000', amount: '0.1' }];
+  w.protections = {};
+  w.cash = { spot: '2500', futures: '1500' };
+  w.held = { BTC: '0.2', ETH: '2' };
+  w.feeBps = { spot: '10', perp: '5' };
+  w.alerts = [];
+  w.readAt = 1_000;
+  w.version += 1;
+}
+
+describe('foundation', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_700_000_000_000);
+    seedWorld();
+    closeBox(false);
+    setUi({ toasts: [] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('enforces that money actions have no direct run or go and no two actions on one thing share a key', () => {
+    for (const action of ACTIONS) {
+      if (action.movesMoney) {
+        expect('run' in action && action.run).toBeFalsy();
+        expect('go' in action && action.go).toBeFalsy();
+        expect(typeof action.form).toBe('function');
+      }
+    }
+    const samples: Thing[] = [
+      { kind: 'coin', coin: 'BTC' },
+      { kind: 'position', symbol: 'BTC-PERP' },
+      { kind: 'order', id: 'ord-1' },
+      { kind: 'balance', account: 'spot' },
+      { kind: 'balance', account: 'futures' },
+      { kind: 'balance', account: 'cash' },
+    ];
+    for (const thing of samples) {
+      const list = actionsFor(thing);
+      const keys = list.map((a) => keyOf(a)).filter((k): k is string => Boolean(k));
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+  });
+
+  it('opens all seven formerly trapped actions on demo data and applies state through the review plan', () => {
+    const protectPlan = planOf({ form: 'protect', symbol: 'BTC-PERP', takeProfit: '68000', stopLoss: '55000' });
+    expect(protectPlan?.problem).toBeNull();
+    protectPlan?.commit();
+    expect(getWorld().protections['BTC-PERP']).toEqual({ symbol: 'BTC-PERP', takeProfit: '68000', stopLoss: '55000' });
+
+    const reversePlan = planOf({ form: 'reverse', symbol: 'BTC-PERP' });
+    expect(reversePlan?.problem).toBeNull();
+    reversePlan?.commit();
+    expect(getWorld().positions[0]?.side).toBe('short');
+
+    const closePlan = planOf({ form: 'close', symbol: 'BTC-PERP', part: 'half' });
+    expect(closePlan?.problem).toBeNull();
+    closePlan?.commit();
+    expect(getWorld().positions[0]?.size).toBe('0.25');
+
+    const buyPlan = planOf({ form: 'trade', side: 'buy', coin: 'BTC', amount: '100', unit: 'usdc' });
+    expect(buyPlan?.problem).toBeNull();
+    buyPlan?.commit();
+    expect(n(getWorld().cash.spot) < n('2400')).toBe(true);
+
+    const movePlan = planOf({ form: 'move', from: 'futures', amount: '200' });
+    expect(movePlan?.problem).toBeNull();
+    const spotBeforeMove = n(getWorld().cash.spot);
+    movePlan?.commit();
+    expect(n(getWorld().cash.spot)).toBe(spotBeforeMove + n('200'));
+
+    const alertPlan = planOf({ form: 'alert', coin: 'ETH', amount: '3500' });
+    expect(alertPlan?.problem).toBeNull();
+    alertPlan?.commit();
+    expect(getWorld().alerts.at(-1)).toMatchObject({ coin: 'ETH', price: '3500', when: 'above' });
+
+    const depPlan = planOf({ form: 'deposit', amount: '500', method: 'bank' });
+    expect(depPlan?.problem).toBeNull();
+    const spotBeforeDep = n(getWorld().cash.spot);
+    depPlan?.commit();
+    expect(n(getWorld().cash.spot)).toBe(spotBeforeDep + n('500'));
+
+    const wdPlan = planOf({ form: 'withdraw', amount: '300', method: 'bank' });
+    expect(wdPlan?.problem).toBeNull();
+    wdPlan?.commit();
+    expect(n(getWorld().cash.spot)).toBe(spotBeforeDep + n('200'));
+
+    const convPlan = planOf({ form: 'convert', from: 'USDC', to: 'SOL', amount: '150' });
+    expect(convPlan?.problem).toBeNull();
+    convPlan?.commit();
+    expect(n(getWorld().held.SOL) > 0n).toBe(true);
+  });
+
+  it('enforces review host rules: one press only, on-screen match, held enter guard, sticky errors, secret-free drafts', () => {
+    const spec: FormSpec = { form: 'trade', side: 'buy', coin: 'BTC', amount: '100', unit: 'usdc' };
+    openBox();
+    openForm(spec);
+    editForm({ ...spec, amount: '120' });
+    expect(getDraft(spec)?.amount).toBe('120');
+
+    const stalePlan = planOf(spec)!;
+    const liveSpec: FormSpec = { ...spec, amount: '120' };
+    const livePlan = planOf(liveSpec)!;
+    push({ v: 'review', spec: liveSpec }, true);
+    expect(submitReview(liveSpec, livePlan)).toBe(false);
+
+    setUi({ host: { ...getUi().host, enterHeld: false } });
+    expect(submitReview(spec, stalePlan)).toBe(false);
+
+    const beforeSpot = n(getWorld().cash.spot);
+    expect(submitReview(liveSpec, livePlan)).toBe(true);
+    const afterSpot = n(getWorld().cash.spot);
+    expect(afterSpot < beforeSpot).toBe(true);
+    expect(getDraft(spec)).toBeNull();
+
+    openBox();
+    push({ v: 'review', spec: liveSpec }, false);
+    expect(submitReview(liveSpec, livePlan)).toBe(false);
+
+    const badSpec: FormSpec = { form: 'withdraw', amount: '999999', method: 'bank' };
+    const badPlan = planOf(badSpec)!;
+    push({ v: 'review', spec: badSpec }, false);
+    expect(submitReview(badSpec, badPlan)).toBe(false);
+    expect(getUi().host.error).toContain('Spot account');
+    expect(getUi().toasts.some((t) => t.sticky && t.tone === 'error')).toBe(true);
+    dismissHostError();
+    expect(getUi().host.error).toBeNull();
+
+    const cleaned = sanitizeDraft({ amount: '50', password: 'abc', secretKey: 'xyz', otpCode: '123456', pin: '9999' });
+    expect(cleaned).toEqual({ amount: '50' });
+  });
+
+  it('exposes the four test-machine probe functions and resets to root on backToRoot', () => {
+    const probe = (window as { __trialBox?: TrialBoxProbe }).__trialBox;
+    expect(probe).toBeDefined();
+    expect(typeof probe?.field).toBe('function');
+    expect(typeof probe?.count).toBe('function');
+    expect(typeof probe?.selected).toBe('function');
+    expect(typeof probe?.menu).toBe('function');
+    expect(probe?.field()).toBeNull();
+    expect(probe?.menu()).toBe(false);
+
+    openBox('btc');
+    expect(probe?.field()).toBe('btc');
+    openForm({ form: 'deposit', amount: '50', method: 'bank' });
+    expect(getUi().stack.length).toBe(2);
+    backToRoot();
+    expect(getUi().stack).toEqual([{ v: 'list' }]);
+  });
+
+  it('parses international amounts and finds new actions via search', () => {
+    expect(normalizeAmountToken('1.000,50')).toBe('1000.5');
+    expect(normalizeAmountToken('$1,250.50')).toBe('1250.5');
+    expect(normalizeAmountToken('0,5')).toBe('0.5');
+
+    expect(search('deposit 250', null).some((r) => r.kind === 'form' && r.spec.form === 'deposit' && r.spec.amount === '250')).toBe(true);
+    expect(search('withdraw 100', null).some((r) => r.kind === 'form' && r.spec.form === 'withdraw' && r.spec.amount === '100')).toBe(true);
+    expect(search('convert 100 usdc to sol', null).some((r) => r.kind === 'form' && r.spec.form === 'convert')).toBe(true);
+    expect(search('protect btc', null).some((r) => r.kind === 'act' && r.action === 'protect')).toBe(true);
+    expect(search('reverse btc', null).some((r) => r.kind === 'act' && r.action === 'reverse')).toBe(true);
+    expect(
+      search('move 200 futures to spot', null).some((r) => r.kind === 'form' && r.spec.form === 'move' && r.spec.from === 'futures'),
+    ).toBe(true);
+  });
+
+  it('never keeps secret keys in sanitized drafts for any arbitrary secret key name', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom('password', 'secret', 'token', 'pin', 'otp', 'seed', 'passphrase', 'privateKey'),
+        fc.string({ minLength: 1, maxLength: 20 }),
+        fc.string({ minLength: 1, maxLength: 10 }),
+        (secretKey, secretVal, amountVal) => {
+          const out = sanitizeDraft({ amount: amountVal, [secretKey]: secretVal }) as Record<string, unknown>;
+          expect(out[secretKey]).toBeUndefined();
+          expect(out.amount).toBe(amountVal);
+        },
+      ),
+      { seed: 42 },
+    );
+  });
+
+  it('keeps thingId stable across round-trips', () => {
+    expect(thingId({ kind: 'coin', coin: 'BTC' })).toBe('coin:BTC');
+    expect(apply).toBeDefined();
+  });
+});

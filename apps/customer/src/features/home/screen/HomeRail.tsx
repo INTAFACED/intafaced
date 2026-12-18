@@ -1,6 +1,6 @@
 import { DESK_PATH } from '../../../app/way-in';
 import { useCommandValue } from '../../../shared/command-values';
-import { Coin, Door, EmptyPreview, Fail, Icon, Note, OnlyOn, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
+import { Coin, Door, EmptyPreview, Fail, Note, OnlyOn, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { useSession } from '../../session';
 import { venueApi } from '../../trade';

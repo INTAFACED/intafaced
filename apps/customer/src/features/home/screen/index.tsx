@@ -58,6 +58,9 @@ import { useWorkList } from './work-list-data';
 import { TotalUnitNote } from './TotalFigure';
 import { useStartedTile } from './started-data';
 import { Pins, WaitingOrders } from '../../../proto/box/Rows';
+import { actionById } from '../../../proto/box/actions';
+import { getWorld } from '../../../proto/box/store';
+import { doAction } from '../../../proto/box/ui';
 import { CustomiseHome } from './CustomiseHome';
 import { HomeNotices } from './Notices';
 import { useLatestNotice } from './HomeInbox';
@@ -81,9 +84,13 @@ const ACTIONS_FOR: Record<ActionMode, readonly ActionId[]> = {
 
 function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveStart) => void }) {
   const { t } = commandCopy.useCopy();
+  const runOrMove = (id: 'deposit' | 'withdraw', fallback: MoveStart) => () => {
+    if (getWorld().ready && actionById(id)) doAction(id, { kind: 'balance', account: 'spot' });
+    else onMove(fallback);
+  };
   const all: Record<ActionId, QuickAction<ActionId>> = {
-    deposit: { id: 'deposit', label: t('Deposit'), icon: 'deposit', onPress: () => onMove('deposit') },
-    withdraw: { id: 'withdraw', label: t('Withdraw'), icon: 'withdraw', onPress: () => onMove('withdraw') },
+    deposit: { id: 'deposit', label: t('Deposit'), icon: 'deposit', onPress: runOrMove('deposit', 'deposit') },
+    withdraw: { id: 'withdraw', label: t('Withdraw'), icon: 'withdraw', onPress: runOrMove('withdraw', 'withdraw') },
     pay: { id: 'pay', label: t('Pay yourself'), icon: 'pay', onPress: () => onMove('pay') },
     trade: { id: 'trade', label: t('Trade'), icon: 'trade', onPress: () => navigate(DESK_PATH) },
   };

@@ -1,71 +1,170 @@
-/** TRIAL ONLY. What the box is showing right now. Outside React, so a key press is answered in the same turn. */
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { navigate } from '../../app/location';
-import { actionById, actionsFor, exists, keyOf, nameOf, openOf, thingId, thingOf, togglePageKeys, type FormSpec, type Thing } from './actions';
+import {
+  actionById,
+  actionsFor,
+  exists,
+  keyOf,
+  nameOf,
+  openOf,
+  thingId,
+  thingOf,
+  thingOfSpec,
+  togglePageKeys,
+  type FormSpec,
+  type Thing,
+} from './actions';
 import { areaOf, type Result } from './search';
 import { getMine, setMine, suggestWord, used, pinOf } from './mine';
 import { getWorld, readPrices } from './store';
-import { needsAmount } from './plan';
+import { needsAmount, planOf, type Plan } from './plan';
 
-export type View =
-  | { v: 'list' }
-  | { v: 'form'; spec: FormSpec }
-  | { v: 'review'; spec: FormSpec };
-/** `set`: giving one action a short word or a page key, inside the menu itself. */
+export type View = { v: 'list' } | { v: 'form'; spec: FormSpec } | { v: 'review'; spec: FormSpec };
+
 export type Menu = { thing: Thing; typed: string; at: number; set?: 'word' | 'key'; action?: string };
 export type PageMenu = { thing: Thing; x: number; y: number; at: number };
-export type Toast = { id: number; title: string; sub?: string; word?: { action: string; thing: string; word: string } };
+export type Toast = {
+  id: number;
+  title: string;
+  sub?: string;
+  tone?: 'ok' | 'error';
+  sticky?: boolean;
+  word?: { action: string; thing: string; word: string };
+};
+
+export type HostPhase = 'idle' | 'sending' | 'done' | 'refused' | 'unknown';
+export type FormHost = {
+  phase: HostPhase;
+  submissionKey: string | null;
+  error: string | null;
+  enterHeld: boolean;
+};
+
 export type Ui = {
   open: boolean;
   stack: View[];
   query: string;
-  /** The highlighted result. Null: the usual first one. */
   at: number | null;
   menu: Menu | null;
   page: PageMenu | null;
   toasts: Toast[];
-  /** The list was asked for before anything was typed. */
   grown: boolean;
-  /** ⌘ is held down: the widgets show their numbers. */
   mod: boolean;
-  /** A form left unconfirmed, offered again on reopening. */
   left: FormSpec | null;
-  /** The thing on the page, or chosen on it, when the box opened. */
   context: Thing | null;
-  /** ⌘K came a second time before the coins were loaded. The menu opens as soon as they are. */
   wantMenu: boolean;
+  host: FormHost;
 };
-let ui: Ui = { open: false, stack: [{ v: 'list' }], query: '', at: null, menu: null, page: null, toasts: [], grown: false, mod: false, left: null, context: null, wantMenu: false };
+
+const IDLE_HOST: FormHost = { phase: 'idle', submissionKey: null, error: null, enterHeld: false };
+
+let ui: Ui = {
+  open: false,
+  stack: [{ v: 'list' }],
+  query: '',
+  at: null,
+  menu: null,
+  page: null,
+  toasts: [],
+  grown: false,
+  mod: false,
+  left: null,
+  context: null,
+  wantMenu: false,
+  host: IDLE_HOST,
+};
+
 const listeners = new Set<() => void>();
 export const getUi = () => ui;
 export const useUi = () =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-    getUi,
-  );
+  useSyncExternalStore((listener) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }, getUi);
 export const setUi = (next: Partial<Ui>) => {
   ui = { ...ui, ...next };
   for (const listener of listeners) listener();
 };
 export const top = () => ui.stack.at(-1)!;
 
-const drafts = new Map<string, { amount: string; unit?: 'usdc' | 'coin' }>();
-const draftKey = (s: FormSpec) => (s.form === 'trade' ? `trade:${s.side}:${s.coin}` : s.form === 'move' ? `move:${s.from}` : s.form === 'alert' ? `alert:${s.coin}` : '');
-const withDraft = (s: FormSpec): FormSpec => {
-  const kept = drafts.get(draftKey(s));
-  return kept && needsAmount(s) && !('amount' in s && s.amount) ? ({ ...s, amount: kept.amount, ...(s.form === 'trade' ? { unit: kept.unit } : {}) } as FormSpec) : s;
+const SECRET_KEYS = /(password|passphrase|secret|token|seed|mnemonic|private|pin|otp|totp|cvv|code)/i;
+
+type DraftValue = {
+  amount?: string;
+  unit?: 'usdc' | 'coin';
+  method?: 'bank' | 'crypto';
+  takeProfit?: string;
+  stopLoss?: string;
+  from?: string;
+  to?: string;
 };
 
-/* ---- the thing on the page ---- */
+const drafts = new Map<string, DraftValue>();
+const draftKey = (s: FormSpec) => {
+  if (s.form === 'trade') return `trade:${s.side}:${s.coin}`;
+  if (s.form === 'move') return `move:${s.from}`;
+  if (s.form === 'deposit' || s.form === 'withdraw') return s.form;
+  if (s.form === 'convert') return `convert:${s.from}:${s.to}`;
+  if (s.form === 'protect') return `protect:${s.symbol}`;
+  if (s.form === 'alert') return `alert:${s.coin}`;
+  return '';
+};
+
+export function sanitizeDraft(raw: Record<string, unknown>): DraftValue {
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (SECRET_KEYS.test(k)) continue;
+    if (typeof v === 'string') clean[k] = v;
+  }
+  return clean as DraftValue;
+}
+
+const withDraft = (s: FormSpec): FormSpec => {
+  const kept = drafts.get(draftKey(s));
+  if (!kept || !needsAmount(s)) return s;
+  if (s.form === 'protect') {
+    return {
+      ...s,
+      takeProfit: s.takeProfit || kept.takeProfit || '',
+      stopLoss: s.stopLoss || kept.stopLoss || '',
+    };
+  }
+  if ('amount' in s && !s.amount && kept.amount) {
+    if (s.form === 'trade') return { ...s, amount: kept.amount, unit: s.unit ?? kept.unit };
+    if (s.form === 'deposit' || s.form === 'withdraw') return { ...s, amount: kept.amount, method: s.method ?? kept.method };
+    return { ...s, amount: kept.amount } as FormSpec;
+  }
+  return s;
+};
+
+export function saveDraft(spec: FormSpec) {
+  const key = draftKey(spec);
+  if (!key) return;
+  if (spec.form === 'protect') {
+    drafts.set(key, sanitizeDraft({ takeProfit: spec.takeProfit ?? '', stopLoss: spec.stopLoss ?? '' }));
+  } else if ('amount' in spec) {
+    drafts.set(
+      key,
+      sanitizeDraft({
+        amount: spec.amount ?? '',
+        unit: spec.form === 'trade' ? spec.unit : undefined,
+        method: spec.form === 'deposit' || spec.form === 'withdraw' ? spec.method : undefined,
+      }),
+    );
+  }
+}
+
+export const getDraft = (spec: FormSpec) => drafts.get(draftKey(spec)) ?? null;
+
 export function thingAt(el: Element | null): Thing | null {
-  const id = el?.closest<HTMLElement>('[data-thing]')?.dataset.thing ?? el?.closest('tr')?.querySelector<HTMLElement>('[data-thing-row]')?.dataset.thingRow;
+  const id =
+    el?.closest<HTMLElement>('[data-thing]')?.dataset.thing ??
+    el?.closest('tr')?.querySelector<HTMLElement>('[data-thing-row]')?.dataset.thingRow;
   const t = id ? thingOf(id) : null;
   return t && exists(t) ? t : null;
 }
+
 export function thingOnPage(): Thing | null {
   const chosen = thingAt(document.activeElement);
   if (chosen) return chosen;
@@ -75,61 +174,263 @@ export function thingOnPage(): Thing | null {
   return t && exists(t) ? t : null;
 }
 
-/* ---- open and close ---- */
+let portalEl: HTMLDivElement | null = null;
+let listInputEl: HTMLInputElement | null = null;
+let menuInputEl: HTMLInputElement | null = null;
+
+export function registerPortal(el: HTMLDivElement | null) {
+  portalEl = el;
+}
+
+export function registerListInput(el: HTMLInputElement | null) {
+  listInputEl = el;
+  if (el && !mounted) markMounted();
+}
+
+export function registerMenuInput(el: HTMLInputElement | null) {
+  menuInputEl = el;
+  if (el && ui.open && ui.menu) el.focus({ preventScroll: true });
+}
+
 let returnTo: HTMLElement | null = null;
 const remember = () => {
-  if (!ui.open && !ui.page) returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  if (!ui.open && !ui.page)
+    returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
 };
-/** Drawn and focused before the key press ends, so the next letter lands in the box. */
+
 export function openBox(query = '', view?: View) {
   remember();
   const context = ui.open ? ui.context : thingOnPage();
-  if (performance.now() - getWorld().readAt > 8_000) void readPrices();
-  flushSync(() => setUi({ open: true, stack: [view ?? { v: 'list' }], query, at: null, menu: null, page: null, grown: false, mod: false, context }));
+  if (performance.now() - getWorld().readAt > 25_000) void readPrices();
+  if (portalEl) {
+    portalEl.dataset.open = 'true';
+    portalEl.inert = false;
+    portalEl.removeAttribute('aria-hidden');
+  }
+  const nextView = view ?? { v: 'list' };
+  flushSync(() =>
+    setUi({
+      open: true,
+      stack: [nextView],
+      query,
+      at: null,
+      menu: null,
+      page: null,
+      grown: false,
+      mod: false,
+      context,
+      host: ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
+    }),
+  );
+  if (nextView.v === 'list' && listInputEl) {
+    listInputEl.focus({ preventScroll: true });
+    const end = query.length;
+    listInputEl.setSelectionRange(end, end);
+  }
 }
+
 export function closeBox(restore = true) {
   const now = top();
-  const left = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && 'amount' in now.spec && now.spec.amount ? now.spec : ui.left;
-  flushSync(() => setUi({ open: false, stack: [{ v: 'list' }], query: '', at: null, menu: null, page: null, grown: false, mod: false, wantMenu: false, left }));
+  const left = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && hasDraftInput(now.spec) ? now.spec : ui.left;
+  if (portalEl) {
+    delete portalEl.dataset.open;
+    portalEl.inert = true;
+    portalEl.setAttribute('aria-hidden', 'true');
+  }
+  flushSync(() =>
+    setUi({
+      open: false,
+      stack: [{ v: 'list' }],
+      query: '',
+      at: null,
+      menu: null,
+      page: null,
+      grown: false,
+      mod: false,
+      wantMenu: false,
+      left,
+      host: ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
+    }),
+  );
   if (restore && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
 }
+
+function hasDraftInput(spec: FormSpec): boolean {
+  if (spec.form === 'protect') return Boolean(spec.takeProfit || spec.stopLoss);
+  return 'amount' in spec && Boolean(spec.amount);
+}
+
+export function backToRoot() {
+  flushSync(() =>
+    setUi({
+      stack: [{ v: 'list' }],
+      menu: null,
+      host: ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
+    }),
+  );
+  listInputEl?.focus({ preventScroll: true });
+}
+
 export function back() {
   if (ui.menu?.action) return setUi({ menu: { ...ui.menu, action: undefined, typed: '', at: 0 } });
   if (ui.menu?.set) return setUi({ menu: { thing: ui.menu.thing, typed: '', at: 0 } });
-  if (ui.menu) return setUi({ menu: null });
-  if (ui.stack.length > 1) return setUi({ stack: ui.stack.slice(0, -1) });
+  if (ui.menu) {
+    flushSync(() => setUi({ menu: null }));
+    if (top().v === 'list') listInputEl?.focus({ preventScroll: true });
+    return;
+  }
+  if (ui.stack.length > 1) {
+    flushSync(() =>
+      setUi({
+        stack: ui.stack.slice(0, -1),
+        host: ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
+      }),
+    );
+    if (top().v === 'list') listInputEl?.focus({ preventScroll: true });
+    return;
+  }
   if (ui.stack[0]!.v === 'list' && ui.query) return setUi({ query: '', at: null, grown: false });
   if (ui.stack[0]!.v === 'list' && ui.grown) return setUi({ grown: false, at: null });
   closeBox();
 }
-export const push = (view: View) => setUi({ stack: [...ui.stack, view], menu: null });
-/** A close or a cancel has nothing to type, so it opens on its review. */
-export function openForm(spec: FormSpec, review = false) {
+
+export const push = (view: View, enterHeld = false) =>
+  setUi({
+    stack: [...ui.stack, view],
+    menu: null,
+    host: view.v === 'review' ? { ...IDLE_HOST, enterHeld } : ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
+  });
+
+export function openForm(spec: FormSpec, review = false, enterHeld = false) {
   const full = withDraft(spec);
   const view: View = { v: !needsAmount(full) || review ? 'review' : 'form', spec: full };
-  if (ui.open) push(view);
+  if (ui.open) push(view, enterHeld);
   else openBox('', view);
 }
+
 export function editForm(spec: FormSpec) {
-  if ('amount' in spec) drafts.set(draftKey(spec), { amount: spec.amount ?? '', unit: spec.form === 'trade' ? spec.unit : undefined });
-  setUi({ stack: [...ui.stack.slice(0, -1), { v: 'form', spec }] });
+  saveDraft(spec);
+  setUi({
+    stack: [...ui.stack.slice(0, -1), { v: 'form', spec }],
+    host: ui.host.error ? { ...ui.host, error: null } : ui.host,
+  });
 }
+
+export function setQuery(next: string) {
+  if (next.endsWith(' ') && next.trim().length > 0 && !next.trim().includes(' ')) {
+    const token = next.trim().toLowerCase();
+    const word = getMine().words.find((w) => w.word === token);
+    const t = word && thingOf(word.thing);
+    const a = word && actionById(word.action);
+    if (word && t && a && 'form' in a && a.form) {
+      openForm(a.form(t));
+      return;
+    }
+  }
+  setUi({ query: next, at: null, menu: null, grown: false });
+}
+
+export function dismissHostError() {
+  setUi({ host: { ...ui.host, phase: ui.host.phase === 'refused' ? 'idle' : ui.host.phase, error: null } });
+}
+
+export function intentKeyOf(spec: FormSpec): string {
+  const base = `${spec.form}:${thingId(thingOfSpec(spec))}`;
+  const detail =
+    spec.form === 'trade'
+      ? `${spec.side}:${spec.amount ?? ''}:${spec.unit ?? ''}`
+      : spec.form === 'close'
+        ? spec.part
+        : spec.form === 'protect'
+          ? `${spec.takeProfit ?? ''}:${spec.stopLoss ?? ''}`
+          : spec.form === 'reverse'
+            ? 'flip'
+            : spec.form === 'move'
+              ? `${spec.from}:${spec.amount ?? ''}`
+              : spec.form === 'deposit' || spec.form === 'withdraw'
+                ? `${spec.method ?? 'bank'}:${spec.amount ?? ''}`
+                : spec.form === 'convert'
+                  ? `${spec.from}:${spec.to}:${spec.amount ?? ''}`
+                  : spec.form === 'alert'
+                    ? `${spec.amount ?? ''}`
+                    : spec.id;
+  return `trial:${base}:${detail}`;
+}
+
+export function submissionKeyOf(spec: FormSpec): string {
+  return `${intentKeyOf(spec)}:v${getWorld().version}`;
+}
+
+let lastCommitKey: string | null = null;
+let lastCommitAt = 0;
+
+const COUNTS: Record<FormSpec['form'], (s: FormSpec) => [string, string] | null> = {
+  trade: (s) => (s.form === 'trade' ? [s.side, `coin:${s.coin}`] : null),
+  close: (s) => (s.form === 'close' ? [`close-${s.part}`, `position:${s.symbol}`] : null),
+  protect: (s) => (s.form === 'protect' ? ['protect', `position:${s.symbol}`] : null),
+  reverse: (s) => (s.form === 'reverse' ? ['reverse', `position:${s.symbol}`] : null),
+  move: (s) => (s.form === 'move' ? ['move', `balance:${s.from}`] : null),
+  deposit: () => ['deposit', 'balance:spot'],
+  withdraw: () => ['withdraw', 'balance:spot'],
+  convert: (s) => (s.form === 'convert' ? ['convert', s.from === 'USDC' ? 'balance:spot' : `coin:${s.from}`] : null),
+  alert: (s) => (s.form === 'alert' ? ['alert', `coin:${s.coin}`] : null),
+  cancel: () => null,
+};
+
+export function submitReview(spec: FormSpec, shownPlan: Plan): boolean {
+  const current = top();
+  if (current.v !== 'review') return false;
+  if (ui.host.phase === 'sending' || ui.host.phase === 'unknown' || ui.host.enterHeld) return false;
+  if (JSON.stringify(current.spec) !== JSON.stringify(spec)) return false;
+  const fresh = planOf(current.spec);
+  if (!fresh || fresh.problem !== null || shownPlan.problem !== null) {
+    const msg = fresh?.problem || shownPlan.problem || 'This action can no longer be completed as shown.';
+    setUi({ host: { ...ui.host, phase: 'refused', error: msg } });
+    sayError(shownPlan.title, msg);
+    return false;
+  }
+  const intent = intentKeyOf(current.spec);
+  const key = submissionKeyOf(current.spec);
+  const now = performance.now();
+  if (lastCommitKey === intent && now - lastCommitAt < 1_000) return false;
+  lastCommitKey = intent;
+  lastCommitAt = now;
+  setUi({ host: { phase: 'sending', submissionKey: key, error: null, enterHeld: false } });
+  try {
+    shownPlan.commit();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Something went wrong while confirming.';
+    setUi({ host: { phase: 'refused', submissionKey: key, error: msg, enterHeld: false } });
+    sayError(shownPlan.title, msg);
+    return false;
+  }
+  finished(current.spec);
+  say(shownPlan.done.title, shownPlan.done.sub);
+  const done = COUNTS[current.spec.form](current.spec);
+  if (done) didIt(...done);
+  return true;
+}
+
 export function finished(spec: FormSpec) {
   drafts.delete(draftKey(spec));
-  ui = { ...ui, left: null, stack: [{ v: 'list' }] };
+  ui = { ...ui, left: null, stack: [{ v: 'list' }], host: IDLE_HOST };
   closeBox();
 }
 
-/* ---- small messages ---- */
 let toastId = 0;
 export function say(title: string, sub?: string, word?: Toast['word']) {
   const id = (toastId += 1);
-  setUi({ toasts: [...ui.toasts.slice(-1), { id, title, sub, word }] });
+  setUi({ toasts: [...ui.toasts.filter((x) => x.sticky), { id, title, sub, tone: 'ok', word }] });
   setTimeout(() => dropToast(id), word ? 20_000 : 6_000);
 }
+
+export function sayError(title: string, sub?: string) {
+  const id = (toastId += 1);
+  setUi({ toasts: [...ui.toasts.slice(-2), { id, title, sub, tone: 'error', sticky: true }] });
+}
+
 export const dropToast = (id: number) => setUi({ toasts: ui.toasts.filter((x) => x.id !== id) });
 
-/** Counts what was really done. The third time, one quiet suggestion, and never again for that action. */
 export function didIt(action: string, thing: string) {
   const id = `${action}|${thing}`;
   const mine = getMine();
@@ -141,28 +442,65 @@ export function didIt(action: string, thing: string) {
   setMine({ offered: [...mine.offered, id] });
   const name = nameOf(t).replace(/^Your/, 'your');
   const plain = a.name(t);
-  const what = action === 'buy' || action === 'sell' ? `${plain} ${name}` : / it\b/.test(plain) ? plain.replace(/ it\b/, ` ${name}`) : action === 'alert' ? `${plain} for ${name}` : action === 'move' || plain.includes(name) ? plain : `${plain}: ${name}`;
-  say(`You do this often: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, 'Next time, just type a short word for it.', { action, thing, word: suggestWord(what, getWorld().coins) });
+  const what =
+    action === 'buy' || action === 'sell'
+      ? `${plain} ${name}`
+      : / it\b/.test(plain)
+        ? plain.replace(/ it\b/, ` ${name}`)
+        : action === 'alert'
+          ? `${plain} for ${name}`
+          : action === 'move' || plain.includes(name)
+            ? plain
+            : `${plain}: ${name}`;
+  say(`You do this often: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, 'Next time, just type a short word for it.', {
+    action,
+    thing,
+    word: suggestWord(what, getWorld().coins),
+  });
 }
 
-/* ---- doing something ---- */
 export function doAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
-  if (a.form) return openForm(a.form(t));
+  if ('form' in a && a.form) return openForm(a.form(t));
   didIt(action, thingId(t));
-  if (a.go) {
+  if ('go' in a && a.go) {
     const href = a.go(t);
     closeBox(false);
     navigate(href);
     return;
   }
-  const said = a.run(t);
-  closeBox();
-  if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
-  if (action.startsWith('pin') && pinOf(thingId(t)))
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`.bx-pin[data-thing="${CSS.escape(thingId(t))}"]`)?.focus());
+  if ('run' in a && a.run) {
+    const said = a.run(t);
+    if (!ui.open) {
+      if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
+    } else {
+      closeBox();
+      if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
+    }
+    if (action.startsWith('pin') && pinOf(thingId(t)))
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`.bx-pin[data-thing="${CSS.escape(thingId(t))}"]`)?.focus());
+  }
 }
+
+export function runInlineAction(action: string, t: Thing) {
+  const a = actionById(action);
+  if (!a) return;
+  if ('form' in a && a.form) return openForm(a.form(t));
+  didIt(action, thingId(t));
+  if ('go' in a && a.go) {
+    const href = a.go(t);
+    closeBox(false);
+    navigate(href);
+    return;
+  }
+  if ('run' in a && a.run) {
+    const said = a.run(t);
+    if (ui.menu) setUi({ menu: null });
+    if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
+  }
+}
+
 export function pick(r: Result) {
   if (r.off) return;
   if (r.kind !== 'type') {
@@ -176,14 +514,30 @@ export function pick(r: Result) {
   closeBox(false);
   navigate(r.kind === 'go' ? r.href : openOf(r.thing));
 }
+
 export function openMenu(t: Thing, action?: string) {
   const all = actionsFor(t);
-  if (all.length) setUi({ menu: { thing: t, typed: '', at: Math.max(0, all.findIndex((a) => a.id === action)) } });
+  if (!all.length) return;
+  flushSync(() =>
+    setUi({
+      menu: {
+        thing: t,
+        typed: '',
+        at: Math.max(
+          0,
+          all.findIndex((a) => a.id === action),
+        ),
+      },
+    }),
+  );
+  menuInputEl?.focus({ preventScroll: true });
 }
+
 export function openPageMenu(t: Thing, x: number, y: number) {
   remember();
   flushSync(() => setUi({ page: { thing: t, x, y, at: 0 } }));
 }
+
 export function closePageMenu() {
   flushSync(() => setUi({ page: null }));
   if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
@@ -191,33 +545,62 @@ export function closePageMenu() {
 
 const askMenu = () => (getWorld().ready ? document.dispatchEvent(new Event('bx:menu')) : setUi({ wantMenu: !ui.wantMenu }));
 
-/* ---- keys, listened to from the first moment the app's code runs ---- */
 const typing = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || Boolean(el.closest('input, textarea, select, [role="textbox"], [role="combobox"], [role="slider"]')));
+  el instanceof HTMLElement &&
+  (el.isContentEditable || Boolean(el.closest('input, textarea, select, [role="textbox"], [role="combobox"], [role="slider"]')));
 const otherDialog = () => [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some((el) => !el.closest('.bx'));
 
 let mounted = false;
-// Before this file has loaded, a few lines in the page's head (proto/demo.vite.config.ts) keep the keys; here they are taken over.
 const head = (window as { __keptKeys?: { typed: string | null; menu: boolean; stop: () => void } }).__keptKeys;
 let early: string | null = head?.typed ?? null;
 let earlyMenu = head?.menu ?? false;
 head?.stop();
-/** Letters typed after ⌘K but before the app is drawn are kept and put in the box. */
+
+function markMounted() {
+  if (mounted) return;
+  mounted = true;
+  const typed = early;
+  early = null;
+  if (typed !== null) queueMicrotask(() => openBox(typed));
+  if (earlyMenu && !typed) queueMicrotask(() => askMenu());
+  earlyMenu = false;
+}
+
 export const boxMounted = () => {
-  // Opening waits for the drawing to end; until then letters still go to `early`, so none falls in between.
-  const ready = setTimeout(() => {
-    mounted = true;
-    const typed = early;
-    early = null;
-    if (typed !== null) openBox(typed);
-    if (earlyMenu && !typed) askMenu();
-    earlyMenu = false;
-  });
+  markMounted();
   return () => {
-    clearTimeout(ready);
     mounted = false;
   };
 };
+
+export type TrialBoxProbe = {
+  field: () => string | null;
+  count: () => number;
+  selected: () => number | null;
+  menu: () => boolean;
+};
+
+const probe: TrialBoxProbe = {
+  field: () => {
+    if (!ui.open || top().v !== 'list') return null;
+    return listInputEl ? listInputEl.value : ui.query;
+  },
+  count: () => {
+    if (!ui.open || top().v !== 'list') return 0;
+    return document.querySelectorAll('#bx-list [role="option"]').length;
+  },
+  selected: () => {
+    if (!ui.open || top().v !== 'list') return null;
+    const opts = [...document.querySelectorAll('#bx-list [role="option"]')];
+    const idx = opts.findIndex((el) => el.getAttribute('aria-selected') === 'true');
+    return idx >= 0 ? idx : null;
+  },
+  menu: () => Boolean((ui.open && ui.menu) || ui.page),
+};
+
+if (typeof window !== 'undefined') {
+  (window as { __trialBox?: TrialBoxProbe }).__trialBox = probe;
+}
 
 window.addEventListener(
   'keydown',
@@ -240,13 +623,18 @@ window.addEventListener(
       return;
     }
     if (ui.open) {
-      // Focus can be lost to the page (a re-render, a click). The box takes it back before the letter lands.
-      if (!document.activeElement?.closest('.bx')) (document.querySelector<HTMLElement>('.bx-act [data-main]') ?? document.querySelector<HTMLElement>('.bx [data-main]'))?.focus();
+      if (!document.activeElement?.closest('.bx'))
+        (document.querySelector<HTMLElement>('.bx-act [data-main]') ?? document.querySelector<HTMLElement>('.bx [data-main]'))?.focus();
       if (chord) {
         stop();
-        if (!e.repeat) askMenu();
+        if (!e.repeat) {
+          if (ui.stack.length === 1 && top().v === 'list' && ui.query === '' && !ui.grown && ui.at === null && !ui.menu) {
+            closeBox();
+          } else {
+            askMenu();
+          }
+        }
       } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && /^[1-4]$/.test(e.key)) {
-        // Only while the widgets are showing. Otherwise the browser keeps its own ⌘1.
         if (document.querySelector(`.bx-gl > :nth-child(${e.key})`) && !ui.menu) {
           stop();
           if (!e.repeat) document.querySelector<HTMLElement>(`.bx-gl > :nth-child(${e.key})`)!.click();
@@ -264,7 +652,6 @@ window.addEventListener(
       return;
     }
     if (ui.page || !plain || e.repeat || e.defaultPrevented || e.key.length !== 1) return;
-    // The desk has its own letters. Elsewhere a letter acts on the chosen row, or on the coin this page is about.
     if (getMine().keysOff || typing(e.target) || otherDialog() || location.pathname.startsWith('/trade/')) return;
     const t = thingOnPage();
     const action = t && actionsFor(t).find((a) => keyOf(a) === e.key.toUpperCase());
@@ -275,11 +662,16 @@ window.addEventListener(
   },
   true,
 );
+
 const letGo = (e: Event) => {
-  if (ui.mod && (!('key' in e) || e.key === 'Meta' || e.key === 'Control')) setUi({ mod: false });
+  if (ui.host.enterHeld && (!('key' in e) || (e as KeyboardEvent).key === 'Enter')) {
+    setUi({ host: { ...ui.host, enterHeld: false } });
+  }
+  if (ui.mod && (!('key' in e) || (e as KeyboardEvent).key === 'Meta' || (e as KeyboardEvent).key === 'Control')) setUi({ mod: false });
 };
 window.addEventListener('keyup', letGo, true);
 window.addEventListener('blur', letGo);
+
 window.addEventListener('contextmenu', (e) => {
   const t = e.target instanceof Element && !e.target.closest('.bx, input, textarea') ? thingAt(e.target) : null;
   if (!t) return;
@@ -287,6 +679,7 @@ window.addEventListener('contextmenu', (e) => {
   const box = (e.target as Element).closest('[data-thing], tr')!.getBoundingClientRect();
   openPageMenu(t, e.clientX || box.left + 40, e.clientY || box.bottom);
 });
+
 window.addEventListener('popstate', () => {
   if (ui.page) setUi({ page: null });
 });

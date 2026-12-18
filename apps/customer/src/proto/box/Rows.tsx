@@ -1,13 +1,13 @@
-/** TRIAL ONLY. What the pages borrow from the box: the "⋯" on a row, your waiting orders, and the widgets you pinned. */
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { Coin, Icon, Row, Rows } from '@intafaced/ui/app';
+import { Button } from '@intafaced/ui/lit';
 import { num } from '../../data/figures';
 import { usePreferences } from '../../shared/preferences';
 import { navigate } from '../../app/location';
-import { exists, nameOf, openOf, thingId, thingOf, type Thing } from './actions';
+import { actionsFor, exists, keyOf, nameOf, openOf, thingId, thingOf, type Thing } from './actions';
 import { coinName, useWorld } from './store';
 import { pin, useMine } from './mine';
-import { openPageMenu } from './ui';
+import { doAction, openPageMenu } from './ui';
 import { GlanceBody } from './Box';
 
 export const coinThing = (asset: string) => `coin:${asset}`;
@@ -17,12 +17,11 @@ export function More({ thing, label }: { thing: string; label?: string }) {
   const t = thingOf(thing);
   if (!t || !exists(t)) return null;
   return (
-    <button
-      type="button"
+    <Button
+      tone="bare"
       className="bx-more"
       aria-haspopup="menu"
       aria-label={`What you can do with ${label ?? nameOf(t)}`}
-      title="What you can do"
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -31,11 +30,10 @@ export function More({ thing, label }: { thing: string; label?: string }) {
       }}
     >
       ⋯
-    </button>
+    </Button>
   );
 }
 
-/** Orders still waiting. Neither Home nor the coin page shows them today. */
 export function WaitingOrders({ asset }: { asset?: string }) {
   const { orders, coins } = useWorld();
   const { hideBalances } = usePreferences();
@@ -90,13 +88,21 @@ export function Pins() {
     else if (e.key === 'Backspace' || e.key === 'Delete') {
       pin.remove(id);
       focus(shown[i + 1]?.thing ?? shown[i - 1]?.thing);
-    } else if (e.key === 'Enter') navigate(openOf(t));
+    } else if (e.key === 'Enter' && !e.repeat) navigate(openOf(t));
     else if (step && e.shiftKey) {
       const to = shown[i + step];
-      if (to) pin.move(id, pins.findIndex((p) => p.thing === to.thing));
+      if (to)
+        pin.move(
+          id,
+          pins.findIndex((p) => p.thing === to.thing),
+        );
       focus(id);
     } else if (step) focus(shown[i + step]?.thing);
-    else return;
+    else if (e.key.length === 1 && !e.repeat) {
+      const action = actionsFor(t).find((a) => keyOf(a) === e.key.toUpperCase());
+      if (!action) return;
+      doAction(action.id, t);
+    } else return;
     e.preventDefault();
     e.stopPropagation();
     void size;
@@ -123,7 +129,11 @@ export function Pins() {
           onDragOver={(e) => {
             if (!dragged) return;
             e.preventDefault();
-            if (dragged !== thing) pin.move(dragged, pins.findIndex((p) => p.thing === thing));
+            if (dragged !== thing)
+              pin.move(
+                dragged,
+                pins.findIndex((p) => p.thing === thing),
+              );
           }}
           onDrop={(e) => e.preventDefault()}
           onKeyDown={(e) => keys(e, t, size)}
@@ -131,9 +141,14 @@ export function Pins() {
         >
           <GlanceBody thing={t} hidden={hideBalances} big={size === 2} />
           <span className="bx-pinkeys">
-            <button type="button" tabIndex={-1} aria-label={size === 2 ? 'Make it smaller' : 'Make it bigger'} onClick={() => pin.resize(thing, size === 2 ? 1 : 2)}>
+            <Button
+              tone="bare"
+              tabIndex={-1}
+              aria-label={size === 2 ? 'Make it smaller' : 'Make it bigger'}
+              onClick={() => pin.resize(thing, size === 2 ? 1 : 2)}
+            >
               {size === 2 ? '−' : <Icon name="plus" small />}
-            </button>
+            </Button>
             <More thing={thing} />
           </span>
         </div>

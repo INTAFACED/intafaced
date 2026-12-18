@@ -40,7 +40,6 @@ function wallet(now: number, address: string) {
   } catch {}
 }
 
-/** In the page's head: ⌘K and the letters after it are kept until the box's own code has loaded (src/proto/box/ui.ts). */
 function keepKeys() {
   const keep = (e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
@@ -83,25 +82,36 @@ function demo(): Plugin {
         }
         const method = req.method ?? 'GET';
         const room = new URL(req.headers.referer ?? 'http://x/home').pathname;
-        // The added coins (SOL and so on) belong to Home's demo world; the trial shows them on every page.
-        const ask = (path: string, at: string) => demoAnswer(path, method, body || null, { signedIn: true, now: DEMO_NOW, room: at, preferences });
-        const everywhere = method === 'GET' && /^\/api\/v1\/venue\/(markets|market-states|tickers|candles|chart-candles)$/.test(url.pathname);
+        const ask = (path: string, at: string) =>
+          demoAnswer(path, method, body || null, { signedIn: true, now: DEMO_NOW, room: at, preferences });
+        const everywhere =
+          method === 'GET' && /^\/api\/v1\/venue\/(markets|market-states|tickers|candles|chart-candles)$/.test(url.pathname);
         const told = ask(url.href, everywhere ? '/home' : room);
         if (method === 'GET' && url.pathname === '/api/v1/venue/chart-markets' && Array.isArray(told?.json?.value)) {
           const own = told.json.value.filter((m: { symbol: string }) => m.symbol !== 'BTC-USDC');
           const known = new Set(['BTC-USDC', ...own.map((m: { symbol: string }) => m.symbol)]);
-          const extra = (ask('http://x/api/v1/venue/markets', '/home')?.json?.value ?? []).filter((m: { symbol: string }) => !known.has(m.symbol));
+          const extra = (ask('http://x/api/v1/venue/markets', '/home')?.json?.value ?? []).filter(
+            (m: { symbol: string }) => !known.has(m.symbol),
+          );
           const like = own[0];
           return json(told.status ?? 200, {
             ...told.json,
-            value: [...own, ...extra.map((m: Record<string, unknown>) => Object.fromEntries(Object.keys(like).map((k) => [k, m[k] ?? like[k]])))],
+            value: [
+              ...own,
+              ...extra.map((m: Record<string, unknown>) => Object.fromEntries(Object.keys(like).map((k) => [k, m[k] ?? like[k]]))),
+            ],
           });
         }
-        // The recording's spot Bitcoin last traded at 6,100 against 58,847 on futures. The trial shows one Bitcoin price.
         const v = told?.json?.value;
-        if (everywhere && Array.isArray(v?.markets)) return json(200, { ...told.json, value: { ...v, markets: v.markets.filter((m: { symbol: string }) => m.symbol !== 'BTC-USDC') } });
-        if (everywhere && url.pathname.endsWith('/markets') && Array.isArray(v)) return json(200, { ...told.json, value: v.filter((m: { symbol: string }) => m.symbol !== 'BTC-USDC') });
-        if (everywhere && url.pathname.endsWith('/tickers') && v) return json(200, { ...told.json, value: Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'BTC-USDC')) });
+        if (everywhere && Array.isArray(v?.markets))
+          return json(200, {
+            ...told.json,
+            value: { ...v, markets: v.markets.filter((m: { symbol: string }) => m.symbol !== 'BTC-USDC') },
+          });
+        if (everywhere && url.pathname.endsWith('/markets') && Array.isArray(v))
+          return json(200, { ...told.json, value: v.filter((m: { symbol: string }) => m.symbol !== 'BTC-USDC') });
+        if (everywhere && url.pathname.endsWith('/tickers') && v)
+          return json(200, { ...told.json, value: Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'BTC-USDC')) });
         const answer = (walletPath(room) && walletAnswer(url.href, method, { now: DEMO_NOW, status: told })) || told;
         if (answer) return json(answer.status ?? 200, answer.json);
         console.log(`[demo] no answer: ${method} ${url.pathname}${url.search.slice(0, 120)} (${room})`);

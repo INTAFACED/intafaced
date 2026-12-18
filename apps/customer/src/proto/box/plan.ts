@@ -1,6 +1,5 @@
-/** TRIAL ONLY. What a form would do, worked out in full before anything is confirmed. Pure: it changes nothing. */
 import { num } from '../../data/figures';
-import { ratio, str, times, type Scaled } from '../../data/decimal';
+import { add, ratio, str, sub, times, type Scaled } from '../../data/decimal';
 import { apply, baseOf, coinName, coinOf, feeOn, futuresAfterClose, getWorld, n } from './store';
 import type { FormSpec } from './actions';
 
@@ -13,12 +12,10 @@ export type Plan = {
   to: { label: string; value: string; was?: string };
   lines: Line[];
   changes: Change[];
-  /** The price shown in the review comes with its age. */
   price: string | null;
   cta: string;
-  /** Why it can't go on, or null. */
+  danger?: boolean;
   problem: string | null;
-  /** A way out of the problem that is itself only a form. */
   fix?: { label: string; spec: FormSpec };
   done: { title: string; sub: string };
   commit: () => void;
@@ -27,6 +24,12 @@ export type Plan = {
 const usdc = (v: Scaled) => `${num.cents(str(v))} USDC`;
 const coins = (v: Scaled, coin: string) => `${num.coin(str(v))} ${coin}`;
 const NO_FEE: Line = { label: 'Fee, at most', value: 'shown here, the demo has none for this', tone: 'warn' };
+
+const unitPrice = (asset: string): Scaled | null => {
+  if (asset === 'USDC') return n('1');
+  const c = coinOf(asset);
+  return c ? n(c.last) : null;
+};
 
 export function planOf(spec: FormSpec): Plan | null {
   const w = getWorld();
@@ -46,7 +49,15 @@ export function planOf(spec: FormSpec): Plan | null {
     const short = buying && cost > spot;
     const missing = cost - spot;
     const problem =
-      typed <= 0n ? '' : pay < n('10') ? 'The least you can trade is 10 USDC.' : short ? `Your Spot account has ${usdc(spot)}.` : !buying && get > held ? `You have ${coins(held, spec.coin)}.` : null;
+      typed <= 0n
+        ? ''
+        : pay < n('10')
+          ? 'The least you can trade is 10 USDC.'
+          : short
+            ? `Your Spot account has ${usdc(spot)}.`
+            : !buying && get > held
+              ? `You have ${coins(held, spec.coin)}.`
+              : null;
     const after = buying ? spot - cost : spot + pay - (fee ?? 0n);
     return {
       title: `${buying ? 'Buy' : 'Sell'} ${c.name}`,
@@ -57,11 +68,18 @@ export function planOf(spec: FormSpec): Plan | null {
       lines: [fee === null ? NO_FEE : { label: 'Fee, at most', value: usdc(fee) }],
       changes: [
         { label: 'Cash in Spot', before: num.price(str(spot)), after: after < 0n ? 'not enough' : `${num.price(str(after))} USDC` },
-        { label: `${c.name} in Spot`, before: num.coin(str(held)), after: !buying && get > held ? 'not enough' : coins(buying ? held + get : held - get, spec.coin) },
+        {
+          label: `${c.name} in Spot`,
+          before: num.coin(str(held)),
+          after: !buying && get > held ? 'not enough' : coins(buying ? held + get : held - get, spec.coin),
+        },
       ],
       cta: `${buying ? 'Buy' : 'Sell'} ${c.name}`,
       problem,
-      fix: short && missing <= n(w.cash.futures) ? { label: `Move ${usdc(missing)} from Futures first`, spec: { form: 'move', from: 'futures', amount: str(missing) } } : undefined,
+      fix:
+        short && missing <= n(w.cash.futures)
+          ? { label: `Move ${usdc(missing)} from Futures first`, spec: { form: 'move', from: 'futures', amount: str(missing) } }
+          : undefined,
       done: buying
         ? { title: `Bought ${coins(get, spec.coin)}`, sub: `Paid ${usdc(cost)}, fee included` }
         : { title: `Sold ${coins(get, spec.coin)}`, sub: `You got ${usdc(pay - (fee ?? 0n))}` },
@@ -96,12 +114,94 @@ export function planOf(spec: FormSpec): Plan | null {
         { label: 'Free in Futures', before: num.price(str(free)), after: `${num.price(str(futuresAfterClose(freed, fee ?? 0n)))} USDC` },
       ],
       cta: half ? 'Close half' : 'Close all',
+      danger: !half,
       problem: null,
       done: {
         title: `Closed ${half ? 'half' : 'all'} of your ${name} ${p.side}`,
         sub: half ? `You still hold ${coins(size - cut, p.coin)}` : `Result about ${num.moneyChange(str(result))}`,
       },
       commit: () => apply.close(spec.symbol, spec.part, freed, fee ?? 0n),
+    };
+  }
+  if (spec.form === 'protect') {
+    const p = w.positions.find((x) => x.symbol === spec.symbol);
+    if (!p) return null;
+    const mark = n(p.markPrice);
+    const tp = spec.takeProfit ? n(spec.takeProfit) : 0n;
+    const sl = spec.stopLoss ? n(spec.stopLoss) : 0n;
+    const hasTp = tp > 0n;
+    const hasSl = sl > 0n;
+    const name = coinName(p.coin);
+    const isLong = p.side === 'long';
+    let problem: string | null = null;
+    if (!hasTp && !hasSl) problem = '';
+    else if (hasTp && (isLong ? tp <= mark : tp >= mark))
+      problem = isLong ? `Take profit must be above ${num.price(p.markPrice)}.` : `Take profit must be below ${num.price(p.markPrice)}.`;
+    else if (hasSl && (isLong ? sl >= mark : sl <= mark))
+      problem = isLong ? `Stop loss must be below ${num.price(p.markPrice)}.` : `Stop loss must be above ${num.price(p.markPrice)}.`;
+    const prev = w.protections[p.symbol];
+    return {
+      title: `Protect ${name} ${p.side}`,
+      coin: p.coin,
+      from: { label: 'Take profit', value: hasTp ? num.price(str(tp)) : 'Not set' },
+      to: { label: 'Stop loss', value: hasSl ? num.price(str(sl)) : 'Not set' },
+      price: p.markPrice,
+      lines: [
+        { label: 'Position', value: `${coins(n(p.size), p.coin)} ${p.side}` },
+        { label: 'Entry price', value: num.price(p.entryPrice) },
+        { label: 'Safety', value: `can only shrink your ${p.side}` },
+      ],
+      changes: [
+        {
+          label: 'Take profit',
+          before: prev?.takeProfit ? num.price(prev.takeProfit) : 'none',
+          after: hasTp ? num.price(str(tp)) : 'none',
+        },
+        { label: 'Stop loss', before: prev?.stopLoss ? num.price(prev.stopLoss) : 'none', after: hasSl ? num.price(str(sl)) : 'none' },
+      ],
+      cta: 'Save protection',
+      problem,
+      done: {
+        title: `Protected ${name} ${p.side}`,
+        sub: [hasTp ? `TP ${num.price(str(tp))}` : null, hasSl ? `SL ${num.price(str(sl))}` : null].filter(Boolean).join(', '),
+      },
+      commit: () => apply.protect(p.symbol, hasTp ? str(tp) : null, hasSl ? str(sl) : null),
+    };
+  }
+  if (spec.form === 'reverse') {
+    const p = w.positions.find((x) => x.symbol === spec.symbol);
+    if (!p) return null;
+    const size = n(p.size);
+    const value = times(size, n(p.markPrice));
+    const singleFee = feeOn(value, 'perp');
+    const fee = singleFee === null ? null : add(singleFee, singleFee);
+    const name = coinName(p.coin);
+    const nextSide = p.side === 'long' ? 'short' : 'long';
+    const free = n(w.cash.futures);
+    const shortCash = fee !== null && fee > free;
+    return {
+      title: `Reverse ${name} to ${nextSide}`,
+      coin: p.coin,
+      from: { label: 'Now open', value: `${coins(size, p.coin)} ${p.side}` },
+      to: { label: 'After reverse', value: `${coins(size, p.coin)} ${nextSide}` },
+      price: p.markPrice,
+      lines: [
+        { label: 'Closes at mark', value: num.price(p.markPrice) },
+        { label: 'Current P&L settled', value: num.moneyChange(p.unrealisedPnl), tone: n(p.unrealisedPnl) < 0n ? 'down' : 'up' },
+        fee === null ? NO_FEE : { label: 'Fee, at most', value: usdc(fee) },
+      ],
+      changes: [
+        { label: `${name} direction`, before: p.side, after: nextSide },
+        { label: 'Free in Futures', before: num.price(str(free)), after: `${num.price(str(sub(free, fee ?? 0n)))} USDC` },
+      ],
+      cta: `Reverse to ${nextSide}`,
+      danger: true,
+      problem: shortCash ? `Futures has ${usdc(free)} free for the fee.` : null,
+      done: {
+        title: `Reversed ${name} to ${nextSide}`,
+        sub: `Now ${coins(size, p.coin)} ${nextSide} at ${num.price(p.markPrice)}`,
+      },
+      commit: () => apply.reverse(p.symbol, fee ?? 0n),
     };
   }
   if (spec.form === 'move') {
@@ -126,6 +226,112 @@ export function planOf(spec: FormSpec): Plan | null {
       problem: amount <= 0n ? '' : amount > a ? `${name[spec.from]} has ${usdc(a)} free.` : null,
       done: { title: `Moved ${num.coin(str(amount))} USDC to ${name[to]}`, sub: `You can use ${usdc(b + amount)} there` },
       commit: () => apply.move(spec.from, amount),
+    };
+  }
+  if (spec.form === 'deposit') {
+    const amount = n(spec.amount);
+    const spot = n(w.cash.spot);
+    const method = spec.method ?? 'bank';
+    return {
+      title: amount > 0n ? `Deposit ${num.coin(str(amount))} USDC` : 'Deposit USDC',
+      from: { label: method === 'bank' ? 'Bank transfer' : 'External wallet', value: usdc(amount) },
+      to: { label: 'Cash in Spot', was: num.price(str(spot)), value: num.price(str(add(spot, amount))) },
+      price: null,
+      lines: [
+        { label: 'Method', value: method === 'bank' ? 'Bank transfer' : 'Crypto wallet' },
+        { label: 'Fee', value: 'none' },
+      ],
+      changes: [{ label: 'Cash in Spot', before: num.price(str(spot)), after: `${num.price(str(add(spot, amount)))} USDC` }],
+      cta: `Deposit ${num.coin(str(amount))} USDC`,
+      problem: amount <= 0n ? '' : amount < n('10') ? 'The least you can deposit is 10 USDC.' : null,
+      done: { title: `Deposited ${num.coin(str(amount))} USDC`, sub: `Cash in Spot is now ${usdc(add(spot, amount))}` },
+      commit: () => apply.deposit(amount),
+    };
+  }
+  if (spec.form === 'withdraw') {
+    const amount = n(spec.amount);
+    const spot = n(w.cash.spot);
+    const method = spec.method ?? 'bank';
+    const short = amount > spot;
+    const missing = amount - spot;
+    return {
+      title: amount > 0n ? `Withdraw ${num.coin(str(amount))} USDC` : 'Withdraw USDC',
+      from: { label: 'Cash in Spot', was: num.price(str(spot)), value: short ? 'not enough' : num.price(str(sub(spot, amount))) },
+      to: { label: method === 'bank' ? 'Bank account' : 'External wallet', value: usdc(amount) },
+      price: null,
+      lines: [
+        { label: 'Method', value: method === 'bank' ? 'Bank transfer' : 'Crypto wallet' },
+        { label: 'Fee', value: 'none' },
+      ],
+      changes: [
+        { label: 'Cash in Spot', before: num.price(str(spot)), after: short ? 'not enough' : `${num.price(str(sub(spot, amount)))} USDC` },
+      ],
+      cta: `Withdraw ${num.coin(str(amount))} USDC`,
+      danger: true,
+      problem:
+        amount <= 0n
+          ? ''
+          : amount < n('10')
+            ? 'The least you can withdraw is 10 USDC.'
+            : short
+              ? `Your Spot account has ${usdc(spot)}.`
+              : null,
+      fix:
+        short && missing <= n(w.cash.futures)
+          ? { label: `Move ${usdc(missing)} from Futures first`, spec: { form: 'move', from: 'futures', amount: str(missing) } }
+          : undefined,
+      done: { title: `Withdrew ${num.coin(str(amount))} USDC`, sub: `Cash left in Spot: ${usdc(sub(spot, amount))}` },
+      commit: () => apply.withdraw(amount),
+    };
+  }
+  if (spec.form === 'convert') {
+    const fromPrice = unitPrice(spec.from);
+    const toPrice = unitPrice(spec.to);
+    if (!fromPrice || !toPrice || fromPrice <= 0n || toPrice <= 0n) return null;
+    const give = n(spec.amount);
+    const valueUsdc = times(give, fromPrice);
+    const fee = feeOn(valueUsdc, 'spot') ?? 0n;
+    const netUsdc = valueUsdc > fee ? sub(valueUsdc, fee) : 0n;
+    const receive = ratio(netUsdc, toPrice) ?? 0n;
+    const avail = spec.from === 'USDC' ? n(w.cash.spot) : n(w.held[spec.from]);
+    const destNow = spec.to === 'USDC' ? n(w.cash.spot) : n(w.held[spec.to]);
+    const short = give > avail;
+    const same = spec.from === spec.to;
+    const problem = same
+      ? 'Pick two different assets.'
+      : give <= 0n
+        ? ''
+        : valueUsdc < n('10')
+          ? 'The least you can convert is 10 USDC worth.'
+          : short
+            ? `You have ${coins(avail, spec.from)} in Spot.`
+            : null;
+    const rate = ratio(fromPrice, toPrice) ?? 0n;
+    return {
+      title: `Convert ${spec.from} to ${spec.to}`,
+      coin: spec.from === 'USDC' ? spec.to : spec.from,
+      from: { label: 'You convert', value: coins(give, spec.from) },
+      to: { label: 'You get about', value: coins(receive, spec.to) },
+      price: str(rate),
+      lines: [
+        { label: 'Rate', value: `1 ${spec.from} = ${num.coin(str(rate))} ${spec.to}` },
+        feeOn(valueUsdc, 'spot') === null ? NO_FEE : { label: 'Fee, at most', value: usdc(fee) },
+      ],
+      changes: [
+        {
+          label: `${spec.from} in Spot`,
+          before: coins(avail, spec.from),
+          after: short ? 'not enough' : coins(sub(avail, give), spec.from),
+        },
+        { label: `${spec.to} in Spot`, before: coins(destNow, spec.to), after: coins(add(destNow, receive), spec.to) },
+      ],
+      cta: `Convert to ${spec.to}`,
+      problem,
+      done: {
+        title: `Converted ${coins(give, spec.from)} to ${coins(receive, spec.to)}`,
+        sub: `Fee included`,
+      },
+      commit: () => apply.convert(spec.from, spec.to, give, receive),
     };
   }
   if (spec.form === 'alert') {
@@ -168,9 +374,18 @@ export function planOf(spec: FormSpec): Plan | null {
     ],
     changes: [],
     cta: 'Cancel the order',
+    danger: true,
     problem: null,
     done: { title: 'Order cancelled', sub: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${coins(n(o.amount), o.coin)} at ${num.price(o.price)}` },
     commit: () => apply.cancel(o.id),
   };
 }
-export const needsAmount = (spec: FormSpec) => spec.form === 'trade' || spec.form === 'move' || spec.form === 'alert';
+
+export const needsAmount = (spec: FormSpec) =>
+  spec.form === 'trade' ||
+  spec.form === 'move' ||
+  spec.form === 'deposit' ||
+  spec.form === 'withdraw' ||
+  spec.form === 'convert' ||
+  spec.form === 'protect' ||
+  spec.form === 'alert';

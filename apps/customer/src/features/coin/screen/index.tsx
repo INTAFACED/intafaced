@@ -4,6 +4,9 @@ import { AppScope } from '../../../shared/app-system';
 import { useMediaQuery, useWhenSet } from '../../../shared/outside';
 import type { ScreenProps } from '../../../app/screen-types';
 import { More, WaitingOrders } from '../../../proto/box/Rows';
+import { actionById } from '../../../proto/box/actions';
+import { coinOf, getWorld } from '../../../proto/box/store';
+import { doAction } from '../../../proto/box/ui';
 import { AboutSection } from './AboutSection';
 import { AlsoMoving } from './AlsoMoving';
 import { CoinActivity } from './CoinActivity';
@@ -162,9 +165,15 @@ function CoinPage({
   const perpSet = useMemo(() => new Set(perpetuals.map((m) => m.symbol)), [perpetuals]);
   const allMarkets = useMemo(() => [...spot, ...perpetuals], [spot, perpetuals]);
 
+  const trialCoin = getWorld().ready && coinOf(asset) && actionById('buy') ? ({ kind: 'coin', coin: asset } as const) : null;
   const keys = market ? (
     <>
-      {perpetual || (venue && market.quote !== 'USDC') || isHiddenPath('/trade/buy') ? null : (
+      {perpetual || (venue && market.quote !== 'USDC') || isHiddenPath('/trade/buy') ? null : trialCoin ? (
+        <Key variant={wide ? 'grey' : 'lime'} onPress={() => doAction('buy', trialCoin)} data-testid="buy-button">
+          <Icon name="trade" small />
+          {t('Buy or sell')}
+        </Key>
+      ) : (
         <Key variant={wide ? 'grey' : 'lime'} href={`/trade/buy?asset=${encodeURIComponent(asset)}`} data-testid="buy-button">
           <Icon name="trade" small />
           {t('Buy or sell')}

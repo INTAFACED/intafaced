@@ -1,12 +1,7 @@
-/**
- * TRIAL ONLY. The one list of what you can do, read by the box, the right-click menu, the "⋯" and the page keys.
- *
- * The rule that matters is held by the types: an action that touches an order or money has no `run` and no `go`.
- * All it can give back is a form, and only a form's review can confirm (see forms.tsx).
- */
 import type { IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { DESK_PATH } from '../../app/way-in';
+import { isHiddenPath } from '../../app/feature-registry';
 import { coinName, getWorld, n, baseOf } from './store';
 import { getMine, pin, pinOf, setMine } from './mine';
 
@@ -16,6 +11,8 @@ export type Thing =
   | { kind: 'order'; id: string }
   | { kind: 'balance'; account: 'cash' | 'spot' | 'futures' }
   | { kind: 'page'; path: string; title: string; icon: IconName };
+
+export type ThingKind = Thing['kind'];
 
 export const thingId = (t: Thing): string =>
   `${t.kind}:${t.kind === 'coin' ? t.coin : t.kind === 'position' ? t.symbol : t.kind === 'order' ? t.id : t.kind === 'balance' ? t.account : t.path}`;
@@ -52,6 +49,7 @@ export function thingOf(id: string): Thing | null {
       return null;
   }
 }
+
 export function exists(t: Thing): boolean {
   const w = getWorld();
   if (t.kind === 'coin') return w.coins.some((c) => c.coin === t.coin);
@@ -59,15 +57,18 @@ export function exists(t: Thing): boolean {
   if (t.kind === 'order') return w.orders.some((o) => o.id === t.id);
   return true;
 }
+
 export function nameOf(t: Thing): string {
   const w = getWorld();
   if (t.kind === 'coin') return coinName(t.coin);
   if (t.kind === 'page') return t.title;
   if (t.kind === 'balance') return t.account === 'cash' ? 'Ready to use' : t.account === 'spot' ? 'Cash in Spot' : 'Cash in Futures';
-  if (t.kind === 'position') return `Your ${coinName(baseOf(t.symbol))} ${w.positions.find((p) => p.symbol === t.symbol)?.side ?? 'position'}`;
+  if (t.kind === 'position')
+    return `Your ${coinName(baseOf(t.symbol))} ${w.positions.find((p) => p.symbol === t.symbol)?.side ?? 'position'}`;
   const o = w.orders.find((x) => x.id === t.id);
   return o ? `Your order to ${o.side} ${num.coin(o.amount)} ${o.coin}` : 'Your order';
 }
+
 export const coinOfThing = (t: Thing): string | null =>
   t.kind === 'coin'
     ? t.coin
@@ -76,37 +77,59 @@ export const coinOfThing = (t: Thing): string | null =>
       : t.kind === 'order'
         ? (getWorld().orders.find((o) => o.id === t.id)?.coin ?? null)
         : null;
-const positionFor = (t: Thing) => {
+
+export const positionFor = (t: Thing) => {
   const { positions } = getWorld();
-  return t.kind === 'position' ? positions.find((p) => p.symbol === t.symbol) : t.kind === 'coin' ? positions.find((p) => p.coin === t.coin) : undefined;
+  return t.kind === 'position'
+    ? positions.find((p) => p.symbol === t.symbol)
+    : t.kind === 'coin'
+      ? positions.find((p) => p.coin === t.coin)
+      : undefined;
 };
 
-/** What a form starts with. Plain data: holding one of these sends nothing. */
 export type FormSpec =
   | { form: 'trade'; side: 'buy' | 'sell'; coin: string; amount?: string; unit?: 'usdc' | 'coin' }
   | { form: 'close'; symbol: string; part: 'half' | 'all' }
+  | { form: 'protect'; symbol: string; takeProfit?: string; stopLoss?: string }
+  | { form: 'reverse'; symbol: string }
   | { form: 'move'; from: 'spot' | 'futures'; amount?: string }
+  | { form: 'deposit'; amount?: string; method?: 'bank' | 'crypto' }
+  | { form: 'withdraw'; amount?: string; method?: 'bank' | 'crypto' }
+  | { form: 'convert'; from: string; to: string; amount?: string }
   | { form: 'alert'; coin: string; amount?: string }
   | { form: 'cancel'; id: string };
 
 type Base = {
   id: string;
+  title: string;
+  on: readonly ThingKind[];
+  words: string;
   icon: IconName;
-  /** The letter that does it on the page. Inside the box letters only ever type. */
   key?: string;
+  danger?: true;
+  room?: string;
   name: (t: Thing) => string;
-  /** Where it ends up, when that isn't the box. */
   hint?: string;
   when: (t: Thing) => boolean;
 };
-/** Touches an order or money. It can only open a form. `run` and `go` can't be written here. */
-export type MoneyAction = Base & { touches: 'order' | 'money'; form: (t: Thing) => FormSpec; run?: never; go?: never };
-/** Touches neither. It may open a page, or change something that is only yours to look at. */
-export type PlainAction = Base & { touches: 'nothing' } & (
+
+export type MoneyAction = Base & {
+  movesMoney: true;
+  touches: 'order' | 'money';
+  form: (t: Thing) => FormSpec;
+  run?: never;
+  go?: never;
+};
+
+export type PlainAction = Base & {
+  movesMoney: false;
+  touches: 'nothing';
+} & (
     | { go: (t: Thing) => string; run?: never; form?: never }
     | { run: (t: Thing) => string | null; go?: never; form?: never }
     | { form: (t: Thing) => Extract<FormSpec, { form: 'alert' }>; run?: never; go?: never }
   );
+
 export type Action = MoneyAction | PlainAction;
 
 const isCoin = (t: Thing) => t.kind === 'coin';
@@ -114,6 +137,12 @@ const deskOf = (t: Thing): string | null => {
   const coin = getWorld().coins.find((c) => c.coin === coinOfThing(t));
   return coin?.perp ? `${DESK_PATH}?symbol=${encodeURIComponent(coin.perp)}` : null;
 };
+
+const defaultConvertTarget = (from: string): string => {
+  if (from === 'USDC') return getWorld().coins[0]?.coin ?? 'BTC';
+  return 'USDC';
+};
+
 let star: ((coin: string) => void) | null = null;
 let starred: (coin: string) => boolean = () => false;
 export const setStars = (has: (coin: string) => boolean, toggle: (coin: string) => void) => {
@@ -125,8 +154,12 @@ export const isStarred = (coin: string) => starred(coin);
 export const ACTIONS: readonly Action[] = [
   {
     id: 'buy',
+    title: 'Buy',
+    on: ['coin'],
+    words: 'buy purchase long spot order',
     icon: 'deposit',
     key: 'B',
+    movesMoney: true,
     touches: 'order',
     name: () => 'Buy',
     when: isCoin,
@@ -134,92 +167,134 @@ export const ACTIONS: readonly Action[] = [
   },
   {
     id: 'sell',
+    title: 'Sell',
+    on: ['coin'],
+    words: 'sell spot order',
     icon: 'withdraw',
     key: 'S',
+    movesMoney: true,
     touches: 'order',
     name: () => 'Sell',
     when: (t) => t.kind === 'coin' && n(getWorld().held[t.coin]) > 0n,
     form: (t) => ({ form: 'trade', side: 'sell', coin: coinOfThing(t)! }),
   },
   {
+    id: 'add',
+    title: 'Add to position',
+    on: ['position'],
+    words: 'add buy sell increase position ticket',
+    icon: 'plus',
+    key: 'B',
+    movesMoney: true,
+    touches: 'order',
+    name: () => 'Add to it',
+    when: (t) => t.kind === 'position' && Boolean(positionFor(t)),
+    form: (t) => {
+      const p = positionFor(t)!;
+      return { form: 'trade', side: p.side === 'short' ? 'sell' : 'buy', coin: p.coin };
+    },
+  },
+  {
     id: 'close-half',
+    title: 'Close half',
+    on: ['position', 'coin'],
+    words: 'close half trim reduce position',
     icon: 'scale',
     key: 'H',
+    movesMoney: true,
     touches: 'order',
     name: (t) => (t.kind === 'coin' ? `Close half of your ${positionFor(t)?.side}` : 'Close half of it'),
     when: (t) => Boolean(positionFor(t)),
     form: (t) => ({ form: 'close', symbol: positionFor(t)!.symbol, part: 'half' }),
   },
   {
-    id: 'close-all',
-    icon: 'close',
-    key: 'C',
+    id: 'protect',
+    title: 'Protect with TP/SL',
+    on: ['position', 'coin'],
+    words: 'protect stop loss take profit tp sl guard',
+    icon: 'guard',
+    key: 'P',
+    movesMoney: true,
     touches: 'order',
-    name: (t) => (t.kind === 'coin' ? `Close all of your ${positionFor(t)?.side}` : 'Close all of it'),
+    name: () => 'Protect it with a stop',
     when: (t) => Boolean(positionFor(t)),
-    form: (t) => ({ form: 'close', symbol: positionFor(t)!.symbol, part: 'all' }),
-  },
-  {
-    id: 'cancel',
-    icon: 'close',
-    key: 'X',
-    touches: 'order',
-    name: () => 'Cancel it',
-    when: (t) => t.kind === 'order',
-    form: (t) => ({ form: 'cancel', id: t.kind === 'order' ? t.id : '' }),
+    form: (t) => {
+      const symbol = positionFor(t)!.symbol;
+      const existing = getWorld().protections[symbol];
+      return { form: 'protect', symbol, takeProfit: existing?.takeProfit ?? '', stopLoss: existing?.stopLoss ?? '' };
+    },
   },
   {
     id: 'move',
+    title: 'Move between accounts',
+    on: ['balance'],
+    words: 'move transfer spot futures cash',
     icon: 'swap',
     key: 'M',
+    movesMoney: true,
     touches: 'money',
-    name: (t) => (t.kind === 'balance' && t.account === 'spot' ? 'Move to Futures' : t.kind === 'balance' && t.account === 'futures' ? 'Move to Spot' : 'Move between your accounts'),
+    name: (t) =>
+      t.kind === 'balance' && t.account === 'spot'
+        ? 'Move to Futures'
+        : t.kind === 'balance' && t.account === 'futures'
+          ? 'Move to Spot'
+          : 'Move between your accounts',
     when: (t) => t.kind === 'balance',
-    form: (t) => ({ form: 'move', from: t.kind === 'balance' && t.account === 'spot' ? 'spot' : t.kind === 'balance' && t.account === 'futures' ? 'futures' : fuller() }),
+    form: (t) => ({
+      form: 'move',
+      from: t.kind === 'balance' && t.account === 'spot' ? 'spot' : t.kind === 'balance' && t.account === 'futures' ? 'futures' : fuller(),
+    }),
   },
   {
-    id: 'protect',
-    icon: 'guard',
-    key: 'P',
-    touches: 'nothing',
-    name: () => 'Protect it with a stop',
-    hint: 'on Pro Desk',
-    when: (t) => Boolean(positionFor(t)),
-    go: (t) => deskOf(t) ?? DESK_PATH,
+    id: 'deposit',
+    title: 'Deposit',
+    on: ['balance'],
+    words: 'deposit fund add cash money',
+    icon: 'deposit',
+    key: 'D',
+    movesMoney: true,
+    touches: 'money',
+    name: () => 'Deposit',
+    when: (t) => t.kind === 'balance',
+    form: () => ({ form: 'deposit', method: 'bank' }),
   },
   {
-    id: 'add',
-    icon: 'plus',
-    key: 'B',
-    touches: 'nothing',
-    name: () => 'Add to it',
-    hint: 'on Pro Desk',
-    when: (t) => t.kind === 'position',
-    go: (t) => deskOf(t) ?? DESK_PATH,
+    id: 'convert',
+    title: 'Convert',
+    on: ['coin', 'balance'],
+    words: 'convert swap exchange coin',
+    icon: 'swap',
+    key: 'V',
+    movesMoney: true,
+    touches: 'order',
+    name: (t) => (t.kind === 'coin' ? `Convert ${coinName(t.coin)}` : 'Convert'),
+    when: (t) => (t.kind === 'coin' && n(getWorld().held[t.coin]) > 0n) || t.kind === 'balance',
+    form: (t) => {
+      const from = t.kind === 'coin' ? t.coin : 'USDC';
+      return { form: 'convert', from, to: defaultConvertTarget(from) };
+    },
   },
   {
     id: 'alert',
+    title: 'Price alert',
+    on: ['coin', 'position', 'order'],
+    words: 'alert price notify tell watch trigger',
     icon: 'bell',
     key: 'A',
+    movesMoney: false,
     touches: 'nothing',
     name: () => 'Tell me at a price',
     when: (t) => coinOfThing(t) !== null,
     form: (t) => ({ form: 'alert', coin: coinOfThing(t)! }),
   },
   {
-    id: 'deposit',
-    icon: 'deposit',
-    key: 'D',
-    touches: 'nothing',
-    name: () => 'Deposit',
-    hint: 'in Money',
-    when: (t) => t.kind === 'balance',
-    go: () => '/money/move',
-  },
-  {
     id: 'coin-page',
+    title: 'Open coin page',
+    on: ['coin', 'position', 'order'],
+    words: 'open view chart detail',
     icon: 'chart',
     key: 'O',
+    movesMoney: false,
     touches: 'nothing',
     name: (t) => `Open ${coinName(coinOfThing(t)!)}`,
     when: (t) => coinOfThing(t) !== null && location.pathname !== `/coin/${coinOfThing(t)}`,
@@ -227,8 +302,13 @@ export const ACTIONS: readonly Action[] = [
   },
   {
     id: 'desk',
+    title: 'Open on Pro Desk',
+    on: ['coin', 'position', 'order'],
+    words: 'desk pro chart futures perp',
     icon: 'trade',
     key: 'D',
+    room: DESK_PATH,
+    movesMoney: false,
     touches: 'nothing',
     name: () => (location.pathname.startsWith(DESK_PATH) ? 'Show it on this chart' : 'Open on Pro Desk'),
     when: (t) => deskOf(t) !== null,
@@ -236,8 +316,12 @@ export const ACTIONS: readonly Action[] = [
   },
   {
     id: 'watch',
+    title: 'Watch',
+    on: ['coin'],
+    words: 'watch star favourite favorite watchlist',
     icon: 'star',
     key: 'W',
+    movesMoney: false,
     touches: 'nothing',
     name: (t) => (t.kind === 'coin' && starred(t.coin) ? 'Stop watching' : 'Watch'),
     when: isCoin,
@@ -250,8 +334,12 @@ export const ACTIONS: readonly Action[] = [
   },
   {
     id: 'pin',
+    title: 'Pin to Home',
+    on: ['coin', 'position', 'balance'],
+    words: 'pin widget home',
     icon: 'layers',
     key: 'N',
+    movesMoney: false,
     touches: 'nothing',
     name: () => 'Pin to Home',
     when: (t) => ['coin', 'position', 'balance'].includes(t.kind) && !pinOf(thingId(t)),
@@ -262,7 +350,11 @@ export const ACTIONS: readonly Action[] = [
   },
   {
     id: 'pin-size',
+    title: 'Resize on Home',
+    on: ['coin', 'position', 'balance'],
+    words: 'resize bigger smaller widget home',
     icon: 'plus',
+    movesMoney: false,
     touches: 'nothing',
     name: (t) => (pinOf(thingId(t))?.size === 2 ? 'Make it smaller on Home' : 'Make it bigger on Home'),
     when: (t) => Boolean(pinOf(thingId(t))),
@@ -273,7 +365,11 @@ export const ACTIONS: readonly Action[] = [
   },
   {
     id: 'pin-first',
+    title: 'Move to front on Home',
+    on: ['coin', 'position', 'balance'],
+    words: 'front first reorder widget home',
     icon: 'back',
+    movesMoney: false,
     touches: 'nothing',
     name: () => 'Move it to the front on Home',
     when: (t) => getMine().pins.findIndex((p) => p.thing === thingId(t)) > 0,
@@ -284,8 +380,12 @@ export const ACTIONS: readonly Action[] = [
   },
   {
     id: 'unpin',
+    title: 'Take off Home',
+    on: ['coin', 'position', 'balance'],
+    words: 'unpin remove widget home',
     icon: 'close',
     key: 'N',
+    movesMoney: false,
     touches: 'nothing',
     name: () => 'Take it off Home',
     when: (t) => Boolean(pinOf(thingId(t))),
@@ -296,31 +396,109 @@ export const ACTIONS: readonly Action[] = [
   },
   {
     id: 'open',
+    title: 'Open',
+    on: ['page'],
+    words: 'open go page',
     icon: 'arrow',
+    movesMoney: false,
     touches: 'nothing',
     name: () => 'Open',
     when: (t) => t.kind === 'page',
     go: (t) => (t.kind === 'page' ? t.path : '/home'),
   },
+  {
+    id: 'close-all',
+    title: 'Close all',
+    on: ['position', 'coin'],
+    words: 'close all exit flatten position',
+    icon: 'close',
+    key: 'C',
+    danger: true,
+    movesMoney: true,
+    touches: 'order',
+    name: (t) => (t.kind === 'coin' ? `Close all of your ${positionFor(t)?.side}` : 'Close all of it'),
+    when: (t) => Boolean(positionFor(t)),
+    form: (t) => ({ form: 'close', symbol: positionFor(t)!.symbol, part: 'all' }),
+  },
+  {
+    id: 'reverse',
+    title: 'Reverse position',
+    on: ['position', 'coin'],
+    words: 'reverse flip opposite side position',
+    icon: 'swap',
+    key: 'R',
+    danger: true,
+    movesMoney: true,
+    touches: 'order',
+    name: () => 'Reverse position',
+    when: (t) => Boolean(positionFor(t)),
+    form: (t) => ({ form: 'reverse', symbol: positionFor(t)!.symbol }),
+  },
+  {
+    id: 'cancel',
+    title: 'Cancel order',
+    on: ['order'],
+    words: 'cancel order remove',
+    icon: 'close',
+    key: 'X',
+    danger: true,
+    movesMoney: true,
+    touches: 'order',
+    name: () => 'Cancel it',
+    when: (t) => t.kind === 'order',
+    form: (t) => ({ form: 'cancel', id: t.kind === 'order' ? t.id : '' }),
+  },
+  {
+    id: 'withdraw',
+    title: 'Withdraw',
+    on: ['balance'],
+    words: 'withdraw cash out send bank',
+    icon: 'withdraw',
+    key: 'W',
+    danger: true,
+    movesMoney: true,
+    touches: 'money',
+    name: () => 'Withdraw',
+    when: (t) => t.kind === 'balance',
+    form: () => ({ form: 'withdraw', method: 'bank' }),
+  },
 ];
 
 export const fuller = (): 'spot' | 'futures' => (n(getWorld().cash.spot) > n(getWorld().cash.futures) ? 'spot' : 'futures');
-export const actionsFor = (t: Thing): Action[] => (exists(t) ? ACTIONS.filter((a) => a.when(t)) : []);
+
+export const actionsFor = (t: Thing): Action[] => {
+  if (!exists(t)) return [];
+  const list = ACTIONS.filter((a) => a.on.includes(t.kind) && (!a.room || !isHiddenPath(a.room)) && a.when(t));
+  return [...list.filter((a) => !a.danger), ...list.filter((a) => a.danger)];
+};
+
 export const keyOf = (a: Action): string | undefined => getMine().keys[a.id] ?? a.key;
-/** Why a letter can't be the key for this action, or null when it can. */
+
 export function keyProblem(key: string, a: Action): string | null {
   if (!/^[A-Z]$/.test(key)) return 'Use one letter.';
-  const other = ACTIONS.find((x) => x.id !== a.id && keyOf(x) === key && keyOf(x) !== keyOf(a));
-  return other ? `${key} is already “${KEY_NAMES[other.id] ?? other.id}”.` : null;
+  const other = ACTIONS.find(
+    (x) =>
+      x.id !== a.id &&
+      x.on.some((k) => a.on.includes(k)) &&
+      keyOf(x) === key &&
+      !(a.id === 'pin' && x.id === 'unpin') &&
+      !(a.id === 'unpin' && x.id === 'pin'),
+  );
+  return other ? `${key} is already “${other.title}”.` : null;
 }
-const KEY_NAMES: Record<string, string> = { buy: 'Buy', sell: 'Sell', 'close-half': 'Close half', 'close-all': 'Close all', cancel: 'Cancel', move: 'Move', protect: 'Protect', add: 'Add', alert: 'Tell me at a price', deposit: 'Deposit', 'coin-page': 'Open', desk: 'Open on Pro Desk', watch: 'Watch', pin: 'Pin to Home', unpin: 'Take it off Home' };
-/** The thing a form is about, so its other actions are one key away. */
-export const thingOfSpec = (s: FormSpec): Thing =>
-  s.form === 'move' ? { kind: 'balance', account: s.from } : s.form === 'close' ? { kind: 'position', symbol: s.symbol } : s.form === 'cancel' ? { kind: 'order', id: s.id } : { kind: 'coin', coin: s.coin };
+
+export const thingOfSpec = (s: FormSpec): Thing => {
+  if (s.form === 'move') return { kind: 'balance', account: s.from };
+  if (s.form === 'deposit' || s.form === 'withdraw') return { kind: 'balance', account: 'spot' };
+  if (s.form === 'convert') return s.from === 'USDC' ? { kind: 'balance', account: 'spot' } : { kind: 'coin', coin: s.from };
+  if (s.form === 'close' || s.form === 'protect' || s.form === 'reverse') return { kind: 'position', symbol: s.symbol };
+  if (s.form === 'cancel') return { kind: 'order', id: s.id };
+  return { kind: 'coin', coin: s.coin };
+};
+
 export const actionById = (id: string) => ACTIONS.find((a) => a.id === id);
 export const togglePageKeys = () => setMine({ keysOff: !getMine().keysOff });
 
-/** What Enter does on a thing: look at it. On Pro Desk that switches the desk's own chart. */
 export function openOf(t: Thing): string {
   if (t.kind === 'page') return t.path;
   if (t.kind === 'balance') return '/money';
