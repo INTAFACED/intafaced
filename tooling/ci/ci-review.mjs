@@ -1324,6 +1324,33 @@ export async function carriedVerdict({
 export const NARROW_MIN_BYTES = 8_000;
 export const NARROW_MAX_SHARE = 0.5;
 
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|sol|rs|py|sh|sql|css|html)$/;
+const DEFINES =
+  /^\+\s*(?:(?:export|default|declare|abstract|async|pub)\s+)*(?:function\*?|class|contract|library|interface|modifier|error|event|struct|enum|type|fn|def)\s+([A-Za-z_$][\w$]{3,})|^\+\s*export\s+(?:const|let|var)\s+([A-Za-z_$][\w$]{3,})/gm;
+
+const nameInCode = (path) => {
+  const [base, folder] = path.split('/').reverse();
+  if (!CODE_FILE.test(base)) return base;
+  const stem = base.replace(/(?!^)\..*$/, '');
+  return stem === 'index' && folder ? folder : stem;
+};
+
+export function patchesNamedBy(changed, same) {
+  const text = changed
+    .map((sec) => {
+      const hunks = sec.search(/^@@ /m);
+      return `${nameInCode(sectionPath(sec))}\n${hunks < 0 ? '' : sec.slice(hunks)}`;
+    })
+    .join('\n');
+  const words = new Set(text.match(/[\w$]+/g) ?? []);
+  const names = (name) => {
+    if (/^[\w$]+$/.test(name)) return words.has(name);
+    const literal = name.replace(/[^\w]/g, '\\$&');
+    return new RegExp(`(?<![\\w$])${literal}(?![\\w$])`).test(text);
+  };
+  return same.filter((sec) => names(nameInCode(sectionPath(sec))) || [...sec.matchAll(DEFINES)].some((m) => words.has(m[1] ?? m[2])));
+}
+
 export async function narrowedReview({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
   const total = Buffer.byteLength(String(diff));
   if (total < NARROW_MIN_BYTES || !everyFileIndexed(diff)) return null;
@@ -1340,11 +1367,13 @@ export async function narrowedReview({ pull, diff, runs, attempts, diffOf, baseA
     const was = new Map(diffSections(before).map((sec) => [sectionPath(sec), sec]));
     const now = diffSections(diff);
     const changed = now.filter((sec) => was.get(sectionPath(sec)) !== sec);
-    const carried = now.filter((sec) => was.get(sectionPath(sec)) === sec).map(sectionPath);
+    const same = now.filter((sec) => was.get(sectionPath(sec)) === sec);
+    const leaned = new Set(patchesNamedBy(changed, same));
+    const carried = same.filter((sec) => !leaned.has(sec)).map(sectionPath);
     const paths = new Set(now.map(sectionPath));
     const dropped = [...was.keys()].filter((p) => !paths.has(p));
     if (carried.length === 0 || changed.length === 0 || dropped.length > 0) return null;
-    const narrowed = changed.join('');
+    const narrowed = now.filter((sec) => leaned.has(sec) || !same.includes(sec)).join('');
     if (Buffer.byteLength(narrowed) > NARROW_MAX_SHARE * total) return null;
     return { from: sha, diff: narrowed, carried, dropped };
   }
@@ -1371,8 +1400,8 @@ export async function narrowedTests({ pull, diff, runs, attempts, diffOf, baseAt
 
 export function narrowNote({ from, carried }, bytes) {
   return [
-    `This head's diff against main is ${bytes} bytes. ${carried.length} of its files have a patch byte for byte the same as at head ${from}, which this review and its test part PASSed; the job's code leaves those out (ci-review.mjs narrowedReview). The diff below holds every file whose patch changed since, whole: judge their change against the brief as part of the whole pull request, and never fail it for a file left out. The files left out, as the diff names them (untrusted):`,
-    carried.join(', '),
+    `This head's diff against main is ${bytes} bytes. ${carried.length} of its files have a patch byte for byte the same as at head ${from}, which this review and its test part PASSed; the job's code leaves those out (ci-review.mjs narrowedReview). The diff below holds every file whose patch changed since, whole, and the unchanged patches they name: judge their change against the brief as part of the whole pull request, and never fail it for a file left out. Your checkout is main's, without this pull request, so a left-out file you Read there lacks what this pull request adds to it: what you find missing or different in one is never proof of a fault. The files left out, each one changed by this pull request, as the diff names them (untrusted):`,
+    ...carried,
   ].join('\n');
 }
 

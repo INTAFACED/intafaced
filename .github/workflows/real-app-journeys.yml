@@ -1267,9 +1267,7 @@ jobs:
             done
           }
 
-      - name: Stop the stack
-        if: always() && needs.touch.outputs.f2_replay != 'true'
-        run: node tooling/scripts/local-test-stack.mjs stop || true
+      # The stack is never stopped here: the runner is thrown away with it, and stopping it took 17.6 minutes of a full run.
 
   # Merges the shards into one report: the scoreboard in the summary, and the `real-app-journeys` artifact with
   # report.json that Main trust's post-merge job compares run to run. Its conclusion is the run's verdict: red when any
