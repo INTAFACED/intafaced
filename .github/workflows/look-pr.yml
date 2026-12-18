@@ -8,7 +8,7 @@
 #    builds, at most 64 back, with a notice naming it (tooling/ci/look-base.mjs, #12150): a red main is not the pull
 #    request's fault, and the fix for it must still be judged. The head is never searched: a head that does not build fails.
 # 2. `look`: tooling/ci/look-gate/look-gate.mjs --pr, in twelve shards, with ./.github/actions/browser's cached Chromium.
-#    Every room is shot on both sides; a room whose pictures differ (twice) is reached and gets every check of the daily
+#    Every room is shot on both sides; a room whose pictures differ (twice) is reached and gets every check of the
 #    gate on both sides (axe, worst-pixel contrast, 130% copy, obscured focus, font, targets, money on glass, CSP, the
 #    phone's right-to-left, 200% text and forced colours). The run fails when the head adds a finding on a new-look page
 #    (policy.mjs newFindings, prVerdict): what main already fails on blocks nobody here.
@@ -19,7 +19,7 @@
 # 4. The reached rooms' before, after and diff pictures stay in the `look-pr-<k>` artifacts (7 days), named in
 #    `pictures-<k>-of-12.json`, for the CI review.
 #
-# The rules come from main, as in look-gate.yml: main's copy of the gate runs once it has `--pr`, so a pull request can't
+# The rules come from main: main's copy of the gate runs once it has `--pr`, so a pull request can't
 # loosen the gate it is judged by. Read-only: no token is used, nothing is written but the artifacts.
 name: Look gate on a pull request
 

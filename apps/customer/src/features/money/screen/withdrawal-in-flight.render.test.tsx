@@ -53,6 +53,7 @@ function page(withdrawals: WithdrawalsRead, failure: { message: string } | null 
         venue={{ data: VENUE, failure: null }}
         wallet={{ data: null, failure: { message: 'no answer' } }}
         partner={{ state: 'none' }}
+        partnerAccount={{ state: 'none' }}
         deposits={{ status: 'ready', data: { value: [] } }}
         withdrawals={{ data: withdrawals, failure }}
         hidden={false}

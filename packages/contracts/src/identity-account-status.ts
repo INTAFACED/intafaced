@@ -43,6 +43,13 @@ export const accountLiftSchema = z.discriminatedUnion('by', [
       availableAt: z.string().datetime({ offset: true }).nullable(),
     })
     .strict(),
+  z
+    .object({
+      by: z.literal('owner_after_ask'),
+      askedAt: z.string().datetime({ offset: true }).nullable(),
+      availableAt: z.string().datetime({ offset: true }).nullable(),
+    })
+    .strict(),
   z.object({ by: z.literal('none') }).strict(),
   z
     .object({

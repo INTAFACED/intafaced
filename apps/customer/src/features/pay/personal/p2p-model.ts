@@ -67,7 +67,7 @@ export function escrowView(trade: TradeFacts, userId: string | null): EscrowView
       return {
         role,
         outcome: 'disputed',
-        waitingOn: 'moderator',
+        waitingOn: contract ? 'counterparty' : 'moderator',
         actions,
         steps: steps({ created: 'done', escrowed: 'done', fiat_sent: 'unknown', closed: 'stopped' }),
       };

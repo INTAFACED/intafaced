@@ -120,13 +120,6 @@ export const ENFORCED = {
     must: /service-tracing: found no service commands in the compose files; refusing to pass over nothing/,
     note: "its denominator is the compose files' service commands. With none it refuses by name.",
   },
-  'secret-rotation-readiness': {
-    kind: 'guard',
-    must: /SECRET ROTATION READINESS FAILED/,
-    note:
-      'D26-P3-05: denominator is the tip runbook. With the tree gone the file is missing and the scan refuses by name ' +
-      'rather than printing clean over an absent inventory.',
-  },
   'cross-package-reads': {
     kind: 'guard',
     must: /scope is EMPTY/,

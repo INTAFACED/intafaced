@@ -1,7 +1,7 @@
 import type { ActionResult } from '../../venue/VenueKit';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
 
-export type LegState = 'waiting' | 'signing' | 'sent' | 'done' | 'failed' | 'unknown';
+export type LegState = 'waiting' | 'signing' | 'sent' | 'done' | 'failed' | 'unknown' | 'kept';
 
 export type FlattenLeg =
   | {
@@ -9,6 +9,7 @@ export type FlattenLeg =
       readonly id: string;
       readonly symbol: string;
       readonly order: VenueOrder;
+      readonly guards: boolean;
       readonly state: LegState;
       readonly reason: string | null;
       readonly tries: number;
@@ -31,21 +32,23 @@ export function planLegs(
   close: (p: VenuePosition) => { clientOrderKey: string; worst: string },
   only: string | null = null,
 ): FlattenLeg[] {
-  const cancels: FlattenLeg[] = orders
+  const held = positions.filter((p) => only === null || p.symbol === only);
+  const closing = new Set(held.map((p) => p.symbol));
+  const cancels = orders
     .filter((o) => only === null || o.symbol === only)
     .filter((o): o is VenueOrder & { venueClientOrderId: string } => o.venueClientOrderId !== null)
-    .map((o) => ({
+    .map((o): FlattenLeg => ({
       kind: 'cancel',
       id: `cancel:${o.venueClientOrderId}`,
       symbol: o.symbol,
       order: o,
+      guards: o.reduceOnly === true && closing.has(o.symbol),
       state: 'waiting',
       reason: null,
       tries: 0,
     }));
-  const closes: FlattenLeg[] = positions
-    .filter((p) => only === null || p.symbol === only)
-    .map((p) => ({
+  const closes = held.flatMap((p): FlattenLeg[] => [
+    {
       kind: 'close',
       id: `close:${p.symbol}:${p.side}`,
       symbol: p.symbol,
@@ -54,8 +57,14 @@ export function planLegs(
       state: 'waiting',
       reason: null,
       refused: false,
-    }));
-  return [...cancels, ...closes];
+    },
+    ...cancels.filter((c) => c.kind === 'cancel' && c.guards && c.symbol === p.symbol),
+  ]);
+  return [...cancels.filter((c) => c.kind === 'cancel' && !c.guards), ...closes];
+}
+
+export function guardStillNeeded(legs: readonly FlattenLeg[], leg: FlattenLeg): boolean {
+  return leg.kind === 'cancel' && leg.guards && legs.some((l) => l.kind === 'close' && l.symbol === leg.symbol && l.state !== 'done');
 }
 
 export function legAnswer(

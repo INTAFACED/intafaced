@@ -252,3 +252,29 @@ it('paints FeaturedMarket directionally only for real 24h timed endpoints, never
   expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__tools')?.textContent).toContain('Gaps in history');
   expect(host.querySelector('[data-testid="mkt-hero"] [role="slider"]')?.getAttribute('aria-valuetext')).toContain('105.0 USDC');
 });
+
+// Catches: the venue's own prefix ("xyz:TSLA-PERP") on the board, or two markets that read the same once it is dropped.
+it('names a market without its venue prefix unless another listing reads the same', () => {
+  draw(perp('xyz:TSLA', '900'), { ...perp('xyz:GOLD', '800'), readsLikeAnother: true }, perp('GOLD', '700'));
+  const names = [...host.querySelectorAll('[data-testid="mkt-mover"] .app-row__name')].map((e) => e.textContent);
+  expect(names).toEqual(['TSLA-PERP', 'xyz:GOLD-PERP', 'GOLD-PERP']);
+  expect(host.querySelector('[data-testid="mkt-hero"]')?.textContent).not.toContain('xyz:TSLA');
+  expect(trade()?.textContent).toBe('Trade TSLA-PERP');
+  expect(trade()?.getAttribute('href')).toBe('/trade/futures/xyz%3ATSLA-PERP');
+});
+
+// Catches: a row chart of loose dots and broken strokes where a market missed hours or its points carry no times.
+it('draws a row chart as one whole line across gaps, and none from a single point', () => {
+  const hr = (h: number) => new Date(Date.UTC(2026, 11, 14, h)).toISOString();
+  const path = () => host.querySelector('[data-testid="mkt-mover"] .app-spark path')?.getAttribute('d');
+  const show = (data: object) => {
+    reads.days = { status: 'ready', asOf: 1, data: { 'BTC-PERP': { high: '4', low: '1', ...data } } };
+    draw(perp('BTC', '900'), perp('ETH', '500'));
+  };
+  show({ opensAt: [hr(0), hr(5), hr(6), hr(20)], closes: ['1', null, '3', '2'] });
+  expect(path()).toBe('M0 92L300 8L1000 50');
+  show({ closes: ['1', '2', '3'] });
+  expect(path()).toBe('M0 92L500 50L1000 8');
+  show({ opensAt: [hr(0), hr(5)], closes: [null, '3'] });
+  expect(host.querySelector('[data-testid="mkt-mover"] .app-spark, [data-testid="mkt-mover"] [role="img"]')).toBeNull();
+});

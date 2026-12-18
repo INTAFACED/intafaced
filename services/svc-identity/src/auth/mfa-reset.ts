@@ -132,9 +132,9 @@ type ResetRow = {
   expired: boolean;
 };
 
-type OtherContacts = { emails: Array<{ id: string; target: string }>; phone: boolean };
+export type OtherContacts = { emails: Array<{ id: string; target: string }>; phone: boolean };
 
-async function otherContacts(tx: Queryable, userId: string, own: string | null): Promise<OtherContacts> {
+export async function otherContacts(tx: Queryable, userId: string, own: string | null): Promise<OtherContacts> {
   const rows = await tx<Array<{ id: string; channel: string; target: string }>>`
     SELECT id, channel, target::text AS target FROM receive_contacts
     WHERE user_id = ${userId} AND verified_at IS NOT NULL

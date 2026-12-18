@@ -19,6 +19,7 @@ const ANTI_PHISHING_MAIL_PURPOSES: ReadonlySet<MailPurpose> = new Set<MailPurpos
   'factor-changed',
   'support-recovery',
   'support-recovery-used',
+  'self-freeze-lift-asked',
   'appeal-decided',
 ]);
 

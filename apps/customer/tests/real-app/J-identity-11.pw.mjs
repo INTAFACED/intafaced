@@ -118,6 +118,7 @@ async function freezeOwn(page, who) {
   await page.goto('/uc/safe');
   await openSecurity(page, 'freeze');
   const card = page.getByRole('region', { name: 'Freeze your account', exact: true });
+  await card.getByRole('radio', { name: 'I want to pause for a while', exact: true }).check();
   await card.getByLabel('Your password').fill(who.password);
   // Taken before the click, so it is never later than the freeze the service records.
   const frozenAt = Date.now();

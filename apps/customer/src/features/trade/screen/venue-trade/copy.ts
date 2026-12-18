@@ -68,6 +68,8 @@ const messages = {
   'Buy first': 'Buy {coin} first',
   'Deposit asset': 'Deposit {asset}',
   'In your futures balance': 'In your futures balance',
+  'Futures holds it': 'Your {amount} is in your futures balance. Move it to buy.',
+  'Futures holds it convert': 'Your {amount} is in your futures balance. Move it to convert.',
   'Move asset': 'Move {amount}',
   Moving: 'Moving…',
   'Check the move': 'Check the move',

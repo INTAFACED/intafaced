@@ -1,4 +1,4 @@
-import { fmtAmount, fmtPct, num, type Decimal, type MarketRow as MarketData, type TickerRow } from '../../../../data';
+import { fmtAmount, fmtPct, marketName, num, type Decimal, type MarketRow as MarketData, type TickerRow } from '../../../../data';
 import { add, compareDecimal, dec, ratio, signOf, str, sub } from '../../../../data/decimal';
 import { normalizePair } from '../../../../app/navigation';
 
@@ -37,6 +37,7 @@ export interface Entry {
   market: MarketData;
   ticker: TickerRow | undefined;
   perp?: PerpFacts;
+  readsLikeAnother?: boolean;
 }
 
 export interface PerpFacts {
@@ -69,7 +70,8 @@ export function interestText(market: MarketData, perp: PerpFacts | undefined): s
   return num.volume(value, market.quote);
 }
 
-export const displayName = (entry: Entry) => (entry.perp ? `${entry.market.base}-PERP` : `${entry.market.base}/${entry.market.quote}`);
+export const baseName = (entry: Entry) => (entry.readsLikeAnother ? entry.market.base : marketName(entry.market.base));
+export const displayName = (entry: Entry) => `${baseName(entry)}${entry.perp ? '-PERP' : `/${entry.market.quote}`}`;
 
 export function byVolume(entries: readonly Entry[]): Entry[] {
   const sorted = [...entries].sort((a, b) => byDecimal(a.ticker?.quoteVolume24h, b.ticker?.quoteVolume24h, 'desc'));

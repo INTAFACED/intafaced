@@ -13,9 +13,9 @@ const ROOT = path.resolve(HERE, '..', '..');
 
 export const KINDS = ['document', 'js', 'css', 'font', 'image', 'api', 'ws', 'other'];
 
-export const PHONE_THROTTLE = { cpuRate: 4, latencyMs: 150, downloadBps: (1.6 * 1024 * 1024) / 8, uploadBps: (750 * 1024) / 8 };
+const PHONE_THROTTLE = { cpuRate: 4, latencyMs: 150, downloadBps: (1.6 * 1024 * 1024) / 8, uploadBps: (750 * 1024) / 8 };
 
-export const SIZES = {
+const SIZES = {
   phone: {
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 3,

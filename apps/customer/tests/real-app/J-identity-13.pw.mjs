@@ -379,35 +379,52 @@ test(`${J} #4 the checklist ticks itself when identity sees a password change an
   await expect(checklistItem(page, 'api_keys')).toHaveAttribute('data-done', 'true');
   await expect(room.getByTestId('compromised__checklist').locator('li')).toHaveCount(5);
 
-  // A password change waits for the freeze to end: the person reactivates from Security after the TEST wait.
-  const opened = await caseOf(s.session);
-  const due = Date.parse(opened.openedAt) + 21_000;
+  // Reactivating after a compromise: the ask tells the person by mail, with a link that cancels it, and the wait starts.
+  const reactivateCard = async () => {
+    await page.goto('/uc/safe');
+    await openSecurity(page, 'freeze');
+    const frozen = page
+      .getByTestId('security__card')
+      .filter({ has: page.getByRole('heading', { name: 'You froze this account', exact: true }) });
+    await frozen.getByRole('button', { name: 'Reactivate my account', exact: true }).click();
+    return frozen;
+  };
+  let frozen = await reactivateCard();
+  await expect(frozen.getByTestId('freeze__lift-asked')).toContainText('that you asked to reactivate');
+  const due = Date.now() + 21_000;
+  await expect.poll(() => mailedLines(who.email, 'self-freeze-lift-asked').length, { timeout: 20_000 }).toBe(1);
+  expect(mailedLines(who.email, 'self-freeze-lift-asked')[0]).toMatch(/ freeze=freeze\/confirm#token=\S+/);
   if (Date.now() < due) await page.waitForTimeout(due - Date.now());
-  await page.goto('/uc/safe');
-  await openSecurity(page, 'freeze');
-  const frozen = page.getByTestId('security__card').filter({ has: page.getByRole('heading', { name: 'You froze this account' }) });
-  await frozen.getByRole('button', { name: 'Reactivate my account' }).click();
-  const confirm = frozen.getByTestId('step-up-confirm');
-  await confirm.getByLabel('Authenticator code').fill(await code());
-  await confirm.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByText('Your account is active again.')).toBeVisible();
+  // After the wait the old password and the authenticator are not enough.
+  frozen = await reactivateCard();
+  await expect(frozen.getByTestId('freeze__lift-refusal')).toContainText('Set a new password first');
 
-  // The person changes their password in Security; nothing is ticked by hand.
-  await openSecurity(page, 'password');
-  const password = page.getByTestId('security__password');
+  // The person sets a new password through the mailed link; nothing is ticked by hand.
   const next = `TEST-${randomBytes(9).toString('base64url')}-4c`;
-  await password.getByLabel('Current password').fill(who.password);
-  await password.getByLabel('New password', { exact: true }).fill(next);
-  await password.getByLabel('Repeat the new password').fill(next);
-  await password.getByRole('button', { name: 'Change password' }).click();
-  await expect(password).toContainText('Your password was changed');
+  const resets = mailedLines(who.email, 'password-reset').length;
+  await page.goto('/findPwd');
+  await page.getByLabel('Email address', { exact: true }).fill(who.email);
+  await page.getByRole('button', { name: 'Send reset code', exact: true }).click();
+  await expect.poll(() => mailedLines(who.email, 'password-reset').length, { timeout: 20_000 }).toBeGreaterThan(resets);
+  const mailed = decodeURIComponent(/code=([^\s&]+)/.exec(mailedLines(who.email, 'password-reset').at(-1))[1]);
+  await page.getByLabel('Code from the email', { exact: true }).fill(mailed);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('New password', { exact: true }).fill(next);
+  await page.getByLabel('Repeat the new password', { exact: true }).fill(next);
+  const saved = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/auth.completePasswordReset'));
+  await page.getByRole('button', { name: 'Save new password', exact: true }).click();
+  expect((await saved).status()).toBe(200);
   who.password = next;
-  // A changed password may end this sign-in; the page is signed in again if so.
+
+  // With the new password and a fresh code the freeze lifts, and that sign-in ends with every other one.
+  await signInWithCode(page);
+  frozen = await reactivateCard();
+  const confirm = frozen.getByTestId('step-up-confirm');
+  await confirm.getByLabel('Authenticator code', { exact: true }).fill(await code());
+  await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(page.getByText(/^Your account is active again\./)).toBeVisible();
+  await signInWithCode(page);
   await page.goto('/uc/safe/compromised');
-  if (await page.getByRole('heading', { name: 'Sign in to continue' }).isVisible()) {
-    await signInWithCode(page);
-    await page.goto('/uc/safe/compromised');
-  }
   await expect(checklistItem(page, 'password')).toHaveAttribute('data-done', 'true');
   await expect(checklistItem(page, 'devices')).toHaveAttribute('data-done', 'false');
 

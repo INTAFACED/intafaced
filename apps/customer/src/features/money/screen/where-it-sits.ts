@@ -1,3 +1,4 @@
+import { formatAmount, parseAmount } from '../../../shared/money';
 import { APP_CHAIN_ID, depositCoin, exactUnits, type VenueDepositRoute } from '../../protocol';
 
 export interface WalletToken {
@@ -121,6 +122,16 @@ export function venueRows(
           locked: order.locked,
         })),
     }));
+}
+
+const LOCK_ROUNDING_SHARE = 10_000n;
+
+export function orderLock(row: Pick<VenueRow, 'locked' | 'orders'>): { byOrders: string; rest: string } {
+  const locked = parseAmount(row.locked);
+  const orders = row.orders.reduce((sum, order) => sum + parseAmount(order.locked), 0n);
+  const left = locked > orders ? locked - orders : 0n;
+  const rest = left * LOCK_ROUNDING_SHARE < locked ? 0n : left;
+  return { byOrders: formatAmount(locked - rest), rest: formatAmount(rest) };
 }
 
 export function shortOrderId(id: string): string {

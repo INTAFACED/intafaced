@@ -11,6 +11,9 @@ const en = {
   buyerWaiting:
     'Payment is marked sent. The seller must verify receipt before releasing escrow. Inspect the order or raise a dispute if needed.',
   disputed: 'A dispute is open. Inspect its status and evidence; release requires the recorded resolution.',
+  sellerWaitingContract: 'The buyer has not marked the payment sent. Release the coins only if the money is already in your account.',
+  disputedContract:
+    'A dispute is open on the escrow contract. The coins stay there until the seller releases them or the buyer returns them; no one at INTAFACED can move them.',
   created: 'Escrow has not been reported as locked. Inspect the order’s current status.',
   terminal: 'Inspect the reported outcome and ledger settlement. A terminal status alone does not confirm settlement.',
   details: 'Order details',
@@ -66,6 +69,9 @@ const es = {
   buyerWaiting:
     'El pago figura como enviado. El vendedor debe comprobar la recepción antes de liberar el depósito. Consulta el pedido o abre una disputa si es necesario.',
   disputed: 'Hay una disputa abierta. Consulta su estado y las pruebas; la liberación requiere una resolución registrada.',
+  sellerWaitingContract: 'El comprador no ha marcado el pago como enviado. Libera las monedas solo si el dinero ya está en tu cuenta.',
+  disputedContract:
+    'Hay una disputa abierta en el contrato de custodia. Las monedas siguen allí hasta que el vendedor las libere o el comprador las devuelva; nadie en INTAFACED puede moverlas.',
   created: 'No se ha comunicado el bloqueo del depósito. Consulta el estado actual del pedido.',
   terminal: 'Consulta el resultado comunicado y la liquidación del libro. Un estado final por sí solo no confirma la liquidación.',
   details: 'Datos del pedido',
@@ -121,6 +127,10 @@ const fr = {
   buyerWaiting:
     'Le paiement est indiqué comme envoyé. Le vendeur doit vérifier sa réception avant de libérer le séquestre. Consultez la commande ou ouvrez un litige si nécessaire.',
   disputed: 'Un litige est ouvert. Consultez son état et ses preuves ; la libération nécessite une résolution enregistrée.',
+  sellerWaitingContract:
+    'L’acheteur n’a pas indiqué le paiement comme envoyé. Libérez les pièces uniquement si l’argent est déjà sur votre compte.',
+  disputedContract:
+    'Un litige est ouvert sur le contrat de séquestre. Les pièces y restent jusqu’à ce que le vendeur les libère ou que l’acheteur les rende ; personne chez INTAFACED ne peut les déplacer.',
   created: 'Le verrouillage du séquestre n’a pas été signalé. Consultez l’état actuel de la commande.',
   terminal: 'Consultez le résultat signalé et le règlement du livre. Un état final ne confirme pas à lui seul le règlement.',
   details: 'Détails de la commande',

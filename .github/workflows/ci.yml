@@ -213,9 +213,6 @@ jobs:
       # a scan once sat wired to nothing for weeks. Individual scans keep
       # their `pnpm scan:*` scripts for running one at a time.
       #
-      # It also de-duplicates: six of these scans used to run twice per CI run,
-      # once here and again inside dod-gate.mjs.
-      #
       # Still first, still its own job: a branding leak or a custody violation
       # is not something to discover after a ten-minute test run. The runner
       # does not stop at the first failure, so every broken gate shows up in one
@@ -1127,7 +1124,7 @@ jobs:
         run: '[ "$PARTS" = success ] && [ "$CHECK" = success ] || { echo "::error::Rust finished parts=$PARTS check=$CHECK"; exit 1; }'
 
   # Rust p99 (tooling/ci/rust-p99.mjs, project-state#4696): the svc-dex this pull request builds, timed by main's bench
-  # (the request mix and native client of dex-shadow.yml, the median of five rounds), keeps its whole-mix p99 under its ceiling in
+  # (tooling/bench/shadow's request mix and native client, the median of five rounds), keeps its whole-mix p99 under its ceiling in
   # main's tooling/ci/ceilings.json. Only when the change reaches svc-dex (rust-scope.mjs); main's guard judges, the
   # pull request's own only while main has none.
   rust-p99:
@@ -1309,7 +1306,7 @@ jobs:
           node "$GITHUB_WORKSPACE/$guard" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
 
   # Phone desk cold (tooling/ci/phone-cold.mjs, project-state#4696): the desk this pull request's stack serves, opened
-  # cold at phone size by main's bench (desk-bench.yml's desk-phone-bench.mjs: Lighthouse's mobile throttling, over
+  # cold at phone size by main's bench (tooling/bench/desk-phone-bench.mjs: Lighthouse's mobile throttling, over
   # HTTP/2, five opens), keeps its usable median under its ceiling in main's tooling/ci/ceilings.json. Only when the
   # change builds the Customer app, as Wire bytes; main's guard judges, the pull request's own only while main has none.
   # A fork's pull request gets no repository secret, so its stack would refuse every money read; it does not run.
@@ -1329,7 +1326,7 @@ jobs:
       PR_COMMITS: ${{ github.event.pull_request.commits }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       MERGE_SHA: ${{ github.sha }}
-      # The owner's labelled TEST screening placeholder and the beta's stack settings, as desk-bench.yml starts its stack.
+      # The owner's labelled TEST screening placeholder and the beta's stack settings.
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
       LOCAL_STACK_CUSTODY_LAYER: 'off'
