@@ -6,8 +6,8 @@ import { usePolled } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
 import type { VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
-import { DeskSigningContext, useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress, VenueFrame, WalletBar } from '../../venue/VenueKit';
-import { useDeskSession, VenueSessionPanel, type DeskSession } from '../../venue/VenueSession';
+import { useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress, VenueFrame, WalletBar } from '../../venue/VenueKit';
+import { DeskSessionScope, useDeskSession, VenueSessionPanel, type DeskSession } from '../../venue/VenueSession';
 import { ConvertFaq } from '../convert/ConvertFaq';
 import { OTC_DESK_ID, OtcConvert } from '../convert/OtcConvert';
 import { venueConvertCopy } from '../convert/venue-convert-copy';
@@ -93,7 +93,7 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
   };
   const shared = { status, tab, onTab, open, onClose: () => setOpen(false), onOpen: () => setOpen(true) };
   return (
-    <DeskSigningContext.Provider value={session.signing}>
+    <DeskSessionScope session={session} owner={owner} status={status}>
       <Grid>
         <TradeHead status={status} />
         {owner ? (
@@ -114,7 +114,7 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
       ) : open ? (
         <NotReady {...shared} owner={owner} pairs={pairs} />
       ) : null}
-    </DeskSigningContext.Provider>
+    </DeskSessionScope>
   );
 }
 

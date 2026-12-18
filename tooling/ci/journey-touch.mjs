@@ -128,7 +128,6 @@ export const DOCS_READ = [
 
 export const FACTORY_SCRIPTS = [
   'tooling/scripts/agent-models.test.mjs',
-  'tooling/scripts/agent-pr.mjs',
   'tooling/scripts/ci-checks.mjs',
   'tooling/scripts/ci-checks.test.mjs',
   'tooling/scripts/fleet-tip-image.mjs',
@@ -141,7 +140,6 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/local-founder-seed.test.mjs',
   'tooling/scripts/local-jobs.test.mjs',
   'tooling/scripts/local-tester-seed.test.mjs',
-  'tooling/scripts/matching-ledger-load-test.mjs',
   'tooling/scripts/mvn-run.test.mjs',
   'tooling/scripts/order-path-cx8-boot.test.mjs',
   'tooling/scripts/owner-settings.test.mjs',
@@ -155,7 +153,6 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/pre-push-hook.test.mjs',
   'tooling/scripts/pre-push-wire-replay.mjs',
   'tooling/scripts/pre-push-wire-replay.test.mjs',
-  'tooling/scripts/purge-charting-library-history.sh',
   'tooling/scripts/real-app-navigation.test.mjs',
   'tooling/scripts/real-app-services.test.mjs',
   'tooling/scripts/real-app-tool-error.test.mjs',

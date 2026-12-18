@@ -105,6 +105,7 @@
     { "path": "affiliates.shareTagHit", "type": "mutation", "caller": "public" },
     { "path": "affiliates.treeStatus", "type": "query", "caller": "scope" },
     { "path": "affiliates.unfreeze", "type": "mutation", "caller": "scope" },
+    { "path": "affiliates.unpaidCommissions", "type": "query", "caller": "scope" },
     { "path": "affiliates.withdrawRebind", "type": "mutation", "caller": "scope" },
     { "path": "apiKeyOps.revoke", "type": "mutation", "caller": "scope" },
     { "path": "apiKeys.create", "type": "mutation", "caller": "scope" },
