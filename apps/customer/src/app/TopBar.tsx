@@ -87,13 +87,13 @@ function DeskMenu({ onSignOut }: { onSignOut: () => void }) {
   const rows: readonly { href: string; label: string }[] = session
     ? [
         { href: APP_LINKS.home, label: t('Home') },
-        { href: '/trade', label: t('Markets') },
+        { href: APP_LINKS.trade, label: t('Markets') },
         { href: APP_LINKS.money, label: t('Money') },
         { href: APP_LINKS.account, label: t('Account') },
         { href: '/help', label: t('Help') },
       ]
     : [
-        { href: '/trade', label: t('Markets') },
+        { href: APP_LINKS.trade, label: t('Markets') },
         { href: '/help', label: t('Help') },
       ];
   return (
