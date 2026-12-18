@@ -285,6 +285,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     expect(listed.venueOrderId).toMatch(/^sim-/);
   });
 
+  // Catches: a take profit limit sent at market or as IOC, or listed back without its limit (#16156); the kind maps to the venue's order fields in code no schema checks.
   it('#16156: a take profit at a limit rests on the venue as its trigger order, sent as a resting limit at the typed price, and is listed back with that price', async () => {
     await flat();
     await long('1');

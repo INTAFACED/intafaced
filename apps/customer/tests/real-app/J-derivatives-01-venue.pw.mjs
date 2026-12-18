@@ -489,7 +489,7 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
     await expect(option).not.toHaveAttribute('aria-disabled', 'true');
     await option.click();
     await expect(page.getByTestId('venue-exit-type-needs-position')).toHaveText(
-      `${name} closes a position you hold on ${SYMBOL}, and you hold none yet. Open one with Market or Limit, then choose ${name} again.`,
+      `${name} closes a position you hold on ${SYMBOL}, and you hold none. Open one with Market or Limit, then choose ${name} again.`,
     );
     await expect(page.getByTestId('protect-dialog')).toHaveCount(0);
     await expect(types).toHaveAttribute('data-value', 'limit');

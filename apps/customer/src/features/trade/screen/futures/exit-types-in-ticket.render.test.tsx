@@ -209,6 +209,7 @@ const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 
 describe("#16156 J-derivatives-03 #5: the ticket's order types offer the stops and targets the venue rests, never 'not offered by this venue'", () => {
+  // Catches: the ticket listing a stop or target the venue rests as disabled and "not offered by this venue" (#16156); the list is built from the venue's plain order types, which types and lint accept either way.
   it('lists stop market, stop limit, take profit, take profit limit and trailing stop as choices, none disabled or called not offered', async () => {
     render();
     await openTypes();
@@ -220,12 +221,13 @@ describe("#16156 J-derivatives-03 #5: the ticket's order types offer the stops a
     }
   });
 
+  // Catches: a stop chosen with no position opening an empty dialog, sending a request or switching the ticket's type; only a rendered ticket shows what the choice does.
   it('with no position on the market, a stop says what it closes and that there is none yet; the ticket keeps its type and nothing is sent', async () => {
     render();
     await pick('Stop market');
     const line = host.querySelector('[data-testid="venue-exit-type-needs-position"]');
     expect(line?.textContent).toBe(
-      'Stop market closes a position you hold on BTC-PERP, and you hold none yet. Open one with Market or Limit, then choose Stop market again.',
+      'Stop market closes a position you hold on BTC-PERP, and you hold none. Open one with Market or Limit, then choose Stop market again.',
     );
     expect(dialog()).toBeNull();
     expect(chosenType()).toBe('limit');
@@ -233,6 +235,7 @@ describe("#16156 J-derivatives-03 #5: the ticket's order types offer the stops a
     expect(run).not.toHaveBeenCalled();
   });
 
+  // Catches: a ticket exit choice arming the wrong kind, side or prices for the held position (a limit dropped, a buy for a long); the request is assembled across the ticket and dialog, which no type ties to the choice.
   it("with a long held, a take profit limit opens the position's exit orders on that kind and arms it as a reduce-only sell at the typed trigger and limit", async () => {
     mockState.positions = [LONG];
     createProtection.mockResolvedValue({ ok: false, message: 'TEST: refused after the request was read', code: 'trade.venue.refused' });
@@ -256,6 +259,7 @@ describe("#16156 J-derivatives-03 #5: the ticket's order types offer the stops a
     });
   });
 
+  // Catches: a trailing stop from the ticket shown as resting on the venue, which judges none; where it runs is worked out at render from the market's trigger sources.
   it('with a long held, a trailing stop opens on that kind and says it runs on our engine, not the venue', async () => {
     mockState.positions = [LONG];
     render();
