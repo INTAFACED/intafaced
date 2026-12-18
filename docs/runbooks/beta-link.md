@@ -5,7 +5,7 @@ The Customer app on the latest `main`, always on, TEST funds only, for the owner
 - `revoke <email>` (#12398) does not touch Cloudflare: remove their Access seat by hand in the dashboard.
 - `keep <sha> <until>` pins a launch candidate for at most 30 hours (#11065); `back` holds until main moves past.
 - A failed install, launch, TEST funds check or ready check goes back to the last commit that came up, and that commit is refused, even on demand, until main moves past it (#11029).
-- While testers are on, a move restarts the stack, so main moves once a day at the first round after 20:00 UTC (`BETA_MOVE_AT=HH:MM`) or on demand.
+- A move restarts the stack, so while a tester is using the app (a tap, key or scroll in the last hour; an open tab alone does not count) main moves once a day at the first round after 20:00 UTC (`BETA_MOVE_AT=HH:MM`) or on demand.
 - Only the launch desk runs (`LOCAL_STACK_PROFILE=launch-desk`); other services read `off`.
 - The stack listens on loopback only; the only way in is a Cloudflare Tunnel behind Cloudflare Access. The front rewrites `Origin` only when it is exactly `https://beta.intafaced.com`, and refuses the code-less `auth.register` door and any non-normal raw path.
 - **Cloudflare side:** the zone, tunnel, Access apps and invite list are set by the owner's agents with his Cloudflare key, which lives outside this repository. Bypass apps open exactly three public descriptor paths: `/apex-deployment.json`, `/customer-deployment.json`, `/invitation-deployment.json` (project-state decision PRs #4539, #4543); every other path stays behind the login.
