@@ -467,7 +467,7 @@ jobs:
             [ "$sched" -ge 2 ] && break
           done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --event schedule --status completed --limit 10 --json databaseId,conclusion,headSha --jq '.[] | select(.conclusion != "cancelled") | "\(.databaseId) \(.headSha)"')
       # Nino, 18 Dec 2026: tests for screens customers can't open yet run once a night, not on each change or after each
-      # merge (project-state#4982). A push run on main leaves out the files the newest run listed (tooling/ci/night-tests.mjs)
+      # merge (project-state decision PR #5008). A push run on main leaves out the files the newest run listed (tooling/ci/night-tests.mjs)
       # and carries their last results over; the daily scheduled run and a run by hand on main run every file. Without a
       # list, or once the beta's rule changed, nothing waits.
       - name: Tests that wait for the night run
