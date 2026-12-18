@@ -53,8 +53,9 @@
  * line in front-events.log by viewer, call name and typed code, never an address or a body; the same script sends each
  * uncaught error and rejected promise of the app's own code to BEACON_PATH, logged there by viewer with its words (any
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
- * what a builder must fix. Every request a viewer makes marks them seen in seen.json, which the round counts, so a tester
- * who signs in by passkey and never opens the mailbox holds the beta too.
+ * what a builder must fix. A touch of the page (tap, key, wheel) goes along with the tab's next look and marks the viewer
+ * seen in seen.json, which the round counts. The look alone does not: it runs every 15 s in a tab nobody is using too, and a
+ * forgotten tab would keep every fix waiting for the daily slot.
  *
  * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
  * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
@@ -552,11 +553,11 @@ export function holdPage(kind, status = null) {
 }
 
 export const WATCH_SCRIPT =
-  `(()=>{let seen;const edits=new WeakSet();if(typeof addEventListener==='function')addEventListener('input',e=>edits.add(e.target),true);
+  `(()=>{let seen;let used=false;const edits=new WeakSet();if(typeof addEventListener==='function'){addEventListener('input',e=>edits.add(e.target),true);for(const k of ['pointerdown','keydown','wheel'])addEventListener(k,()=>{used=true},{capture:true,passive:true})}
 ` +
   `const editing=()=>typeof document!=='undefined'&&Array.from(document.querySelectorAll('input,textarea,select,[contenteditable]')).some(el=>edits.has(el));
 ` +
-  `const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
+  `const look=async()=>{const q=used?'?used=1':'';used=false;try{const s=await(await fetch('${STATE_PATH}'+q,{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
@@ -760,7 +761,6 @@ export function frontApp({
     }
     const pathname = String(req.url ?? '').split('?')[0];
     const who = viewerFromAccess(req.headers);
-    markSeen(who);
     if (pathname === TOUR_ON_PATH || pathname === TOUR_OFF_PATH) {
       req.resume();
       const on = pathname === TOUR_ON_PATH;
@@ -857,6 +857,7 @@ export function frontApp({
     }
     if (pathname === STATE_PATH) {
       const viewer = who;
+      if (req.url === `${STATE_PATH}?used=1`) markSeen(viewer);
       const changed = (viewer && changes()?.tokens?.[viewer]) || null;
       return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
     }

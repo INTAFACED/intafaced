@@ -17,14 +17,14 @@ const person = fc
 const agent = fc
   .tuple(fc.constantFrom('', '33', '-service-walk', '-ready', '-owner-walk'), fc.array(word, { maxLength: 2 }), hex10)
   .map(([tail, rest, h]) => [`${AGENTS_INVITE_PREFIX}${tail}`, ...rest, h].join('-'));
-const ago = fc.integer({ min: 0, max: 3 * 24 * 60 });
+const ago = fc.oneof(fc.integer({ min: 0, max: 120 }), fc.integer({ min: 0, max: 3 * 24 * 60 }));
 const viewer = fc.record({ mailbox: ago, front: fc.option(ago, { nil: undefined }) });
 
 // Catches: a count of testers that takes in the agents' own walks and ready checks (their zenyoda… invite), so an agent
 // walk seen a minute ago holds main to the daily slot and fixes wait a day with no person on the beta. Types and lint
 // can't tell one token from another, and the examples fix one or two tokens; this draws any mix of people and agents,
-// seen on the mailbox or the front at any time in three days, and checks the count is the people seen in the last 24 hours.
-test("the beta's testers are the people seen in the last 24 hours, never the agents' own walks", () => {
+// on the mailbox or the front at any time in three days, and checks the count is the people who used the app in the last hour.
+test("the beta's testers are the people who used the app in the last hour, never the agents' own walks or an open mailbox", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'testers-on-'));
   let run = 0;
   try {
@@ -41,7 +41,7 @@ test("the beta's testers are the people seen in the last 24 hours, never the age
           fs.writeFileSync(paths.invited, JSON.stringify({ kind: 'intafaced-beta-invited', tokens }));
           fs.writeFileSync(paths.seen, JSON.stringify({ tokens: front }));
           const recent = (min) => min !== undefined && min * 60_000 <= INVITED_RECENT_MS;
-          const people = viewers.filter(([t, v]) => !t.startsWith(AGENTS_INVITE_PREFIX) && (recent(v.mailbox) || recent(v.front)));
+          const people = viewers.filter(([t, v]) => !t.startsWith(AGENTS_INVITE_PREFIX) && recent(v.front));
           assert.equal(testersOn(paths, NOW), people.length, `testers among ${JSON.stringify(viewers)}`);
         },
       ),
