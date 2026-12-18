@@ -172,7 +172,7 @@ export function assertAccessLogLimit(limit: number | undefined): number {
   return Math.min(500, n);
 }
 
-function assertPurgeExpiredSnapshotsLimit(limit: number | undefined): number {
+export function assertPurgeExpiredSnapshotsLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new InstrumentError(resolveP2pCopy(P2P_COPY.purgeSnapshotsLimitUnset), 'p2p.purge_snapshots_limit_unset');
   }
