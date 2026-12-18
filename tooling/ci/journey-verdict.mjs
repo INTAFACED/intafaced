@@ -224,34 +224,10 @@ export const moneyCodeDirs = (manifests) =>
     'services/svc-ops',
     'services/svc-protocol',
   ]);
-export function moneyRule({ journeys, slices, manifests }) {
-  const money = new Set([...manifests].filter(([, m]) => isMoneyPackage(m)).map(([root]) => root));
-  const bySlice = new Map(slices.map((s) => [s.id, s]));
-  const sliceMoney = (id) =>
-    (bySlice.get(id)?.touches ?? []).some((t) => {
-      const root = touchRoot(t);
-      return root === null || money.has(root) || (root.startsWith('services/') && money.has(root.replace(/^services\//, 'crates/')));
-    });
+export function moneyRule(journeys) {
   const steps = {};
-  for (const j of journeys) for (const st of j.steps ?? []) steps[`${j.id}#${st.n}`] = (st.slices ?? []).some(sliceMoney);
+  for (const j of journeys) for (const st of j.steps ?? []) steps[`${j.id}#${st.n}`] = st.money !== false;
   return steps;
-}
-
-export function setAsideGuard({ journeys, slices, money }) {
-  const touches = new Map(slices.map((x) => [x.id, x.touches ?? []]));
-  const out = {};
-  for (const j of journeys)
-    for (const st of j.steps ?? []) {
-      const key = `${j.id}#${st.n}`;
-      const ids = st.slices ?? [];
-      out[key] =
-        (money[key] ?? true) ||
-        /^J-(wallet|bank|pay|p2p)-/.test(j.id) ||
-        j.id === 'J-ops-console-27' ||
-        ids.length === 0 ||
-        ids.some((id) => !(touches.get(id)?.length > 0));
-    }
-  return out;
 }
 
 export function outsideCode(body) {
@@ -335,7 +311,6 @@ export function judge({
   named,
   baseline,
   money,
-  guard = money,
   passedSince = {},
   issues = {},
   target = null,
@@ -346,7 +321,7 @@ export function judge({
   offBeta = NO_LANE,
 }) {
   const inScope = (step, files) => !target || target.has(files[step]);
-  const asideNow = (step) => setAside[step]?.active && !(guard[step] ?? true);
+  const asideNow = (step) => setAside[step]?.active && !(money[step] ?? true);
   const failing = new Set(
     Object.entries(newest.states)
       .filter(([, s]) => s === 'failed')
@@ -374,41 +349,20 @@ export function judge({
   const red = [];
   const hiddenRed = [];
   const kept = [];
-  const moneyByHead = [];
   const headEntries = new Map();
   if (headMoney) for (const e of headBaseline?.steps ?? []) if (!headEntries.has(e?.step)) headEntries.set(e?.step, e);
   for (const step of [...failing].sort(byStep)) {
-    const ruled = money[step] ?? true;
     const e = entries.get(step);
-    const byHead = Boolean(e && headMoney && e.money !== ruled && (headMoney[step] ?? true) === e.money);
-    const isMoney = byHead ? ruled || e.money : ruled;
-    const entryMoney = byHead ? e.money : ruled;
-    if (byHead) moneyByHead.push(step);
-    const he = headEntries.get(step);
-    const headRuled = headMoney?.[step] ?? true;
-    const headOff = Boolean(he && he.money !== headRuled);
-    const no = (why, mark = {}) => {
-      const r = { step, why, money: isMoney, ...mark };
+    const isMoney = (money[step] ?? true) || (headMoney ? (headMoney[step] ?? true) : false);
+    const no = (why) => {
+      const r = { step, why, money: isMoney };
       (offBeta.has(step) && !r.money ? hiddenRed : red).push(r);
     };
-    if (
-      asideNow(step) &&
-      newest.states[step] === 'failed' &&
-      PASSED_BEFORE.has(setAside[step].before) &&
-      !dupes.has(step) &&
-      !headOff &&
-      (!e || e.money === isMoney)
-    ) {
+    if (asideNow(step) && newest.states[step] === 'failed' && PASSED_BEFORE.has(setAside[step].before) && !dupes.has(step)) {
       kept.push(step);
       continue;
     }
-    if (!e && addedAfterStricterTest(he)) {
-      if (he.money !== headRuled)
-        no(`this pull request adds it as unbuilt with money ${he.money}, but the money rule at its head says ${headRuled}`, {
-          money: true,
-        });
-      continue;
-    }
+    if (!e && addedAfterStricterTest(headEntries.get(step))) continue;
     if (!e) {
       if (notBaselined.has(step)) no(`listed as notBaselined in run ${runNo}'s baseline, so it counts as failing`);
       else
@@ -418,15 +372,11 @@ export function judge({
             : `passed in run ${runNo}, ${newest.states[step] ?? 'missing'} now`,
         );
     } else if (dupes.has(step)) no('listed more than once in the baseline');
-    else if (e.money !== entryMoney)
-      no(`the baseline says money ${e.money}, the money rule at this commit says ${ruled}`, { mismatch: true });
-    else if (headOff)
-      no(`with this pull request, the baseline says money ${he.money}, the money rule at its head says ${headRuled}`, { money: true });
     else if (e.state === 'unbuilt') {
       if (passedSince[step] !== undefined)
         no(`called unbuilt, but passed on main in run ${passedSince[step]}, after the baseline's run ${runNo}`);
     } else if (e.state === 'regression') {
-      if (entryMoney) no('a money step may be in the baseline only as unbuilt');
+      if (isMoney) no('a money step may be in the baseline only as unbuilt');
       else {
         const why = issueProblem(e.issue, issues[e.issue]);
         if (why) no(`regression: ${why}`);
@@ -452,7 +402,7 @@ export function judge({
     const r = { step: k, why: `a test with no step title: passed on main in run ${when}, ${s} now`, money: journeyMoney(k.split('#')[0]) };
     (offBeta.has(k) && !r.money ? hiddenRed : red).push(r);
   }
-  return { failing: failing.size, testsFailing, red, setAside: kept, flaky: flakySteps, moneyByHead, retired, offBeta: hiddenRed };
+  return { failing: failing.size, testsFailing, red, setAside: kept, flaky: flakySteps, retired, offBeta: hiddenRed };
 }
 
 export const PROVEN_PATH = 'tooling/ci/proven-steps.json';
@@ -508,13 +458,13 @@ export function judgeOwn({
   const hiddenRed = [];
   const states = newest?.states ?? {};
   const moneyAt = (step) => (money[step] ?? true) || (headMoney ? (headMoney[step] ?? true) : false);
-  const no = (step, why, isMoney, mark = {}) => {
-    const r = { step, why, money: isMoney, own: true, kind: states[step] === undefined ? 'missing' : states[step], ...mark };
+  const no = (step, why, isMoney) => {
+    const r = { step, why, money: isMoney, own: true, kind: states[step] === undefined ? 'missing' : states[step] };
     (offBeta.has(step) && !r.money ? hiddenRed : red).push(r);
   };
   if (!proven || proven.problem) {
     red.push({ step: '(input)', why: `the proven list couldn't be read: ${proven?.problem ?? 'none given'}`, money: true, own: true });
-    return { failing: 0, testsFailing: 0, red, setAside: [], flaky: [], moneyByHead: [], retired: [], offBeta: [] };
+    return { failing: 0, testsFailing: 0, red, setAside: [], flaky: [], retired: [], offBeta: [] };
   }
   const steps = proven.steps;
   const ranJourneys = new Set([...(target ?? newest?.ran ?? [])].map(journeyOfFile).filter(Boolean));
@@ -542,14 +492,13 @@ export function judgeOwn({
     headMoney,
     headBaseline: headMoney ? (headBaseline ?? baseline) : null,
   });
-  for (const r of asBaseline.red) if (baseline != null || r.money || r.mismatch || moneyAt(r.step)) byBaseline.set(r.step, r);
+  for (const r of asBaseline.red) if (baseline != null || r.money || moneyAt(r.step)) byBaseline.set(r.step, r);
   for (const step of [...failing].sort(byStep)) {
     const m = byBaseline.get(step);
-    const mark = m?.mismatch ? { mismatch: true } : {};
-    const mMoney = Boolean(m && (m.money || m.mismatch || moneyAt(step)));
+    const mMoney = Boolean(m && (m.money || moneyAt(step)));
     if (steps.has(step) && !(headAdded.has(step) && !m))
-      no(step, `proven on main, failing in this run${mMoney ? `; ${m.why}` : ''}`, moneyAt(step) || mMoney, mark);
-    else if (m) no(step, m.why, mMoney, mark);
+      no(step, `proven on main, failing in this run${mMoney ? `; ${m.why}` : ''}`, moneyAt(step) || mMoney);
+    else if (m) no(step, m.why, mMoney);
   }
   for (const e of headAddedEntries) {
     const s = states[e.step];
@@ -580,7 +529,6 @@ export function judgeOwn({
     red,
     setAside: [],
     flaky: [],
-    moneyByHead: asBaseline.moneyByHead,
     retired,
     offBeta: hiddenRed,
   };
@@ -856,19 +804,15 @@ export function manifestsAt(root) {
 }
 
 export function moneyGuardAt(root) {
-  const journeys = json(join(root, 'docs/roadmap/journeys.json'));
-  const slices = json(join(root, 'docs/roadmap/slices.json'));
-  return setAsideGuard({ journeys, slices, money: moneyRule({ journeys, slices, manifests: manifestsAt(root) }) });
+  return moneyRule(json(join(root, 'docs/roadmap/journeys.json')));
 }
 
 export function rootInputs(root, baselineFile) {
   const journeys = json(join(root, 'docs/roadmap/journeys.json'));
-  const slices = json(join(root, 'docs/roadmap/slices.json'));
-  const money = moneyRule({ journeys, slices, manifests: manifestsAt(root) });
+  const money = moneyRule(journeys);
   return {
     baseline: json(baselineFile ?? join(root, BASELINE_PATH)),
     money,
-    guard: setAsideGuard({ journeys, slices, money }),
     owners: Object.fromEntries(journeys.map((j) => [j.id, j.module])),
     orders: Object.fromEntries(journeys.map((j) => [j.id, j.order])),
   };
@@ -995,7 +939,7 @@ function main() {
   const red = [];
   const problem = (why) => red.push({ step: '(input)', why, money: true });
   const reportFile = arg('--report');
-  const { baseline, money, guard, owners, orders } = rootInputs(root, arg('--baseline'));
+  const { baseline, money, owners, orders } = rootInputs(root, arg('--baseline'));
   const targetText = arg('--target') ?? process.env.JOURNEYS_TARGET ?? '';
   const target = targetText.trim()
     ? new Set(
@@ -1109,7 +1053,7 @@ function main() {
     writeFileSync(arg('--history-out'), `${JSON.stringify({ version: HISTORY_VERSION, run: thisRun.number, runs })}\n`);
   }
   const setAside = newest
-    ? setAsideSteps({ prior, priorIsPrevious, states: onMain ? newest.states : {}, money: guard, owners, run: thisRun })
+    ? setAsideSteps({ prior, priorIsPrevious, states: onMain ? newest.states : {}, money, owners, run: thisRun })
     : {};
   const beta = newest ? notOnBeta(newest.screens, (paths) => betaHidden(paths, { rule: arg('--beta-rule') ?? BETA_RULE })) : { steps: [] };
   const betaPull =
@@ -1117,7 +1061,7 @@ function main() {
     process.env.GITHUB_REF !== MAIN_REF &&
     process.env.GITHUB_EVENT_NAME === 'pull_request' &&
     isBetaPull({ headRef: process.env.GITHUB_HEAD_REF });
-  const offBeta = betaPull ? betaLane({ beta, guard, modules: owners, orders }) : NO_LANE;
+  const offBeta = betaPull ? betaLane({ beta, guard: money, modules: owners, orders }) : NO_LANE;
   const verdict = own
     ? judgeOwn({ newest, proven: provenAt(root), money, baseline, target, listed: Object.keys(money), offBeta, issues })
     : newest && named
@@ -1126,7 +1070,6 @@ function main() {
           named,
           baseline,
           money,
-          guard,
           passedSince,
           issues,
           target,
@@ -1156,7 +1099,7 @@ function main() {
         step,
         file: newest?.files[step] ?? null,
         owner: owners[step.split('#')[0]] ? `the ${owners[step.split('#')[0]]} area` : null,
-        money: guard[step] ?? true,
+        money: money[step] ?? true,
         run: thisRun,
       })),
     };

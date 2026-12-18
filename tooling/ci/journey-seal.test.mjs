@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readReport, rootInputs } from './journey-verdict.mjs';
+import { readReport } from './journey-verdict.mjs';
 import { CANARY } from './journey-touch.mjs';
 import {
   currentReportArtifact,
@@ -21,7 +21,6 @@ import {
   isSharedSetup,
   judgeSteps,
   mainReference,
-  moneyAt,
   moneyInput,
   splitInherited,
   sameFailure,
@@ -3686,118 +3685,7 @@ test('merged: a seal on a pull request that already merged passes, unless anothe
   assert.equal(shared.ok, false, 'planted: another open PR on the head still fails');
 });
 
-test('sealPull: a money-flag mismatch main made passes on a head whose own money rule agrees with the baseline, and only there (#9601)', async () => {
-  const step = 'J-ops-console-22#3';
-  const file = 'J-ops-console-22.pw.mjs';
-  const parked = {
-    issue: { number: 9, state: 'open', title: 'Journey broken on main: J-ops-console-22' },
-    comments: [
-      { author_association: 'MEMBER', created_at: '2026-11-01T00:00:00Z', body: 'Regression state: parked — needs the stack. Lane B1.' },
-    ],
-  };
-  const named = { states: { [step]: 'failed' }, files: { [step]: file }, ran: [file] };
-  const inputs = {
-    baseline: { run: { number: 100, id: 1, sha: PASS_SHA }, steps: [{ step, state: 'regression', money: false, issue: 9 }] },
-    money: { [step]: true },
-    reports: new Map(),
-    proven: { steps: new Set(), problem: null },
-  };
-  const read = (issue) => () => ({ named, passedSince: {}, issues: { 9: issue }, problems: [], shas: {} });
-  const rep = { states: { [step]: 'failed' }, files: { [step]: file }, ran: [...CANARY, file] };
-  const asked = [];
-  const io = ({ headMoney, issue = parked }) => ({
-    pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'admin: drop the unused ledger-client devDependency', body: '' }),
-    runs: async () => [run(1)],
-    reportOf: reports({ 1: rep }),
-    files: async () => ['apps/admin/package.json'],
-    verdictOf: async (report, r, o = {}) =>
-      fullVerdict({ repo: REPO, report, run: r, inputs, read: read(issue), headMoney: o.headMoney ?? null }),
-    ...(headMoney === undefined
-      ? {}
-      : {
-          headMoney: async (sha) => {
-            asked.push(sha);
-            if (headMoney instanceof Error) throw headMoney;
-            return headMoney;
-          },
-        }),
-  });
-  const seal = (o) => sealPull({ repo: REPO, number: 9601, sha: HEAD, io: io(o) });
-  const fixed = await seal({ headMoney: { [step]: false } });
-  assert.equal(fixed.ok, true, fixed.lines.join('\n'));
-  assert.match(
-    fixed.lines.join('\n'),
-    /main's money rule disagrees with the baseline on J-ops-console-22#3, and this head's own rule agrees/,
-  );
-  assert.deepEqual(asked, [HEAD], "the head's rule is read once, for this head");
-  for (const [o, why] of [
-    [{ headMoney: { [step]: true } }, /J-ops-console-22#3: the baseline says money false, the money rule at this commit says true/],
-    [{ headMoney: {} }, /the money rule at this commit says true/],
-    [{ headMoney: new Error('GraphQL: HTTP 502') }, /this head's own money rule couldn't be read \(GraphQL: HTTP 502\), so it stays red/],
-    [{}, /the money rule at this commit says true/],
-  ]) {
-    const v = await seal(o);
-    assert.equal(v.ok, false, JSON.stringify(o));
-    assert.match(v.lines.join('\n'), why);
-  }
-  const closed = { ...parked, issue: { ...parked.issue, state: 'closed' } };
-  const still = await seal({ headMoney: { [step]: false }, issue: closed });
-  assert.equal(still.ok, false);
-  assert.match(still.lines.join('\n'), /#9 is closed/);
-  const v = fullVerdict({ repo: REPO, report: rep, run: run(1), inputs, read: read(closed), headMoney: { [step]: false } });
-  assert.deepEqual(
-    v.red.map((x) => [x.step, x.money]),
-    [[step, true]],
-  );
-  const mainOf = (red) => ({ run: { id: 50, head_sha: MAIN_SHA }, problems: [], red, lastPass: { [step]: MAIN_SHA } });
-  const passedOver = await splitInherited({ red: v.red, main: mainOf(new Map([[step, v.red[0].why]])) });
-  assert.deepEqual([passedOver.blocking.length, passedOver.passed.length], [0, 1], JSON.stringify(passedOver));
-  assert.match(passedOver.passed[0].why, /, a money step; .*project-state decision PR #4578/);
-  const notOnMain = await splitInherited({ red: v.red, main: mainOf(new Map()) });
-  assert.deepEqual([notOnMain.blocking.length, notOnMain.passed.length], [1, 0], 'a money red main lacks still stops it');
-  asked.length = 0;
-  const clean = await sealPull({
-    repo: REPO,
-    number: 9601,
-    sha: HEAD,
-    io: {
-      ...io({ headMoney: { [step]: false } }),
-      files: async () => ['apps/admin/src/lib/ops-desk/catalog.ts'],
-      verdictOf: async () => ({ red: [], failing: 0, missing: [] }),
-    },
-  });
-  assert.equal(clean.ok, true);
-  assert.deepEqual(asked, []);
-});
-
-test("moneyAt reads the money rule a checkout holds, as rootInputs does (the seal reads a pull request's head this way)", async () => {
-  const root = fileURLToPath(new URL('../..', import.meta.url));
-  const at = (p) => join(root, p);
-  const list = async (dir) =>
-    existsSync(at(dir))
-      ? readdirSync(at(dir), { withFileTypes: true }).map((e) => ({ name: e.name, type: e.isDirectory() ? 'dir' : 'file' }))
-      : null;
-  const blobs = async (paths) => new Map(paths.map((p) => [p, existsSync(at(p)) ? readFileSync(at(p), 'utf8') : null]));
-  const text = async (p) => readFileSync(at(p), 'utf8');
-  const here = rootInputs(root).money;
-  assert.deepEqual(await moneyAt({ list, blobs, text }), here);
-  const admin = (has) => async (paths) => {
-    const m = await blobs(paths);
-    const pkg = JSON.parse(m.get('apps/admin/package.json'));
-    pkg.devDependencies = { ...pkg.devDependencies };
-    if (has) pkg.devDependencies['@intafaced/ledger-client'] = 'workspace:*';
-    else delete pkg.devDependencies['@intafaced/ledger-client'];
-    m.set('apps/admin/package.json', JSON.stringify(pkg));
-    return m;
-  };
-  const withIt = await moneyAt({ list, blobs: admin(true), text });
-  const without = await moneyAt({ list, blobs: admin(false), text });
-  const moved = Object.keys(withIt).filter((k) => withIt[k] !== without[k]);
-  assert.ok(moved.length > 0 && moved.every((k) => withIt[k] && !without[k]), 'the admin manifest is read');
-  await assert.rejects(moneyAt({ list, blobs, text: async () => null }), /journeys\.json could not be read/);
-});
-
-test("sealPull: a pull request whose own money rule makes a baselined step money is red, though main's rule agrees (#9539)", async () => {
+test("sealPull: a pull request whose own journey list makes a parked regression money is red, though main's list doesn't (#9539)", async () => {
   const step = 'J-ops-console-22#3';
   const file = 'J-ops-console-22.pw.mjs';
   const parked = {
@@ -3817,7 +3705,7 @@ test("sealPull: a pull request whose own money rule makes a baselined step money
   const read = () => ({ named, passedSince: {}, issues: { 9: parked }, problems: [], shas: {} });
   const rep = { states: { [step]: 'failed' }, files: { [step]: file }, ran: [...CANARY, file] };
   const asked = [];
-  const seal = ({ headMoney, files = ['apps/admin/package.json'], headBaseline = null }) =>
+  const seal = ({ headMoney, files = ['docs/roadmap/journeys.json'], headBaseline = null }) =>
     sealPull({
       repo: REPO,
       number: 9539,
@@ -3838,10 +3726,7 @@ test("sealPull: a pull request whose own money rule makes a baselined step money
     });
   const broke = await seal({ headMoney: { [step]: true } });
   assert.equal(broke.ok, false, broke.lines.join('\n'));
-  assert.match(
-    broke.lines.join('\n'),
-    /J-ops-console-22#3: with this pull request, the baseline says money false, the money rule at its head says true/,
-  );
+  assert.match(broke.lines.join('\n'), /J-ops-console-22#3: a money step may be in the baseline only as unbuilt/);
   assert.deepEqual(asked, [HEAD]);
   const v = fullVerdict({ repo: REPO, report: rep, run: run(1), inputs, read, headMoney: { [step]: true } });
   assert.deepEqual(
@@ -3849,33 +3734,19 @@ test("sealPull: a pull request whose own money rule makes a baselined step money
     [[step, true]],
   );
   assert.equal((await seal({ headMoney: { [step]: false } })).ok, true);
-  const moved = await seal({
-    headMoney: { [step]: true },
-    files: ['apps/admin/package.json', 'docs/runbooks/journey-baseline.json'],
-    headBaseline: { ...inputs.baseline, steps: [{ step, state: 'unbuilt', money: true }] },
-  });
-  assert.equal(moved.ok, true, moved.lines.join('\n'));
   for (const o of [
     { headMoney: new Error('GraphQL: HTTP 502') },
     { headMoney: { [step]: false }, files: ['docs/runbooks/journey-baseline.json'] },
   ]) {
     const v = await seal(o);
     assert.equal(v.ok, false, JSON.stringify(o));
-    assert.match(v.lines.join('\n'), /which the money rule or the baseline is read from, and its head's couldn't be read .*fails closed/);
+    assert.match(v.lines.join('\n'), /which couldn't be read at its head .*fails closed/);
   }
 });
 
-test('moneyInput: the files the money rule and the baseline are read from', () => {
-  for (const p of [
-    'docs/roadmap/journeys.json',
-    'docs/roadmap/slices.json',
-    'docs/runbooks/journey-baseline.json',
-    'apps/admin/package.json',
-    'packages/ledger-client/package.json',
-    'crates/svc-ledger/Cargo.toml',
-  ])
-    assert.equal(moneyInput(p), true, p);
-  for (const p of ['apps/admin/src/a.ts', 'package.json', 'apps/admin/sub/package.json', 'docs/roadmap/other.json'])
+test('moneyInput: the files the money mark and the baseline are read from', () => {
+  for (const p of ['docs/roadmap/journeys.json', 'docs/runbooks/journey-baseline.json']) assert.equal(moneyInput(p), true, p);
+  for (const p of ['docs/roadmap/slices.json', 'apps/admin/package.json', 'crates/svc-ledger/Cargo.toml'])
     assert.equal(moneyInput(p), false, p);
 });
 

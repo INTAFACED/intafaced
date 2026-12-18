@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { moneyRule, manifestsAt } from './journey-verdict.mjs';
+import { moneyRule } from './journey-verdict.mjs';
 import { JOURNEY_FILE, JUDGE_PATHS, judgedFile } from './judged-paths.mjs';
 import { fetchFailure } from './api-count.mjs';
 import { githubFetch } from './github-fetch.mjs';
@@ -104,22 +104,12 @@ export function setAsideDays(text) {
   return headerBefore(lines, lines.indexOf(decl[0][0])) ? Number(decl[0][1]) : null;
 }
 
-export function moneyGuard({ journeys, slices, manifests }) {
-  const money = moneyRule({ journeys, slices, manifests });
-  const touches = new Map(slices.map((x) => [x.id, x.touches ?? []]));
-  const safe = new Set();
-  for (const j of journeys)
-    for (const st of j.steps ?? []) {
-      const key = `${j.id}#${st.n}`;
-      const ids = st.slices ?? [];
-      const guarded =
-        (money[key] ?? true) ||
-        /^J-(wallet|bank|pay|p2p)-/.test(j.id) ||
-        j.id === 'J-ops-console-27' ||
-        ids.length === 0 ||
-        ids.some((id) => !(touches.get(id)?.length > 0));
-      if (!guarded) safe.add(`${j.id} #${st.n}`);
-    }
+export function moneyGuard(journeys) {
+  const safe = new Set(
+    Object.entries(moneyRule(journeys))
+      .filter(([, money]) => !money)
+      .map(([key]) => key.replace('#', ' #')),
+  );
   return (step) => !safe.has(normStep(step));
 }
 
@@ -930,15 +920,11 @@ export function ciSource(repo, token, graphRoot, known = null) {
         .map((f) => `${REAL_APP}/${f}`)
         .sort(),
     readGraph: (p) => (existsSync(join(graphRoot, p)) ? readFileSync(join(graphRoot, p), 'utf8') : null),
-    money: async () => moneyGuard(roadmapAt((p) => readFileSync(join(graphRoot, p), 'utf8'), manifestsAt(graphRoot))),
+    money: async () => moneyGuard(JSON.parse(readFileSync(join(graphRoot, JOURNEY_LIST), 'utf8'))),
   };
 }
 
-const roadmapAt = (read, manifests) => ({
-  journeys: JSON.parse(read('docs/roadmap/journeys.json')),
-  slices: JSON.parse(read('docs/roadmap/slices.json')),
-  manifests,
-});
+const JOURNEY_LIST = 'docs/roadmap/journeys.json';
 
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const DIFF_DEFAULTS = [
@@ -1024,16 +1010,7 @@ export function gitSource(clone, graphSha) {
         .map((f) => `${REAL_APP}/${f}`)
         .sort(),
     readGraph: (p) => show(graphSha, p),
-    money: async () => {
-      const manifests = new Map();
-      for (const parent of ['apps', 'services', 'packages', 'tooling'])
-        for (const line of git('ls-tree', `${graphSha}:${parent}`).split('\n')) {
-          const m = /^040000 tree \S+\t(.+)$/.exec(line);
-          const t = m && show(graphSha, `${parent}/${m[1]}/package.json`);
-          if (t != null && t !== false && m) manifests.set(`${parent}/${m[1]}`, JSON.parse(t));
-        }
-      return moneyGuard(roadmapAt((p) => show(graphSha, p), manifests));
-    },
+    money: async () => moneyGuard(JSON.parse(show(graphSha, JOURNEY_LIST))),
   };
 }
 

@@ -467,10 +467,6 @@ export async function judgeTouchedRun({
         ],
       };
     }
-    if (v.moneyByHead?.length)
-      read.push(
-        `${where}: main's money rule disagrees with the baseline on ${v.moneyByHead.join(', ')}, and this head's own rule agrees with the baseline, so each is read under the baseline's flag and any red there counts as money`,
-      );
     if (v.offBeta?.length)
       read.push(
         `${where}: ${v.offBeta.length} red step(s) outside the beta's own journeys, money and sign-in hold no beta pull request (the beta lane; main's run after the merge judges them): ${v.offBeta
@@ -886,7 +882,11 @@ export function makeIo(repo, token) {
     },
     verdictOf: (report, run, { headMoney = null, headBaseline = null } = {}) =>
       fullVerdict({ repo, report, run, inputs: baseInputs(), headMoney, headBaseline }),
-    headMoney: (ref) => moneyVia(repo, token, ref),
+    headMoney: async (ref) => {
+      const t = await makeIo(repo, token).text('docs/roadmap/journeys.json', ref);
+      if (typeof t !== 'string') throw new Error('docs/roadmap/journeys.json is not on this head');
+      return moneyRule(JSON.parse(t));
+    },
   };
 }
 
@@ -915,7 +915,7 @@ export function fullVerdict({ repo, report, run, inputs, read = fetchInputs, hea
     run?.event === 'pull_request' &&
     !isMainRun(run, repo) &&
     isBetaPull({ headRef: run?.head_branch, headRepo: run?.head_repository?.full_name, repo });
-  const offBeta = betaPull ? betaLane({ beta: report?.beta, guard: inputs.guard, modules: inputs.owners, orders: inputs.orders }) : NO_LANE;
+  const offBeta = betaPull ? betaLane({ beta: report?.beta, guard: money, modules: inputs.owners, orders: inputs.orders }) : NO_LANE;
   if (!isMainRun(run, repo)) {
     const failingRegression = (baseline?.steps ?? []).some((e) => e?.state === 'regression' && report?.states?.[e.step] === 'failed');
     const got = failingRegression ? read({ repo, baseline, thisRun: run, reports, memo, log: () => {}, issuesOnly: true }) : null;
@@ -932,7 +932,7 @@ export function fullVerdict({ repo, report, run, inputs, read = fetchInputs, hea
       issues: got?.issues ?? {},
     });
     const problems = (got?.problems ?? []).map((why) => ({ step: '(input)', why }));
-    return { red: [...problems, ...v.red], failing: v.failing, missing: [], lastPass: {}, moneyByHead: v.moneyByHead, offBeta: v.offBeta };
+    return { red: [...problems, ...v.red], failing: v.failing, missing: [], lastPass: {}, offBeta: v.offBeta };
   }
   const got = read({ repo, baseline, thisRun: run, reports, memo, log: () => {} });
   const red = got.problems.map((why) => ({ step: '(input)', why }));
@@ -965,80 +965,10 @@ export function fullVerdict({ repo, report, run, inputs, read = fetchInputs, hea
           ? String(baseline?.run?.sha ?? '')
           : null;
   }
-  return { red: [...red, ...v.red], failing: v.failing, missing, lastPass, moneyByHead: v.moneyByHead ?? [], offBeta: v.offBeta ?? [] };
+  return { red: [...red, ...v.red], failing: v.failing, missing, lastPass, offBeta: v.offBeta ?? [] };
 }
 
-export async function moneyAt({ list, blobs, text }) {
-  const dirs = [];
-  for (const parent of ['apps', 'services', 'packages', 'tooling'])
-    for (const e of (await list(parent)) ?? []) if (e?.type === 'dir') dirs.push(`${parent}/${e.name}`);
-  const crates = ((await list('crates')) ?? [])
-    .filter((e) => e?.type === 'dir' && /^svc-[a-z0-9-]+$/.test(e.name))
-    .map((e) => `crates/${e.name}`);
-  const got = await blobs([...dirs.map((d) => `${d}/package.json`), ...crates.map((d) => `${d}/Cargo.toml`)]);
-  const manifests = new Map();
-  for (const d of dirs) {
-    const t = got.get(`${d}/package.json`);
-    if (typeof t === 'string') manifests.set(d, JSON.parse(t));
-  }
-  for (const d of crates)
-    if (typeof got.get(`${d}/Cargo.toml`) === 'string') manifests.set(d, { name: d.slice('crates/'.length), rustService: true });
-  const read = async (p) => {
-    const t = await text(p);
-    if (typeof t !== 'string') throw new Error(`${p} could not be read`);
-    return JSON.parse(t);
-  };
-  return moneyRule({ journeys: await read('docs/roadmap/journeys.json'), slices: await read('docs/roadmap/slices.json'), manifests });
-}
-
-function moneyVia(repo, token, ref) {
-  if (!SHA40.test(String(ref))) throw new Error('moneyVia: a head sha is needed');
-  const [owner, name] = repo.split('/');
-  return moneyAt({
-    list: async (dir) => {
-      const res = await getTried(`/repos/${repo}/contents/${dir}?ref=${ref}`, {
-        headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
-        redirect: 'follow',
-      });
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error(httpMessage(`/repos/${repo}/contents/${dir}`, res));
-      const got = await res.json();
-      if (!Array.isArray(got) || got.length >= 1000) throw new Error(`${dir} could not be listed whole`);
-      return got;
-    },
-    blobs: async (paths) => {
-      const out = new Map();
-      for (let i = 0; i < paths.length; i += 100) {
-        const part = paths.slice(i, i + 100);
-        const fields = part.map(
-          (p, k) => `f${k}: object(expression: ${JSON.stringify(`${ref}:${p}`)}) { ... on Blob { text isTruncated } }`,
-        );
-        const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields.join(' ')} } }`;
-        const res = await getTried('/graphql', {
-          method: 'POST',
-          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ query, variables: { owner, name } }),
-        });
-        if (!res.ok) throw new Error(`GraphQL: HTTP ${res.status}`);
-        const got = await res.json();
-        if (got.errors?.length || !got.data?.repository) throw new Error("GraphQL: the head's manifests could not be read");
-        part.forEach((p, k) => {
-          const blob = got.data.repository[`f${k}`];
-          if (blob === null) return out.set(p, null);
-          if (typeof blob?.text !== 'string' || blob.isTruncated) throw new Error(`${p} could not be read whole`);
-          out.set(p, blob.text);
-        });
-      }
-      return out;
-    },
-    text: (p) => makeIo(repo, token).text(p, ref),
-  });
-}
-
-export const moneyInput = (path) =>
-  ['docs/roadmap/journeys.json', 'docs/roadmap/slices.json', BASELINE_PATH].includes(path) ||
-  /^(?:apps|services|packages|tooling)\/[^/]+\/package\.json$/.test(path) ||
-  /^crates\/[^/]+\/Cargo\.toml$/.test(path);
+export const moneyInput = (path) => ['docs/roadmap/journeys.json', BASELINE_PATH].includes(path);
 
 /** External: GitHub lists at most 3,000 changed files of a pull request. */
 export async function pullFiles(get, repo, n) {
@@ -1795,7 +1725,7 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
   let headMoney;
   const ownVerdictOf = async (rep, r) => {
     const v = await verdictOf(rep, r);
-    if (!io.headMoney || !(changesMoney.length || (v?.red ?? []).some((x) => x?.mismatch))) return v;
+    if (!io.headMoney || !changesMoney.length) return v;
     let got;
     try {
       got = await (headMoney ??= Promise.resolve().then(async () => {
@@ -1806,14 +1736,8 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
         return { headMoney: rule, headBaseline: JSON.parse(t) };
       }));
     } catch (e) {
-      const why = `; this head's own money rule couldn't be read (${e.message}), so it stays red`;
-      const red = v.red.map((x) => (x?.mismatch ? { ...x, why: x.why + why } : x));
-      if (changesMoney.length)
-        red.push({
-          step: '(input)',
-          why: `this pull request changes ${changesMoney.slice(0, 3).join(', ')}${changesMoney.length > 3 ? `, ${changesMoney.length - 3} more` : ''}, which the money rule or the baseline is read from, and its head's couldn't be read (${e.message}), so the seal fails closed`,
-        });
-      return { ...v, red };
+      const why = `this pull request changes ${changesMoney.join(', ')}, which couldn't be read at its head (${e.message}), so the seal fails closed`;
+      return { ...v, red: [...v.red, { step: '(input)', why }] };
     }
     return io.verdictOf(rep, r, got);
   };

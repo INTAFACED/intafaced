@@ -28,7 +28,6 @@ import {
   missingArtifact,
   ghDownload,
   refusedDownload,
-  setAsideGuard,
   setAsideSteps,
   isAncestor,
   writesSetAside,
@@ -394,15 +393,6 @@ test("fetchInputs holds a run off main only to main's runs its head contains, an
   }
 });
 
-test('red: the money rule disagrees with the entry, and a step missing from journeys.json is money', () => {
-  assert.match(
-    run(report(ok('J-a-01 #1'), bad('J-a-01 #2')), { money: { ...money, 'J-a-01#2': true } }).red[0].why,
-    /money false.*says true/,
-  );
-  const { 'J-a-01#2': _, ...without } = money;
-  assert.match(run(report(ok('J-a-01 #1'), bad('J-a-01 #2')), { money: without }).red[0].why, /money false.*says true/);
-});
-
 test('red: a regression entry whose issue is not parked with a blocker, or is money', () => {
   const closed = { ...parkedIssue, issue: { ...parkedIssue.issue, state: 'closed' } };
   assert.match(run(report(ok('J-a-01 #1'), bad('J-a-02 #1')), { issues: { 9: closed } }).red[0].why, /#9 is closed/);
@@ -411,10 +401,6 @@ test('red: a regression entry whose issue is not parked with a blocker, or is mo
   const outsider = { ...parkedIssue, comments: [{ ...parkedIssue.comments[0], author_association: 'NONE' }] };
   assert.match(run(report(ok('J-a-01 #1'), bad('J-a-02 #1')), { issues: { 9: outsider } }).red[0].why, /unset/);
   assert.match(run(report(ok('J-a-01 #1'), bad('J-a-02 #1')), { issues: { 9: { problem: 'HTTP 403' } } }).red[0].why, /couldn't be read/);
-  assert.match(
-    run(report(ok('J-a-01 #1'), bad('J-a-02 #1')), { money: { ...money, 'J-a-02#1': true } }).red[0].why,
-    /money false.*says true/,
-  );
   const moneyBase = { ...baseline, steps: [{ step: 'J-a-02#1', state: 'regression', money: true, issue: 9 }] };
   const v = judge({
     newest: readReport(report(ok('J-a-01 #1'), bad('J-a-02 #1'))),
@@ -426,51 +412,16 @@ test('red: a regression entry whose issue is not parked with a blocker, or is mo
   assert.match(v.red[0].why, /only as unbuilt/);
 });
 
-test("a money-flag mismatch main's rule made is passed only when the head's own rule agrees with the baseline, and only the stricter way (#9601)", () => {
+// Catches: a pull request that turns a parked regression into a money step and still merges with it failing (#9539).
+test("a change whose own journey list makes a parked regression money is red as money, though main's list doesn't", () => {
   const failingNow = readReport(report(ok('J-a-01 #1'), bad('J-a-02 #1')));
-  const mainSays = { ...money, 'J-a-02#1': true };
-  const at = (extra) => judge({ newest: failingNow, named, baseline, money: mainSays, issues: { 9: parkedIssue }, ...extra });
-  const alone = at({});
+  const at = (extra) => judge({ newest: failingNow, named, baseline, money, issues: { 9: parkedIssue }, ...extra });
+  assert.deepEqual(at({ headMoney: money }).red, []);
+  const v = at({ headMoney: { ...money, 'J-a-02#1': true } });
   assert.deepEqual(
-    alone.red.map((r) => [r.step, r.why, r.money, r.mismatch]),
-    [['J-a-02#1', 'the baseline says money false, the money rule at this commit says true', true, true]],
+    v.red.map((r) => [r.step, r.why, r.money]),
+    [['J-a-02#1', 'a money step may be in the baseline only as unbuilt', true]],
   );
-  const fixed = at({ headMoney: { ...money, 'J-a-02#1': false } });
-  assert.deepEqual(fixed.red, []);
-  assert.deepEqual(fixed.moneyByHead, ['J-a-02#1']);
-  for (const headMoney of [{ ...money, 'J-a-02#1': true }, {}]) {
-    const v = at({ headMoney });
-    assert.match(v.red[0]?.why ?? '', /money false, the money rule at this commit says true/);
-    assert.deepEqual(v.moneyByHead, []);
-  }
-  const closed = { ...parkedIssue, issue: { ...parkedIssue.issue, state: 'closed' } };
-  const still = at({ headMoney: { ...money, 'J-a-02#1': false }, issues: { 9: closed } });
-  assert.deepEqual(
-    still.red.map((r) => [r.step, r.money]),
-    [['J-a-02#1', true]],
-  );
-  assert.match(still.red[0].why, /is closed/);
-  const unbuilt = { ...baseline, steps: [{ step: 'J-a-02#1', state: 'unbuilt', money: true }] };
-  const back = judge({ newest: failingNow, named, baseline: unbuilt, money, headMoney: { ...money, 'J-a-02#1': true } });
-  assert.deepEqual(back.red, []);
-  const same = judge({ newest: failingNow, named, baseline, money, headMoney: { ...money, 'J-a-02#1': true }, issues: { 9: parkedIssue } });
-  assert.deepEqual(same.red, [], "a head whose rule disagrees with the baseline where main's agrees is not read by it");
-});
-
-test("a change whose own money rule makes a baselined step money is red as money, though main's rule agrees (#9539)", () => {
-  const failingNow = readReport(report(ok('J-a-01 #1'), bad('J-a-02 #1')));
-  const headSays = { ...money, 'J-a-02#1': true };
-  const at = (extra) => judge({ newest: failingNow, named, baseline, money, issues: { 9: parkedIssue }, headMoney: headSays, ...extra });
-  assert.deepEqual(
-    at({ headBaseline: baseline }).red.map((r) => [r.step, r.why, r.money]),
-    [['J-a-02#1', 'with this pull request, the baseline says money false, the money rule at its head says true', true]],
-  );
-  const movedEntry = { ...baseline, steps: [{ step: 'J-a-02#1', state: 'unbuilt', money: true }] };
-  assert.deepEqual(at({ headBaseline: movedEntry }).red, []);
-  const setAside = { 'J-a-02#1': { active: true, before: 'passed' } };
-  const aside = at({ headBaseline: baseline, setAside, issues: {} });
-  assert.deepEqual(aside.setAside, []);
-  assert.match(aside.red[0]?.why ?? '', /the money rule at its head says true/);
 });
 
 test('red: a step listed twice, or in a state the runbook does not allow', () => {
@@ -495,12 +446,8 @@ test('a targeted run judges only the files it ran', () => {
   assert.equal(judge({ newest: broken, named: named2, baseline, money, target: new Set(['J-a-01.pw.mjs']) }).red.length, 1);
 });
 
-const bankSteps = (...ns) => [{ id: 'J-bank-05', module: 'bank', steps: ns.map((n) => ({ n, slices: ['BK-xfer-03'] })) }];
-const bankSlices = [{ id: 'BK-xfer-03', touches: ['svc-bank'] }];
-const bankManifests = new Map([
-  ['services/svc-bank', { name: '@intafaced/svc-bank', dependencies: { '@intafaced/ledger-client': 'workspace:*' } }],
-]);
-const bankMoney = (...ns) => moneyRule({ journeys: bankSteps(...ns), slices: bankSlices, manifests: bankManifests });
+const bankSteps = (...ns) => [{ id: 'J-bank-05', module: 'bank', steps: ns.map((n) => ({ n, slices: ['BK-xfer-03'], money: true })) }];
+const bankMoney = (...ns) => moneyRule(bankSteps(...ns));
 const bankFile = 'J-bank-05.pw.mjs';
 const bankReport = (...ns) => ({ suites: [{ file: bankFile, specs: ns.map((n) => ok(`J-bank-05 #${n}`, bankFile)) }] });
 const named1719 = readReport(bankReport(1, 2, 3, 4, 5));
@@ -518,7 +465,6 @@ test('replay #10592: J-bank-05 #4 and #5, retired from the journey list with the
 
 test('a step still on the journey list stays red when missing: a money step, and a non-money one', () => {
   const money5 = bankMoney(1, 2, 3, 4, 5);
-  assert.equal(money5['J-bank-05#4'], true, 'J-bank-05 is money by the rule (svc-bank depends on the ledger client)');
   const v = judge({ newest: head10592, named: named1719, baseline: baseline1719, money: money5 });
   assert.deepEqual(
     v.red.map((r) => [r.step, r.money, r.why]),
@@ -608,8 +554,6 @@ test("replay #10592 through the verdict's own run: green and naming the retired 
       mkdirSync(join(dir, 'services/svc-bank'), { recursive: true });
       mkdirSync(join(dir, 'history'));
       writeFileSync(join(dir, 'docs/roadmap/journeys.json'), JSON.stringify(bankSteps(...ns)));
-      writeFileSync(join(dir, 'docs/roadmap/slices.json'), JSON.stringify(bankSlices));
-      writeFileSync(join(dir, 'services/svc-bank/package.json'), JSON.stringify(bankManifests.get('services/svc-bank')));
       const f = (name, body) => (writeFileSync(join(dir, name), JSON.stringify(body)), join(dir, name));
       const env = { ...process.env, GITHUB_STEP_SUMMARY: '' };
       delete env.JOURNEYS_TARGET;
@@ -666,58 +610,13 @@ test('a failing duplicate title never hides behind a passing one', () => {
   assert.equal(readReport(report(ok('J-a-01 #1 first'), bad('J-a-01 #1 second'))).states['J-a-01#1'], 'failed');
 });
 
-test('the money rule: ledger-client and its direct dependants, by slice touches', () => {
-  const manifests = new Map([
-    ['packages/ledger-client', { name: '@intafaced/ledger-client' }],
-    ['services/svc-bank', { dependencies: { '@intafaced/ledger-client': '*' } }],
-    ['services/svc-docs', {}],
-  ]);
-  const slices = [
-    { id: 'S1', touches: ['svc-bank'] },
-    { id: 'S2', touches: ['svc-docs'] },
-    { id: 'S3', touches: ['something odd'] },
-    { id: 'S4', touches: ['packages/stealth'] },
-  ];
-  const journeys = [
-    {
-      id: 'J-a-01',
-      steps: [
-        { n: 1, slices: ['S1'] },
-        { n: 2, slices: ['S2'] },
-        { n: 3, slices: ['S3'] },
-        { n: 4, slices: [] },
-        { n: 5, slices: ['S4'] },
-      ],
-    },
-  ];
-  assert.deepEqual(moneyRule({ journeys, slices, manifests }), {
-    'J-a-01#1': true,
-    'J-a-01#2': false,
-    'J-a-01#3': true,
-    'J-a-01#4': false,
-    'J-a-01#5': false,
-  });
+// Catches: a step with no mark, or an unreadable one, losing the money rules.
+test('the money rule: the mark the journey list gives, and money without one', () => {
+  const steps = [{ n: 1, money: true }, { n: 2, money: false }, { n: 3 }, { n: 4, money: 'no' }];
+  assert.deepEqual(moneyRule([{ id: 'J-a-01', steps }]), { 'J-a-01#1': true, 'J-a-01#2': false, 'J-a-01#3': true, 'J-a-01#4': true });
 });
 
-test('the money rule: a Rust service crate is money, so a service stays money when its TypeScript is deleted', () => {
-  const slices = [
-    { id: 'S1', touches: ['svc-academy', 'customer: more'] },
-    { id: 'S2', touches: ['svc-docs'] },
-  ];
-  const journeys = [
-    {
-      id: 'J-a-01',
-      steps: [
-        { n: 1, slices: ['S1'] },
-        { n: 2, slices: ['S2'] },
-      ],
-    },
-  ];
-  const ts = new Map([['services/svc-academy', { dependencies: { '@intafaced/ledger-client': '*' } }]]);
-  assert.deepEqual(moneyRule({ journeys, slices, manifests: ts }), { 'J-a-01#1': true, 'J-a-01#2': false });
-  const rust = new Map([['crates/svc-academy', { name: 'svc-academy', rustService: true }]]);
-  assert.deepEqual(moneyRule({ journeys, slices, manifests: rust }), { 'J-a-01#1': true, 'J-a-01#2': false });
-  assert.deepEqual(moneyRule({ journeys, slices, manifests: new Map() }), { 'J-a-01#1': false, 'J-a-01#2': false });
+test('a Rust service is read as money code, and its crate folder is not listed twice', () => {
   const read = manifestsAt(fileURLToPath(new URL('../..', import.meta.url)));
   for (const svc of ['svc-academy', 'svc-tax']) assert.equal(read.get(`crates/${svc}`)?.rustService, true, svc);
   assert.equal(
@@ -1183,58 +1082,20 @@ test('fail closed: a set-aside step excuses a failure only when the run just bef
   assert.match(run(report(bad('J-a-01 #1'), bad('J-a-01 #2')), { setAside }).red[0].why, /failing, not in the baseline/);
 });
 
-test('the set-aside guard: money by the rule, a wallet, bank or pay journey, J-ops-console-27, no slices, or a slice that touches nothing', () => {
-  const journeys = [
-    { id: 'J-wallet-01', steps: [{ n: 1, slices: ['UI'] }] },
-    { id: 'J-pay-01', steps: [{ n: 1, slices: ['UI'] }] },
-    { id: 'J-bank-02', steps: [{ n: 1, slices: ['UI'] }] },
-    { id: 'J-ops-console-27', steps: [{ n: 1, slices: ['UI'] }] },
-    {
-      id: 'J-a-07',
-      steps: [
-        { n: 1, slices: [] },
-        { n: 2, slices: ['EMPTY'] },
-        { n: 3, slices: ['UI'] },
-        { n: 4, slices: ['UI', 'EMPTY'] },
-        { n: 5, slices: ['UI'] },
-      ],
-    },
-  ];
-  const slices = [
-    { id: 'UI', touches: ['customer: charts'] },
-    { id: 'EMPTY', touches: [] },
-  ];
-  const rule = Object.fromEntries(journeys.flatMap((j) => j.steps.map((st) => [`${j.id}#${st.n}`, false])));
-  rule['J-a-07#5'] = true;
-  assert.deepEqual(setAsideGuard({ journeys, slices, money: rule }), {
-    'J-wallet-01#1': true,
-    'J-pay-01#1': true,
-    'J-bank-02#1': true,
-    'J-ops-console-27#1': true,
-    'J-a-07#1': true,
-    'J-a-07#2': true,
-    'J-a-07#3': false,
-    'J-a-07#4': true,
-    'J-a-07#5': true,
-  });
-});
-
-test('never set aside: a wallet step the baseline rule calls non-money gets no set-aside, and its outright failure is red', () => {
-  const guard = { ...money, 'J-wallet-01#1': true };
+test('never set aside: a money step gets no set-aside, and its outright failure is red even with one on the list', () => {
+  const marked = { ...money, 'J-wallet-01#1': true };
   const states = readReport(report(flaky('J-wallet-01 #1'))).states;
-  assert.deepEqual(setAsideSteps({ states, money: guard, run: { number: 103, at: at(3) } }), {});
+  assert.deepEqual(setAsideSteps({ states, money: marked, run: { number: 103, at: at(3) } }), {});
   const v = judge({
     newest: readReport(report(ok('J-a-01 #1'), bad('J-wallet-01 #1'))),
     named,
     baseline,
-    money: { ...money, 'J-wallet-01#1': false },
-    guard,
+    money: marked,
     setAside: { 'J-wallet-01#1': { active: true, before: 'passed', until: at(30) } },
   });
   assert.deepEqual(
     v.red.map((r) => r.step),
     ['J-wallet-01#1'],
-    'a guarded step is never excused by a set-aside',
   );
 });
 test("a carried list's end date is re-derived from its start, never taken as written", () => {
@@ -1247,78 +1108,7 @@ test("a carried list's end date is re-derived from its start, never taken as wri
 });
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const repoJson = (f) => JSON.parse(readFileSync(`${ROOT}${f}`, 'utf8'));
-const realJourneys = repoJson('docs/roadmap/journeys.json');
-const realSlices = repoJson('docs/roadmap/slices.json');
-const realMoney = moneyRule({ journeys: realJourneys, slices: realSlices, manifests: manifestsAt(ROOT) });
-const realGuard = setAsideGuard({ journeys: realJourneys, slices: realSlices, money: realMoney });
-
-test("the reviewer's case: J-wallet-01 #1 and J-pay-01 #1, non-money by the slice rule, are never set aside; a pass on the retry is a pass, an outright failure red", () => {
-  for (const step of ['J-wallet-01#1', 'J-pay-01#1']) {
-    assert.equal(realMoney[step], false, `${step}: the slice rule alone calls it non-money (the hole)`);
-    assert.equal(realGuard[step], true, `${step}: the set-aside guard calls it money`);
-  }
-  const states = { 'J-wallet-01#1': 'flaky', 'J-pay-01#1': 'flaky' };
-  assert.deepEqual(setAsideSteps({ states, money: realGuard, run: { number: 103, at: at(3) } }), {});
-  const judged = (newest) =>
-    judge({
-      newest,
-      named: readReport(report()),
-      baseline: { run: { number: 100 }, steps: [] },
-      money: realMoney,
-      guard: realGuard,
-      setAside: {},
-      onMain: true,
-    });
-  const v = judged(readReport(report(flaky('J-wallet-01 #1'), flaky('J-pay-01 #1'))));
-  assert.deepEqual([v.red, v.flaky], [[], ['J-pay-01#1', 'J-wallet-01#1']]);
-  const broke = judged(readReport(report(bad('J-wallet-01 #1'), bad('J-pay-01 #1'))));
-  assert.deepEqual(broke.red.map((r) => r.step).sort(), ['J-pay-01#1', 'J-wallet-01#1']);
-});
-test("money by the proof count's definition: every wallet, bank and pay step and J-ops-console-27 is guarded, whatever its slices", () => {
-  const named = Object.keys(realGuard).filter((k) => /^J-(wallet|bank|pay)-\d+#/.test(k) || k.startsWith('J-ops-console-27#'));
-  assert.ok(named.length > 100, `found ${named.length}`);
-  assert.deepEqual(
-    named.filter((k) => !realGuard[k]),
-    [],
-  );
-  const one = (id) =>
-    setAsideGuard({
-      journeys: [{ id, steps: [{ n: 1, slices: ['UI'] }] }],
-      slices: [{ id: 'UI', touches: ['customer: charts'] }],
-      money: { [`${id}#1`]: false },
-    })[`${id}#1`];
-  assert.deepEqual(['J-wallet-09', 'J-bank-03', 'J-pay-04', 'J-ops-console-27', 'J-charts-01'].map(one), [true, true, true, true, false]);
-});
-
-test('missing or empty slices count as money: no slices key, an empty list, a slice that touches nothing, an unknown slice', () => {
-  const journeys = [
-    {
-      id: 'J-a-08',
-      steps: [{ n: 1 }, { n: 2, slices: [] }, { n: 3, slices: ['EMPTY'] }, { n: 4, slices: ['GONE'] }, { n: 5, slices: ['UI'] }],
-    },
-  ];
-  const slices = [
-    { id: 'UI', touches: ['customer: charts'] },
-    { id: 'EMPTY', touches: [] },
-  ];
-  const money = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`J-a-08#${n}`, false]));
-  const g = setAsideGuard({ journeys, slices, money });
-  assert.deepEqual(
-    [1, 2, 3, 4, 5].map((n) => g[`J-a-08#${n}`]),
-    [true, true, true, true, false],
-  );
-  const fromRepo = Object.keys(realGuard).filter((k) => {
-    const [id, n] = k.split('#');
-    const st = realJourneys.find((j) => j.id === id).steps.find((x) => String(x.n) === n);
-    return !(st.slices?.length > 0);
-  });
-  assert.deepEqual(
-    fromRepo.filter((k) => !realGuard[k]),
-    [],
-    'every step in journeys.json with no slices is guarded',
-  );
-});
+const realMoney = moneyRule(JSON.parse(readFileSync(`${ROOT}docs/roadmap/journeys.json`, 'utf8')));
 
 test('the list is taken only from a run on refs/heads/main: a tag named main, or a list with no ref, feeds nothing', () => {
   const runs = [{ id: 1, run_number: 1 }];
@@ -1326,20 +1116,6 @@ test('the list is taken only from a run on refs/heads/main: a tag named main, or
   assert.equal(priorSetAside(runs, list('refs/heads/main')).from, 1);
   assert.deepEqual(priorSetAside(runs, list('refs/tags/main')), { steps: [], from: null, previous: false, unreadable: true });
   assert.deepEqual(priorSetAside(runs, list(undefined)), { steps: [], from: null, previous: false, unreadable: true });
-});
-
-test('p2p is a money journey: its escrow and settlement steps are never set aside', () => {
-  for (const step of ['J-p2p-15#6', 'J-p2p-19#1', 'J-p2p-19#3', 'J-p2p-19#4']) assert.equal(realGuard[step], true, step);
-  assert.deepEqual(
-    Object.keys(realGuard).filter((k) => k.startsWith('J-p2p-') && !realGuard[k]),
-    [],
-  );
-  const one = setAsideGuard({
-    journeys: [{ id: 'J-p2p-40', steps: [{ n: 1, slices: ['UI'] }] }],
-    slices: [{ id: 'UI', touches: ['customer: p2p'] }],
-    money: { 'J-p2p-40#1': false },
-  });
-  assert.equal(one['J-p2p-40#1'], true);
 });
 
 test('a set-aside list that cannot be downloaded is unreadable (red), not "no list" (CI review on #7363, c9fcdb2)', () => {
@@ -1424,7 +1200,7 @@ test('a refused download (403, 429, a rate limit) or a missing artifact is never
   }
 });
 
-const freeStep = Object.keys(realGuard).find((k) => realGuard[k] === false);
+const freeStep = Object.keys(realMoney).find((k) => realMoney[k] === false);
 function cli({ ref, target, priorIncomplete = false, state = 'unexpected' }) {
   const dir = mkdtempSync(join(tmpdir(), 'verdict-test-'));
   const [id, n] = freeStep.split('#');
@@ -1890,8 +1666,6 @@ test("#10704: the verdict's own run lists hidden-screen steps in notOnBeta, apar
       mkdirSync(join(dir, 'services/svc-bank'), { recursive: true });
       mkdirSync(join(dir, 'history'));
       writeFileSync(join(dir, 'docs/roadmap/journeys.json'), JSON.stringify(bankSteps(1, 2, 3)));
-      writeFileSync(join(dir, 'docs/roadmap/slices.json'), JSON.stringify(bankSlices));
-      writeFileSync(join(dir, 'services/svc-bank/package.json'), JSON.stringify(bankManifests.get('services/svc-bank')));
       writeFileSync(join(dir, 'rule.mjs'), rule);
       const f = (name, body) => (writeFileSync(join(dir, name), JSON.stringify(body)), join(dir, name));
       const env = { ...process.env, GITHUB_STEP_SUMMARY: '' };
@@ -1991,16 +1765,10 @@ test('the beta lane in judge: a non-money red it names is listed apart; a money 
 test('the beta lane, planted faults through the verdict itself: outside the beta holds nothing; money, tester path, Order 1 shown, other branches, main and an unread rule hold', () => {
   const verdict = fileURLToPath(new URL('./journey-verdict.mjs', import.meta.url));
   const journeys = [
-    { id: 'J-algo-dev-01', module: 'algo-dev', order: 2, steps: [{ n: 1, slices: ['AD-01'] }] },
-    { id: 'J-agents-01', module: 'agents', order: 1, steps: [{ n: 1, slices: ['AG-01'] }] },
-    { id: 'J-identity-01', module: 'identity', order: 1, steps: [{ n: 1, slices: ['ID-01'] }] },
+    { id: 'J-algo-dev-01', module: 'algo-dev', order: 2, steps: [{ n: 1, slices: ['AD-01'], money: false }] },
+    { id: 'J-agents-01', module: 'agents', order: 1, steps: [{ n: 1, slices: ['AG-01'], money: false }] },
+    { id: 'J-identity-01', module: 'identity', order: 1, steps: [{ n: 1, slices: ['ID-01'], money: false }] },
     ...bankSteps(1).map((j) => ({ ...j, order: 1 })),
-  ];
-  const slices = [
-    { id: 'AD-01', touches: ['customer: algo'] },
-    { id: 'AG-01', touches: ['customer: agents'] },
-    { id: 'ID-01', touches: ['customer: identity'] },
-    ...bankSlices,
   ];
   const hides =
     "import { readFileSync } from 'node:fs'; const p = JSON.parse(readFileSync(0, 'utf8')); process.stdout.write(JSON.stringify({ hidden: p.filter((x) => x.startsWith('/hidden')) }));";
@@ -2016,8 +1784,6 @@ test('the beta lane, planted faults through the verdict itself: outside the beta
       mkdirSync(join(dir, 'services/svc-bank'), { recursive: true });
       mkdirSync(join(dir, 'history'));
       writeFileSync(join(dir, 'docs/roadmap/journeys.json'), JSON.stringify(journeys));
-      writeFileSync(join(dir, 'docs/roadmap/slices.json'), JSON.stringify(slices));
-      writeFileSync(join(dir, 'services/svc-bank/package.json'), JSON.stringify(bankManifests.get('services/svc-bank')));
       writeFileSync(join(dir, 'rule.mjs'), rule);
       const f = (name, body) => (writeFileSync(join(dir, name), JSON.stringify(body)), join(dir, name));
       const all = [
@@ -2167,9 +1933,6 @@ test('judgeOwn: money steps keep their rules off the list; an unreadable list, a
   );
   const unbuilt = { steps: [{ step: 'J-bank-05#1', state: 'unbuilt', money: true }] };
   assert.deepEqual(judgeOwn({ newest: ownReport(fail('J-bank-05 #1')), proven: none, money, baseline: unbuilt, target: t() }).red, []);
-  const off = { steps: [{ step: 'J-bank-05#1', state: 'unbuilt', money: false }] };
-  const mis = judgeOwn({ newest: ownReport(fail('J-bank-05 #1')), proven: none, money, baseline: off, target: t() }).red;
-  assert.deepEqual([mis.map((r) => r.step), mis[0].mismatch, mis[0].money], [['J-bank-05#1'], true, true]);
   const lane = { on: true, has: () => true };
   const v = judgeOwn({ newest: ownReport(fail('J-bank-05 #1')), proven: none, money, baseline: { steps: [] }, offBeta: lane, target: t() });
   assert.deepEqual([v.red.length, v.offBeta.length], [1, 0]);
@@ -2238,17 +2001,6 @@ test('judgeOwn: money steps keep their rules off the list; an unreadable list, a
   );
   const heldApart = judgeOwn({ newest: a1, proven: none, money, target: aT, offBeta: lane, headMoney: { 'J-a-01#1': true } });
   assert.deepEqual([heldApart.red.map((r) => r.step), heldApart.offBeta], [['J-a-01#1'], []]);
-  const flagged = judgeOwn({
-    newest: a1,
-    proven: provenOf('J-z-01#1'),
-    money,
-    baseline: { steps: [{ step: 'J-a-01#1', state: 'unbuilt', money: true }] },
-    target: aT,
-  }).red;
-  assert.deepEqual(
-    flagged.map((r) => [r.step, r.mismatch]),
-    [['J-a-01#1', true]],
-  );
   assert.deepEqual(
     judgeOwn({ newest: a1, proven: none, money, target: aT }).red.map((r) => r.kind),
     ['failed'],
@@ -2299,8 +2051,8 @@ test('planted through the verdict itself: a pull request run red only on a prove
       module: 'agents',
       order: 2,
       steps: [
-        { n: 1, slices: ['AG-01'] },
-        { n: 2, slices: ['AG-01'] },
+        { n: 1, slices: ['AG-01'], money: false },
+        { n: 2, slices: ['AG-01'], money: false },
       ],
     },
   ];
@@ -2311,7 +2063,6 @@ test('planted through the verdict itself: a pull request run red only on a prove
       mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
       mkdirSync(join(dir, 'tooling/ci'), { recursive: true });
       writeFileSync(join(dir, 'docs/roadmap/journeys.json'), JSON.stringify(journeys));
-      writeFileSync(join(dir, 'docs/roadmap/slices.json'), JSON.stringify([{ id: 'AG-01', touches: ['customer: agents'] }]));
       if (list) writeFileSync(join(dir, PROVEN_PATH), JSON.stringify(list));
       const rep = {
         suites: [
@@ -2466,8 +2217,6 @@ test('planted, the #14444 replay: a stricter test and its unbuilt entries land i
     own(run({ 'J-a-01#1': 'unexpected' })).map(([k]) => k),
     ['J-a-01#1'],
   );
-  const wrongFlag = { ...head, steps: head.steps.map((e) => (e.step === 'J-derivatives-07#6' ? { ...e, money: false } : e)) };
-  assert.equal(own(run(), wrongFlag)[0][0], 'J-derivatives-07#6');
   const mainRed = judge({
     newest: { states: Object.fromEntries(venue.map((k) => [k, 'failed'])), files: {}, tests: {} },
     named: { states: {}, files: {}, tests: {} },

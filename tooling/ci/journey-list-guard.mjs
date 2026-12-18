@@ -4,7 +4,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { finishLineProblems, liveJourneys } from '../scripts/roadmap.mjs';
-import { manifestsAt, moneyRule, setAsideGuard, touchRoot } from './journey-verdict.mjs';
+import { moneyRule, touchRoot } from './journey-verdict.mjs';
 import { diffBase } from './ci-affected.mjs';
 import { linesOutsideCode } from './journey-seal.mjs';
 import { githubFetch } from './github-fetch.mjs';
@@ -142,15 +142,10 @@ export function drops(base, head) {
   return { journeys: journeys.sort((a, b) => byKey(a.id, b.id)), steps: steps.sort((a, b) => byKey(a.key, b.key)) };
 }
 
-export function unprotected(was, now, manifests) {
-  const rules = (lists) => {
-    const money = moneyRule({ ...lists, manifests });
-    return { money, guard: setAsideGuard({ ...lists, money }) };
-  };
-  const [a, b] = [rules(was), rules(now)];
-  const lost = (rule, key) => a[rule][key] === true && b[rule][key] === false;
-  return Object.keys(a.money)
-    .filter((key) => lost('money', key) || lost('guard', key))
+export function unprotected(was, now) {
+  const [a, b] = [moneyRule(was), moneyRule(now)];
+  return Object.keys(a)
+    .filter((key) => a[key] && b[key] === false)
     .sort(byKey);
 }
 
@@ -173,13 +168,13 @@ export function retireLine(d) {
   return `Journey-retired: ${list} (decision project-state#<n>)`;
 }
 
-export async function judge({ base, head, slices, slicesBase = slices, exists = () => true, manifests = new Map(), body }) {
+export async function judge({ base, head, slices, slicesBase = slices, exists = () => true, body }) {
   const lines = sliceProblems(slices, slicesBase, exists).map((p) => `${SLICES_PATH}: ${p}`);
   const shape = shapeProblems(head);
   if (shape.length) return { ok: false, lines: shape.map((p) => `${JOURNEYS_PATH}: ${p}`) };
   for (const u of unknownSlices(head, slices)) lines.push(`${JOURNEYS_PATH} names a slice that isn't in ${SLICES_PATH}: ${u}`);
   const d = drops(base, head);
-  const unmarked = unprotected({ journeys: base, slices: slicesBase }, { journeys: head, slices }, manifests);
+  const unmarked = unprotected(base, head);
   const text = d.journeys.length || d.steps.length || unmarked.length ? await (typeof body === 'function' ? body() : body) : '';
   if (unmarked.length) {
     const said = unmarks(text);
@@ -189,7 +184,7 @@ export async function judge({ base, head, slices, slicesBase = slices, exists = 
     for (const key of silent) lines.push(`${key.replace('#', ' #')} is a money step on the base and this pull request stops that`);
     if (silent.length)
       lines.push(
-        `a step loses its money mark when its slices, or what they touch, change. If that is not meant, put them back. If it is, say why in the body, at the start of a line and outside code (no owner decision is needed), then re-run the Rules from main job: Money-unmarked: ${listed([], silent)} (<why these steps move no money>)`,
+        `a step is money when its words move a balance, send a payment or handle an order. If the new words weren't meant to change that, put them back. If it is, say why in the body, at the start of a line and outside code (no owner decision is needed), then re-run the Rules from main job: Money-unmarked: ${listed([], silent)} (<why these steps move no money>)`,
       );
   }
   if (d.journeys.length || d.steps.length) {
@@ -248,7 +243,7 @@ async function main(argv) {
   const head = JSON.parse(read(JOURNEYS_PATH));
   const slices = JSON.parse(read(SLICES_PATH));
   const exists = (dir) => existsSync(join(cwd, dir));
-  const v = await judge({ base, head, slices, slicesBase: onBase(SLICES_PATH), exists, manifests: manifestsAt(cwd), body: bodyFromEnv });
+  const v = await judge({ base, head, slices, slicesBase: onBase(SLICES_PATH), exists, body: bodyFromEnv });
   for (const l of v.lines) console.error(`journey-list-guard: ${l}`);
   if (v.ok)
     console.log(`journey-list-guard: ok (${head.length} journeys; the base, ${ref} at ${baseRef.slice(0, 12)}, has ${base.length})`);

@@ -298,7 +298,7 @@ test('B8 refuses (planted): a money step set aside', () => {
     verdictOf(b8({ steps: { 'J-m-01 #1': 'set-aside' }, setAside: held({ neverMoney: { holds: true, why: 'x' } }) })).verdict,
     'FAIL',
   );
-  const code = verdictOf(b8({ setAside: held({ neverMoney: { holds: false, why: 'setAsideGuard drops the p2p test' } }) }));
+  const code = verdictOf(b8({ setAside: held({ neverMoney: { holds: false, why: 'a money step could be set aside' } }) }));
   assert.equal(code.verdict, 'FAIL');
   assert.match(code.lines.find((l) => l.id === CONFIG).why, /did not find these held: neverMoney/);
 });
@@ -438,48 +438,12 @@ test('B8 refuses (planted): a softened step, whatever else the set-aside gets ri
   assert.equal(verdictOf(b8(), null).verdict, 'FAIL');
 });
 
-test('B8: the schema asks for every condition; the money guard reads money, money journeys and unknown slices as money', () => {
+test('B8: the schema asks for every condition; the money guard reads the mark on the list, and a step without one as money', () => {
   assert.deepEqual(JUDGE_SCHEMA.properties.setAside.required, ['used', ...Object.keys(SET_ASIDE_CONDITIONS)]);
   assert.deepEqual(JUDGE_SCHEMA.properties.steps.items.properties.verdict.enum, ['still-proves', 'set-aside', 'weaker']);
-  const g = moneyGuard({
-    journeys: [
-      {
-        id: 'J-docs-01',
-        steps: [
-          { n: 1, slices: ['S-ui'] },
-          { n: 2, slices: [] },
-          { n: 3, slices: ['S-none'] },
-          { n: 4, slices: ['S-lost'] },
-        ],
-      },
-      { id: 'J-p2p-01', steps: [{ n: 1, slices: ['S-ui'] }] },
-      { id: 'J-ops-console-27', steps: [{ n: 1, slices: ['S-ui'] }] },
-      { id: 'J-led-01', steps: [{ n: 1, slices: ['S-led'] }] },
-    ],
-    slices: [
-      { id: 'S-ui', touches: ['customer: docs'] },
-      { id: 'S-none', touches: [] },
-      { id: 'S-led', touches: ['svc-led'] },
-    ],
-    manifests: new Map([
-      ['apps/customer', { name: 'customer' }],
-      ['services/svc-led', { name: 'led', dependencies: { '@intafaced/ledger-client': '1' } }],
-    ]),
-  });
-  assert.deepEqual(
-    [
-      'J-docs-01 #1',
-      'J-docs-01#1',
-      'J-docs-01 #2',
-      'J-docs-01 #3',
-      'J-docs-01 #4',
-      'J-p2p-01 #1',
-      'J-ops-console-27 #1',
-      'J-led-01 #1',
-      'J-new-01 #1',
-    ].map(g),
-    [false, false, true, true, true, true, true, true, true],
-  );
+  const steps = [{ n: 1, money: false }, { n: 2, money: true }, { n: 3 }];
+  const g = moneyGuard([{ id: 'J-docs-01', steps }]);
+  assert.deepEqual(['J-docs-01 #1', 'J-docs-01#1', 'J-docs-01 #2', 'J-docs-01 #3', 'J-new-01 #1'].map(g), [false, false, true, true, true]);
 });
 
 test("B8: the input carries the code's set-aside facts and, when changed, the set-aside's code whole", async () => {
