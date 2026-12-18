@@ -1187,7 +1187,14 @@ export function Ticket({
                 .filter((x) => offered.includes(x))
                 .map((x) => ({ value: x, label: word(v, 'type', x), data: { 'data-type': x } })),
               ...(offered.includes('limit') ? [{ value: 'ladder', label: l('Ladder'), data: { 'data-type': 'ladder' } }] : []),
-              ...EXIT_TYPES.map((x) => ({ value: x, label: p(`kind_${x}`), data: { 'data-exit-type': x } })),
+              ...EXIT_TYPES.map((x) => ({
+                value: x,
+                label:
+                  account.positions.data !== null && !exitPosition
+                    ? `${p(`kind_${x}`)}: ${p('Exit type none held', { symbol: market.symbol })}`
+                    : p(`kind_${x}`),
+                data: { 'data-exit-type': x },
+              })),
             ]}
             onChange={(next) => {
               if (isExitType(next)) return setExitType(next);

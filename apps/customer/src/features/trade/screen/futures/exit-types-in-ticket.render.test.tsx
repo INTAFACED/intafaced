@@ -210,11 +210,11 @@ const button = (scope: ParentNode, text: string) =>
 
 describe("#16156 J-derivatives-03 #5: the ticket's order types offer the stops and targets the venue rests, never 'not offered by this venue'", () => {
   // Catches: the ticket listing a stop or target the venue rests as disabled and "not offered by this venue"; the list is built from the venue's plain order types, which types and lint accept either way.
-  it('lists stop market, stop limit, take profit, take profit limit and trailing stop as choices, none disabled or called not offered', async () => {
+  it('lists stop market, stop limit, take profit, take profit limit and trailing stop as choices, each saying with no position that it closes one and none is held, none disabled or called not offered', async () => {
     render();
     await openTypes();
     const names = options().map((o) => o.textContent);
-    for (const name of EXIT_NAMES) expect(names).toContain(name);
+    for (const name of EXIT_NAMES) expect(names).toContain(`${name}: closes a position, none held on BTC-PERP`);
     for (const o of options()) {
       expect(o.getAttribute('aria-disabled')).not.toBe('true');
       expect(o.textContent).not.toMatch(/not offered/i);
@@ -224,7 +224,7 @@ describe("#16156 J-derivatives-03 #5: the ticket's order types offer the stops a
   // Catches: a stop chosen with no position opening an empty dialog, sending a request or switching the ticket's type; only a rendered ticket shows what the choice does.
   it('with no position on the market, a stop says what it closes and that there is none yet; the ticket keeps its type and nothing is sent', async () => {
     render();
-    await pick('Stop market');
+    await pick('Stop market: closes a position, none held on BTC-PERP');
     const line = host.querySelector('[data-testid="venue-exit-type-needs-position"]');
     expect(line?.textContent).toBe(
       'Stop market closes a position you hold on BTC-PERP, and you hold none. Open one with Market or Limit, then choose Stop market again.',

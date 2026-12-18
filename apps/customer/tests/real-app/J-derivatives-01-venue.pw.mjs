@@ -485,7 +485,8 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   // nothing and sends nothing; it is never called not offered, because the venue does rest it.
   for (const name of EXIT_TYPES) {
     if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
-    const option = types.getByRole('option', { name, exact: true });
+    // Each is listed with its refusal: it closes a position, and none is held.
+    const option = types.getByRole('option', { name: `${name}: closes a position, none held on ${SYMBOL}`, exact: true });
     await expect(option).not.toHaveAttribute('aria-disabled', 'true');
     await option.click();
     await expect(page.getByTestId('venue-exit-type-needs-position')).toHaveText(
