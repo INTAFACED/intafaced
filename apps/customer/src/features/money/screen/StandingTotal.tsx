@@ -185,7 +185,7 @@ export function StandingTotal({
             {t('Missing note', { assets: part.missing.join(', ') })}
           </p>
         ))}
-      {!hidden && standing.unpriced.length > 0 && prices ? (
+      {!hidden && standing.unpriced.length > 0 && (prices || totalUsd !== null) ? (
         <p data-testid="standing-unpriced" data-assets={standing.unpriced.join(',')}>
           {t('Unpriced note', { assets: standing.unpriced.join(', ') })}
         </p>

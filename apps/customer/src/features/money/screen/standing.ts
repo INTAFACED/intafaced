@@ -199,6 +199,7 @@ export function standing(
   venueQuotes: VenueMarketQuotes | 'reading' | null = null,
 ): Standing {
   const published = prices && prices !== 'reading' && prices.published ? prices : null;
+  const parOnly = prices !== null && prices !== 'reading' && !prices.published;
   const priceOf = new Map((published?.prices ?? []).map((row) => [row.asset.toUpperCase(), parseAmount(row.usd)]));
   const awaitingQuotes = prices === 'reading' || venueQuotes === 'reading';
   const activeQuotes = published && !awaitingQuotes ? venueQuotes : null;
@@ -217,7 +218,7 @@ export function standing(
         const code = par ?? row.asset.toUpperCase();
         const prev = heldByAsset.get(code);
         heldByAsset.set(code, { asset: prev?.asset ?? par ?? row.asset, amount: prev ? add(prev.amount, amount) : amount });
-        if (!published) {
+        if (!published && !parOnly) {
           if (!unpriced.includes(row.asset)) unpriced.push(row.asset);
           return { ...row, priceUsd: null, valueUsd: null, share: null };
         }

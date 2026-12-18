@@ -121,11 +121,33 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
     expect(s.parts[2]).toMatchObject({ state: 'unread', valueUsd: null, rows: [] });
   });
 
-  it('has no total with no price published, and names every asset', () => {
-    const s = standing([venue, partner], { published: false, code: 'valuation.prices_unset' }, 'USD');
-    expect(s.totalUsd).toBeNull();
-    expect(s.unpriced).toEqual(['USDC', 'USDT']);
+  // Catches: with no price list, 100 USDT showed "No total" right above "USDT and USDC count as 1 USD".
+  it('with no price published, dollar coins still count as 1 USD and every other asset is named, never counted', () => {
+    const unset = { published: false, code: 'valuation.prices_unset' } as const;
+    const s = standing([venue, partner], unset, 'USD');
+    expect(s.totalUsd).toBe('550.12');
+    expect(s.unpriced).toEqual([]);
     expect(s.prices).toBeNull();
+    expect(s.parts.map((part) => part.valueUsd)).toEqual(['500.123456789012345678', '50']);
+    const usdt = standing([{ ...partner, read: { state: 'read', asOf: 'x', rows: [{ asset: 'USDT', amount: '100' }] } }], unset, 'USD');
+    expect(usdt).toMatchObject({ totalUsd: '100.00', unpriced: [] });
+    expect(usdt.parts[0]!.rows[0]).toMatchObject({ priceUsd: '1', valueUsd: '100' });
+    const mixed: PartInput = {
+      ...partner,
+      read: {
+        state: 'read',
+        asOf: 'x',
+        rows: [
+          { asset: 'USDT', amount: '100' },
+          { asset: 'ETH', amount: '2' },
+          { asset: 'USDC-PERP', amount: '5' },
+        ],
+      },
+    };
+    const both = standing([mixed], unset, 'USD');
+    expect(both).toMatchObject({ totalUsd: '105.00', unpriced: ['ETH'] });
+    expect(both.parts[0]!.rows.map((row) => row.valueUsd)).toEqual(['100', null, '5']);
+    expect(standing([mixed], null, 'USD')).toMatchObject({ totalUsd: null, unpriced: ['USDT', 'ETH', 'USDC-PERP'] });
   });
 
   it('keeps dollars in the BTC unit when BTC has no published price, and converts when it has', () => {
@@ -304,10 +326,10 @@ describe('venue spot quotes, valuation note and movers (J-portfolio-01 #2 #7)', 
       'USD',
       venueQuotes,
     );
-    expect(s.totalUsd).toBeNull();
+    expect(s.totalUsd).toBe('100.00');
     expect(s.prices).toBeNull();
     expect(s.valuation).toBeNull();
-    expect(s.unpriced).toEqual(['BTC', 'USDC']);
+    expect(s.unpriced).toEqual(['BTC']);
   });
 });
 

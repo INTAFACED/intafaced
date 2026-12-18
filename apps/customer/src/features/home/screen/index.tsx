@@ -1,5 +1,6 @@
 import { DESK_PATH } from '../../../app/way-in';
 import { APP_LINKS } from '../../../app/app-links';
+import { HOME_LINKS } from './links';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   AreaKey,
@@ -40,7 +41,7 @@ import {
   type HomePortfolio,
   type TickerRow,
 } from './deps';
-import { balanceRefusal } from './balance-refusal';
+import { balanceRefusal, verifyFirst } from './balance-refusal';
 import { listings, whatsMoving, withPerpetuals, type Listing, type Moving } from './select';
 import { GetStarted } from './GetStarted';
 import { NextStep, NextSteps } from './NextStep';
@@ -74,11 +75,12 @@ import '@intafaced/ui/app/parts-home.css';
 import './command.css';
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
-type ActionMode = 'normal' | 'new' | 'refused';
+type ActionMode = 'normal' | 'new' | 'refused' | 'verify';
 const ACTIONS_FOR: Record<ActionMode, readonly ActionId[]> = {
   normal: ['deposit', 'withdraw', 'pay', 'trade'],
   new: ['deposit', 'trade'],
   refused: ['deposit'],
+  verify: [],
 };
 
 function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveStart) => void }) {
@@ -90,6 +92,7 @@ function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveS
     trade: { id: 'trade', label: t('Trade'), icon: 'trade', onPress: () => navigate(APP_LINKS.trade) },
   };
   const live = ACTIONS_FOR[mode].filter((id) => id !== 'trade' || !isHiddenPath(APP_LINKS.trade)).map((id) => all[id]);
+  if (live.length === 0) return null;
   return (
     <div data-testid="home-actions" data-count={live.length}>
       <ActionBar actions={live} />
@@ -177,6 +180,16 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
 
   if (portfolio.status === 'error')
     return face(<AppState kind="error" title={t('Couldn’t load your balance')} onRetry={portfolio.retry} retryLabel={t('Try again')} />);
+
+  if (portfolio.status === 'refused' && verifyFirst(portfolio.code))
+    return face(
+      <AppState
+        kind="refused"
+        title={t('Balance verify first')}
+        body={null}
+        action={{ label: t('Verify now'), href: HOME_LINKS.verification, main: true }}
+      />,
+    );
 
   if (portfolio.status === 'refused') {
     const copy = balanceRefusal(portfolio.code);
@@ -403,7 +416,7 @@ function HomeFace({
       ? start.state === 'new'
       : portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0));
   const refused = launch === null && portfolio.status === 'refused';
-  const actionMode: ActionMode = refused ? 'refused' : fresh ? 'new' : 'normal';
+  const actionMode: ActionMode = refused ? (verifyFirst(portfolio.code) ? 'verify' : 'refused') : fresh ? 'new' : 'normal';
   const arriving = useArriving(fresh);
   const toggleHidden = () => savePreferences({ hideBalances: !hideBalances });
   const next = {
