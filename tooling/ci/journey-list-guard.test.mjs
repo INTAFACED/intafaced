@@ -129,31 +129,44 @@ test('planted: a hand edit of the slice list that breaks an entry, or takes a st
 
   {
     const manifests = manifestsAt(ROOT);
-    const money = moneyRule({ journeys: JOURNEYS, slices: SLICES, manifests });
+    const withMark = (mark) =>
+      JOURNEYS.map((x) => ({
+        ...x,
+        steps: x.steps.map((st) => ({ ...st, money: x.id === j?.id && st.n === n ? mark : undefined })),
+      }));
+    let j, n;
+    const withoutMarks = withMark();
+    const money = moneyRule({ journeys: withoutMarks, slices: SLICES, manifests });
     const step = (j) => j.steps.find((st) => money[`${j.id}#${st.n}`] && st.slices.length === 1);
-    const j = JOURNEYS.find((x) => !x.parked && !x.deferred && step(x));
-    const [n, id] = [step(j).n, step(j).slices[0]];
+    j = JOURNEYS.find((x) => !x.parked && !x.deferred && step(x));
+    n = step(j).n;
+    const id = step(j).slices[0];
     const said = `${j.id} #${n} is a money step on the base and this pull request stops that`;
-    const ask = (head, slices, body = '') => judge({ base: JOURNEYS, head, slices, slicesBase: SLICES, manifests, body });
-    const vanished = copy().map((x) => ({ ...x, steps: x.steps.map((st) => ({ ...st, slices: st.slices.filter((s) => s !== id) })) }));
+    const ask = (base, head, slices, body = '') => judge({ base, head, slices, slicesBase: SLICES, manifests, body });
+    const vanished = withoutMarks.map((x) => ({
+      ...x,
+      steps: x.steps.map((st) => ({ ...st, slices: st.slices.filter((s) => s !== id) })),
+    }));
     const without = SLICES.filter((s) => s.id !== id);
-    for (const [head, slices] of [
-      [vanished, without],
-      [JOURNEYS, SLICES.map((s) => (s.id === id ? { ...s, touches: ['customer: more'] } : s))],
+    for (const [base, head, slices] of [
+      [withMark(true), withMark(false), SLICES],
+      [withoutMarks, vanished, without],
+      [withoutMarks, withoutMarks, SLICES.map((s) => (s.id === id ? { ...s, touches: ['customer: more'] } : s))],
     ]) {
-      const v = await ask(head, slices);
+      const v = await ask(base, head, slices);
       assert.equal(v.ok, false);
       assert.ok(v.lines.includes(said), v.lines.join('\n'));
       const line = /Money-unmarked: .*$/.exec(v.lines.at(-1))[0];
       assert.ok(
-        (await ask(head, slices, line.replace(/<.*>/, 'this slice is now a screen with no balance on it'))).ok,
+        (await ask(base, head, slices, line.replace(/<.*>/, 'this slice is now a screen with no balance on it'))).ok,
         'a reason is enough',
       );
       for (const bad of [line.replace(/\(.*/, ''), line.replace(/<.*>/, ' '), '`' + line + '`', line.replace(`${j.id} `, 'J-other-99 ')])
-        assert.equal((await ask(head, slices, bad)).ok, false, bad);
+        assert.equal((await ask(base, head, slices, bad)).ok, false, bad);
       assert.ok(
         (
           await ask(
+            base,
             head,
             slices,
             `Money-unmarked: ${[...new Set(v.lines.flatMap((l) => /^J-[a-z0-9-]+/.exec(l) ?? []))].join(', ')} (moves no money)`,
@@ -162,7 +175,7 @@ test('planted: a hand edit of the slice list that breaks an entry, or takes a st
         'a whole journey at once',
       );
     }
-    assert.equal((await ask(JOURNEYS, SLICES)).ok, true);
+    assert.equal((await ask(JOURNEYS, JOURNEYS, SLICES)).ok, true);
   }
 });
 

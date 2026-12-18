@@ -59,42 +59,42 @@
       "step": "J-agents-07#5",
       "file": "apps/customer/tests/real-app/J-agents-07.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-agents-07#6",
       "file": "apps/customer/tests/real-app/J-agents-07.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toHaveCount(expected) failed"
     },
     {
       "step": "J-agents-07#7",
       "file": "apps/customer/tests/real-app/J-agents-07.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-agents-12#2",
       "file": "apps/customer/tests/real-app/J-agents-12.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "J-agents-12 #2 BLOCKED (owner decision 2026-10-29: runs start only from the person's own session): starting a run from an API key is overtaken"
     },
     {
       "step": "J-agents-18#3",
       "file": "apps/customer/tests/real-app/J-agents-18.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-agents-18#5",
       "file": "apps/customer/tests/real-app/J-agents-18.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "J-agents-18 #5 BLOCKED (services/svc-agents/README.md:313: v2 agents are \"Doctrine names only — no factory until product law\"; RC-agents-04): the Launch check and Growth drafts agents keep no run hist"
     },
     {
@@ -122,21 +122,21 @@
       "step": "J-copy-bots-otc-02#5",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-02.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-02#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-02.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-02#7",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-02.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "Command failed: /opt/hostedtoolcache/node/20.20.2/x64/bin/node /home/runner/work/intafaced/intafaced/tooling/scripts/local-test-gates.mjs hold jcf2mw1ohclr@local-test.invalid USDT all"
     },
     {
@@ -150,35 +150,35 @@
       "step": "J-copy-bots-otc-05#2",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-05.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-05#3",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-05.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-05#4",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-05.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-05#5",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-05.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-05#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-05.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -199,28 +199,28 @@
       "step": "J-copy-bots-otc-07#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-07.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "J-copy-bots-otc-07: an earlier step made no leadKey, so this step has nothing to act on"
     },
     {
       "step": "J-copy-bots-otc-07#7",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-07.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "J-copy-bots-otc-07: an earlier step made no leadKey, so this step has nothing to act on"
     },
     {
       "step": "J-copy-bots-otc-08#1",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-08.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-copy-bots-otc-08#2",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-08.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -262,28 +262,28 @@
       "step": "J-copy-bots-otc-08#8",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-08.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toContainText(expected) failed"
     },
     {
       "step": "J-copy-bots-otc-09#1",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-09.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-09#2",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-09.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-09#3",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-09.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -297,21 +297,21 @@
       "step": "J-copy-bots-otc-09#5",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-09.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-09#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-09.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-09#7",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-09.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -325,14 +325,14 @@
       "step": "J-copy-bots-otc-10#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-10.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "custody, move later (OWNER 226): UNBUILT: CB-copy-pro-share-11 (master center) and CB-copy-pro-share-06 (whitelists): pooled master applications and whitelists are read from no service"
     },
     {
       "step": "J-copy-bots-otc-10#7",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-10.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "custody, move later (OWNER 226): UNBUILT: CB-copy-pro-share-09 (takeovers) and CB-copy-pro-share-03 (levels): takeovers per pool and day and the level ratios are read from no service"
     },
     {
@@ -353,14 +353,14 @@
       "step": "J-copy-bots-otc-15#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-15.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "locator.selectOption: options[0].label: expected string, got object"
     },
     {
       "step": "J-copy-bots-otc-15#7",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-15.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "{\"error\":{\"message\":\"No procedure found on path \\\"bots.createGrid\\\"\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"stack\":\"TRPCError: No procedure found on path \\\"bots.createGrid\\\"\\n    a"
     },
     {
@@ -381,7 +381,7 @@
       "step": "J-copy-bots-otc-17#1",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-17.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -402,35 +402,35 @@
       "step": "J-copy-bots-otc-17#4",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-17.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-17#5",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-17.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-17#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-17.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-17#7",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-17.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-18#1",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-18.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -444,14 +444,14 @@
       "step": "J-copy-bots-otc-18#3",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-18.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "Command failed: /opt/hostedtoolcache/node/20.20.2/x64/bin/node /home/runner/work/intafaced/intafaced/tooling/scripts/local-test-market.mjs delist ETH/USDT"
     },
     {
       "step": "J-copy-bots-otc-18#4",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-18.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -465,14 +465,14 @@
       "step": "J-copy-bots-otc-18#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-18.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-copy-bots-otc-19#2",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-19.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(received).toBe(expected) // Object.is equality"
     },
     {
@@ -500,7 +500,7 @@
       "step": "J-copy-bots-otc-20#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-20.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -514,14 +514,14 @@
       "step": "J-copy-bots-otc-20#8",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-20.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-21#1",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-21.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -535,98 +535,98 @@
       "step": "J-copy-bots-otc-21#3",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-21.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toContainText(expected) failed"
     },
     {
       "step": "J-copy-bots-otc-21#4",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-21.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "J-copy-bots-otc-21: an earlier step made no listingId, so this step has nothing to act on"
     },
     {
       "step": "J-copy-bots-otc-21#5",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-21.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-24#3",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-24.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "the desk publishes no settlement name check (settlementNameMatch): OTC settles only to the trader's own ledger account; there is no outside settlement account to match (CB-otc-08's bank name-match nee"
     },
     {
       "step": "J-copy-bots-otc-25#1",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-25.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.check: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-25#2",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-25.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeDisabled() failed"
     },
     {
       "step": "J-copy-bots-otc-25#3",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-25.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-25#4",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-25.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.fill: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-25#5",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-25.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-25#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-25.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-25#7",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-25.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.fill: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-26#1",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-26.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-26#2",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-26.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-26#3",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-26.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -640,28 +640,28 @@
       "step": "J-copy-bots-otc-26#5",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-26.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-26#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-26.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-26#7",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-26.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-27#1",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-27.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -689,7 +689,7 @@
       "step": "J-copy-bots-otc-27#5",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-27.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -703,42 +703,42 @@
       "step": "J-copy-bots-otc-27#7",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-27.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-27#8",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-27.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.check: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-28#1",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-28.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-28#2",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-28.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-copy-bots-otc-28#3",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-28.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-copy-bots-otc-28#4",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-28.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -752,56 +752,56 @@
       "step": "J-copy-bots-otc-28#7",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-28.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.check: Timeout 5000ms exceeded."
     },
     {
       "step": "J-copy-bots-otc-29#1",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-29.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-copy-bots-otc-29#2",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-29.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-copy-bots-otc-29#3",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-29.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-copy-bots-otc-29#4",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-29.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-copy-bots-otc-29#5",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-29.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-copy-bots-otc-29#6",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-29.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-copy-bots-otc-30#5",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-30.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -822,7 +822,7 @@
       "step": "J-dex-protocol-03#8",
       "file": "apps/customer/tests/real-app/J-dex-protocol-03.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -836,7 +836,7 @@
       "step": "J-dex-protocol-05#8",
       "file": "apps/customer/tests/real-app/J-dex-protocol-05.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.selectOption: Timeout 5000ms exceeded."
     },
     {
@@ -871,7 +871,7 @@
       "step": "J-dex-protocol-10#5",
       "file": "apps/customer/tests/real-app/J-dex-protocol-10.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -913,28 +913,28 @@
       "step": "J-dex-protocol-11#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-11.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-11#3",
       "file": "apps/customer/tests/real-app/J-dex-protocol-11.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-11#4",
       "file": "apps/customer/tests/real-app/J-dex-protocol-11.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-11#5",
       "file": "apps/customer/tests/real-app/J-dex-protocol-11.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -955,21 +955,21 @@
       "step": "J-dex-protocol-13#1",
       "file": "apps/customer/tests/real-app/J-dex-protocol-13.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-13#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-13.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-13#3",
       "file": "apps/customer/tests/real-app/J-dex-protocol-13.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -990,21 +990,21 @@
       "step": "J-dex-protocol-13#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-13.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-13#7",
       "file": "apps/customer/tests/real-app/J-dex-protocol-13.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-13#8",
       "file": "apps/customer/tests/real-app/J-dex-protocol-13.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -1039,28 +1039,28 @@
       "step": "J-dex-protocol-14#4",
       "file": "apps/customer/tests/real-app/J-dex-protocol-14.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-14#5",
       "file": "apps/customer/tests/real-app/J-dex-protocol-14.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-14#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-14.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-14#7",
       "file": "apps/customer/tests/real-app/J-dex-protocol-14.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -1074,21 +1074,21 @@
       "step": "J-dex-protocol-15#1",
       "file": "apps/customer/tests/real-app/J-dex-protocol-15.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-15#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-15.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-15#3",
       "file": "apps/customer/tests/real-app/J-dex-protocol-15.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -1102,14 +1102,14 @@
       "step": "J-dex-protocol-15#5",
       "file": "apps/customer/tests/real-app/J-dex-protocol-15.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-15#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-15.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1137,21 +1137,21 @@
       "step": "J-dex-protocol-16#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-16.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-16#3",
       "file": "apps/customer/tests/real-app/J-dex-protocol-16.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-16#4",
       "file": "apps/customer/tests/real-app/J-dex-protocol-16.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -1172,7 +1172,7 @@
       "step": "J-dex-protocol-16#7",
       "file": "apps/customer/tests/real-app/J-dex-protocol-16.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -1193,7 +1193,7 @@
       "step": "J-dex-protocol-17#3",
       "file": "apps/customer/tests/real-app/J-dex-protocol-17.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -1214,7 +1214,7 @@
       "step": "J-dex-protocol-17#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-17.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1242,7 +1242,7 @@
       "step": "J-dex-protocol-18#1",
       "file": "apps/customer/tests/real-app/J-dex-protocol-18.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1298,7 +1298,7 @@
       "step": "J-dex-protocol-18#10",
       "file": "apps/customer/tests/real-app/J-dex-protocol-18.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1312,7 +1312,7 @@
       "step": "J-dex-protocol-19#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-19.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -1326,7 +1326,7 @@
       "step": "J-dex-protocol-19#4",
       "file": "apps/customer/tests/real-app/J-dex-protocol-19.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -1361,21 +1361,21 @@
       "step": "J-dex-protocol-19#9",
       "file": "apps/customer/tests/real-app/J-dex-protocol-19.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
       "step": "J-dex-protocol-20#1",
       "file": "apps/customer/tests/real-app/J-dex-protocol-20.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-20#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-20.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1389,35 +1389,35 @@
       "step": "J-dex-protocol-20#4",
       "file": "apps/customer/tests/real-app/J-dex-protocol-20.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-20#5",
       "file": "apps/customer/tests/real-app/J-dex-protocol-20.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-20#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-20.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-20#7",
       "file": "apps/customer/tests/real-app/J-dex-protocol-20.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-20#8",
       "file": "apps/customer/tests/real-app/J-dex-protocol-20.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1473,7 +1473,7 @@
       "step": "J-dex-protocol-22#1",
       "file": "apps/customer/tests/real-app/J-dex-protocol-22.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1501,35 +1501,35 @@
       "step": "J-dex-protocol-22#5",
       "file": "apps/customer/tests/real-app/J-dex-protocol-22.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-22#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-22.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-23#1",
       "file": "apps/customer/tests/real-app/J-dex-protocol-23.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-23#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-23.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-23#3",
       "file": "apps/customer/tests/real-app/J-dex-protocol-23.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1543,14 +1543,14 @@
       "step": "J-dex-protocol-23#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-23.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "{\"message\":\"Route GET:/api/v1/dex/quote?chainId=84532&sellToken=0x00000000000000000000000000000000000a11ce&buyToken=0x00000000000000000000000000000000000b0b00&sellAmount=1000000&integratorFees=%5B%7B%"
     },
     {
       "step": "J-dex-protocol-23#7",
       "file": "apps/customer/tests/real-app/J-dex-protocol-23.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1564,7 +1564,7 @@
       "step": "J-dex-protocol-23#9",
       "file": "apps/customer/tests/real-app/J-dex-protocol-23.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toContainText(expected) failed"
     },
     {
@@ -1599,7 +1599,7 @@
       "step": "J-dex-protocol-24#4",
       "file": "apps/customer/tests/real-app/J-dex-protocol-24.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -1613,7 +1613,7 @@
       "step": "J-dex-protocol-24#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-24.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1634,7 +1634,7 @@
       "step": "J-dex-protocol-24#9",
       "file": "apps/customer/tests/real-app/J-dex-protocol-24.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1662,7 +1662,7 @@
       "step": "J-dex-protocol-25#4",
       "file": "apps/customer/tests/real-app/J-dex-protocol-25.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "expect(locator).toBeVisible() failed"
     },
     {
@@ -1704,14 +1704,14 @@
       "step": "J-dex-protocol-26#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-26.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-26#3",
       "file": "apps/customer/tests/real-app/J-dex-protocol-26.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1739,7 +1739,7 @@
       "step": "J-dex-protocol-26#7",
       "file": "apps/customer/tests/real-app/J-dex-protocol-26.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1760,14 +1760,14 @@
       "step": "J-dex-protocol-27#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-27.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-27#3",
       "file": "apps/customer/tests/real-app/J-dex-protocol-27.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1788,14 +1788,14 @@
       "step": "J-dex-protocol-27#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-27.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-27#7",
       "file": "apps/customer/tests/real-app/J-dex-protocol-27.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1809,7 +1809,7 @@
       "step": "J-dex-protocol-28#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-28.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1823,28 +1823,28 @@
       "step": "J-dex-protocol-28#5",
       "file": "apps/customer/tests/real-app/J-dex-protocol-28.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-28#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-28.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-28#7",
       "file": "apps/customer/tests/real-app/J-dex-protocol-28.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-28#8",
       "file": "apps/customer/tests/real-app/J-dex-protocol-28.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1872,14 +1872,14 @@
       "step": "J-dex-protocol-29#4",
       "file": "apps/customer/tests/real-app/J-dex-protocol-29.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-29#5",
       "file": "apps/customer/tests/real-app/J-dex-protocol-29.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1893,21 +1893,21 @@
       "step": "J-dex-protocol-29#7",
       "file": "apps/customer/tests/real-app/J-dex-protocol-29.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-29#8",
       "file": "apps/customer/tests/real-app/J-dex-protocol-29.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-29#9",
       "file": "apps/customer/tests/real-app/J-dex-protocol-29.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1921,7 +1921,7 @@
       "step": "J-dex-protocol-30#8",
       "file": "apps/customer/tests/real-app/J-dex-protocol-30.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1935,14 +1935,14 @@
       "step": "J-dex-protocol-31#2",
       "file": "apps/customer/tests/real-app/J-dex-protocol-31.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.selectOption: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-31#3",
       "file": "apps/customer/tests/real-app/J-dex-protocol-31.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "expect(locator).toContainText(expected) failed"
     },
     {
@@ -1963,7 +1963,7 @@
       "step": "J-dex-protocol-31#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-31.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -1984,21 +1984,21 @@
       "step": "J-dex-protocol-31#9",
       "file": "apps/customer/tests/real-app/J-dex-protocol-31.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-31#10",
       "file": "apps/customer/tests/real-app/J-dex-protocol-31.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-32#1",
       "file": "apps/customer/tests/real-app/J-dex-protocol-32.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -2012,28 +2012,28 @@
       "step": "J-dex-protocol-32#3",
       "file": "apps/customer/tests/real-app/J-dex-protocol-32.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-32#4",
       "file": "apps/customer/tests/real-app/J-dex-protocol-32.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-32#5",
       "file": "apps/customer/tests/real-app/J-dex-protocol-32.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
       "step": "J-dex-protocol-32#6",
       "file": "apps/customer/tests/real-app/J-dex-protocol-32.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -2110,21 +2110,21 @@
       "step": "J-more-catalogue-14#7",
       "file": "apps/customer/tests/real-app/J-more-catalogue-14.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "RC-more-catalogue-24 is not built"
     },
     {
       "step": "J-more-catalogue-15#2",
       "file": "apps/customer/tests/real-app/J-more-catalogue-15.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "MC-predict-01 is not built: the catalogue has no category, trending order or outcome-close rule"
     },
     {
       "step": "J-more-catalogue-15#3",
       "file": "apps/customer/tests/real-app/J-more-catalogue-15.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "MC-predict-01 is not built: a market has no stored rules, timeline or clarifications"
     },
     {
@@ -2138,7 +2138,7 @@
       "step": "J-more-catalogue-15#5",
       "file": "apps/customer/tests/real-app/J-more-catalogue-15.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "MC-predict-03 is not built: the ticket has no Review step through svc-trade"
     },
     {
@@ -2152,14 +2152,14 @@
       "step": "J-more-catalogue-15#7",
       "file": "apps/customer/tests/real-app/J-more-catalogue-15.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "RC-more-catalogue-02 and RC-more-catalogue-03 is not built: no share card, Scanner or Academy hook, and only Yes or No markets"
     },
     {
       "step": "J-more-catalogue-20#1",
       "file": "apps/customer/tests/real-app/J-more-catalogue-20.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "NO-SLICE is not built: the token room does not stake or unstake, because the staking asset is not published to the app"
     },
     {
@@ -2173,7 +2173,7 @@
       "step": "J-more-catalogue-20#7",
       "file": "apps/customer/tests/real-app/J-more-catalogue-20.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "RC-more-catalogue-08 is not built: no internal action charges IFC gas, and svc-token holds no feeCharge grant"
     },
     {
@@ -2195,14 +2195,14 @@
       "step": "J-ops-console-08#2",
       "file": "apps/customer/tests/real-app/J-ops-console-08.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "the console has no posting freeze history yet (OPS-ledger-desk-04)"
     },
     {
       "step": "J-ops-console-08#3",
       "file": "apps/customer/tests/real-app/J-ops-console-08.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "the console has no ledger write-block panel yet (OPS-ledger-desk-04)"
     },
     {
@@ -2223,28 +2223,28 @@
       "step": "J-p2p-05#1",
       "file": "apps/customer/tests/real-app/J-p2p-05.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "offers.saveDraft (P-ads-merchant-06 part 2) is not built"
     },
     {
       "step": "J-p2p-05#5",
       "file": "apps/customer/tests/real-app/J-p2p-05.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "an automatic hide reason on the ad (P-ads-merchant-09) is not built"
     },
     {
       "step": "J-p2p-05#6",
       "file": "apps/customer/tests/real-app/J-p2p-05.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "offers.rankingPolicy (P-ads-merchant-10) is not built"
     },
     {
       "step": "J-p2p-05#7",
       "file": "apps/customer/tests/real-app/J-p2p-05.pw.mjs",
       "state": "unbuilt",
-      "money": true,
+      "money": false,
       "why": "the inactivity delist reason (P-ads-merchant-05) is not built"
     },
     {
@@ -2297,7 +2297,7 @@
       "step": "J-derivatives-27#10",
       "file": "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "issue": 14474,
       "why": "UNBUILT on the real venue: no split event and no per-account settlement record; before #14444 only the TEST venue made one up",
       "lastPassedRun": 20933,

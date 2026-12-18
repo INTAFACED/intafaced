@@ -3866,6 +3866,7 @@ test("moneyAt reads the money rule a checkout holds, as rootInputs does (the sea
   const text = async (p) => readFileSync(at(p), 'utf8');
   const here = rootInputs(root).money;
   assert.deepEqual(await moneyAt({ list, blobs, text }), here);
+  const withoutMarks = async (p) => JSON.stringify(JSON.parse(await text(p)), (k, v) => (k === 'money' ? undefined : v));
   const admin = (has) => async (paths) => {
     const m = await blobs(paths);
     const pkg = JSON.parse(m.get('apps/admin/package.json'));
@@ -3875,8 +3876,8 @@ test("moneyAt reads the money rule a checkout holds, as rootInputs does (the sea
     m.set('apps/admin/package.json', JSON.stringify(pkg));
     return m;
   };
-  const withIt = await moneyAt({ list, blobs: admin(true), text });
-  const without = await moneyAt({ list, blobs: admin(false), text });
+  const withIt = await moneyAt({ list, blobs: admin(true), text: withoutMarks });
+  const without = await moneyAt({ list, blobs: admin(false), text: withoutMarks });
   const moved = Object.keys(withIt).filter((k) => withIt[k] !== without[k]);
   assert.ok(moved.length > 0 && moved.every((k) => withIt[k] && !without[k]), 'the admin manifest is read');
   await assert.rejects(moneyAt({ list, blobs, text: async () => null }), /journeys\.json could not be read/);
