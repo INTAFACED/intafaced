@@ -5,6 +5,7 @@ import {
   TRADE_JOURNAL_CLOSED_TRADES,
   TRADE_JOURNAL_MAX_DAYS,
   TRADE_JOURNAL_MAX_TRADES,
+  TRADE_JOURNAL_NOT_SIGNED,
   type JournalTrade,
   type TradeJournal,
 } from '@intafaced/contracts/trade-journal-procedures';
@@ -51,6 +52,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
     JOURNAL_POLL_MS,
   );
   const journal = read.data;
+  const unsigned = read.failure?.code === TRADE_JOURNAL_NOT_SIGNED;
   const choose = (next: View) => {
     setView(next);
     const url = new URL(location.href);
@@ -69,7 +71,11 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       value={view}
       onChange={choose}
     >
-      {read.failure && isVerifyFirst(read.failure) ? (
+      {unsigned && !journal ? (
+        <p className="lt-hint" data-testid="journal-none">
+          {t('notSigned')}
+        </p>
+      ) : read.failure && isVerifyFirst(read.failure) ? (
         <VerifyFirstNote code={read.failure.code ?? undefined} />
       ) : read.failure ? (
         <p className="lt-hint" role="alert" data-testid="journal-refused">

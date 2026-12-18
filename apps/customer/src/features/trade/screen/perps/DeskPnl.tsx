@@ -5,6 +5,7 @@ import {
   TRADE_JOURNAL_CLOSED_TRADES,
   TRADE_JOURNAL_MAX_DAYS,
   TRADE_JOURNAL_MAX_TRADES,
+  TRADE_JOURNAL_NOT_SIGNED,
   type JournalTrade,
 } from '@intafaced/contracts/trade-journal-procedures';
 import { useApi, useSession } from '../../../session';
@@ -194,6 +195,7 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
     JOURNAL_POLL_MS,
   );
   const journal = read.data;
+  const unsigned = read.failure?.code === TRADE_JOURNAL_NOT_SIGNED;
   const sorting = useDeskTable('closed-trades', journal?.trades ?? NO_TRADES, TRADE_SORT, true);
   const rules = useMemo(() => (journal && journal.trades.length > 0 ? equityOf(journal) : null), [journal]);
   const words = journalCopy.useCopy().t;
@@ -207,7 +209,7 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
     );
   return (
     <div className="pdl">
-      <ReadProblem failure={read.failure} venueName={status.venue.displayName} />
+      <ReadProblem failure={unsigned ? null : read.failure} venueName={status.venue.displayName} />
       {masked ? <p className="pdl-note">{t('Journal masked')}</p> : null}
       {journal ? (
         <>
@@ -244,6 +246,10 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
             </p>
           ) : null}
         </>
+      ) : unsigned ? (
+        <p className="pdl-note" data-testid="perps-closed-trades-none">
+          {t('Trades not signed')}
+        </p>
       ) : read.failure ? null : (
         <p className="pdl-note" role="status">
           {t('Reading trades')}
