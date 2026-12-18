@@ -8,4 +8,4 @@ Where this file disagrees with [`../AGENTS.md`](../AGENTS.md) or the code, they 
 - Deferred (owner decision 29 Oct: agents run only from a person's own session, never API keys or delegated tokens): J-agents-12 #2; J-copy-bots-otc-01 #6 (owner decision 2026-10-27: no legal or compliance work until launch prep). A deferred step leaves the done count and its slice gets order 0.
 - A journey with a `Later: custody` line works only while INTAFACED holds customer money (owner decision 7 Nov 2026: no customer money at launch); it ranks after every launch journey.
 - Parked (OWNER 183, 6 Nov 2026): the academy's full-school parts, own-chain extras, shop-floor terminal, multi-processor routing, white-label platforms, mining pool, social extras, and the chain and Predict until the core (67 spine journeys) passes.
-- On-chain contracts and Predict are open to agents (owner decision 2026-10-22; @shehzad002 may take a part back); never `audited: true`.
+- On-chain contracts and Predict are open to agents (owner decision 2026-10-22); never `audited: true`.
