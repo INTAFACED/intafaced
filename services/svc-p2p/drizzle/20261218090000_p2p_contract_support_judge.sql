@@ -35,6 +35,8 @@ BEGIN
 END;
 $$;
 
+-- A contract order may close without matching the moderator's ruling: the chain decides where its coins went. That is safe
+-- only while the deal's state is read by svc-protocol. Never close a contract order from a state a caller sent.
 CREATE OR REPLACE FUNCTION "p2p"."p2p_trades_disputed_needs_ruling"() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE

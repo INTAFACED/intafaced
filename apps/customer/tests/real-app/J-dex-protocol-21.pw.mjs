@@ -143,7 +143,7 @@ test(`${J} #5 a borrower misses maturity: only the lender can claim the collater
   await expect(overdue).toContainText('Collateral claimed', { timeout: 60_000 });
 });
 
-test(`${J} #6 chooses the sovereign escrow for a P2P trade: funds lock; release pays the seller in full, refund returns it; once the payment is marked sent the coins stay locked until a release, a return or support's decision; nothing is left in the contract`, async ({
+test(`${J} #6 chooses the sovereign escrow for a P2P trade: funds lock; release pays the seller in full, refund returns it, a dispute settles on timeout; nothing is left in the contract`, async ({
   page,
 }) => {
   await connectWallet(page, dex, { tokens: TOKENS });
@@ -151,10 +151,9 @@ test(`${J} #6 chooses the sovereign escrow for a P2P trade: funds lock; release 
   const escrow = page.getByRole('radiogroup', { name: 'Escrow' });
   await escrow.getByRole('radio', { name: /^Sovereign escrow/ }).check(UNBUILT);
   await expect(page.getByRole('note').filter({ hasText: 'Sovereign escrow' })).toContainText(
-    'Your funds lock in a contract. Release pays the seller in full; refund returns them; once the payment is marked sent they stay locked until a release, a return or support’s decision on a dispute.',
+    'Your funds lock in a contract. Release pays the seller in full; refund returns them; a dispute settles on timeout by the refund you both agreed.',
   );
   const trades = tableIn(page.getByRole('main'), 'Escrow trades');
-  // No timer settles a dispute; the decision itself is proven in J-p2p-21 #5.
-  for (const state of ['Released', 'Refunded', 'Decided by support'])
+  for (const state of ['Released', 'Refunded', 'Settled on timeout'])
     await expect(bodyRows(trades).filter({ hasText: state }).filter({ hasText: 'Left in contract: 0' })).not.toHaveCount(0);
 });
