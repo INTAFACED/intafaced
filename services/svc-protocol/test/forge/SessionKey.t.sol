@@ -141,7 +141,7 @@ contract SessionKeyForgeTest {
         s[23] = 0xa526d83b;
         s[24] = 0x71404156;
         s[25] = 0x7ee76082;
-        s[26] = 0x2c6b732a;
+        s[26] = 0xfac2137b;
         s[27] = 0x17c4de35;
         s[28] = 0x8f4e6f37;
         s[29] = 0xf9bf1347;

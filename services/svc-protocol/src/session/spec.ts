@@ -37,7 +37,7 @@ export const FORBIDDEN_SIGNATURES = [
   'addGuardian(address)',
   'removeGuardian(address)',
   'proposeRecovery(address)',
-  'approveRecoveryWithSignature(address,bytes)',
+  'approveRecoveryWithSignature(address,address,bytes)',
   'setThreshold(uint64)',
   'setSettlement(address)',
   'withdrawFloat(address,uint256)',
