@@ -376,16 +376,19 @@ test(`${J} #8 solved with no mail sender set: the in-app prompt shows and the ra
     ask = asks[0];
   }).toPass({ timeout: 20_000 });
   // The mailed ask has no sender on this stack: its email delivery waits, named vendor.email, and nothing claims it sent.
-  const deliveries = await client.get(
-    `/api/notify/trpc/notify.deliveries?input=${encodeURIComponent(JSON.stringify({ notificationId: ask.id }))}`,
-  );
-  expect(deliveries.status, JSON.stringify(deliveries.body).slice(0, 300)).toBe(200);
-  const email = deliveries.body.result.data.find((row) => row.channel === 'email');
-  expect(email, `the rating ask's deliveries: ${JSON.stringify(deliveries.body.result.data)}`).toMatchObject({
-    status: 'pending',
-    refusalCode: 'vendor.email',
-    acceptedAt: null,
-  });
+  // The delivery row is written after the notice itself, so the read waits for it as a person refreshing would.
+  await expect(async () => {
+    const deliveries = await client.get(
+      `/api/notify/trpc/notify.deliveries?input=${encodeURIComponent(JSON.stringify({ notificationId: ask.id }))}`,
+    );
+    expect(deliveries.status, JSON.stringify(deliveries.body).slice(0, 300)).toBe(200);
+    const email = deliveries.body.result.data.find((row) => row.channel === 'email');
+    expect(email, `the rating ask's deliveries: ${JSON.stringify(deliveries.body.result.data)}`).toMatchObject({
+      status: 'pending',
+      refusalCode: 'vendor.email',
+      acceptedAt: null,
+    });
+  }).toPass({ timeout: 20_000 });
   // The in-app prompt shows on the request, with the form to answer it.
   await page.goto(`/support/tickets/${ticket.id}`);
   const main = page.locator('main');
