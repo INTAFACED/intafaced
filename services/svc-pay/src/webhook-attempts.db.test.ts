@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import { MerchantWebhookService, PostgresMerchantWebhookStore, WEBHOOK_CLAIM_LEASE_MS } from './merchant-webhooks.js';
 import type { PaymentView } from './payment-service.js';
@@ -47,8 +47,12 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
     stop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-    merchantId = (await sql<Array<{ id: string }>>`INSERT INTO pay.merchants (user_id) VALUES (${randomUUID()}) RETURNING id`)[0]!.id;
   }, 180_000);
+
+  beforeEach(async () => {
+    merchantId = (await sql<Array<{ id: string }>>`INSERT INTO pay.merchants (user_id) VALUES (${randomUUID()}) RETURNING id`)[0]!.id;
+    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
+  });
 
   afterAll(async () => {
     await db?.drop();
@@ -72,7 +76,7 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
       ...over,
     }) as PaymentView;
 
-  const worker = (script: Array<number | 'hang'>, posts: PinnedPostRequest[]) => {
+  const worker = (script: Array<number | 'hang'>, posts: PinnedPostRequest[], disableAfterSeconds?: number) => {
     const transport: WebhookTransport = async (req) => {
       posts.push(req);
       const next = script.shift() ?? 200;
@@ -84,6 +88,7 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
       transport,
       resolver,
       retryScheduleSeconds: [5, 10, 20],
+      disableAfterSeconds,
     });
   };
 
@@ -96,7 +101,6 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
   }
 
   it('fans out only to subscribed endpoints, journals 500 then 200, and ends delivered with the same body', async () => {
-    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
     const subscribed = await endpoint(['payment.authorized', 'payment.captured']);
     const posts: PinnedPostRequest[] = [];
     const svc = worker([500, 200], posts);
@@ -121,7 +125,6 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
   });
 
   it('signs with both secrets while an overlap runs, then only the new one', async () => {
-    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
     const id = await endpoint(['payment.captured']);
     await sql`
       UPDATE pay.merchant_webhook_endpoints
@@ -146,7 +149,6 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
   });
 
   it('a timeout is unknown, and a second worker does not claim it while the lease holds', async () => {
-    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
     const id = await endpoint(['payment.captured']);
     const posts: PinnedPostRequest[] = [];
     const first = worker(['hang'], posts);
@@ -168,11 +170,11 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
   });
 
   it('the TEST age door moves a waiting delivery and its attempts back together, and leaves a delivered one alone', async () => {
-    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
     const id = await endpoint(['payment.captured']);
     const posts: PinnedPostRequest[] = [];
     const svc = worker(['hang', 200], posts);
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    await svc.processDue(25);
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
     await svc.processDue(25);
     type Row = { id: string; status: string; next_attempt_at: Date; created_at: Date };
@@ -207,8 +209,53 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
     expect((await attemptsOf(delivered!.id))[0]!.started_at.getTime()).toBe(deliveredAttempt!.started_at.getTime());
   });
 
+  // Catches: the Postgres store losing what the in-memory one keeps: the failing-since stamp, the kept event and
+  // the merchant's notice are each written by SQL no type checks.
+  it('#16091 turns off after the period with one notice, keeps the events that follow, and sends them once on again', async () => {
+    const id = await endpoint(['payment.captured']);
+    const posts: PinnedPostRequest[] = [];
+    const svc = worker([500, 200, 500, 500, 500, 500, 500], posts, 3_600);
+    const row = async () =>
+      (
+        await sql<Array<{ status: string; disabled_reason: string | null; failing_since: Date | null }>>`
+          SELECT status, disabled_reason, failing_since FROM pay.merchant_webhook_endpoints WHERE id = ${id}`
+      )[0];
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    await svc.processDue(25);
+    expect((await row())?.failing_since?.getTime()).toBe(at);
+    at += 5_000;
+    expect((await svc.processDue(25)).delivered).toBe(1);
+    expect((await row())?.failing_since).toBeNull();
+
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    const failingSince = at;
+    for (const wait of [5_000, 10_000, 20_000, 0]) {
+      expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 1, unknown: 0, disabled: 0 });
+      at += wait;
+    }
+    expect(await row()).toEqual({ status: 'active', disabled_reason: null, failing_since: new Date(failingSince) });
+
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    await sql`UPDATE pay.merchant_webhook_deliveries SET attempts = 3 WHERE endpoint_id = ${id} AND status = 'pending'`;
+    at += 3_600_000;
+    expect((await svc.processDue(25)).disabled).toBe(1);
+    expect(await row()).toMatchObject({ status: 'disabled', disabled_reason: 'delivery_exhausted' });
+    const notices = await sql<Array<{ kind: string; subject_id: string; body: string }>>`
+      SELECT kind, subject_id, body FROM pay.merchant_notifications WHERE merchant_id = ${merchantId}`;
+    expect(notices).toEqual([{ kind: 'webhook_failing', subject_id: id, body: expect.stringContaining('receiver.merchant.example') }]);
+
+    const missed = payment();
+    expect(await svc.enqueue({ type: 'payment.captured', payment: missed })).toBe(1);
+    const before = posts.length;
+    await svc.processDue(25);
+    expect(posts).toHaveLength(before);
+    await svc.enableEndpoint(merchantId, id);
+    expect((await row())?.failing_since).toBeNull();
+    expect((await svc.processDue(25)).delivered).toBe(1);
+    expect(posts.at(-1)!.headers['x-intafaced-event-id']).toBe(`payment.captured:${missed.id}`);
+  });
+
   it('a 410 disables the endpoint as receiver_gone', async () => {
-    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
     const id = await endpoint(['payment.captured']);
     const svc = worker([410], []);
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
@@ -219,7 +266,6 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
   });
 
   it('a resend request id names at most one attempt per delivery', async () => {
-    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
     const id = await endpoint(['payment.captured']);
     const svc = worker([200, 200], []);
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
@@ -241,7 +287,6 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
   });
 
   it('stops delivering later items in a batch after a 410 disables the endpoint, and recovers after a lost finishAttempt ack', async () => {
-    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
     const goneId = await endpoint(['payment.captured']);
     const posts: PinnedPostRequest[] = [];
     const goneSvc = worker([410, 200], posts);
@@ -251,7 +296,6 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
     expect(gonePass).toEqual({ delivered: 0, failed: 1, unknown: 0, disabled: 1 });
     expect(posts).toHaveLength(1);
 
-    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
     const activeId = await endpoint(['payment.captured']);
     const store = new PostgresMerchantWebhookStore(sql);
     let failFinishOnce = true;
@@ -273,7 +317,7 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
       resolver,
       retryScheduleSeconds: [5],
       maxAttempts: 1,
-      disableAfterFailures: 1,
+      disableAfterSeconds: 0,
     });
     await ackSvc.enqueue({ type: 'payment.captured', payment: payment() });
     const [before] = await sql<Array<{ id: string; event_id: string }>>`

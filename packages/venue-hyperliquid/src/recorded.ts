@@ -297,6 +297,16 @@ function onThisRunsClock(value: unknown, writes: readonly SignedAt[], key: strin
   return value;
 }
 
+// External: an agent's validUntil is a stamp too, set when it was approved, possibly before the recording's first write.
+function agentsOnThisRunsClock(answer: unknown, drift: number, paired: ReadonlyMap<number, number>): unknown {
+  if (!Array.isArray(answer)) return answer;
+  return answer.map((agent) =>
+    isRecord(agent) && typeof agent.validUntil === 'number' && !paired.has(agent.validUntil)
+      ? { ...agent, validUntil: agent.validUntil + drift }
+      : agent,
+  );
+}
+
 export function replayRecording(recording: HlRecording, opts: { trader?: string; now?: () => number } = {}): ReplayFetch {
   if (String(recording.label) !== 'TEST') throw new Error('hl-recorded: a recording must be labelled TEST');
   const trader = opts.trader?.toLowerCase() ?? null;
@@ -433,13 +443,21 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string;
       }
       throw new NotRecordedError(path, request);
     }
+    const type = isRecord(request) ? request.type : undefined;
+    const drift = () => {
+      const last = signedAt.at(-1);
+      if (last) return last.now - last.recorded;
+      const next = writes[epoch];
+      const recordedNonce = next ? nonceOf(next.call.request) : null;
+      return recordedNonce === null ? 0 : clock() - recordedNonce;
+    };
+    const stamped = type === 'extraAgents' ? agentsOnThisRunsClock(found.answer, drift(), expiryNow) : found.answer;
     const swapped = swapNumbers(
-      swapStrings(swapOrderPrices(found.answer, movedPrices), (s) =>
+      swapStrings(swapOrderPrices(stamped, movedPrices), (s) =>
         CLOID_RE.test(s) || ADDRESS_RE.test(s) ? (toCurrent.get(s.toLowerCase()) ?? s) : s,
       ),
       (n) => expiryNow.get(n) ?? n,
     );
-    const type = isRecord(request) ? request.type : undefined;
     const timed =
       type === 'clearinghouseState' && isRecord(swapped) && typeof swapped.time === 'number'
         ? { ...swapped, time: clock() }

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
+import { z } from 'zod';
 import type { Sql, TransactionSql } from 'postgres';
 import { MERCHANT_WEBHOOK_EVENT_TYPES, type MerchantWebhookEventType } from '../merchant-webhooks.js';
 import {
@@ -31,6 +32,7 @@ export interface WebhookSettings {
   readonly overlapMaxSeconds?: number;
   readonly resendWindowSeconds?: number;
   readonly retryScheduleSeconds?: readonly number[];
+  readonly disableAfterSeconds?: number;
   readonly toleranceSeconds?: number;
   readonly senderIps?: readonly string[];
 }
@@ -69,6 +71,7 @@ export function loadWebhookSettings(env: Record<string, string | undefined>): We
     overlapMaxSeconds: positive(env.PAY_WEBHOOK_SECRET_OVERLAP_MAX_SECONDS),
     resendWindowSeconds: positive(env.PAY_WEBHOOK_RESEND_WINDOW_SECONDS),
     retryScheduleSeconds: loadWebhookRetrySchedule(env),
+    disableAfterSeconds: positive(env.PAY_WEBHOOK_DISABLE_AFTER_SECONDS),
     toleranceSeconds: positive(env.PAY_WEBHOOK_TOLERANCE_SECONDS),
     ...(senderIps.length > 0 ? { senderIps } : {}),
   };
@@ -104,18 +107,21 @@ function newId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-interface EndpointRow {
-  id: string;
-  url: string;
-  status: WebhookEndpointStatus;
-  disabled_reason: string | null;
-  consecutive_failures: number;
-  event_types: string[];
-  previous_secret_until: Date | null;
-  created_at: Date;
-  updated_at: Date;
-  cursor_ts: string;
-}
+const EndpointRow = z.object({
+  id: z.string(),
+  url: z.string(),
+  status: z.enum(ENDPOINT_STATUSES),
+  disabled_reason: z.string().nullable(),
+  consecutive_failures: z.number(),
+  event_types: z.array(z.string()),
+  previous_secret_until: z.date().nullable(),
+  created_at: z.date(),
+  updated_at: z.date(),
+  cursor_ts: z.string(),
+});
+type EndpointRow = z.infer<typeof EndpointRow>;
+
+const ActiveCount = z.object({ n: z.number() });
 
 interface DeliveryRow {
   id: string;
@@ -247,18 +253,14 @@ export class WebhookOps {
   async create(caller: MerchantCaller, input: { url: string; eventTypes?: readonly string[] }) {
     assertPermission(caller, 'webhooks.manage');
     assertStepUp(caller);
-    const cap = this.settings.endpointCap;
-    if (cap === undefined) throw new MerchantOpsError('pay.webhook_endpoint_cap_unset', 'precondition');
+    const cap = this.endpointCap();
     const eventTypes = eventTypesOf(input.eventTypes);
     await this.checkUrl(input.url);
     const secret = randomBytes(32).toString('hex');
     const id = newId();
     return this.sql.begin(async (tx) => {
       await tx`SELECT id FROM pay.merchants WHERE id = ${caller.merchantId} FOR UPDATE`;
-      const counted = await tx<Array<{ n: number }>>`
-        SELECT count(*)::int AS n FROM pay.merchant_webhook_endpoints
-         WHERE merchant_id = ${caller.merchantId} AND status = 'active'`;
-      if ((counted[0]?.n ?? 0) >= cap) throw new MerchantOpsError('pay.webhook_endpoint_cap_reached', 'precondition');
+      await this.assertRoomForActive(tx, caller.merchantId, cap);
       const rows = await tx<EndpointRow[]>`
         INSERT INTO pay.merchant_webhook_endpoints (id, merchant_id, url, secret_hash, signing_secret, event_types)
         VALUES (${id}, ${caller.merchantId}, ${input.url}, ${createHash('sha256').update(secret).digest('hex')}, ${secret},
@@ -268,13 +270,28 @@ export class WebhookOps {
     });
   }
 
+  private endpointCap(): number {
+    const cap = this.settings.endpointCap;
+    if (cap === undefined) throw new MerchantOpsError('pay.webhook_endpoint_cap_unset', 'precondition');
+    return cap;
+  }
+
+  private async assertRoomForActive(tx: Querier, merchantId: string, cap: number): Promise<void> {
+    const [active] = ActiveCount.array().parse(
+      await tx`
+        SELECT count(*)::int AS n FROM pay.merchant_webhook_endpoints
+         WHERE merchant_id = ${merchantId} AND status = 'active'`,
+    );
+    if ((active?.n ?? 0) >= cap) throw new MerchantOpsError('pay.webhook_endpoint_cap_reached', 'precondition');
+  }
+
   async update(caller: MerchantCaller, input: { endpointId: string; url: string }) {
     assertPermission(caller, 'webhooks.manage');
     assertStepUp(caller);
     await this.checkUrl(input.url);
     const sql = this.sql;
     const rows = await sql<EndpointRow[]>`
-      UPDATE pay.merchant_webhook_endpoints SET url = ${input.url}, updated_at = now()
+      UPDATE pay.merchant_webhook_endpoints SET url = ${input.url}, failing_since = NULL, updated_at = now()
        WHERE id = ${input.endpointId}::uuid AND merchant_id = ${caller.merchantId}
        RETURNING ${ENDPOINT_FIELDS(sql)}`;
     if (!rows[0]) throw notFound();
@@ -292,6 +309,31 @@ export class WebhookOps {
        RETURNING ${ENDPOINT_FIELDS(sql)}`;
     if (!rows[0]) throw notFound();
     return endpointView(rows[0]);
+  }
+
+  async enable(caller: MerchantCaller, endpointId: string) {
+    assertPermission(caller, 'webhooks.manage');
+    assertStepUp(caller);
+    return this.sql.begin(async (tx) => {
+      await tx`SELECT id FROM pay.merchants WHERE id = ${caller.merchantId} FOR UPDATE`;
+      const [current] = EndpointRow.array().parse(
+        await tx`
+          SELECT ${ENDPOINT_FIELDS(tx)} FROM pay.merchant_webhook_endpoints
+           WHERE id = ${endpointId}::uuid AND merchant_id = ${caller.merchantId} FOR UPDATE`,
+      );
+      if (!current) throw notFound();
+      if (current.status === 'active') return endpointView(current);
+      await this.assertRoomForActive(tx, caller.merchantId, this.endpointCap());
+      const [enabled] = EndpointRow.array().parse(
+        await tx`
+          UPDATE pay.merchant_webhook_endpoints
+             SET status = 'active', disabled_reason = NULL, consecutive_failures = 0, failing_since = NULL, updated_at = now()
+           WHERE id = ${endpointId}::uuid AND merchant_id = ${caller.merchantId}
+           RETURNING ${ENDPOINT_FIELDS(tx)}`,
+      );
+      if (!enabled) throw notFound();
+      return endpointView(enabled);
+    });
   }
 
   async rotateSecret(caller: MerchantCaller, input: { endpointId: string; requestId: string; overlapSeconds?: number }) {

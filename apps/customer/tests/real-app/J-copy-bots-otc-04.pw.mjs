@@ -176,6 +176,8 @@ test(`${J} #1 applies to lead while following another master: refused naming the
   await detail.getByRole('button', { name: 'Leave leader', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Leave leader', exact: true }).click();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  // The dialog closes on the press, before the leave is answered: opening the next page then would cut the leave off.
+  await expect(detail.getByText('Left', { exact: true })).toBeVisible();
 
   // With the least venue balance to lead blank, the application is refused naming the threshold, which reads Not set.
   leadBalance('blank');

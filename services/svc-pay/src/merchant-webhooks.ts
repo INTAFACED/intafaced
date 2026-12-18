@@ -20,7 +20,9 @@ import {
   type WebhookResolver,
 } from './webhook-url-guard.js';
 import { MERCHANT_WEBHOOK_EVENT_TYPES } from '@intafaced/contracts/pay-merchant-ops-procedures';
-import type { TaggedSql } from './tagged-sql.js';
+import { recordMerchantNotification, type NewNotification } from './merchant-ops/notifications.js';
+import type { Sql } from 'postgres';
+import { z } from 'zod';
 
 export type MerchantWebhookEventType = (typeof MERCHANT_WEBHOOK_EVENT_TYPES)[number];
 
@@ -100,12 +102,11 @@ export interface MerchantWebhookRuntime {
   readonly transport?: WebhookTransport;
   readonly resolver?: WebhookResolver;
   readonly allowLocalHttp?: boolean;
-  readonly disableAfterFailures?: number;
+  readonly disableAfterSeconds?: number | null;
   readonly maxAttempts?: number;
   readonly retryScheduleSeconds?: readonly number[] | null;
 }
 
-const DEFAULT_DISABLE_AFTER = 5;
 const DELIVERY_TIMEOUT_MS = 10_000;
 
 class DeadlineExceeded extends Error {}
@@ -135,7 +136,40 @@ function isTimeout(err: unknown): boolean {
 
 export const WEBHOOK_CLAIM_LEASE_MS = 60_000;
 
-const WEBHOOK_GONE_REASON = 'receiver_gone';
+export interface EndpointFailure {
+  readonly at: Date;
+  readonly gone: boolean;
+  readonly exhausted: boolean;
+  readonly disableAfterSeconds: number | null;
+}
+
+type SwitchOffReason = 'receiver_gone' | 'delivery_exhausted';
+
+function switchOffReason(failingSince: Date, failure: EndpointFailure): SwitchOffReason | null {
+  if (failure.gone) return 'receiver_gone';
+  if (!failure.exhausted || failure.disableAfterSeconds === null) return null;
+  return failure.at.getTime() - failingSince.getTime() >= failure.disableAfterSeconds * 1000 ? 'delivery_exhausted' : null;
+}
+
+function switchedOffNotice(
+  endpoint: { id: string; merchantId: string; url: string },
+  reason: SwitchOffReason,
+  failingSince: Date,
+): NewNotification {
+  const host = URL.canParse(endpoint.url) ? new URL(endpoint.url).host : endpoint.id;
+  const why =
+    reason === 'receiver_gone'
+      ? `${host} answered HTTP 410 (gone)`
+      : `${host} has accepted no event since ${failingSince.toISOString()} and an event ran out of tries`;
+  return {
+    merchantId: endpoint.merchantId,
+    kind: 'webhook_failing',
+    title: 'A webhook endpoint was turned off',
+    body: `${why}, so we stopped sending to it. New events are kept and are sent once the endpoint is turned on again.`,
+    subjectType: 'webhook_endpoint',
+    subjectId: endpoint.id,
+  };
+}
 
 function eventIdFor(type: MerchantWebhookEventType, payment: PaymentView): string {
   if (type === 'payment.refunded') {
@@ -205,10 +239,10 @@ export interface MerchantWebhookStore {
     eventTypes?: readonly MerchantWebhookEventType[];
   }): Promise<MerchantWebhookEndpoint>;
   listEndpoints(merchantId: string, opts: { limit: number }): Promise<MerchantWebhookEndpoint[]>;
-  listActiveEndpoints(merchantId: string, eventType: MerchantWebhookEventType): Promise<MerchantWebhookEndpoint[]>;
+  listSubscribedEndpoints(merchantId: string, eventType: MerchantWebhookEventType): Promise<MerchantWebhookEndpoint[]>;
   getEndpoint(id: string): Promise<(MerchantWebhookEndpoint & { secret: string }) | null>;
   setEndpointStatus(id: string, status: WebhookEndpointStatus, reason: string | null, consecutiveFailures: number): Promise<void>;
-  bumpEndpointFailure(id: string): Promise<number>;
+  recordEndpointFailure(id: string, failure: EndpointFailure): Promise<boolean>;
   resetEndpointFailures(id: string): Promise<void>;
   insertDelivery(row: {
     id: string;
@@ -232,6 +266,7 @@ type MemEndpoint = {
   status: WebhookEndpointStatus;
   disabledReason: string | null;
   consecutiveFailures: number;
+  failingSince: Date | null;
   eventTypes: MerchantWebhookEventType[];
   createdAt: Date;
   updatedAt: Date;
@@ -263,6 +298,7 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
   readonly endpoints = new Map<string, MemEndpoint>();
   readonly deliveries = new Map<string, MemDelivery>();
   readonly attempts: WebhookAttempt[] = [];
+  readonly notices: NewNotification[] = [];
 
   async insertEndpoint(row: {
     id: string;
@@ -280,6 +316,7 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
       status: 'active',
       disabledReason: null,
       consecutiveFailures: 0,
+      failingSince: null,
       eventTypes: [...(row.eventTypes ?? MERCHANT_WEBHOOK_EVENT_TYPES)],
       createdAt: now,
       updatedAt: now,
@@ -300,10 +337,8 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
       .map(publicEndpoint);
   }
 
-  async listActiveEndpoints(merchantId: string, eventType: MerchantWebhookEventType): Promise<MerchantWebhookEndpoint[]> {
-    return [...this.endpoints.values()]
-      .filter((e) => e.merchantId === merchantId && e.status === 'active' && e.eventTypes.includes(eventType))
-      .map(publicEndpoint);
+  async listSubscribedEndpoints(merchantId: string, eventType: MerchantWebhookEventType): Promise<MerchantWebhookEndpoint[]> {
+    return [...this.endpoints.values()].filter((e) => e.merchantId === merchantId && e.eventTypes.includes(eventType)).map(publicEndpoint);
   }
 
   async getEndpoint(id: string): Promise<(MerchantWebhookEndpoint & { secret: string }) | null> {
@@ -318,21 +353,29 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
     ep.status = status;
     ep.disabledReason = reason;
     ep.consecutiveFailures = consecutiveFailures;
+    ep.failingSince = null;
     ep.updatedAt = new Date();
   }
 
-  async bumpEndpointFailure(id: string): Promise<number> {
+  async recordEndpointFailure(id: string, failure: EndpointFailure): Promise<boolean> {
     const ep = this.endpoints.get(id);
-    if (!ep) return 0;
+    if (!ep) return false;
     ep.consecutiveFailures += 1;
+    ep.failingSince ??= failure.at;
     ep.updatedAt = new Date();
-    return ep.consecutiveFailures;
+    const reason = ep.status === 'active' ? switchOffReason(ep.failingSince, failure) : null;
+    if (!reason) return false;
+    ep.status = 'disabled';
+    ep.disabledReason = reason;
+    this.notices.push(switchedOffNotice(ep, reason, ep.failingSince));
+    return true;
   }
 
   async resetEndpointFailures(id: string): Promise<void> {
     const ep = this.endpoints.get(id);
     if (!ep) return;
     ep.consecutiveFailures = 0;
+    ep.failingSince = null;
     ep.updatedAt = new Date();
   }
 
@@ -458,10 +501,15 @@ function publicDelivery(d: MemDelivery): MerchantWebhookDelivery {
   return { ...rest };
 }
 
-export type WebhookSql = TaggedSql;
+const FailingEndpoint = z.object({
+  merchant_id: z.string(),
+  url: z.string(),
+  status: z.enum(['active', 'disabled']),
+  failing_since: z.date(),
+});
 
 export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
-  constructor(private readonly sql: WebhookSql) {}
+  constructor(private readonly sql: Sql) {}
 
   async insertEndpoint(row: {
     id: string;
@@ -493,11 +541,11 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
     return rows.map(mapEndpoint);
   }
 
-  async listActiveEndpoints(merchantId: string, eventType: MerchantWebhookEventType): Promise<MerchantWebhookEndpoint[]> {
+  async listSubscribedEndpoints(merchantId: string, eventType: MerchantWebhookEventType): Promise<MerchantWebhookEndpoint[]> {
     const rows = (await this.sql`
       SELECT id, merchant_id, url, status, disabled_reason, consecutive_failures, event_types, created_at, updated_at
         FROM pay.merchant_webhook_endpoints
-       WHERE merchant_id = ${merchantId} AND status = 'active' AND ${eventType} = ANY(event_types)
+       WHERE merchant_id = ${merchantId} AND ${eventType} = ANY(event_types)
        ORDER BY created_at DESC
     `) as ReadonlyArray<EndpointRow>;
     return rows.map(mapEndpoint);
@@ -521,26 +569,37 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
          SET status = ${status},
              disabled_reason = ${reason},
              consecutive_failures = ${consecutiveFailures},
+             failing_since = NULL,
              updated_at = now()
        WHERE id = ${id}
     `;
   }
 
-  async bumpEndpointFailure(id: string): Promise<number> {
-    const rows = (await this.sql`
-      UPDATE pay.merchant_webhook_endpoints
-         SET consecutive_failures = consecutive_failures + 1,
-             updated_at = now()
-       WHERE id = ${id}
-       RETURNING consecutive_failures
-    `) as ReadonlyArray<{ consecutive_failures: number }>;
-    return rows[0]?.consecutive_failures ?? 0;
+  async recordEndpointFailure(id: string, failure: EndpointFailure): Promise<boolean> {
+    return this.sql.begin(async (tx) => {
+      const rows = await tx`
+        UPDATE pay.merchant_webhook_endpoints
+           SET consecutive_failures = consecutive_failures + 1,
+               failing_since = COALESCE(failing_since, ${failure.at.toISOString()}::timestamptz),
+               updated_at = now()
+         WHERE id = ${id}
+         RETURNING merchant_id, url, status, failing_since
+      `;
+      const [ep] = FailingEndpoint.array().parse(rows);
+      const reason = ep?.status === 'active' ? switchOffReason(ep.failing_since, failure) : null;
+      if (!ep || !reason) return false;
+      await tx`
+        UPDATE pay.merchant_webhook_endpoints SET status = 'disabled', disabled_reason = ${reason} WHERE id = ${id}
+      `;
+      await recordMerchantNotification(tx, switchedOffNotice({ id, merchantId: ep.merchant_id, url: ep.url }, reason, ep.failing_since));
+      return true;
+    });
   }
 
   async resetEndpointFailures(id: string): Promise<void> {
     await this.sql`
       UPDATE pay.merchant_webhook_endpoints
-         SET consecutive_failures = 0, updated_at = now()
+         SET consecutive_failures = 0, failing_since = NULL, updated_at = now()
        WHERE id = ${id}
     `;
   }
@@ -769,7 +828,7 @@ export class MerchantWebhookService {
   private readonly allowLocalHttp: boolean;
   private readonly retrySchedule: readonly number[] | null;
   private readonly maxAttempts: number;
-  private readonly disableAfter: number;
+  private readonly disableAfterSeconds: number | null;
 
   constructor(
     private readonly store: MerchantWebhookStore,
@@ -782,7 +841,7 @@ export class MerchantWebhookService {
     const schedule = runtime.retryScheduleSeconds ?? null;
     this.retrySchedule = schedule && schedule.length > 0 && schedule.every((s) => Number.isSafeInteger(s) && s > 0) ? [...schedule] : null;
     this.maxAttempts = runtime.maxAttempts ?? (this.retrySchedule ? this.retrySchedule.length + 1 : 1);
-    this.disableAfter = runtime.disableAfterFailures ?? DEFAULT_DISABLE_AFTER;
+    this.disableAfterSeconds = runtime.disableAfterSeconds ?? null;
   }
 
   get retryPolicy(): readonly number[] | null {
@@ -838,7 +897,7 @@ export class MerchantWebhookService {
       createdAt,
       data: { payment: paymentStateBody(event.payment) },
     };
-    const endpoints = await this.store.listActiveEndpoints(event.payment.merchantId, event.type);
+    const endpoints = await this.store.listSubscribedEndpoints(event.payment.merchantId, event.type);
     let inserted = 0;
     for (const ep of endpoints) {
       const row = await this.store.insertDelivery({
@@ -917,15 +976,18 @@ export class MerchantWebhookService {
       });
       if (outcome === 'unknown') unknown += 1;
       else failed += 1;
-      const consecutive = await this.store.bumpEndpointFailure(item.endpointId);
-      if (gone || consecutive >= this.disableAfter || dead) {
-        const reason = gone ? WEBHOOK_GONE_REASON : dead ? 'delivery_exhausted' : 'consecutive_failures';
-        await this.store.setEndpointStatus(item.endpointId, 'disabled', reason, consecutive);
-        disabled += 1;
-      }
+      const wentOff = await this.store.recordEndpointFailure(item.endpointId, {
+        at: this.now(),
+        gone,
+        exhausted: dead,
+        disableAfterSeconds: this.disableAfterSeconds,
+      });
+      if (wentOff) disabled += 1;
     };
 
+    const hungThisPass = new Set<string>();
     for (const item of due) {
+      if (hungThisPass.has(item.endpointId)) continue;
       const liveEndpoint = await this.store.getEndpoint(item.endpointId);
       if (!liveEndpoint || liveEndpoint.status !== 'active') continue;
 
@@ -950,7 +1012,9 @@ export class MerchantWebhookService {
           deadline - Date.now(),
         );
       } catch (err) {
-        await fail(item, startedAt, null, err instanceof DeadlineExceeded ? 'webhook_dns_timeout' : 'webhook_target_not_public');
+        const timedOut = err instanceof DeadlineExceeded;
+        if (timedOut) hungThisPass.add(item.endpointId);
+        await fail(item, startedAt, null, timedOut ? 'webhook_dns_timeout' : 'webhook_target_not_public');
         continue;
       }
 
@@ -971,8 +1035,10 @@ export class MerchantWebhookService {
           timeoutMs: Math.max(1, deadline - Date.now()),
         });
       } catch (err) {
-        if (isTimeout(err)) await fail(item, startedAt, null, 'webhook_timeout', 'unknown');
-        else await fail(item, startedAt, null, err instanceof Error ? err.message : 'delivery_error');
+        if (isTimeout(err)) {
+          hungThisPass.add(item.endpointId);
+          await fail(item, startedAt, null, 'webhook_timeout', 'unknown');
+        } else await fail(item, startedAt, null, err instanceof Error ? err.message : 'delivery_error');
         continue;
       }
       if (res.status >= 200 && res.status < 300) {

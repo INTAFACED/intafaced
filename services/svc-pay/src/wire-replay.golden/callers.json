@@ -413,6 +413,7 @@
   { "path": "merchantOps.webhooks.deliveries.recover", "type": "mutation", "caller": "scope" },
   { "path": "merchantOps.webhooks.deliveries.retry", "type": "mutation", "caller": "scope" },
   { "path": "merchantOps.webhooks.disable", "type": "mutation", "caller": "scope" },
+  { "path": "merchantOps.webhooks.enable", "type": "mutation", "caller": "scope" },
   { "path": "merchantOps.webhooks.guide", "type": "query", "caller": "scope" },
   { "path": "merchantOps.webhooks.health", "type": "query", "caller": "scope" },
   { "path": "merchantOps.webhooks.list", "type": "query", "caller": "scope" },

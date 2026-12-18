@@ -100,6 +100,7 @@ import { EvmLiveChain } from './rails/evm-chain.js';
 import { restoreOpenDepositWatches } from './rails/watch-restore.js';
 import { PostgresBroadcastStore } from './rails/broadcast-store.js';
 import { PostgresDepositAddressStore } from './rails/deposit-address-store.js';
+import { PostgresInboundTransferStore } from './rails/inbound-transfer-store.js';
 import { PostgresRestIdempotencyStore } from './rest-idempotency.js';
 import { MerchantWebhookService, PostgresMerchantWebhookStore } from './merchant-webhooks.js';
 import {
@@ -200,9 +201,10 @@ const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, s
 
 const broadcasts = new PostgresBroadcastStore(sql);
 const depositAddresses = new PostgresDepositAddressStore(sql);
+const inboundTransfers = new PostgresInboundTransferStore(sql);
 const watcherCursors = new PostgresChainWatcherCursorStore(sql);
 const watcherDeadLetters = new PostgresChainWatcherDeadLetterStore(sql);
-const bareChain = defaultChainFor(process.env, broadcasts, undefined, undefined, depositAddresses);
+const bareChain = defaultChainFor(process.env, broadcasts, undefined, undefined, depositAddresses, inboundTransfers);
 const chain = recordingChainFor(bareChain, process.env);
 
 const cryptoRail = new CryptoNativeAdapter({
@@ -261,6 +263,7 @@ const webhookTestDns = testDnsResolver(process.env.PAY_WEBHOOK_TEST_DNS, systemR
 const merchantWebhooks = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql), {
   allowLocalHttp: isExplicitDevOrTestEnv(process.env),
   retryScheduleSeconds: webhookSettings.retryScheduleSeconds ?? null,
+  disableAfterSeconds: webhookSettings.disableAfterSeconds ?? null,
 });
 
 const payoutDestinations = new MerchantPayoutDestinationStore(sql);
@@ -1002,14 +1005,15 @@ if (chain instanceof EvmLiveChain && env.PAY_CRYPTO_WATCHER_ENABLED === 'true') 
     chain,
     async () => [
       ...(
-        await sql<Array<{ id: string; currency: string; address: string | null; rail_ref: string | null }>>`
-          SELECT p.id, p.currency, a.address, p.rail_ref FROM pay.payments p
+        await sql<Array<{ id: string; currency: string; address: string | null; rail_ref: string | null; created_at: Date }>>`
+          SELECT p.id, p.currency, a.address, p.rail_ref, p.created_at FROM pay.payments p
             LEFT JOIN pay.merchant_receive_addresses a ON a.payment_id = p.id
            WHERE p.rail_adapter = 'crypto-native' AND p.rail_ref IS NOT NULL AND p.status IN ('created', 'authorized')
         `
       ).map((row) => ({
         paymentId: row.id,
         assetId: row.currency,
+        createdAt: row.created_at,
         ...(row.address ? { address: row.address } : row.rail_ref ? { recordedAddress: row.rail_ref } : {}),
       })),
       ...(await listIssuedDepositWatches(sql)),

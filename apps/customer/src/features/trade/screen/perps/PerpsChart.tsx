@@ -939,9 +939,11 @@ export function BookColumn({
     const next = now + BigInt(direction) * lot;
     setSize(formatAmount(next < lot ? lot : next));
   };
+  const pickSize = (price: string | null, side: 'ask' | 'bid') => (side === 'ask' ? size : (ownSize ?? smallestAt(price)));
   const pick = (price: string, side: 'ask' | 'bid') =>
-    side === 'ask' ? layers.toTicket('buy', { price, size }) : layers.toTicket('sell', { price, size: ownSize ?? smallestAt(price) });
-  const pickLast = (price: string) => pick(price, (layers.ticketSide ?? 'buy') === 'buy' ? 'ask' : 'bid');
+    layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size: pickSize(price, side) });
+  const lastSide = (): 'ask' | 'bid' => ((layers.ticketSide ?? 'buy') === 'buy' ? 'ask' : 'bid');
+  const pickLast = (price: string) => pick(price, lastSide());
   const unverified = useUnverified();
   const tape = useVenueTape(symbol, TAPE_ROWS);
   const bookAt = useFreshAsOf(book.data);
@@ -975,8 +977,15 @@ export function BookColumn({
         amount: t('Size col', { base: market.baseAsset }),
         spread: t('Spread'),
         last: t('Last trade'),
-        pick: (price) => t('Pick price', { price }),
-        pickLast: (price) => t('Pick last price', { price }),
+        pick: spot
+          ? (price) => t('Pick price', { price })
+          : (price, side, level) =>
+              t(side === 'ask' ? 'Pick ask' : 'Pick bid', { price, size: pickSize(level.price, side), base: market.baseAsset }),
+        pickLast: (price) => {
+          const side = lastSide();
+          const raw = tape.data?.value[0]?.price ?? null;
+          return t(side === 'ask' ? 'Pick last long' : 'Pick last short', { price, size: pickSize(raw, side), base: market.baseAsset });
+        },
       }}
       onPick={spot ? spot.onPickPrice : pick}
       onPickLast={spot ? undefined : pickLast}

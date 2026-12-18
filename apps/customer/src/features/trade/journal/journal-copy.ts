@@ -9,6 +9,7 @@ export const journalCopy = defineCopy('trade.journal', {
   tabCoach: 'Coach',
   loading: 'Reading your closed trades from the venue…',
   refused: 'The journal couldn’t be read: {detail}',
+  notSigned: 'No closed futures trades here. They show after you trade from this wallet on the desk.',
   none: 'No closed futures trades on this account in the last 90 days.',
   hClosed: 'Closed',
   hMarket: 'Market',
