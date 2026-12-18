@@ -16,7 +16,7 @@ import { getWorld, n, readPrices, startWorld, useWorld, type World } from './sto
 import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
 import { needsAmount, planOf, type Plan } from './plan';
 import { str } from '../../data/decimal';
-import { back, boxMounted, closeBox, closePageMenu, didIt, doAction, dropToast, editForm, finished, openBox, openForm, openMenu, pick, push, say, setUi, useUi, type Menu } from './ui';
+import { back, boxMounted, closeBox, closePageMenu, didIt, doAction, dropToast, editForm, finished, getUi, openBox, openForm, openMenu, pick, push, say, setUi, thingOnPage, useUi, type Menu } from './ui';
 
 const isMac = /mac|iphone|ipad/i.test(navigator.platform);
 const MOD = isMac ? '⌘' : 'Ctrl ';
@@ -103,7 +103,9 @@ type Group = { title: string | null; rows: Result[] };
 function groupsOf(query: string, context: Thing | null, left: FormSpec | null, path: string): Group[] {
   if (query.trim()) {
     const rows = search(query, context ? coinOfThing(context) : null);
-    return [...(rows.length ? [{ title: null, rows }] : []), takers(query)];
+    const more = takers(query);
+    const rest = more.rows.filter((r) => !rows.some((x) => x.kind === 'go' && x.label === r.label));
+    return [...(rows.length ? [{ title: null, rows }] : []), { title: more.title, rows: rest }];
   }
   const groups: Group[] = [];
   const plan = left && planOf(left);
@@ -198,6 +200,17 @@ function List() {
   const thing = none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
   const highlighted = none || row?.kind === 'form' ? null : thing ? openOf(thing) : row?.kind === 'go' ? row.href : null;
   useMenuKey(thing, row?.kind === 'act' ? row.action : undefined);
+
+  // The box can open before the coins are loaded. What the page is about, and a second ⌘K, are answered once they are.
+  useEffect(() => {
+    if (!w.ready) return;
+    const { context, wantMenu, query: typed } = getUi();
+    const now = context ?? thingOnPage();
+    if (now !== context) setUi({ context: now });
+    if (!wantMenu) return;
+    setUi({ wantMenu: false });
+    if (!typed && (now ?? widgets[0])) openMenu((now ?? widgets[0])!);
+  }, [w.ready, widgets]);
 
   useLayoutEffect(() => {
     if (!ui.menu) input.current?.focus();

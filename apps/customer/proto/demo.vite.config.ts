@@ -43,13 +43,15 @@ function wallet(now: number, address: string) {
 /** In the page's head: ⌘K and the letters after it are kept until the box's own code has loaded (src/proto/box/ui.ts). */
 function keepKeys() {
   const keep = (e: KeyboardEvent) => {
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') kept.typed ??= '';
-    else if (kept.typed !== null && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1) kept.typed += e.key;
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+      if (kept.typed === '' && !e.repeat) kept.menu = !kept.menu;
+      kept.typed ??= '';
+    } else if (kept.typed !== null && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1) kept.typed += e.key;
     else return;
     e.preventDefault();
     e.stopImmediatePropagation();
   };
-  const kept = { typed: null as string | null, stop: () => window.removeEventListener('keydown', keep, true) };
+  const kept = { typed: null as string | null, menu: false, stop: () => window.removeEventListener('keydown', keep, true) };
   (window as { __keptKeys?: typeof kept }).__keptKeys = kept;
   window.addEventListener('keydown', keep, true);
 }

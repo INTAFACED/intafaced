@@ -33,8 +33,10 @@ export type Ui = {
   left: FormSpec | null;
   /** The thing on the page, or chosen on it, when the box opened. */
   context: Thing | null;
+  /** ⌘K came a second time before the coins were loaded. The menu opens as soon as they are. */
+  wantMenu: boolean;
 };
-let ui: Ui = { open: false, stack: [{ v: 'list' }], query: '', at: null, menu: null, page: null, toasts: [], grown: false, mod: false, left: null, context: null };
+let ui: Ui = { open: false, stack: [{ v: 'list' }], query: '', at: null, menu: null, page: null, toasts: [], grown: false, mod: false, left: null, context: null, wantMenu: false };
 const listeners = new Set<() => void>();
 export const getUi = () => ui;
 export const useUi = () =>
@@ -88,7 +90,7 @@ export function openBox(query = '', view?: View) {
 export function closeBox(restore = true) {
   const now = top();
   const left = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && 'amount' in now.spec && now.spec.amount ? now.spec : ui.left;
-  flushSync(() => setUi({ open: false, stack: [{ v: 'list' }], query: '', at: null, menu: null, page: null, grown: false, mod: false, left }));
+  flushSync(() => setUi({ open: false, stack: [{ v: 'list' }], query: '', at: null, menu: null, page: null, grown: false, mod: false, wantMenu: false, left }));
   if (restore && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
 }
 export function back() {
@@ -137,7 +139,9 @@ export function didIt(action: string, thing: string) {
   const a = actionById(action);
   if (times < 3 || !t || !a || mine.offered.includes(id) || mine.words.some((w) => w.action === action && w.thing === thing)) return;
   setMine({ offered: [...mine.offered, id] });
-  const what = action === 'buy' || action === 'sell' ? `${a.name(t)} ${nameOf(t)}` : action === 'move' ? a.name(t) : `${a.name(t)} ${nameOf(t)}`;
+  const name = nameOf(t).replace(/^Your/, 'your');
+  const plain = a.name(t);
+  const what = action === 'buy' || action === 'sell' ? `${plain} ${name}` : / it\b/.test(plain) ? plain.replace(/ it\b/, ` ${name}`) : action === 'alert' ? `${plain} for ${name}` : action === 'move' || plain.includes(name) ? plain : `${plain}: ${name}`;
   say(`You do this often: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, 'Next time, just type a short word for it.', { action, thing, word: suggestWord(what, getWorld().coins) });
 }
 
@@ -185,6 +189,8 @@ export function closePageMenu() {
   if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
 }
 
+const askMenu = () => (getWorld().ready ? document.dispatchEvent(new Event('bx:menu')) : setUi({ wantMenu: !ui.wantMenu }));
+
 /* ---- keys, listened to from the first moment the app's code runs ---- */
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || Boolean(el.closest('input, textarea, select, [role="textbox"], [role="combobox"], [role="slider"]')));
@@ -192,8 +198,9 @@ const otherDialog = () => [...document.querySelectorAll('dialog[open], [aria-mod
 
 let mounted = false;
 // Before this file has loaded, a few lines in the page's head (proto/demo.vite.config.ts) keep the keys; here they are taken over.
-const head = (window as { __keptKeys?: { typed: string | null; stop: () => void } }).__keptKeys;
+const head = (window as { __keptKeys?: { typed: string | null; menu: boolean; stop: () => void } }).__keptKeys;
 let early: string | null = head?.typed ?? null;
+let earlyMenu = head?.menu ?? false;
 head?.stop();
 /** Letters typed after ⌘K but before the app is drawn are kept and put in the box. */
 export const boxMounted = () => {
@@ -203,6 +210,8 @@ export const boxMounted = () => {
     const typed = early;
     early = null;
     if (typed !== null) openBox(typed);
+    if (earlyMenu && !typed) askMenu();
+    earlyMenu = false;
   });
   return () => {
     clearTimeout(ready);
@@ -221,6 +230,7 @@ window.addEventListener(
     };
     if (!mounted) {
       if (chord) {
+        if (early === '' && !e.repeat) earlyMenu = !earlyMenu;
         early ??= '';
         stop();
       } else if (early !== null && plain && e.key.length === 1) {
@@ -234,7 +244,7 @@ window.addEventListener(
       if (!document.activeElement?.closest('.bx')) (document.querySelector<HTMLElement>('.bx-act [data-main]') ?? document.querySelector<HTMLElement>('.bx [data-main]'))?.focus();
       if (chord) {
         stop();
-        if (!e.repeat) document.dispatchEvent(new Event('bx:menu'));
+        if (!e.repeat) askMenu();
       } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && /^[1-4]$/.test(e.key)) {
         // Only while the widgets are showing. Otherwise the browser keeps its own ⌘1.
         if (document.querySelector(`.bx-gl > :nth-child(${e.key})`) && !ui.menu) {

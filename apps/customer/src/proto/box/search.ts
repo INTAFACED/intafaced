@@ -275,6 +275,17 @@ export function search(raw: string, here: string | null): Result[] {
       const exact = coins[i]!.exact === 0 ? 1_000_000 : 0;
       for (const r of group) ranked.push({ r, tier, uses: exact + uses(`coin:${c.coin}`), kind: 0, at: i });
     });
+    // Your own positions and orders also answer to what they are: "order", "long", "waiting".
+    if (q.length > 2) {
+      const own = [
+        ...w.positions.map((p) => ({ coin: p.coin, r: thing({ kind: 'position', symbol: p.symbol }), also: ['positions', p.side] })),
+        ...w.orders.map((o) => ({ coin: o.coin, r: thing({ kind: 'order', id: o.id }), also: ['orders', 'waiting', `${o.side} order`] })),
+      ];
+      own.forEach(({ coin, r, also }, i) => {
+        const tier = coins.some((x) => x.c.coin === coin) ? null : tierOf(q, r.label, ...also);
+        if (tier) ranked.push({ r, tier, uses: uses(r.id), kind: -1, at: i });
+      });
+    }
     for (const p of PAGES) {
       const tier = tierOf(q, p.title) ?? (tierOf(q, ...p.also.split(' ')) === 1 ? 2 : null);
       if (tier) ranked.push({ r: thing({ kind: 'page', path: p.path, title: p.title, icon: p.icon }), tier, uses: uses(`page:${p.path}`), kind: 1, at: 0 });
@@ -298,7 +309,7 @@ export function search(raw: string, here: string | null): Result[] {
     out.push(...ranked.map((x) => x.r));
     if (q.length > 2 && out.length < 8)
       for (const room of searchRooms(q, 'Personal').slice(0, 4))
-        if (!PAGES.some((p) => p.path === room.path) && !room.path.includes(':')) out.push(page(`room:${room.path}`, room.title, 'compass', room.path, 'page'));
+        if (!PAGES.some((p) => p.path === room.path) && !room.path.includes(':')) out.push(page(`room:${room.path}`, room.title, 'compass', room.path));
   }
   const seen = new Set<string>();
   return shown(out.filter((r) => !seen.has(r.id) && seen.add(r.id)).slice(0, 8));

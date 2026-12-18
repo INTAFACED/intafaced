@@ -54,6 +54,8 @@ html:has(.bx-portal) { overflow: hidden; scrollbar-gutter: stable; }
 .bx-chg { min-width: 54px; }
 .bx-dots { width: 24px; height: 24px; border-radius: 6px; color: var(--app-text-3); flex: none; visibility: hidden; display: grid; place-items: center; margin-inline-end: -4px !important; }
 .bx-row:is(:hover, [aria-selected='true'], :focus-within) > .bx-dots { visibility: visible; }
+/* Rows without a "⋯" keep its place free, so the right-hand words stay in one line. */
+@media (min-width: 768px) { .bx-body .bx-row:not(:has(> .bx-dots)) > .bx-r { margin-inline-end: 30px; } }
 .bx-none { padding: 22px 16px 26px; color: var(--app-text-1); }
 /* The bar floats over the list, which fades away under it. */
 .bx-box[data-full] .bx-body { padding-block-end: 54px; }
@@ -106,7 +108,7 @@ html:has(.bx-portal) { overflow: hidden; scrollbar-gutter: stable; }
 /* phone: a sheet from the bottom, nothing smaller than a thumb */
 @media (max-width: 767px) {
   .bx-box { left: 0; right: 0; top: auto; bottom: 0; translate: none; width: 100%; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom); }
-  .bx-box[data-full] { height: min(600px, calc(100dvh - 40px)); } .bx-more-of-it { height: 44px; max-width: 34%; } .bx-more-of-it kbd { display: none; }
+  .bx-box[data-full] { height: min(600px, calc(100dvh - 40px)); } .bx-more-of-it { height: 44px; min-width: 44px; max-width: 34%; } .bx-more-of-it kbd { display: none; }
   .bx-in { padding-inline-end: 6px; } .bx-in input { font-size: 16px; } .bx-shut { display: grid; place-items: center; width: 44px; height: 44px; }
   .bx-gl { grid-template-columns: 1fr 1fr; }
   .bx-row, .bx-act .bx-row, .bx-menu .bx-row { height: 48px; }
