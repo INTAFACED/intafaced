@@ -53,7 +53,7 @@ import { priceStepOf } from '../perps/price-step';
 import { useReveal } from '../../../../shared/reveal';
 import { keepRowsInRoom } from '../../../../shared/rows-in-room';
 import { RoutedReview } from './VenueRoutes';
-import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared, type Refusal } from './VenueProtect';
+import { ProtectDialog, refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared, type Refusal } from './VenueProtect';
 import { exitStands, readExitBack } from './exit-read-back';
 import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
@@ -93,11 +93,23 @@ import {
   takenAssets,
 } from './venue-risk-logic';
 import { canonical, exitSource, exitWrongSide, limitRests, protectionClientId } from './venue-protect-logic';
-import type { RoutePreview } from '../../venue-api';
+import type { ProtectionKind, RoutePreview } from '../../venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
 const OFF_STEP_STILL_REFUSED_PRECISION = 18;
-const RESTING_TYPES = ['stop', 'take_profit', 'trailing_stop'] as const;
+/**
+ * External: The venue holds these as its own trigger orders (Hyperliquid: `t.trigger` with `tpsl`), or our engine runs
+ * them where the venue judges none (a trailing stop). Each closes a position held on the market, so choosing one opens
+ * that position's exit orders, set to this kind.
+ */
+const EXIT_TYPES = [
+  'stop_market',
+  'stop_limit',
+  'take_profit',
+  'take_profit_limit',
+  'trailing_stop',
+] as const satisfies readonly ProtectionKind[];
+const isExitType = (x: string): x is (typeof EXIT_TYPES)[number] => (EXIT_TYPES as readonly string[]).includes(x);
 const ORDER_LABEL = /^[A-Za-z0-9._:-]{1,36}$/;
 
 export function percentOf(fraction: string): string {
@@ -181,6 +193,7 @@ export function Ticket({
   const [reduceOnly, setReduceOnly] = useState(false);
   const [label, setLabel] = useState('');
   const [attached, setAttached] = useState<Attached | null>(null);
+  const [exitType, setExitType] = useState<(typeof EXIT_TYPES)[number] | null>(null);
   const p = venueProtectCopy.useCopy().t;
   const r = venueRiskCopy.useCopy().t;
   const signPrepared = useSignPrepared(owner);
@@ -312,6 +325,7 @@ export function Ticket({
   const shortId = useId();
   const heldPosition = account.positions.data?.value.find((x) => x.symbol === market.symbol);
   const inForce = heldPosition ?? leverageSet.data?.value ?? undefined;
+  const exitPosition = heldPosition && parseAmount(heldPosition.size) > 0n ? heldPosition : null;
   const [leverageDraft, setLeverageDraft] = useState<LeverageDraft>(NO_LEVERAGE_DRAFT);
   const chosenLeverage = leverageDraftOf(market, leverageSet.data?.value ?? null, leverageSet.data !== null, leverageDraft).unsignedSetting;
   const summary = ticketSummary({
@@ -1036,16 +1050,35 @@ export function Ticket({
               ...(['limit', 'market'] as const)
                 .filter((x) => offered.includes(x))
                 .map((x) => ({ value: x, label: word(v, 'type', x), data: { 'data-type': x } })),
-              ...RESTING_TYPES.filter((x) => !market.orderTypes.includes(x)).map((x) => ({
-                value: x,
-                label: `${word(v, 'type', x)}: ${v('Not offered')}`,
-                disabled: true,
-                data: { 'data-not-offered': x },
-              })),
+              ...EXIT_TYPES.map((x) => ({ value: x, label: p(`kind_${x}`), data: { 'data-exit-type': x } })),
             ]}
-            onChange={(next) => chooseType(next as 'limit' | 'market')}
+            onChange={(next) => {
+              if (isExitType(next)) return setExitType(next);
+              setExitType(null);
+              chooseType(next as 'limit' | 'market');
+            }}
           />
+          {exitType !== null && !exitPosition ? (
+            <p role="status" className="lt-quiet" data-testid="venue-exit-type-needs-position" data-exit-type={exitType}>
+              {account.positions.data === null
+                ? p('Exit type unread', { kind: p(`kind_${exitType}`), venue: status.venue.displayName })
+                : p('Exit type no position', { kind: p(`kind_${exitType}`), symbol: market.symbol })}
+            </p>
+          ) : null}
         </div>
+        {exitType !== null && exitPosition ? (
+          <ProtectDialog
+            market={market}
+            position={exitPosition}
+            side={exitPosition.side}
+            owner={owner}
+            venueName={status.venue.displayName}
+            run={run}
+            initialKind={exitType}
+            onClose={() => setExitType(null)}
+            fills={account.fills.data?.value ?? null}
+          />
+        ) : null}
         {!fromRisk ? (
           <Select
             label={t('Size in')}

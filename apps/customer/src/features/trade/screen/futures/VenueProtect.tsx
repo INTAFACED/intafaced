@@ -183,6 +183,7 @@ export function ProtectDialog({
   run,
   onClose,
   fills = null,
+  initialKind = 'take_profit',
 }: {
   market: VenueMarket;
   position: VenuePosition | null;
@@ -192,6 +193,7 @@ export function ProtectDialog({
   run: RunAction;
   onClose: () => void;
   fills?: readonly VenueFill[] | null;
+  initialKind?: ProtectionKind;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -199,7 +201,7 @@ export function ProtectDialog({
   const sign = useSignPrepared(owner);
   const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
-  const [kind, setKind] = useState<ProtectionKind>('take_profit');
+  const [kind, setKind] = useState<ProtectionKind>(initialKind);
   const [source, setSource] = useState<ProtectionSource>('mark');
   const [fields, setFields] = useState<Record<Field, string>>({ triggerPrice: '', limitPrice: '', trailingDistance: '' });
   const [typedQuantity, setTypedQuantity] = useState<string | null>(null);
