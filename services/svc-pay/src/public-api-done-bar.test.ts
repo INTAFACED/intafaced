@@ -130,8 +130,8 @@ describe('D26-P1-P7 Done bar — surface + webhooks + sandbox', () => {
     const webhooks = new MerchantWebhookService(store, {
       retryScheduleSeconds: TEST_RETRY_SCHEDULE,
       allowLocalHttp: true,
-      disableAfterFailures: 1,
-      maxAttempts: 4,
+      disableAfterSeconds: 0,
+      maxAttempts: 1,
     });
     app = Fastify({ logger: false });
     await registerPublicPayRest(app, {
@@ -263,7 +263,7 @@ describe('D26-P1-P7 Done bar — surface + webhooks + sandbox', () => {
 
     const dashboard = await app.inject({
       method: 'GET',
-      url: `/v1/webhook-deliveries?merchantId=${MERCHANT}&status=failed&limit=50`,
+      url: `/v1/webhook-deliveries?merchantId=${MERCHANT}&status=dead&limit=50`,
       headers: signed(),
     });
     expect(dashboard.statusCode).toBe(200);
