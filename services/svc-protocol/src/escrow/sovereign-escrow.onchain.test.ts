@@ -174,6 +174,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     }
   });
 
+  // Catches: a deal opened under a judge that cannot rule on it, which leaves a dispute nobody can settle.
   it('opens no deal when the judge is unset, has no code, or serves another escrow', async () => {
     const other = (await deploy('SovereignEscrow')).address;
     const foreign = (await deploy('EscrowJudge', [other, judges.map((j) => j.deployer)])).address;
