@@ -13,12 +13,14 @@ import {
   doAction,
   editForm,
   getDraft,
+  getReviewPaintedAt,
   getUi,
   isBoxWarmed,
   nextPanelHeight,
   openBox,
   openForm,
   push,
+  registerReviewHost,
   sanitizeDraft,
   setUi,
   stableRows,
@@ -70,8 +72,33 @@ describe('foundation', () => {
   });
 
   afterEach(() => {
+    registerReviewHost(null);
     vi.useRealTimers();
   });
+
+  function mountPaintedReview(): number {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const frames: FrameRequestCallback[] = [];
+    const origRaf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as typeof requestAnimationFrame;
+    try {
+      registerReviewHost(el);
+      const t1 = performance.now() + 16;
+      frames.shift()?.(t1);
+      const t2 = t1 + 16;
+      frames.shift()?.(t2);
+      const paintedAt = getReviewPaintedAt();
+      expect(paintedAt).not.toBeNull();
+      return paintedAt!;
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      el.remove();
+    }
+  }
 
   // Catches: a money action accidentally given a direct run/go handler or two actions sharing a shortcut key on one thing
   it('enforces that money actions have no direct run or go and no two actions on one thing share a key', () => {
@@ -164,25 +191,28 @@ describe('foundation', () => {
     const liveSpec: FormSpec = { ...spec, amount: '120' };
     const livePlan = planOf(liveSpec)!;
     push({ v: 'review', spec: liveSpec }, true);
-    expect(submitReview(liveSpec, livePlan)).toBe(false);
+    const painted1 = mountPaintedReview();
+    expect(submitReview(liveSpec, livePlan, painted1 + 10)).toBe(false);
 
     setUi({ host: { ...getUi().host, enterHeld: false } });
-    expect(submitReview(spec, stalePlan)).toBe(false);
+    expect(submitReview(spec, stalePlan, painted1 + 10)).toBe(false);
 
     const beforeSpot = n(getWorld().cash.spot);
-    expect(submitReview(liveSpec, livePlan)).toBe(true);
+    expect(submitReview(liveSpec, livePlan, painted1 + 10)).toBe(true);
     const afterSpot = n(getWorld().cash.spot);
     expect(afterSpot < beforeSpot).toBe(true);
     expect(getDraft(spec)).toBeNull();
 
     openBox();
     push({ v: 'review', spec: liveSpec }, false);
-    expect(submitReview(liveSpec, livePlan)).toBe(false);
+    const painted2 = mountPaintedReview();
+    expect(submitReview(liveSpec, livePlan, painted2 + 10)).toBe(false);
 
     const badSpec: FormSpec = { form: 'withdraw', amount: '999999', method: 'bank' };
     const badPlan = planOf(badSpec)!;
     push({ v: 'review', spec: badSpec }, false);
-    expect(submitReview(badSpec, badPlan)).toBe(false);
+    const painted3 = mountPaintedReview();
+    expect(submitReview(badSpec, badPlan, painted3 + 10)).toBe(false);
     expect(getUi().host.error).toContain('Spot account');
     expect(getUi().toasts.some((t) => t.sticky && t.tone === 'error')).toBe(true);
     dismissHostError();
@@ -327,5 +357,55 @@ describe('foundation', () => {
     expect(nextPanelHeight({ current: 240, measured: 120, fontsReady: true, open: true })).toBe(240);
     expect(nextPanelHeight({ current: 240, measured: 310.2, fontsReady: true, open: true })).toBe(311);
     expect(nextPanelHeight({ current: 311, measured: 120, fontsReady: true, open: false })).toBeNull();
+  });
+
+  // Catches: typed-ahead or queued confirms executing before the review has painted across two animation frames
+  it('drops any confirm pressed before the review finishes painting across two animation frames', () => {
+    const frames: FrameRequestCallback[] = [];
+    const origRaf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as typeof requestAnimationFrame;
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    try {
+      const spec: FormSpec = { form: 'trade', side: 'buy', coin: 'BTC', amount: '50', unit: 'usdc' };
+      const plan = planOf(spec)!;
+      const beforeSpot = n(getWorld().cash.spot);
+
+      openBox();
+      push({ v: 'review', spec }, false);
+      registerReviewHost(el);
+
+      const typedAheadStamp = performance.now() + 5;
+      expect(getReviewPaintedAt()).toBeNull();
+      expect(submitReview(spec, plan, typedAheadStamp + 500)).toBe(false);
+      expect(n(getWorld().cash.spot)).toBe(beforeSpot);
+
+      vi.advanceTimersByTime(16);
+      frames.shift()?.(performance.now());
+      expect(getReviewPaintedAt()).toBeNull();
+      expect(submitReview(spec, plan, performance.now() + 500)).toBe(false);
+      expect(n(getWorld().cash.spot)).toBe(beforeSpot);
+
+      vi.advanceTimersByTime(16);
+      frames.shift()?.(performance.now());
+      const paintedAt = getReviewPaintedAt();
+      expect(paintedAt).not.toBeNull();
+
+      vi.advanceTimersByTime(100);
+      expect(submitReview(spec, plan, typedAheadStamp)).toBe(false);
+      expect(submitReview(spec, plan, paintedAt!)).toBe(false);
+      expect(n(getWorld().cash.spot)).toBe(beforeSpot);
+
+      expect(submitReview(spec, plan, paintedAt! + 1)).toBe(true);
+      expect(n(getWorld().cash.spot) < beforeSpot).toBe(true);
+      expect(getReviewPaintedAt()).toBeNull();
+    } finally {
+      registerReviewHost(null);
+      el.remove();
+      globalThis.requestAnimationFrame = origRaf;
+    }
   });
 });

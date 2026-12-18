@@ -49,6 +49,7 @@ import {
   registerListInput,
   registerMenuInput,
   registerPortal,
+  registerReviewHost,
   runInlineAction,
   say,
   setQuery,
@@ -633,7 +634,7 @@ function Foot({
   main?: boolean;
   danger?: boolean;
   off?: boolean;
-  run?: () => void;
+  run?: (eventTimeStamp?: number) => void;
   thing?: Thing | null;
   action?: string;
 }) {
@@ -648,7 +649,7 @@ function Foot({
             data-bx={main ? 'next' : 'do'}
             data-danger={danger || undefined}
             disabled={off}
-            onClick={run}
+            onClick={(e) => run?.(e.timeStamp)}
             onKeyDown={(e) => {
               if (e.repeat) {
                 e.preventDefault();
@@ -1345,6 +1346,7 @@ function Review({ spec }: { spec: FormSpec }) {
   const attachRoot = useCallback(
     (el: HTMLDivElement | null) => {
       rootRef.current = el;
+      registerReviewHost(el);
       if (el && !menu) el.focus({ preventScroll: true });
     },
     [menu],
@@ -1354,9 +1356,9 @@ function Review({ spec }: { spec: FormSpec }) {
   if (!plan) return null;
   const busy = host.phase === 'sending' || host.phase === 'unknown';
   const ready = plan.problem === null && !old && !busy && !host.enterHeld;
-  const yes = () => {
+  const yes = (eventTimeStamp: number) => {
     if (!ready) return;
-    submitReview(spec, plan);
+    submitReview(spec, plan, eventTimeStamp);
   };
   const side = (x: Plan['from']) => (
     <div>
@@ -1379,7 +1381,7 @@ function Review({ spec }: { spec: FormSpec }) {
         guardFormBackspace(e);
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.repeat) {
           e.preventDefault();
-          yes();
+          yes(e.timeStamp);
         } else if (e.key === 'Enter') {
           e.preventDefault();
         }
@@ -1452,7 +1454,7 @@ function Review({ spec }: { spec: FormSpec }) {
           main
           danger={plan.danger}
           off={!ready}
-          run={yes}
+          run={(ts) => ts !== undefined && yes(ts)}
           thing={about}
         />
       )}
@@ -1648,7 +1650,7 @@ function Dialog({ open }: { open: boolean }) {
             ) : view.v === 'form' && needsAmount(view.spec) ? (
               <AmountForm spec={view.spec as EditableFormSpec} />
             ) : (
-              <Review spec={view.spec} />
+              <Review key={JSON.stringify(view.spec)} spec={view.spec} />
             )}
           </Fragment>
         ) : null}

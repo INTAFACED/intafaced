@@ -182,6 +182,41 @@ export function thingOnPage(): Thing | null {
 let portalEl: HTMLDivElement | null = null;
 let listInputEl: HTMLInputElement | null = null;
 let menuInputEl: HTMLInputElement | null = null;
+let reviewEl: HTMLElement | null = null;
+let reviewPaintToken = 0;
+let reviewRaf1 = 0;
+let reviewRaf2 = 0;
+let reviewPaintedAt: number | null = null;
+
+function resetReviewPaint() {
+  reviewPaintToken += 1;
+  if (reviewRaf1 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(reviewRaf1);
+  if (reviewRaf2 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(reviewRaf2);
+  reviewRaf1 = 0;
+  reviewRaf2 = 0;
+  reviewPaintedAt = null;
+}
+
+export function getReviewPaintedAt(): number | null {
+  return reviewPaintedAt;
+}
+
+export function registerReviewHost(el: HTMLElement | null) {
+  if (el === reviewEl) return;
+  reviewEl = el;
+  resetReviewPaint();
+  if (!el || typeof requestAnimationFrame !== 'function') return;
+  const token = reviewPaintToken;
+  reviewRaf1 = requestAnimationFrame(() => {
+    reviewRaf1 = 0;
+    if (token !== reviewPaintToken || !ui.open || !reviewEl?.isConnected) return;
+    reviewRaf2 = requestAnimationFrame((frameTime) => {
+      reviewRaf2 = 0;
+      if (token !== reviewPaintToken || !ui.open || !reviewEl?.isConnected) return;
+      reviewPaintedAt = Math.max(frameTime, performance.now());
+    });
+  });
+}
 
 export function registerPortal(el: HTMLDivElement | null) {
   portalEl = el;
@@ -205,6 +240,7 @@ const remember = () => {
 
 export function openBox(query = '', view?: View) {
   navToken += 1;
+  resetReviewPaint();
   remember();
   const context = ui.open ? ui.context : thingOnPage();
   if (performance.now() - getWorld().readAt > 25_000) void refreshPrices();
@@ -237,6 +273,7 @@ export function openBox(query = '', view?: View) {
 
 export function closeBox(restore = true) {
   navToken += 1;
+  resetReviewPaint();
   const now = top();
   const left = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && hasDraftInput(now.spec) ? now.spec : ui.left;
   if (portalEl) {
@@ -268,6 +305,7 @@ function hasDraftInput(spec: FormSpec): boolean {
 }
 
 export function backToRoot() {
+  resetReviewPaint();
   flushSync(() =>
     setUi({
       stack: [{ v: 'list' }],
@@ -287,6 +325,7 @@ export function back() {
     return;
   }
   if (ui.stack.length > 1) {
+    resetReviewPaint();
     flushSync(() =>
       setUi({
         stack: ui.stack.slice(0, -1),
@@ -301,7 +340,8 @@ export function back() {
   closeBox();
 }
 
-export const push = (view: View, enterHeld = false) =>
+export const push = (view: View, enterHeld = false) => {
+  resetReviewPaint();
   flushSync(() =>
     setUi({
       stack: [...ui.stack, view],
@@ -309,6 +349,7 @@ export const push = (view: View, enterHeld = false) =>
       host: view.v === 'review' ? { ...IDLE_HOST, enterHeld } : ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
     }),
   );
+};
 
 export function openForm(spec: FormSpec, review = false, enterHeld = false) {
   const full = withDraft(spec);
@@ -386,9 +427,10 @@ const COUNTS: Record<FormSpec['form'], (s: FormSpec) => [string, string] | null>
   cancel: () => null,
 };
 
-export function submitReview(spec: FormSpec, shownPlan: Plan): boolean {
+export function submitReview(spec: FormSpec, shownPlan: Plan, eventTimeStamp: number): boolean {
   const current = top();
   if (current.v !== 'review') return false;
+  if (!Number.isFinite(eventTimeStamp) || reviewPaintedAt === null || eventTimeStamp <= reviewPaintedAt) return false;
   if (ui.host.phase === 'sending' || ui.host.phase === 'unknown' || ui.host.enterHeld) return false;
   if (JSON.stringify(current.spec) !== JSON.stringify(spec)) return false;
   const fresh = planOf(current.spec);
