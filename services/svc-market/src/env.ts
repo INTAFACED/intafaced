@@ -18,7 +18,7 @@ const schema = serviceEnvSchema
 
       LEDGER_URL: z.string().url().default('http://localhost:4001'),
 
-      /** svc-identity base for affiliate accrue + payout after marketPurchase.
+      /** svc-identity base for the second-person approval an operator action needs.
        * NO DEFAULT */
       IDENTITY_URL: z.string().url().optional(),
 
