@@ -713,14 +713,13 @@ export const passedTests = (report) =>
     .filter(([k, s]) => (s === 'passed' || s === 'flaky') && !report.carried?.has(report.testFiles?.[k]))
     .map(([k]) => k)
     .sort(byStep);
-/** Steps whose test waits for the night run (night-tests.mjs): this run didn't run them, so they are neither a pass nor a loss of it. */
-export const waitingSteps = (report) =>
+export const stepsLeftForNight = (report) =>
   Object.keys(report.files ?? {})
     .filter((step) => report.carried?.has(report.files[step]))
     .sort(byStep);
 export const historyEntry = (number, attempt, report) => {
-  const waits = waitingSteps(report);
-  return { number, attempt, passed: passedSteps(report), tests: passedTests(report), ...(waits.length ? { waits } : {}) };
+  const leftForNight = stepsLeftForNight(report);
+  return { number, attempt, passed: passedSteps(report), tests: passedTests(report), ...(leftForNight.length ? { leftForNight } : {}) };
 };
 export const attemptOf = (run) => Number(run.run_attempt || 1);
 export function storedRuns(file) {
