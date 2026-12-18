@@ -8,13 +8,6 @@ import type { ActionApproval } from '@intafaced/contracts';
 import { marketActionPayloadHash, readApprovalIds, type ActionApprovalConsumer } from '../action-approval-consume.js';
 import { commissionOfSnapshot, queryOpsSales, type OpsSalesPage, type OpsSalesQuery } from '../ops/ops-sales.js';
 import {
-  affiliateLegAfterMarketPurchase,
-  fireAffiliateAccrue,
-  NoopAffiliateAccrue,
-  type AffiliateAccruePort,
-} from '../affiliate-accrue.js';
-import { fireAffiliatePayout, NoopAffiliatePayout, type AffiliatePayoutPort } from '../affiliate-payout.js';
-import {
   listingCategoryEnum,
   MARKET_CATEGORY_BUSINESS_KEY_REQUIRED,
   MARKET_CATEGORY_INVALID,
@@ -273,16 +266,12 @@ function addSeconds(from: Date, seconds: number): Date {
 
 export interface CommerceConfig {
   commissionBps: number | null;
-  affiliateAccrue?: AffiliateAccruePort;
-  affiliatePayout?: AffiliatePayoutPort;
   now?: () => Date;
   hold?: PurchaseHoldConfig;
   onSweepError?: (purchaseId: string, err: unknown) => void;
 }
 
 export class CommerceService {
-  private readonly affiliateAccrue: AffiliateAccruePort;
-  private readonly affiliatePayout: AffiliatePayoutPort;
   readonly held: HeldPurchases;
 
   constructor(
@@ -291,14 +280,11 @@ export class CommerceService {
     private readonly ledger: MarketLedger,
     private readonly config: CommerceConfig,
   ) {
-    this.affiliateAccrue = config.affiliateAccrue ?? new NoopAffiliateAccrue();
-    this.affiliatePayout = config.affiliatePayout ?? new NoopAffiliatePayout();
     this.held = new HeldPurchases({
       sql,
       ledger,
       now: () => this.now(),
       refundPolicy: () => config.hold?.refundPolicy ?? null,
-      afterRelease: (purchase, price) => this.afterHeldRelease(purchase, price),
       onSweepError: config.onSweepError,
     });
   }
@@ -697,9 +683,6 @@ export class CommerceService {
 
     const tx = await postWithReceipt(this.ledger, saleCall(claimed, snapshotPrice, snapshotBps));
 
-    await this.notifyMarketAffiliateAccrue(claimed, snapshotPrice, snapshotBps);
-    await this.notifyMarketAffiliatePayout(claimed, snapshotPrice, snapshotBps);
-
     const settledAtIso = this.now().toISOString();
     const settledRows = await this.sql<PurchaseRow[]>`
       UPDATE market.purchases
@@ -722,37 +705,6 @@ export class CommerceService {
       throw new MarketError(reload.rejection_code ?? 'Purchase previously rejected', 'market.purchase_conflict');
     }
     throw new MarketError('Purchase settle returned no row', 'market.purchase_not_written');
-  }
-
-  private async notifyMarketAffiliateAccrue(claimed: PurchaseRecord, snapshotPrice: Amount, snapshotBps: number): Promise<void> {
-    await fireAffiliateAccrue(
-      this.affiliateAccrue,
-      affiliateLegAfterMarketPurchase({
-        purchaseId: claimed.id,
-        vendorUserId: claimed.vendorUserId,
-        snapshotPrice,
-        snapshotBps,
-        feeAsset: claimed.assetId,
-      }),
-    );
-  }
-
-  private async notifyMarketAffiliatePayout(claimed: PurchaseRecord, snapshotPrice: Amount, snapshotBps: number): Promise<void> {
-    await fireAffiliatePayout(
-      this.affiliatePayout,
-      affiliateLegAfterMarketPurchase({
-        purchaseId: claimed.id,
-        vendorUserId: claimed.vendorUserId,
-        snapshotPrice,
-        snapshotBps,
-        feeAsset: claimed.assetId,
-      }),
-    );
-  }
-
-  private async afterHeldRelease(released: PurchaseRecord, snapshotPrice: Amount): Promise<void> {
-    await this.notifyMarketAffiliateAccrue(released, snapshotPrice, released.commissionBps);
-    await this.notifyMarketAffiliatePayout(released, snapshotPrice, released.commissionBps);
   }
 
   async purchasesOf(buyerId: string, opts?: { limit?: number }): Promise<PurchaseRecord[]> {
@@ -1173,10 +1125,6 @@ export class CommerceService {
 
     const posted = await this.postedMarketPurchase(existing);
     if (!posted) return null;
-
-    const snapshotPrice = this.positiveDecimalPrice(existing.price);
-    await this.notifyMarketAffiliateAccrue(existing, snapshotPrice, existing.commissionBps);
-    await this.notifyMarketAffiliatePayout(existing, snapshotPrice, existing.commissionBps);
 
     const settledAtIso = this.now().toISOString();
     const settledRows = await this.sql<PurchaseRow[]>`

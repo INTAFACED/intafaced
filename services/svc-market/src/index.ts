@@ -14,8 +14,6 @@ import { createIdentityApprovalClient, unwiredApprovalConsumer } from './action-
 import { CommerceService } from './commerce/commerce-service.js';
 import { ReviewsService } from './reviews/reviews-service.js';
 import { createLedgerClient } from './ledger-client.js';
-import { createAffiliateAccrueClient } from './affiliate-accrue.js';
-import { createAffiliatePayoutClient } from './affiliate-payout.js';
 import { PerpProposalService } from './perp-proposal-service.js';
 import { marketReadyHonesty } from './ready-honesty.js';
 
@@ -72,8 +70,6 @@ const vendors = new VendorService(sql, createStakeSource(env.TOKEN_URL, env.INTE
 const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, s2sKey);
 const commerce = new CommerceService(sql, vendors, ledger, {
   commissionBps: env.MARKET_HOUSE_COMMISSION_BPS ?? null,
-  affiliateAccrue: env.IDENTITY_URL ? createAffiliateAccrueClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : undefined,
-  affiliatePayout: env.IDENTITY_URL ? createAffiliatePayoutClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : undefined,
   hold: {
     on: env.MARKET_PURCHASE_HOLD === 'on',
     refundWindowSeconds: env.MARKET_REFUND_WINDOW_SECONDS ?? null,

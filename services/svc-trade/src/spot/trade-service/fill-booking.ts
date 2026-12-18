@@ -2,7 +2,7 @@ import type { Queryable } from '@intafaced/db';
 import { z } from 'zod';
 import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../buyback-order.js';
-import { fillIdFor } from '../ids.js';
+import { fillIdFor, HOUSE_MM_USER_UUID } from '../ids.js';
 import { TradeError, type OrderStatus } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 
@@ -31,8 +31,24 @@ function fillPostKeys(fillId: string): readonly string[] {
 
 export async function stampBooked(sql: Queryable, marketId: string, sequence: number): Promise<void> {
   await sql`
-    UPDATE trade.fills SET booked_at = now()
-     WHERE market_id = ${marketId} AND sequence = ${sequence} AND booked_at IS NULL
+    WITH booked AS (
+      UPDATE trade.fills SET booked_at = now()
+       WHERE market_id = ${marketId} AND sequence = ${sequence} AND booked_at IS NULL
+      RETURNING id, user_id, liquidity, fee_asset, fee_amount, rebate_amount
+    ), legs AS (
+      SELECT id, user_id, liquidity, fee_asset,
+             CASE liquidity
+               WHEN 'taker' THEN fee_amount - COALESCE((SELECT sum(rebate_amount) FROM booked), 0)
+               ELSE fee_amount
+             END AS fee_amount
+        FROM booked
+       WHERE user_id <> ${HOUSE_MM_USER_UUID}
+    )
+    INSERT INTO trade.affiliate_accruals (fee_event_id, fill_id, user_id, fee_amount, fee_asset)
+    SELECT ${fillIdFor(marketId, sequence)}::text || ':' || liquidity, id, user_id, fee_amount, fee_asset
+      FROM legs
+     WHERE fee_amount > 0
+    ON CONFLICT DO NOTHING
   `;
 }
 
