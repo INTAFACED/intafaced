@@ -45,6 +45,7 @@ describe('a venue outage on one desk', () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: the outage line vanishing from the desk while other panels still fail, once the panel that drew it recovers or unmounts; only one panel draws it, so no other test sees the hand-over.
   it('moves the line to the next failed panel when the one showing it recovers', async () => {
     const view = (first: typeof DOWN | null) => (
       <VenueOutageProvider retry={() => undefined} log={() => undefined}>
@@ -63,6 +64,7 @@ describe('a venue outage on one desk', () => {
     expect(host.querySelector('[data-testid="second"] [data-testid="venue-read-problem"]')).not.toBeNull();
   });
 
+  // Catches: a spent read limit (venue_down with a retry time) read as an outage; both share one code, and only the retry time tells them apart.
   it('a spent read limit says the venue is read again in a moment, not that it is down', async () => {
     await act(async () =>
       root.render(

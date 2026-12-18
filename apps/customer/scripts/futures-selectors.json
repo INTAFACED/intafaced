@@ -948,6 +948,7 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "Trailing stop", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "Try again", "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Turn off", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     {
       "kind": "role",
@@ -2844,7 +2845,6 @@
     { "kind": "testid", "name": "venue-tiers", "from": ["apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs"] },
     { "kind": "testid", "name": "venue-tiers-unpublished", "from": ["apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs"] },
     { "kind": "testid", "name": "venue-trading-hours", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
-    { "kind": "testid", "name": "venue-wallet", "from": ["project-state:tooling/beta/tester.mjs"] },
     {
       "kind": "testid",
       "name": "venue-wallet-address",
@@ -2864,8 +2864,7 @@
         "apps/customer/tests/real-app/J-derivatives-35.pw.mjs",
         "apps/customer/tests/real-app/J-portfolio-18.pw.mjs",
         "apps/customer/tests/real-app/venue-door.mjs",
-        "apps/customer/tests/real-app/venue.mjs",
-        "project-state:tooling/beta/tester.mjs"
+        "apps/customer/tests/real-app/venue.mjs"
       ]
     },
     {
