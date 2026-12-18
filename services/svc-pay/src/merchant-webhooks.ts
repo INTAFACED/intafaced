@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { z } from 'zod';
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import {
   PayError,
@@ -468,6 +469,12 @@ function publicDelivery(d: MemDelivery): MerchantWebhookDelivery {
 
 export type WebhookSql = TaggedSql;
 
+const StoredSecretsRow = z.object({
+  id: z.string(),
+  signing_secret: z.string(),
+  previous_signing_secret: z.string().nullable(),
+});
+
 export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
   constructor(
     private readonly sql: WebhookSql,
@@ -480,17 +487,19 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
 
   async sealStoredSecrets(): Promise<number> {
     const sealed = `${SEALED_WEBHOOK_SECRET_PREFIX}%`;
-    const rows = (await this.sql`
+    const rows = StoredSecretsRow.array().parse(
+      await this.sql`
       SELECT id, signing_secret, previous_signing_secret
         FROM pay.merchant_webhook_endpoints
        WHERE signing_secret NOT LIKE ${sealed} OR previous_signing_secret NOT LIKE ${sealed}
-    `) as ReadonlyArray<{ id: string; signing_secret: string; previous_signing_secret: string | null }>;
+    `,
+    );
     const seal = (id: string, stored: string) =>
       stored.startsWith(SEALED_WEBHOOK_SECRET_PREFIX) ? stored : sealWebhookSecret(this.secretKey, id, stored);
     let converted = 0;
     for (const row of rows) {
       const previous = row.previous_signing_secret;
-      const updated = (await this.sql`
+      const updated = await this.sql`
         UPDATE pay.merchant_webhook_endpoints
            SET signing_secret = ${seal(row.id, row.signing_secret)},
                previous_signing_secret = ${previous === null ? null : seal(row.id, previous)}
@@ -498,7 +507,7 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
            AND signing_secret = ${row.signing_secret}
            AND previous_signing_secret IS NOT DISTINCT FROM ${previous}
          RETURNING id
-      `) as ReadonlyArray<{ id: string }>;
+      `;
       converted += updated.length;
     }
     return converted;

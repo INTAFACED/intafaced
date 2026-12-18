@@ -153,7 +153,7 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
         SELECT signing_secret, previous_signing_secret FROM pay.merchant_webhook_endpoints WHERE id = ${id}`
     )[0]!;
 
-  // Catches: a webhook signing secret readable in the database or a backup (#16088); only a stored row shows it.
+  // Catches: a webhook signing secret readable in the database or a backup; only a stored row shows it.
   it('a plain row from before encryption is sealed by the next pass, and its deliveries carry the same two signatures', async () => {
     await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
     const id = await endpoint(['payment.captured']);
@@ -183,7 +183,7 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
     }
   });
 
-  // Catches: an endpoint registered over REST storing its raw secret, or storing anything without a key (#16088).
+  // Catches: an endpoint registered over REST storing its raw secret, or storing anything without a key.
   it('registering stores no raw secret, and refuses by name with no key', async () => {
     const made = await worker([], []).registerEndpoint(merchantId, 'https://receiver.merchant.example/registered');
     const row = await storedSecrets(made.id);
@@ -194,7 +194,7 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
     });
   });
 
-  // Catches: a missing or wrong key signing with ciphertext, or burning a delivery's attempts (#16088).
+  // Catches: a missing or wrong key signing with ciphertext, or burning a delivery's attempts.
   it('with no key or the wrong key nothing is posted and the delivery keeps its attempts', async () => {
     await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
     const id = await endpoint(['payment.captured']);
