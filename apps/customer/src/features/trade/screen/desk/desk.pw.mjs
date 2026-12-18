@@ -588,10 +588,10 @@ test('states: loading, no book, market closed, errors, signed out', async ({ pag
   const out = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   m = await mount(out, new Exchange(), { url: `${PAIR}?signedout=1` });
   await out.getByTestId('dk-ticker').getByTestId('dk-pair').waitFor();
-  const login = out.locator('form[data-testid="dk-form"][data-side="buy"]').getByRole('link', { name: 'Log in to trade' });
+  const login = out.locator('form[data-testid="dk-form"][data-side="buy"]').getByRole('link', { name: 'Sign in to trade' });
   await expect(login).toBeVisible();
   expect(await login.getAttribute('href')).toMatch(/^\/login\?redirect=%2Ftrade%2Fspot%2FBTC-USDT/);
-  await expect(out.getByText('Log in to see your orders.')).toBeVisible();
+  await expect(out.getByText('Sign in to see your orders.')).toBeVisible();
   await expect(out.locator('form[data-testid="dk-form"][data-side="buy"] [data-testid="dk-avail"]')).toContainText('—');
   expect(
     m.exchange.requests.filter((r) => r.path.startsWith('orders/') || r.path === 'account/balance' || r.path === 'account/trades'),
