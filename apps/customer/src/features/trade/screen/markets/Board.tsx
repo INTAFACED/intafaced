@@ -1,4 +1,4 @@
-import { venueSpark, MarketSpark, marketDirection } from '../../../../shared/MarketSpark';
+import { drawsSpark, venueSpark, MarketSpark, marketDirection } from '../../../../shared/MarketSpark';
 import { useMemo, useState } from 'react';
 import { HistoryChart } from '../../../../shared/HistoryChart';
 import { ChipGroup, Coin, Figures, Icon, Key, Ledger, Row, Skel, Tag } from '@intafaced/ui/app';
@@ -7,10 +7,11 @@ import { dates } from '../../../../data/dates';
 import { num } from '../../../../data/figures';
 import { useSession } from '../../../session';
 import { assetName, marketsCopy } from './copy';
-import { direction, isHiddenPath } from './deps';
+import { direction, isHiddenPath, marketName } from './deps';
 import { readsVenueDay, useDayLines, withDayRange, type DayLines } from './day-lines';
 import { Pct } from './parts';
 import {
+  baseName,
   byVolume,
   displayName,
   entryTarget,
@@ -78,7 +79,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
                   sub={<Pct value={entry.ticker?.changePct24h} />}
                   value={num.marketPrice(entry.market, entry.ticker?.last)}
                   note={
-                    series.length > 1 ? (
+                    drawsSpark(series) ? (
                       <span role="img" aria-label={t('{pair}, last 24 hours', { pair: displayName(entry) })}>
                         <MarketSpark
                           {...venueSpark(days[entry.market.symbol])}
@@ -120,6 +121,7 @@ function FeaturedMarket({
   const { t } = copy;
   const { market, ticker, perp } = hero;
   const pair = displayName(hero);
+  const base = baseName(hero);
   const target = entryTarget(hero, mode, isHiddenPath, signedIn);
   const details =
     signedIn && !isPerp(hero) && market.venue && !isHiddenPath('/coin/:asset') && (market.quote === 'USDC' || market.quote === 'USDT')
@@ -133,7 +135,7 @@ function FeaturedMarket({
           <strong>{pair}</strong>
           <Tag>{isPerp(hero) ? (leverageText(perp) ?? t('Perp')) : t('Spot')}</Tag>
         </div>
-        <span className="app-label app-t2">{assetName(market.base, copy) ?? market.base}</span>
+        <span className="app-label app-t2">{assetName(marketName(market.base), copy) ?? base}</span>
       </div>
       {details && <Icon name="chev" small />}
     </>
@@ -175,7 +177,7 @@ function FeaturedMarket({
         <ChipGroup
           scroll
           label={t('Show a market')}
-          options={pickChips(top, hero).map((entry) => ({ id: entry.market.symbol, label: entry.market.base }))}
+          options={pickChips(top, hero).map((entry) => ({ id: entry.market.symbol, label: baseName(entry) }))}
           chosen={hero.market.symbol}
           onChoose={onPick}
         />
@@ -191,10 +193,10 @@ function FeaturedMarket({
         {target && (
           <Key variant={signedIn ? 'lime' : 'grey'} href={target}>
             {target.startsWith('/trade/spot/') && mode === 'simple'
-              ? t('Buy on desk', { asset: market.base })
+              ? t('Buy on desk', { asset: base })
               : mode === 'pro' || isPerp(hero)
                 ? t('Trade {pair}', { pair })
-                : t('Buy {asset}', { asset: market.base })}
+                : t('Buy {asset}', { asset: base })}
           </Key>
         )}
       </div>
@@ -215,7 +217,7 @@ function FeaturedMarket({
                 { requireTimed: true, requireOpen: true },
               ).baseline
             }
-            asset={market.base}
+            asset={base}
             quote={market.quote}
             tickSize={market.tickSize}
             period={day?.candles ? '1h' : undefined}

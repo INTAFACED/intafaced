@@ -199,9 +199,12 @@ export const whereCopy = defineCopy('money.where', {
   'Tile missing wallet': 'What your wallet holds is not known: it did not answer, so it is left out.',
   'Tile missing venue': 'What your venue account holds is not known: it did not answer, so it is left out.',
   'Tile missing partner': 'What {partner} lets you withdraw now is not known, so it is left out.',
-  'Tile missing partner unnamed': 'What your partner account lets you withdraw now is not known, so it is left out.',
   'Tile locked none': 'Nothing is locked.',
   'Tile locked in-orders': '{amount} {asset} in orders',
+  'Tile locked orders': {
+    one: '{amount} {asset} set aside for {count} open order',
+    other: '{amount} {asset} set aside for {count} open orders',
+  },
   'Tile locked collateral': '{amount} {asset} as margin',
   'Tile locked stake': '{amount} {asset} staked',
   'Tile locked delegated': '{amount} {asset} delegated',

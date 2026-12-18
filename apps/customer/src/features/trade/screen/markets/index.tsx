@@ -17,7 +17,9 @@ import {
 import { AppScope } from '../../../../shared/app-system';
 import { assetName, marketsCopy } from './copy';
 import {
+  marketName,
   refusalCopy,
+  sharedNames,
   useFavorites,
   useMarketCatalogue,
   useVenueMarketStates,
@@ -122,19 +124,17 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   );
   const openEntries = useMemo(() => everyEntry.filter((entry) => !isPaused(entry) || isAnnounced(entry.market)), [everyEntry]);
   const hasPaused = openEntries.length < everyEntry.length;
-  const perpEntries = useMemo<Entry[]>(
-    () =>
-      venueStates.status === 'ready'
-        ? venueStates.data.value.markets
-            .filter((m) => m.kind === 'perpetual')
-            .map((m) => ({
-              market: venueMarketRow(m),
-              ticker: tickerMap?.[m.symbol],
-              perp: { maxLeverage: m.maxLeverage ?? null, funding1h: m.funding1h ?? null, openInterest: m.openInterest ?? null },
-            }))
-        : [],
-    [venueStates, tickerMap],
-  );
+  const perpEntries = useMemo<Entry[]>(() => {
+    if (venueStates.status !== 'ready') return [];
+    const perps = venueStates.data.value.markets.filter((m) => m.kind === 'perpetual');
+    const shared = sharedNames(perps.map((m) => m.symbol));
+    return perps.map((m) => ({
+      market: venueMarketRow(m),
+      ticker: tickerMap?.[m.symbol],
+      perp: { maxLeverage: m.maxLeverage ?? null, funding1h: m.funding1h ?? null, openInterest: m.openInterest ?? null },
+      readsLikeAnother: shared.has(marketName(m.symbol)),
+    }));
+  }, [venueStates, tickerMap]);
   const boardEntries = useMemo(() => [...openEntries, ...perpEntries], [openEntries, perpEntries]);
   const tab: Tab = view.tab === 'perps' && perpEntries.length === 0 ? 'spot' : view.tab;
   const spotPool = view.status === 'open' ? openEntries : everyEntry;
@@ -151,7 +151,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   const sort: SortState | null = view.sort;
 
   const rows = useMemo(
-    () => visibleEntries(pool, { tab, chip, quote, query, sort: null, favorites }, (base) => assetName(base, copy)),
+    () => visibleEntries(pool, { tab, chip, quote, query, sort: null, favorites }, (base) => assetName(marketName(base), copy)),
     [pool, tab, chip, quote, query, favorites, copy],
   );
   const signedIn = userId != null;

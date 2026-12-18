@@ -2,6 +2,7 @@ import { useCommandValue } from '../../../shared/command-values';
 import { useMemo } from 'react';
 import { Ledger, LedgerLine, HIDDEN_MASK } from '@intafaced/ui/app';
 import type { PartnerWithdrawable } from '..';
+import type { PartnerRead } from './partner-read';
 import { Shown } from './money-parts';
 import { collateralPar, type Standing } from './standing';
 import type { VenueRead } from './standing-data';
@@ -37,7 +38,8 @@ export function WhereTiles({
   standing,
   venue,
   wallet,
-  partner,
+  partner: withdrawable,
+  partnerAccount,
   deposits,
   withdrawals,
   hidden,
@@ -48,11 +50,18 @@ export function WhereTiles({
   venue: Polled<VenueRead>;
   wallet: Polled<WalletRead>;
   partner: PartnerWithdrawable;
+  partnerAccount: PartnerRead;
   deposits: DepositsRead;
   withdrawals: OutRead;
   hidden: boolean;
   t: T;
 }) {
+  const noPartner = partnerAccount.state === 'none' || (partnerAccount.state === 'unread' && partnerAccount.verify === true);
+  const partner = useMemo<PartnerWithdrawable>(
+    () => (withdrawable.state === 'unread' && noPartner ? { state: 'none' } : withdrawable),
+    [withdrawable, noPartner],
+  );
+  const partnerName = partner.state === 'read' ? partner.label : partnerAccount.state === 'read' ? partnerAccount.label : null;
   const walletMissing = wallet.data?.ok ? wallet.data.unread : [];
   const walletUnknown = wallet.data?.ok && wallet.data.rows.length === 0 && walletMissing.length > 0;
   const outgoing = useMemo(() => pendingWithdrawals(withdrawals), [withdrawals]);
@@ -77,7 +86,12 @@ export function WhereTiles({
 
   const readingPrices = standing.reading && !standing.prices;
   const reading = {
-    withdrawable: readingPrices || (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
+    withdrawable:
+      readingPrices ||
+      (!venue.data && !venue.failure) ||
+      (!wallet.data && !wallet.failure) ||
+      partner.state === 'reading' ||
+      (partner.state === 'unread' && partnerAccount.state === 'reading'),
     locked: readingPrices || (!venue.data && !venue.failure),
     moving: readingPrices || (!withdrawals.data && !withdrawals.failure) || (deposits.status === 'loading' && outgoing.length === 0),
   };
@@ -96,9 +110,9 @@ export function WhereTiles({
         : t((tiles.withdrawable.missing ?? []).length > 0 ? 'Tile withdrawable none answered' : 'Tile withdrawable none'),
       ...(tiles.withdrawable.missing ?? []).map((source) =>
         source === 'partner'
-          ? partner.state === 'read'
-            ? t('Tile missing partner', { partner: partner.label })
-            : t('Tile missing partner unnamed')
+          ? partnerName !== null
+            ? t('Tile missing partner', { partner: partnerName })
+            : t('Incomplete')
           : t(source === 'wallet' ? 'Tile missing wallet' : 'Tile missing venue'),
       ),
       ...(walletMissing.length > 0 && !walletUnknown ? [t('Wallet unread', { tokens: walletMissing.join(', ') })] : []),
@@ -106,9 +120,10 @@ export function WhereTiles({
     locked:
       tiles.lockedParts.length > 0
         ? `${joined(
-            tiles.lockedParts.map((p) =>
-              t(LOCKED_WORD[p.kind], { amount: hidden ? HIDDEN_MASK : num.coin(p.amount), asset: shownAsset(p.asset) }),
-            ),
+            tiles.lockedParts.map((p) => {
+              const held = { amount: hidden ? HIDDEN_MASK : num.coin(p.amount), asset: shownAsset(p.asset) };
+              return p.orders ? t('Tile locked orders', { ...held, count: String(p.orders) }) : t(LOCKED_WORD[p.kind], held);
+            }),
             t,
           )}.`
         : t('Tile locked none'),
