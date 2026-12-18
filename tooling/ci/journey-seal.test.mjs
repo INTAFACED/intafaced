@@ -3670,6 +3670,7 @@ test("the set-aside list is read only from a finished run on main's own branch",
   );
 });
 
+// Catches: the seal reading the set-aside list from the pull request's own run, or never reading main's.
 test("sealPull planted: a random failure main set aside lets an unrelated pull request merge; the pull request's own list never does", async () => {
   const until = '2126-01-01T00:00:00.000Z';
   const seal = ({ files = ['services/svc-bank/src/main.ts'], onMain = aside({ until }), own = [], newest = { ...clean, lastPass: {} } }) =>
