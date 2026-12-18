@@ -32,6 +32,7 @@ interface Sent {
   readonly ether: string;
   readonly block: bigint;
   readonly token?: boolean;
+  readonly index?: number;
 }
 
 class TwoSecondBlockNode {
@@ -68,7 +69,7 @@ class TwoSecondBlockNode {
           timestamp: BigInt(GENESIS_SECONDS) + blockNumber * 2n,
           transactions: this.sent
             .filter((s) => !s.token && s.block === blockNumber)
-            .map((s) => ({ to: s.to, from: PAYER, value: parseEther(s.ether), hash: s.hash, transactionIndex: 0 })),
+            .map((s) => ({ to: s.to, from: PAYER, value: parseEther(s.ether), hash: s.hash, transactionIndex: s.index ?? 0 })),
         };
       },
       getLogs: async ({ args, fromBlock, toBlock }: { args: { to: readonly string[] }; fromBlock: bigint; toBlock: bigint }) =>
@@ -80,7 +81,7 @@ class TwoSecondBlockNode {
           status: 'success',
           transactionHash: s.hash,
           blockNumber: s.block,
-          transactionIndex: 0,
+          transactionIndex: s.index ?? 0,
           to: s.token ? USDT : s.to,
           logs: s.token ? [this.logOf(s)] : [],
         };
@@ -201,6 +202,19 @@ describe('a restarted svc-pay remembers every transfer to an open payment', () =
     node.tip = 4_000n;
     expect(await boot().authorize('pay-shallow', 'ETH')).toMatchObject({ status: 'authorized', amount: parseAmount('100') });
     expect(await store.transfersTo(CHAIN_ID, address as Address)).toHaveLength(1);
+  });
+
+  // Catches: one native transfer counted twice because a reorg mined it again at another index; only the sum shows it.
+  it('counts a native transfer once when a reorg mines it again at another place', async () => {
+    node.tip = 1_000n;
+    const { chain, authorize } = boot();
+    const address = await chain.acceptanceAddress('pay-reorged', 'ETH');
+    node.pay({ to: address, ether: '60', block: 1_000n });
+    expect(await authorize('pay-reorged', 'ETH')).toMatchObject({ status: 'pending', amount: 0n });
+
+    node.sent.splice(0, 1, { ...node.sent[0]!, block: 1_002n, index: 4 });
+    node.tip = 1_050n;
+    expect(await authorize('pay-reorged', 'ETH')).toMatchObject({ status: 'pending', amount: parseAmount('60') });
   });
 
   // Catches: a captured payment that cannot be refunded after a restart because its transfer is no longer known.
