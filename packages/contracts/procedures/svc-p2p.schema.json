@@ -11384,14 +11384,20 @@
                   "buyerWallet": {
                     "type": "string"
                   },
-                  "disputeWindowSeconds": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
+                  "paymentWindowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
-                  "timeout": {
-                    "type": "string",
-                    "const": "refund_seller"
+                  "escrow": {
+                    "type": ["string", "null"]
                   },
                   "dealId": {
                     "type": ["string", "null"]
@@ -11400,7 +11406,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -11616,14 +11622,20 @@
                   "buyerWallet": {
                     "type": "string"
                   },
-                  "disputeWindowSeconds": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
+                  "paymentWindowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
-                  "timeout": {
-                    "type": "string",
-                    "const": "refund_seller"
+                  "escrow": {
+                    "type": ["string", "null"]
                   },
                   "dealId": {
                     "type": ["string", "null"]
@@ -11632,7 +11644,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -11837,14 +11849,20 @@
                   "buyerWallet": {
                     "type": "string"
                   },
-                  "disputeWindowSeconds": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
+                  "paymentWindowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
-                  "timeout": {
-                    "type": "string",
-                    "const": "refund_seller"
+                  "escrow": {
+                    "type": ["string", "null"]
                   },
                   "dealId": {
                     "type": ["string", "null"]
@@ -11853,7 +11871,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -11988,22 +12006,6 @@
               }
             ]
           },
-          "disputeWindowSeconds": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "timeout": {
-            "type": "string",
-            "const": "refund_seller"
-          },
           "mainnet": {
             "type": "object",
             "properties": {
@@ -12057,18 +12059,7 @@
             ]
           }
         },
-        "required": [
-          "available",
-          "blocker",
-          "reason",
-          "network",
-          "token",
-          "disputeWindowSeconds",
-          "timeout",
-          "mainnet",
-          "audited",
-          "ledgerEscrow"
-        ],
+        "required": ["available", "blocker", "reason", "network", "token", "mainnet", "audited", "ledgerEscrow"],
         "additionalProperties": false
       },
       "samples": [
@@ -12322,14 +12313,20 @@
                   "buyerWallet": {
                     "type": "string"
                   },
-                  "disputeWindowSeconds": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
+                  "paymentWindowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
-                  "timeout": {
-                    "type": "string",
-                    "const": "refund_seller"
+                  "escrow": {
+                    "type": ["string", "null"]
                   },
                   "dealId": {
                     "type": ["string", "null"]
@@ -12338,7 +12335,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -12807,14 +12804,20 @@
                     "buyerWallet": {
                       "type": "string"
                     },
-                    "disputeWindowSeconds": {
-                      "type": "integer",
-                      "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991
+                    "paymentWindowSeconds": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
-                    "timeout": {
-                      "type": "string",
-                      "const": "refund_seller"
+                    "escrow": {
+                      "type": ["string", "null"]
                     },
                     "dealId": {
                       "type": ["string", "null"]
@@ -12823,7 +12826,7 @@
                       "type": ["string", "null"]
                     }
                   },
-                  "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                  "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                   "additionalProperties": false
                 },
                 {
@@ -13055,7 +13058,8 @@
         "p2p.trade_not_found": "NOT_FOUND",
         "p2p.invalid_transition": "CONFLICT",
         "p2p.trade_terminal": "CONFLICT",
-        "p2p.not_the_buyer": "FORBIDDEN"
+        "p2p.not_the_buyer": "FORBIDDEN",
+        "p2p.escrow_contract_held": "CONFLICT"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -13179,14 +13183,20 @@
                   "buyerWallet": {
                     "type": "string"
                   },
-                  "disputeWindowSeconds": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
+                  "paymentWindowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
-                  "timeout": {
-                    "type": "string",
-                    "const": "refund_seller"
+                  "escrow": {
+                    "type": ["string", "null"]
                   },
                   "dealId": {
                     "type": ["string", "null"]
@@ -13195,7 +13205,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -13414,14 +13424,20 @@
                         "buyerWallet": {
                           "type": "string"
                         },
-                        "disputeWindowSeconds": {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 9007199254740991
+                        "paymentWindowSeconds": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
-                        "timeout": {
-                          "type": "string",
-                          "const": "refund_seller"
+                        "escrow": {
+                          "type": ["string", "null"]
                         },
                         "dealId": {
                           "type": ["string", "null"]
@@ -13430,7 +13446,7 @@
                           "type": ["string", "null"]
                         }
                       },
-                      "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                      "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                       "additionalProperties": false
                     },
                     {
@@ -14531,14 +14547,20 @@
                   "buyerWallet": {
                     "type": "string"
                   },
-                  "disputeWindowSeconds": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
+                  "paymentWindowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
-                  "timeout": {
-                    "type": "string",
-                    "const": "refund_seller"
+                  "escrow": {
+                    "type": ["string", "null"]
                   },
                   "dealId": {
                     "type": ["string", "null"]
@@ -14547,7 +14569,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -14782,14 +14804,20 @@
                   "buyerWallet": {
                     "type": "string"
                   },
-                  "disputeWindowSeconds": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
+                  "paymentWindowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
-                  "timeout": {
-                    "type": "string",
-                    "const": "refund_seller"
+                  "escrow": {
+                    "type": ["string", "null"]
                   },
                   "dealId": {
                     "type": ["string", "null"]
@@ -14798,7 +14826,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -15075,14 +15103,20 @@
                   "buyerWallet": {
                     "type": "string"
                   },
-                  "disputeWindowSeconds": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
+                  "paymentWindowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
-                  "timeout": {
-                    "type": "string",
-                    "const": "refund_seller"
+                  "escrow": {
+                    "type": ["string", "null"]
                   },
                   "dealId": {
                     "type": ["string", "null"]
@@ -15091,7 +15125,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -15320,14 +15354,20 @@
                       "buyerWallet": {
                         "type": "string"
                       },
-                      "disputeWindowSeconds": {
-                        "type": "integer",
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991
+                      "paymentWindowSeconds": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
-                      "timeout": {
-                        "type": "string",
-                        "const": "refund_seller"
+                      "escrow": {
+                        "type": ["string", "null"]
                       },
                       "dealId": {
                         "type": ["string", "null"]
@@ -15336,7 +15376,7 @@
                         "type": ["string", "null"]
                       }
                     },
-                    "required": ["chainId", "token", "units", "buyerWallet", "disputeWindowSeconds", "timeout", "dealId", "sellerWallet"],
+                    "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                     "additionalProperties": false
                   },
                   {

@@ -11226,17 +11226,18 @@
                 "type": "string",
                 "pattern": "^[1-9][0-9]*$"
               },
-              "disputeWindowSeconds": {
+              "paymentWindowSeconds": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 4294967295
               },
-              "timeout": {
+              "orderId": {
                 "type": "string",
-                "enum": ["refund_seller", "release_buyer"]
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
               }
             },
-            "required": ["action", "buyer", "token", "amount", "disputeWindowSeconds", "timeout"],
+            "required": ["action", "buyer", "token", "amount", "paymentWindowSeconds", "orderId"],
             "additionalProperties": false
           },
           {
@@ -11263,7 +11264,7 @@
             "properties": {
               "action": {
                 "type": "string",
-                "enum": ["lock", "release", "refund", "dispute", "settleTimeout"]
+                "enum": ["lock", "markPaid", "release", "refund", "returnToSeller", "dispute"]
               },
               "dealId": {
                 "type": "string",
@@ -11417,16 +11418,16 @@
               }
             ]
           },
-          "disputeWindowSeconds": {
+          "paymentWindowSeconds": {
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           },
-          "disputeDeadline": {
+          "paymentDeadline": {
             "anyOf": [
               {
                 "type": "integer",
-                "minimum": 0,
+                "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
               },
               {
@@ -11434,13 +11435,13 @@
               }
             ]
           },
-          "timeout": {
+          "orderRef": {
             "type": "string",
-            "enum": ["refund_seller", "release_buyer"]
+            "pattern": "^0x[0-9a-f]{64}$"
           },
           "state": {
             "type": "string",
-            "enum": ["open", "locked", "disputed", "released", "refunded"]
+            "enum": ["open", "locked", "paid", "disputed", "released", "refunded"]
           },
           "chainTime": {
             "type": "integer",
@@ -11462,9 +11463,9 @@
           "amount",
           "held",
           "arbiter",
-          "disputeWindowSeconds",
-          "disputeDeadline",
-          "timeout",
+          "paymentWindowSeconds",
+          "paymentDeadline",
+          "orderRef",
           "state",
           "chainTime",
           "audited"

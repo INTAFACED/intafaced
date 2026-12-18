@@ -28,7 +28,6 @@ export interface ProtocolEscrowReader {
 
 export interface ContractEscrowSetting {
   tokens: ContractEscrowTokens | null;
-  disputeWindowSeconds: number | null;
   reader: ProtocolEscrowReader | null;
 }
 
@@ -99,8 +98,6 @@ export interface ContractEscrowOffer {
   reason: string | null;
   network: { chainId: number; label: string; escrow: string } | null;
   token: { address: string; decimals: number } | null;
-  disputeWindowSeconds: number | null;
-  timeout: 'refund_seller';
   mainnet: { available: false; blocker: 'audit.external' };
   audited: false;
 }
@@ -109,13 +106,11 @@ export async function contractTermsFor(
   setting: ContractEscrowSetting,
   ctx: Pick<Context, 'forwardedPrincipal'>,
   asset: string,
-): Promise<{ chainId: number; token: string; decimals: number; disputeWindowSeconds: number; label: string; escrow: string }> {
+): Promise<{ chainId: number; token: string; decimals: number; label: string; escrow: string }> {
   if (!setting.reader) throw unavailable('svc-protocol is not connected (PROTOCOL_URL is unset)');
   if (!setting.tokens) throw unavailable('the owner has not published which token carries each asset (P2P_CONTRACT_ESCROW_TOKENS)');
   const token = setting.tokens[asset];
   if (!token) throw unavailable(`no token on the escrow's chain carries ${asset}`);
-  if (setting.disputeWindowSeconds === null)
-    throw unavailable('the owner has not published the dispute window (P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS)');
   const status = await setting.reader.status(ctx);
   if (!status.testnet.deployed || !status.testnet.escrow)
     throw unavailable(
@@ -125,7 +120,6 @@ export async function contractTermsFor(
     chainId: status.testnet.chainId,
     token: token.address,
     decimals: token.decimals,
-    disputeWindowSeconds: setting.disputeWindowSeconds,
     label: status.testnet.label,
     escrow: status.testnet.escrow,
   };
@@ -137,7 +131,6 @@ export async function contractEscrowOffer(
   asset: string,
 ): Promise<ContractEscrowOffer> {
   const fixed = {
-    timeout: 'refund_seller' as const,
     mainnet: { available: false as const, blocker: 'audit.external' as const },
     audited: false as const,
   };
@@ -149,11 +142,10 @@ export async function contractEscrowOffer(
       reason: null,
       network: { chainId: terms.chainId, label: terms.label, escrow: terms.escrow },
       token: { address: terms.token, decimals: terms.decimals },
-      disputeWindowSeconds: terms.disputeWindowSeconds,
       ...fixed,
     };
   } catch (err) {
     if (!(err instanceof P2pError)) throw err;
-    return { available: false, blocker: err.code, reason: err.message, network: null, token: null, disputeWindowSeconds: null, ...fixed };
+    return { available: false, blocker: err.code, reason: err.message, network: null, token: null, ...fixed };
   }
 }

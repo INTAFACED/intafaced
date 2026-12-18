@@ -106,6 +106,7 @@
     "src/features/pay/p2p-review.render.test.tsx",
     "src/features/pay/pay-routes.test.tsx",
     "src/features/pay/personal/contract-escrow-lock.test.ts",
+    "src/features/pay/personal/contract-escrow.render.test.tsx",
     "src/features/pay/personal/p2p-rooms.test.tsx",
     "src/features/pay/personal/rooms/rooms.render.test.tsx",
     "src/features/pay/portal/exact-money.test.tsx",
