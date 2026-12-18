@@ -98,7 +98,7 @@ describe('Freeze your account: the confirmation', () => {
   });
 });
 
-// Catches: the reactivate button on a compromise freeze skipping the ask, or not saying a new password is needed (#16087).
+// Catches: the reactivate button on a compromise freeze skipping the ask, or not saying a new password is needed; both render fine without it.
 describe('Reactivate after a compromise', () => {
   const press = async () => {
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="freeze__lift"]')!.click());

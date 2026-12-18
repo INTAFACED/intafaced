@@ -131,7 +131,7 @@ if (!(await postgresAvailable(TEST_URL))) {
     });
   });
 
-  // Catches: a stranger holding the old password and second factor reopening an account frozen because they got in (#16087).
+  // Catches: a stranger holding the old password and second factor reopening an account frozen because they got in; no type can tell whose password it is.
   describe('lifting a freeze set for a compromise', () => {
     const NEXT = 'a different staple battery horse 9';
     const compromised = async () => {
@@ -242,7 +242,7 @@ if (!(await postgresAvailable(TEST_URL))) {
         phone: undefined,
         ttlSeconds: 600,
         maxAttempts: 3,
-        now: () => new Date(),
+        now: () => new Date('2026-06-01T00:00:00.000Z'),
         log: { warn() {} },
       });
       await expect(
