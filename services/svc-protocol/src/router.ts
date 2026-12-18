@@ -555,7 +555,7 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
         const account = toChecksum(input.account);
         const spec = createSessionSpec(sessionSpecFromWire(input.spec), {
           account,
-          now: Math.floor(Date.now() / 1000),
+          now: Math.floor((deps.now?.() ?? new Date()).getTime() / 1000),
         });
         const call = relay.buildSessionGrant(account, spec);
         return {
