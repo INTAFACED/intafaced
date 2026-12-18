@@ -9,7 +9,7 @@ import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNo
 import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
-import { hasFilters, type ActivityFilters } from './activity-filter';
+import { NO_FILTERS, hasFilters, type ActivityFilters } from './activity-filter';
 import { useActivityReading, type Part } from './activity-reading';
 import {
   coinOf,
@@ -51,6 +51,11 @@ const lineUp = (line: SourceLine): boolean => {
 
 const READ_EVERY_MS = 3_000;
 
+type Recent = { count: number; compact?: boolean };
+export function RecentSourceActivity({ status, hidden, ...recent }: { status: VenueUp; hidden: boolean } & Recent) {
+  return <SourceActivity status={status} filters={NO_FILTERS} asset={null} hidden={hidden} recent={recent} />;
+}
+
 export function SourceActivity({
   status,
   filters,
@@ -66,7 +71,7 @@ export function SourceActivity({
   hidden: boolean;
   source?: SourceKind | null;
   includeOrders?: boolean;
-  recent?: number;
+  recent?: Recent;
 }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
@@ -108,7 +113,7 @@ function Sources({
   hidden: boolean;
   source: SourceKind | null;
   includeOrders: boolean;
-  recent?: number;
+  recent?: Recent;
 }) {
   const { t } = sourcesCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -123,13 +128,13 @@ function Sources({
   const anyUnread = asked.some((part) => part.state === 'unread');
 
   if (recent !== undefined) {
-    const newest = shown.slice(0, recent);
+    const newest = shown.slice(0, recent.count);
     if (newest.length === 0) return <p className="app-label app-t2">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
     return (
       <div data-testid="assets-recent-list">
         <Rows label={t('Activity')}>
           {newest.map((line) => (
-            <RecentRow key={line.id} line={line} t={t} hidden={hidden} zone={timeZone} test={line.source === 'venue' && status.test} />
+            <RecentRow key={line.id} line={line} t={t} hidden={hidden} zone={timeZone} compact={recent.compact} />
           ))}
         </Rows>
       </div>
@@ -459,29 +464,46 @@ function RecentRow({
   t,
   hidden,
   zone,
-  test: _test,
+  compact,
 }: {
   line: SourceLine;
   t: T;
   hidden: boolean;
   zone: ReturnType<typeof usePreferences>['timeZone'];
-  test: boolean;
+  compact?: boolean;
 }) {
   const signed = line.state === 'completed' || line.state === 'set_aside';
   const amount = lineAmount(line, t, signed ? (line.direction === 'in' ? '+' : '−') : '');
   const trend = !hidden && line.state === 'completed' && lineUp(line) ? ('gain' as const) : ('flat' as const);
+  const when = stamp(line.at, zone);
+  const source = sourceLabel(line, t);
+  const completed = stateWord(line, t);
   return (
-    <li data-testid="assets-recent-row" data-source={line.source} data-ref={line.ref} data-state={line.state}>
+    <li data-testid="assets-recent-row" data-source={line.source} data-ref={hidden ? undefined : line.ref} data-state={line.state}>
       <Row
         lead={<Coin asset={line.asset} />}
         name={titleOf(line, t)}
         sub={
-          <>
-            <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
-          </>
+          compact ? (
+            <time dateTime={line.at} aria-label={when + ' · ' + source}>
+              {when}
+            </time>
+          ) : (
+            <>
+              <time dateTime={line.at}>{when}</time> · {source}
+            </>
+          )
         }
         value={<span className={trend === 'gain' ? 'app-gain' : undefined}>{hidden ? '••••' : amount}</span>}
-        note={stateWord(line, t)}
+        note={
+          compact && line.state === 'completed' ? (
+            <span role="img" aria-label={completed}>
+              <Icon name="check" small />
+            </span>
+          ) : (
+            completed
+          )
+        }
         masked
       />
     </li>

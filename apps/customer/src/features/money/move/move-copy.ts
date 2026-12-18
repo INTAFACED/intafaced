@@ -14,6 +14,7 @@ export const moveCopy = defineCopy('money.move', {
   'In wallet': '{amount} available in your wallet',
   'Over wallet': 'More than the {amount} you have in your wallet',
   'In trading': '{amount} available in your trading account',
+  'Futures withdrawal': '{amount} · futures balance',
   'Over trading': 'More than the {amount} you have in your trading account',
   'Place spending': 'Spending account',
   'Place spending sub': 'At {partner}',
