@@ -299,17 +299,17 @@ test('favourites saved by the old screen show up, and the tab can be opened from
   expect(await rowSymbols(page)).toEqual(['SOL/USDT']);
 });
 
-test('signed out: the star leads to sign-in and comes back; Favorites says to log in', async ({ page }) => {
+test('signed out: the star leads to sign-in and comes back; Favorites says to sign in', async ({ page }) => {
   await mock(page);
   await open(page, '?signedout=1');
   await ready(page);
-  const star = page.getByRole('link', { name: 'Log in to star BTC' }).first();
+  const star = page.getByRole('link', { name: 'Sign in to star BTC' }).first();
   await expect(star).toHaveAttribute('href', '/login?redirect=%2Ftrade%3Fsignedout%3D1');
   await expect(page.locator('[data-symbol="BTC/USDT"] [data-row-link]')).toHaveAttribute('href', '/trade/buy?asset=BTC');
   expect(await page.getByTestId('if-markets').locator('a[href^="/coin/"]').count()).toBe(0);
   await page.getByRole('tab', { name: 'Favorites' }).click();
-  await expect(page.getByTestId('mkt-empty')).toContainText('Log in to keep your favorites here.');
-  await expect(page.getByTestId('mkt-empty').locator('a')).toHaveText('Log in');
+  await expect(page.getByTestId('mkt-empty')).toContainText('Sign in to keep your favorites here.');
+  await expect(page.getByTestId('mkt-empty').locator('a')).toHaveText('Sign in');
 });
 
 test('loading shows final-size skeleton rows and cards, and nothing moves when data arrives', async ({ page }) => {

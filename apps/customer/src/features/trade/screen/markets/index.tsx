@@ -225,7 +225,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
           action={{ label: t('Browse markets'), onClick: () => change({ tab: 'all', chip: 'all' }) }}
         />
       ) : (
-        <EmptyMarkets title={t('Log in to keep your favorites here.')} action={{ label: t('Log in'), href: signIn }} />
+        <EmptyMarkets title={t('Sign in to keep your favorites here.')} action={{ label: t('Sign in'), href: signIn }} />
       );
     if (query.trim())
       return (
