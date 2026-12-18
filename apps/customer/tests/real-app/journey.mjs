@@ -1,6 +1,7 @@
 import { test as base, expect as baseExpect, chromium as playwrightChromium } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -22,7 +23,7 @@ import { makeMoves } from '../../../../tooling/scripts/journey-moves.mjs';
 import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
-import { fromTop, takePicture } from './step-picture.mjs';
+import { fromTop, pageText, takePicture } from './step-picture.mjs';
 import { processSample, processesWhileStuck, ranWhileStuck, sidesAnswering, stacksWhileStuck, takeCoverage } from './coverage-read.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
@@ -530,6 +531,7 @@ const extended = base.extend({
       let taken = false;
       const take = async (page) => {
         if (taken || !page || page.isClosed()) return;
+        const began = Date.now();
         try {
           // What readying did, kept on the test, so a picture read BROKEN says whether the page was left scrolled and why.
           testInfo.annotations.push({ type: 'step picture', description: await fromTop(page) });
@@ -539,6 +541,16 @@ const extended = base.extend({
           taken = true;
         } catch {
           /* a picture never fails a test; one that could not be taken leaves the end picture to try */
+        }
+        // The same page as text, beside its picture, for a reviewer that reads no pictures (step-picture.mjs pageText). By
+        // path, so the report the judges read doesn't grow; none after a slow picture, so this fixture's 30 s never runs out.
+        if (!taken || Date.now() - began > 20_000) return;
+        try {
+          const file = testInfo.outputPath('step-text.txt');
+          await writeFile(file, await pageText(page));
+          await testInfo.attach('step-text', { path: file, contentType: 'text/plain' });
+        } catch {
+          /* nor does its text */
         }
       };
       const ownPage = () =>
