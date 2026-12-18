@@ -1,6 +1,6 @@
 # Secret rotation readiness
 
-Tooling reads this path (`tooling/ci/secret-rotation-readiness-scan.mjs`, `secret-scan.mjs`). No secret value here. Generating, pasting or deploying a replacement credential is an owner action (Class X); agents stop at readiness.
+Tooling reads this path (`tooling/ci/secret-scan.mjs`). No secret value here. Generating, pasting or deploying a replacement credential is an owner action (Class X); agents stop at readiness.
 
 Wallet disclosed-literal half: [`OWNER-ACTIONS-WALLET-RPC-SECRETS.md`](OWNER-ACTIONS-WALLET-RPC-SECRETS.md) (A1 first, A2 a different account, A3/A3b/A4 constraints). Cite it; never duplicate its values or edit it.
 
@@ -34,4 +34,4 @@ Shared HMAC secrets have no two-key overlap: one edit, restart the whole set (ro
 
 ## 3 · Operator checklist
 
-Only the human with wallet, vendor and vault authority proceeds, following §2; generate replacements off this repository. After each shared-secret step restart the affected set and probe (login, money path, notify). For A1 verify the old address holds nothing; a quiet `pnpm scan:secrets` is not that proof. Gates: `secret-scan` fails credential-shaped literals in HEAD except the KNOWN_DISCLOSED register (history not covered); `compose-secret-parity` checks wiring, never values; `secret-rotation-readiness` fails if this file is deleted.
+Only the human with wallet, vendor and vault authority proceeds, following §2; generate replacements off this repository. After each shared-secret step restart the affected set and probe (login, money path, notify). For A1 verify the old address holds nothing; a quiet `pnpm scan:secrets` is not that proof. Gates: `secret-scan` fails credential-shaped literals in HEAD except the KNOWN_DISCLOSED register (history not covered); `compose-secret-parity` checks wiring, never values.

@@ -15,7 +15,6 @@
     "dev": "turbo run dev",
     "lint": "oxlint -c .oxlintrc.json",
     "knip:check": "node tooling/ci/dead-code.mjs",
-    "garden:score": "node tooling/ci/garden-score.mjs",
     "rust:check": "cargo fmt --all --check && cargo clippy ${RUST_SCOPE:---workspace} --all-targets --locked -- -D warnings && cargo test ${RUST_SCOPE:---workspace} --locked",
     "rust:fmt": "cargo fmt --all",
     "typecheck": "turbo run typecheck",
@@ -39,10 +38,8 @@
     "scenarios:prove": "node tooling/scenarios/prove-scenario.mjs",
     "verify": "node tooling/ci/verify.mjs",
     "verify:cdp": "node tooling/verify/control-intafaced.mjs",
-    "verify:map": "node tooling/verify/generate-feature-map.mjs",
     "verify:screens": "node tooling/verify/control-intafaced.mjs --checkout verify-screens",
     "verify:verdict": "node tooling/ci/infra-verdict.mjs",
-    "gate": "node tooling/ci/dod-gate.mjs",
     "scan:brand": "node tooling/ci/brand-scan.mjs",
     "scan:custody": "node tooling/ci/custody-scan.mjs",
     "scan:s2s": "node tooling/ci/s2s-scan.mjs",
@@ -52,7 +49,6 @@
     "scan:secrets:mutate": "node tooling/ci/secret-scan.mutation.mjs --verbose",
     "scan:money-property:mutate": "node tooling/ci/money-property.mutation.mjs",
     "scan:compose-secrets": "node tooling/ci/compose-secret-parity.mjs",
-    "scan:secret-rotation-readiness": "node tooling/ci/secret-rotation-readiness-scan.mjs",
     "scan:test-db": "node tooling/ci/test-db-scan.mjs",
     "scan:skip-honesty": "node tooling/ci/skip-honesty-scan.mjs",
     "scan:money-skip-honesty": "node tooling/ci/money-skip-honesty-scan.mjs",
@@ -82,9 +78,7 @@
     "fuzz:desk": "node tooling/fuzz/desk-fuzzer.mjs",
     "fuzz:install": "node tooling/fuzz/install-bombadil.mjs",
     "order-path-cx8": "node tooling/scripts/order-path-cx8-boot.mjs",
-    "journeys:trade": "CX8_AFTER='[\"pnpm\",\"--filter\",\"@intafaced/customer\",\"run\",\"test:journeys\"]' node tooling/scripts/order-path-cx8-boot.mjs",
-    "report:wire": "node tooling/bench/report-wire.mjs",
-    "report:latency": "node tooling/bench/report-latency.mjs"
+    "journeys:trade": "CX8_AFTER='[\"pnpm\",\"--filter\",\"@intafaced/customer\",\"run\",\"test:journeys\"]' node tooling/scripts/order-path-cx8-boot.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

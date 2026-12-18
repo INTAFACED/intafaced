@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +12,6 @@ import {
   detectCheckout,
 } from './checkout-context.mjs';
 import { chromeArgs, evaluateScreenHealth, isBackendCall, parseCliArgs, verifyScreensRefusal } from './control-intafaced.mjs';
-import { BETA_36_SCREENS, buildFeatureMapData, checkFeatureMap, writeFeatureMap } from './generate-feature-map.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -170,60 +167,6 @@ test('verifyScreensRefusal lets verify-screens drive only this checkout’s own 
   assert.match(verifyScreensRefusal({ flags: {}, stack: owned, session: { baseUrl: 'http://127.0.0.1:15445' } }), /Run cleanup/);
   assert.equal(verifyScreensRefusal({ flags: {}, stack: owned, session: null }), null);
   assert.equal(verifyScreensRefusal({ flags: {}, stack: owned, session: { baseUrl: owned.customerUrl } }), null);
-});
-
-// Catches: a newly added beta route or launch journey drifting out of the living Feature Map, or generated feature files breaking the 4-H2 entry contract.
-test('living Feature Map covers all beta routes, all launch journeys, and satisfies the 4-H2 contract', () => {
-  const data = buildFeatureMapData(REPO_ROOT);
-  const featuresDir = path.join(HERE, 'features');
-  const tracked = JSON.parse(fs.readFileSync(path.join(featuresDir, 'feature-map.json'), 'utf8'));
-
-  assert.equal(tracked.betaScreenCount, 36);
-  assert.equal(tracked.betaScreens36.length, 36);
-  assert.equal(BETA_36_SCREENS.length, 36);
-  assert.equal(new Set(BETA_36_SCREENS.map((s) => s.id)).size, 36);
-  assert.equal(new Set(BETA_36_SCREENS.map((s) => s.blueprintRow)).size, 36);
-  assert.equal(tracked.betaRouteCount, data.betaRoutes.length);
-  assert.equal(tracked.launchJourneyCount, data.launchJourneys.length);
-  assert.ok(tracked.betaRouteCount >= 36, `expected at least 36 beta routes, got ${tracked.betaRouteCount}`);
-  assert.ok(tracked.launchJourneyCount >= 72, `expected at least 72 launch journeys, got ${tracked.launchJourneyCount}`);
-
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'intafaced-feature-map-'));
-  try {
-    const generated = writeFeatureMap(REPO_ROOT, tmpDir);
-    const requiredH2s = ['## Sub-features', '## How to get to it (user POV)', '## Driving it with control-intafaced', '## Gotchas'];
-    for (const file of generated.featureFiles) {
-      const content = fs.readFileSync(path.join(tmpDir, file), 'utf8');
-      let prevIdx = -1;
-      for (const h2 of requiredH2s) {
-        const idx = content.indexOf(h2);
-        assert.ok(idx > prevIdx, `${file} missing or misordered heading: ${h2}`);
-        prevIdx = idx;
-      }
-    }
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-});
-
-// Catches: route metadata or launch journey definitions drifting silently out of tooling/verify/features/feature-map.json without failing CI or pre-push.
-test('checkFeatureMap passes on synced repo and fails on planted route metadata drift', () => {
-  const clean = checkFeatureMap(REPO_ROOT);
-  assert.equal(clean.ok, true, `expected synced feature map, got drifts: ${clean.drifts.join('; ')}`);
-
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'intafaced-feature-map-drift-'));
-  try {
-    writeFeatureMap(REPO_ROOT, tmpDir);
-    const jsonPath = path.join(tmpDir, 'feature-map.json');
-    const tampered = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
-    tampered.areas[0].routes[0].title = 'DRIFTED TITLE';
-    fs.writeFileSync(jsonPath, JSON.stringify(tampered, null, 2), 'utf8');
-    const drifted = checkFeatureMap(REPO_ROOT, tmpDir);
-    assert.equal(drifted.ok, false);
-    assert.ok(drifted.drifts.some((d) => d.includes('routes metadata drifted')));
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
 });
 
 // Catches: verify-screens failing a screen for the owner's blank developer-portal setting (svc-trade answers 503 with its

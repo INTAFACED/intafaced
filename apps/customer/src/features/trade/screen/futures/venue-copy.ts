@@ -132,6 +132,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Flatten state done': '· done',
   'Flatten state failed': '· failed',
   'Flatten state unknown': '· answer not known',
+  'Flatten state kept': '· kept',
+  'Flatten kept': 'it still guards the position flatten could not close, so it stays on the venue until that close is done',
   'Flatten reason': ': {reason}',
   'Flatten retry': 'Retry {symbol}',
   'Flatten not filled': 'the venue did not fill all of it ({status})',

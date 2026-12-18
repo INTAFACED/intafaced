@@ -16,7 +16,7 @@ import {
   detectCheckout,
   discoverCheckoutStack,
 } from './checkout-context.mjs';
-import { BETA_36_SCREENS } from './generate-feature-map.mjs';
+import { BETA_36_SCREENS } from './beta-screens.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
