@@ -466,7 +466,7 @@ test("a fix that only regenerates the journey list is not refused; with any othe
   for (const other of [
     { status: 'M', path: 'services/svc-pay/src/a.ts' },
     { status: 'M', path: 'tooling/scripts/roadmap.mjs' },
-    { status: 'M', path: 'docs/roadmap/lane-overrides.json' },
+    { status: 'M', path: 'docs/roadmap/launch-steps.json' },
   ])
     assert.match(judge([...list, other]), /this fix for #7 adds or changes no test file/, other.path);
 });
