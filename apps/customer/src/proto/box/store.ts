@@ -41,6 +41,8 @@ export type World = {
   lines: Record<string, Scaled[]>;
   readAt: number;
   version: number;
+  refreshing: boolean;
+  refreshFailed: boolean;
 };
 
 const NAMES: Record<string, string> = {
@@ -68,6 +70,8 @@ let world: World = {
   lines: {},
   readAt: 0,
   version: 0,
+  refreshing: false,
+  refreshFailed: false,
 };
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -127,8 +131,11 @@ function toCoins(tickers: Record<string, RawTicker>): Coin[] {
 let reading: Promise<void> | null = null;
 export function readPrices(): Promise<void> {
   reading ??= (async () => {
+    set({ refreshing: true });
     const tickers = await read('tickers');
-    if (tickers?.value) set({ coins: toCoins(tickers.value as Record<string, RawTicker>), readAt: performance.now() });
+    const nextCoins = tickers?.value ? toCoins(tickers.value as Record<string, RawTicker>) : [];
+    if (nextCoins.length > 0) set({ coins: nextCoins, readAt: performance.now(), refreshing: false, refreshFailed: false });
+    else set({ refreshing: false, refreshFailed: world.coins.length > 0 });
     reading = null;
   })();
   return reading;
@@ -144,6 +151,7 @@ if (typeof window !== 'undefined') {
         return t ? { ...c, last: t.last, change: t.changePct } : c;
       }),
       readAt: performance.now(),
+      refreshFailed: false,
     });
   });
 }

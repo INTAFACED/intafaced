@@ -43,6 +43,14 @@
   visibility: hidden;
   pointer-events: none;
 }
+.bx-warm {
+  position: absolute;
+  inline-size: var(--app-hairline);
+  block-size: var(--app-hairline);
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
 .bx-pm {
   position: fixed;
   inset: 0;

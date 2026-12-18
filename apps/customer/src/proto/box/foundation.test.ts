@@ -4,20 +4,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACTIONS, actionsFor, keyOf, thingId, type FormSpec, type Thing } from './actions';
 import { planOf } from './plan';
 import { normalizeAmountToken, search } from './search';
-import { apply, getWorld, n } from './store';
+import { apply, getWorld, n, readPrices } from './store';
 import {
   backToRoot,
+  beginWait,
   closeBox,
   dismissHostError,
+  doAction,
   editForm,
   getDraft,
   getUi,
+  isBoxWarmed,
+  nextPanelHeight,
   openBox,
   openForm,
   push,
   sanitizeDraft,
   setUi,
+  stableRows,
   submitReview,
+  warmBox,
   type TrialBoxProbe,
 } from './ui';
 
@@ -49,6 +55,8 @@ function seedWorld() {
   w.feeBps = { spot: '10', perp: '5' };
   w.alerts = [];
   w.readAt = 1_000;
+  w.refreshing = false;
+  w.refreshFailed = false;
   w.version += 1;
 }
 
@@ -235,5 +243,84 @@ describe('foundation', () => {
   it('keeps thingId stable across round-trips', () => {
     expect(thingId({ kind: 'coin', coin: 'BTC' })).toBe('coin:BTC');
     expect(apply).toBeDefined();
+  });
+
+  // Catches: warm-up failing to prime empty search once before first open or running redundant warm passes
+  it('warms up the box once on startup before the first press', () => {
+    expect(isBoxWarmed()).toBe(false);
+    expect(warmBox()).toBe(true);
+    expect(isBoxWarmed()).toBe(true);
+    expect(warmBox()).toBe(false);
+    expect(getUi().fontsReady).toBe(true);
+  });
+
+  // Catches: clearing rows during an in-flight refresh or wiping last good coins on a failed price refresh
+  it('keeps prior rows while waiting and preserves last good prices with a stale flag on failed refresh', async () => {
+    const prev = [{ id: 'btc' }, { id: 'eth' }];
+    expect(stableRows([], prev, true)).toBe(prev);
+    expect(stableRows([{ id: 'sol' }], prev, true)).toEqual([{ id: 'sol' }]);
+    expect(stableRows([], prev, false)).toEqual([]);
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => new Response(null, { status: 503 })) as typeof fetch;
+    try {
+      await readPrices();
+      expect(getWorld().coins.map((c) => c.coin)).toEqual(['BTC', 'ETH', 'SOL']);
+      expect(getWorld().refreshFailed).toBe(true);
+      expect(getWorld().refreshing).toBe(false);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  // Catches: flashing a loading/busy sign on fast responses (<50ms) or leaving busy stuck after slow responses complete
+  it('holds back busy indicator for 50ms so quick answers never flash a spinner', () => {
+    const fastDone = beginWait();
+    vi.advanceTimersByTime(30);
+    expect(getUi().busy).toBe(false);
+    fastDone();
+    vi.advanceTimersByTime(100);
+    expect(getUi().busy).toBe(false);
+
+    const slowDone = beginWait();
+    vi.advanceTimersByTime(49);
+    expect(getUi().busy).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(getUi().busy).toBe(true);
+    slowDone();
+    expect(getUi().busy).toBe(false);
+  });
+
+  // Catches: closing the box before the target route has painted, causing the previous page to flash
+  it('sets the target page and waits for paint frames before closing the box', () => {
+    const frames: FrameRequestCallback[] = [];
+    const origRaf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as typeof requestAnimationFrame;
+    try {
+      openBox();
+      expect(getUi().open).toBe(true);
+      doAction('open', { kind: 'page', path: '/trade', title: 'Markets', icon: 'chart' });
+      expect(location.pathname).toBe('/trade');
+      expect(getUi().open).toBe(true);
+      frames.shift()?.(16);
+      expect(getUi().open).toBe(true);
+      frames.shift()?.(32);
+      expect(getUi().open).toBe(false);
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+    }
+  });
+
+  // Catches: panel height shrinking/jumping while open or resizing before fonts load or on sub-pixel jitter
+  it('only grows open panels after fonts are ready and ignores sub-pixel jitter', () => {
+    expect(nextPanelHeight({ current: 0, measured: 240, fontsReady: false, open: true })).toBe(0);
+    expect(nextPanelHeight({ current: 0, measured: 240, fontsReady: true, open: true })).toBe(240);
+    expect(nextPanelHeight({ current: 240, measured: 240.4, fontsReady: true, open: true })).toBe(240);
+    expect(nextPanelHeight({ current: 240, measured: 120, fontsReady: true, open: true })).toBe(240);
+    expect(nextPanelHeight({ current: 240, measured: 310.2, fontsReady: true, open: true })).toBe(311);
+    expect(nextPanelHeight({ current: 311, measured: 120, fontsReady: true, open: false })).toBeNull();
   });
 });

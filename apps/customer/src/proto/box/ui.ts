@@ -15,7 +15,7 @@ import {
   type FormSpec,
   type Thing,
 } from './actions';
-import { areaOf, type Result } from './search';
+import { areaOf, search, type Result } from './search';
 import { getMine, setMine, suggestWord, used, pinOf } from './mine';
 import { getWorld, readPrices } from './store';
 import { needsAmount, planOf, type Plan } from './plan';
@@ -55,9 +55,12 @@ export type Ui = {
   context: Thing | null;
   wantMenu: boolean;
   host: FormHost;
+  busy: boolean;
+  fontsReady: boolean;
 };
 
 const IDLE_HOST: FormHost = { phase: 'idle', submissionKey: null, error: null, enterHeld: false };
+const initialFontsReady = () => (typeof document === 'undefined' || !('fonts' in document) ? true : document.fonts.status === 'loaded');
 
 let ui: Ui = {
   open: false,
@@ -73,6 +76,8 @@ let ui: Ui = {
   context: null,
   wantMenu: false,
   host: IDLE_HOST,
+  busy: false,
+  fontsReady: initialFontsReady(),
 };
 
 const listeners = new Set<() => void>();
@@ -199,9 +204,10 @@ const remember = () => {
 };
 
 export function openBox(query = '', view?: View) {
+  navToken += 1;
   remember();
   const context = ui.open ? ui.context : thingOnPage();
-  if (performance.now() - getWorld().readAt > 25_000) void readPrices();
+  if (performance.now() - getWorld().readAt > 25_000) void refreshPrices();
   if (portalEl) {
     portalEl.dataset.open = 'true';
     portalEl.inert = false;
@@ -230,6 +236,7 @@ export function openBox(query = '', view?: View) {
 }
 
 export function closeBox(restore = true) {
+  navToken += 1;
   const now = top();
   const left = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && hasDraftInput(now.spec) ? now.spec : ui.left;
   if (portalEl) {
@@ -460,15 +467,120 @@ function didIt(action: string, thing: string) {
   });
 }
 
+const BUSY_DELAY_MS = 50;
+let pendingWaits = 0;
+let busyTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function beginWait(): () => void {
+  pendingWaits += 1;
+  if (pendingWaits === 1 && busyTimer === null) {
+    busyTimer = setTimeout(() => {
+      busyTimer = null;
+      if (pendingWaits > 0 && !ui.busy) setUi({ busy: true });
+    }, BUSY_DELAY_MS);
+  }
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    pendingWaits = Math.max(0, pendingWaits - 1);
+    if (pendingWaits === 0) {
+      if (busyTimer !== null) {
+        clearTimeout(busyTimer);
+        busyTimer = null;
+      }
+      if (ui.busy) setUi({ busy: false });
+    }
+  };
+}
+
+export function refreshPrices(): Promise<void> {
+  const end = beginWait();
+  return readPrices().finally(end);
+}
+
+let warmCount = 0;
+export function isBoxWarmed(): boolean {
+  return warmCount > 0;
+}
+
+export function warmBox(): boolean {
+  if (warmCount > 0) return false;
+  warmCount += 1;
+  void search('', null);
+  if (typeof document !== 'undefined' && 'fonts' in document && document.fonts) {
+    const fonts = document.fonts;
+    if (fonts.status === 'loaded') {
+      if (!ui.fontsReady) setUi({ fontsReady: true });
+    } else {
+      if (typeof fonts.load === 'function') {
+        void fonts.load('500 1em Geist').catch(() => {});
+        void fonts.load('500 1em "Geist Mono"').catch(() => {});
+      }
+      void fonts.ready.then(() => {
+        if (!ui.fontsReady) setUi({ fontsReady: true });
+      });
+    }
+  } else if (!ui.fontsReady) {
+    setUi({ fontsReady: true });
+  }
+  return true;
+}
+
+export function stableRows<T>(next: readonly T[], prev: readonly T[], waiting: boolean): readonly T[] {
+  return waiting && next.length === 0 && prev.length > 0 ? prev : next;
+}
+
+export function nextPanelHeight(opts: {
+  current: number;
+  measured: number;
+  fontsReady: boolean;
+  open: boolean;
+  minDelta?: number;
+}): number | null {
+  if (!opts.open) return null;
+  if (!opts.fontsReady) return opts.current;
+  const delta = opts.minDelta ?? 1;
+  if (opts.measured <= opts.current || opts.measured - opts.current < delta) return opts.current;
+  return Math.ceil(opts.measured);
+}
+
+let navToken = 0;
+function navigateAndClose(href: string) {
+  navToken += 1;
+  const token = navToken;
+  navigate(href);
+  if (!ui.open) return;
+  const finish = () => {
+    if (navToken !== token) return;
+    navToken += 1;
+    if (ui.open) closeBox(false);
+  };
+  const fallback = setTimeout(finish, 120);
+  const done = () => {
+    clearTimeout(fallback);
+    finish();
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      if (navToken !== token) {
+        clearTimeout(fallback);
+        return;
+      }
+      requestAnimationFrame(done);
+    });
+  } else {
+    done();
+  }
+}
+
 export function doAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
   if ('form' in a && a.form) return openForm(a.form(t));
   didIt(action, thingId(t));
   if ('go' in a && a.go) {
-    const href = a.go(t);
-    closeBox(false);
-    navigate(href);
+    navigateAndClose(a.go(t));
     return;
   }
   if ('run' in a && a.run) {
@@ -490,9 +602,7 @@ export function runInlineAction(action: string, t: Thing) {
   if ('form' in a && a.form) return openForm(a.form(t));
   didIt(action, thingId(t));
   if ('go' in a && a.go) {
-    const href = a.go(t);
-    closeBox(false);
-    navigate(href);
+    navigateAndClose(a.go(t));
     return;
   }
   if ('run' in a && a.run) {
@@ -512,8 +622,7 @@ export function pick(r: Result) {
   if (r.kind === 'keys') return togglePageKeys();
   if (r.kind === 'form') return openForm(r.spec);
   if (r.kind === 'act') return doAction(r.action, r.thing);
-  closeBox(false);
-  navigate(r.kind === 'go' ? r.href : openOf(r.thing));
+  navigateAndClose(r.kind === 'go' ? r.href : openOf(r.thing));
 }
 
 export function openMenu(t: Thing, action?: string) {

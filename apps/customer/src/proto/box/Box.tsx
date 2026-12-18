@@ -25,12 +25,13 @@ import {
   type Thing,
 } from './actions';
 import { actResult, normalizeAmountToken, often, search, takers, thingResult, type Result } from './search';
-import { n, readPrices, startWorld, useWorld, type World } from './store';
+import { n, startWorld, useWorld, type World } from './store';
 import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
 import { needsAmount, planOf, type Plan } from './plan';
 import {
   back,
   backToRoot,
+  beginWait,
   closeBox,
   closePageMenu,
   dismissHostError,
@@ -38,10 +39,13 @@ import {
   dropToast,
   editForm,
   getUi,
+  isBoxWarmed,
+  nextPanelHeight,
   openForm,
   openMenu,
   pick,
   push,
+  refreshPrices,
   registerListInput,
   registerMenuInput,
   registerPortal,
@@ -49,9 +53,11 @@ import {
   say,
   setQuery,
   setUi,
+  stableRows,
   submitReview,
   thingOnPage,
   useUi,
+  warmBox,
   type Menu,
 } from './ui';
 
@@ -227,11 +233,14 @@ function useGroups(query: string, context: Thing | null, left: FormSpec | null, 
   const w = useWorld();
   const mine = useMine();
   const path = useLocation();
+  const prevRef = useRef<readonly Group[]>(EMPTY_GROUPS);
   return useMemo(() => {
     if (skip) return EMPTY_GROUPS;
-    void w;
     void mine;
-    return groupsOf(query, context, left, path);
+    const next = groupsOf(query, context, left, path);
+    const kept = stableRows(next, prevRef.current, !w.ready || w.refreshing);
+    if (next.length > 0) prevRef.current = next;
+    return kept as Group[];
   }, [query, context, left, skip, w, mine, path]);
 }
 
@@ -585,7 +594,18 @@ function List({ active }: { active: boolean }) {
       </div>
       {small || ui.menu ? null : (
         <Foot
-          where={empty ? (ui.context ? nameOf(ui.context) : 'Everything') : 'Results'}
+          where={
+            <>
+              {empty ? (ui.context ? nameOf(ui.context) : 'Everything') : 'Results'}
+              {w.refreshFailed ? <StaleAge /> : null}
+              {ui.busy ? (
+                <span className="bx-q" data-busy="true">
+                  {' '}
+                  · updating…
+                </span>
+              ) : null}
+            </>
+          }
           does={at < first ? 'Open' : verbOf(row)}
           run={go}
           thing={thing}
@@ -743,6 +763,35 @@ function ActionMenu({ menu }: { menu: Menu }) {
     if (el) el.focus({ preventScroll: true });
   }, []);
 
+  const panelHeightRef = useRef(0);
+  const panelObsRef = useRef<ResizeObserver | null>(null);
+  const attachPanel = useCallback((el: HTMLDivElement | null) => {
+    panelObsRef.current?.disconnect();
+    panelObsRef.current = null;
+    if (!el) {
+      panelHeightRef.current = 0;
+      return;
+    }
+    const grow = () => {
+      const next = nextPanelHeight({
+        current: panelHeightRef.current,
+        measured: el.getBoundingClientRect().height,
+        fontsReady: getUi().fontsReady,
+        open: true,
+      });
+      if (next !== null && next > panelHeightRef.current) {
+        panelHeightRef.current = next;
+        el.style.minBlockSize = `${next}px`;
+      }
+    };
+    grow();
+    if (typeof ResizeObserver !== 'undefined') {
+      const obs = new ResizeObserver(grow);
+      obs.observe(el);
+      panelObsRef.current = obs;
+    }
+  }, []);
+
   const scrollSelected = useCallback((el: HTMLDivElement | null) => {
     if (!el || el === lastScrolled.current) return;
     lastScrolled.current = el;
@@ -786,7 +835,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
   return (
     <>
       <div className="bx-under" onClick={() => setUi({ menu: null })} />
-      <div className="bx-act" role="dialog" aria-label={`What you can do with ${nameOf(thing)}`}>
+      <div ref={attachPanel} className="bx-act" role="dialog" aria-label={`What you can do with ${nameOf(thing)}`}>
         <div className="bx-grp">{title}</div>
         {chosen ? (
           <div className="bx-press" onClick={() => inputRef.current?.focus()}>
@@ -902,6 +951,15 @@ function ActionMenu({ menu }: { menu: Menu }) {
         run={chosen ? keep : shown[at]?.run}
       />
     </>
+  );
+}
+
+function StaleAge() {
+  const age = useAge();
+  return (
+    <span className="bx-q" data-stale="true">
+      {age < 2 ? ' · last prices just now' : ` · prices ${age}s old`}
+    </span>
   );
 }
 
@@ -1518,20 +1576,43 @@ function Toasts() {
   );
 }
 
+const WARM_ICONS: readonly IconName[] = [
+  'deposit',
+  'withdraw',
+  'swap',
+  'guard',
+  'bell',
+  'trade',
+  'chart',
+  'star',
+  'check',
+  'back',
+  'arrow',
+  'scale',
+  'plus',
+  'layers',
+];
+
 function Dialog({ open }: { open: boolean }) {
   const ui = useUi();
   const view = ui.stack.at(-1)!;
-  useInterval(() => void readPrices(), open ? 10_000 : null);
+  useInterval(() => void refreshPrices(), open ? 10_000 : null);
   return (
     <div
       ref={registerPortal}
       className="bx bx-portal"
       data-open={open || undefined}
+      data-warmed={isBoxWarmed() || undefined}
       aria-hidden={!open || undefined}
       inert={!open || undefined}
       data-system="app"
       data-palette="titanium"
     >
+      <span className="bx-warm" aria-hidden="true">
+        {WARM_ICONS.map((name) => (
+          <Icon key={name} name={name} small />
+        ))}
+      </span>
       <div className="bx-veil" onPointerDown={() => closeBox()} />
       <div
         className="bx-box"
@@ -1591,7 +1672,12 @@ export function Box() {
     },
   );
   useWhenSet(true, () => {
-    void startWorld();
+    const end = beginWait();
+    void startWorld()
+      .then(() => {
+        warmBox();
+      })
+      .finally(end);
   });
   return (
     <>
