@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { runGh } from './api-budget.mjs';
 import { moneyGuardAt } from './journey-verdict.mjs';
+import { MONEY_FLAKY_CAUSE_NOTE } from './post-merge-trust.mjs';
 
 export const LABELS = { step: 'flaky', test: 'flaky-test' };
 const STEP = /^J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+ #\d+$/;
@@ -53,7 +54,12 @@ export function flakyIssue({ steps = [], tests = [], sha, run, title, body, guar
     title: fullTitle,
     label: LABELS[kind],
     marks,
-    body: [`${why}\n\n${body.trim()}\n`, ...marks, '_Opened by tooling/ci/open-flaky.mjs._'].join('\n'),
+    body: [
+      `${why}\n\n${body.trim()}\n`,
+      ...(marks.length ? [`${MONEY_FLAKY_CAUSE_NOTE}\n`] : []),
+      ...marks,
+      '_Opened by tooling/ci/open-flaky.mjs._',
+    ].join('\n'),
   };
 }
 
