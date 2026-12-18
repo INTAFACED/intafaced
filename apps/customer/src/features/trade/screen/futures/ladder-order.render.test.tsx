@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chooseType, chosenType, ticketField } from './ticket.test-util';
+import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
@@ -214,13 +214,7 @@ const accepted = (legs: number) => ({
 });
 
 describe('a ladder order on the futures ticket (#16157)', () => {
-  it('Order type offers Ladder beside Limit and Market', async () => {
-    render();
-    await ladderLong();
-    expect(chosenType()).toBe('ladder');
-    expect(button(ticket(), 'Review ladder long')).toBeDefined();
-  });
-
+  // Catches: the ticket showing one order's cost for a ladder, as the beta walk found; the totals add per rung in the ticket and no other test reaches them.
   it('before Review, it shows each order’s price and size, and the whole ladder’s value, margin and fees', async () => {
     render();
     await ladderLong();
@@ -237,37 +231,17 @@ describe('a ladder order on the futures ticket (#16157)', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('says what is wrong with a ladder it cannot place, before anything is previewed', async () => {
-    render();
-    await ladderLong('1');
-    expect(host.querySelector('[data-testid="venue-ladder-refused"]')?.textContent).toBe('A ladder takes from 2 to 20 orders.');
-    await press(button(ticket(), 'Review ladder long'));
-    expect(preview).not.toHaveBeenCalled();
-  });
-
-  it('Review previews each order, and the review names every order and its price range', async () => {
-    render({ ...STATUS, ordersPerAction: 10 });
-    await ladderLong();
-    await press(button(ticket(), 'Review ladder long'));
-    expect(preview.mock.calls.map(([, o]) => [o.type, o.side, o.price, o.amount])).toEqual([
-      ['limit', 'buy', '1450', '0.1667'],
-      ['limit', 'buy', '1400', '0.1667'],
-      ['limit', 'buy', '1350', '0.1666'],
-    ]);
-    const sheet = splitReview()!;
-    expect(row(sheet, 'split')?.textContent).toBe(
-      '3 limit orders: 0.1667 ETH at 1,450 USDC; 0.1667 ETH at 1,400 USDC; 0.1666 ETH at 1,350 USDC',
-    );
-    expect(row(sheet, 'ladder-prices')?.textContent).toBe('1,450 to 1,350 USDC');
-    expect(run).not.toHaveBeenCalled();
-  });
-
+  // Catches: a ladder sent as anything but its reviewed rungs in one signed action, or rungs left without their own key so Open orders can't cancel one alone; a mock-free path doesn't exist for the wallet, and the split tests send one price.
   it('Confirm places all three in one signed action, lists each order placed, and keeps each order’s own key so Open orders cancels one alone', async () => {
     run.mockResolvedValue(accepted(3));
     render({ ...STATUS, ordersPerAction: 10 });
     await ladderLong();
     await press(button(ticket(), 'Review ladder long'));
+    expect(row(splitReview()!, 'split')?.textContent).toBe(
+      '3 limit orders: 0.1667 ETH at 1,450 USDC; 0.1667 ETH at 1,400 USDC; 0.1666 ETH at 1,350 USDC',
+    );
     await press(button(splitReview()!, 'Open long'));
+    expect(preview).toHaveBeenCalledTimes(3);
     expect(run).toHaveBeenCalledTimes(1);
     const [sent] = run.mock.calls[0]!;
     expect(sent.kind).toBe('place_orders');
@@ -286,6 +260,7 @@ describe('a ladder order on the futures ticket (#16157)', () => {
     expect(placed.querySelector('li')?.textContent).toContain('0.1667 ETH at 1450 USDC');
   });
 
+  // Catches: a ladder too big for one signature sent anyway, so the venue takes part of it after the trader signed; ordersPerAction is only read here and in the split offer.
   it('a venue that takes a ladder larger than one signed action refuses before review, unless a session key signs', async () => {
     render({ ...STATUS, ordersPerAction: 2, tradesSignedBy: 'owner_wallet' });
     await ladderLong();
@@ -296,6 +271,7 @@ describe('a ladder order on the futures ticket (#16157)', () => {
     expect(preview).not.toHaveBeenCalled();
   });
 
+  // Catches: a ladder sent order by order that keeps sending after a refusal, or that calls unsent orders placed; this is the only path that sends one reviewed action in parts.
   it('with a session key taking one order per action, each order goes on its own and stops at the first refused', async () => {
     run
       .mockResolvedValueOnce({

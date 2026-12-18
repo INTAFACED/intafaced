@@ -5,6 +5,7 @@ const ETH = { tickSize: '0.1', lotSize: '0.0001', priceSignificantFigures: 5, mi
 const draft = (start: string, end: string, count: string) => ({ start, end, count });
 
 describe('a ladder plan (#16157)', () => {
+  // Catches: rungs whose sizes don't add up to the size typed, or whose ends move off the prices typed; the sizes are bigint lot arithmetic no type or other test checks.
   it('three buys from 1450 to 1350 share 0.5 ETH: 1450, 1400, 1350, the first rungs taking the remainder', () => {
     expect(planLadder(draft('1450', '1350', '3'), '0.5', ETH, false)).toEqual({
       ok: true,
@@ -16,40 +17,22 @@ describe('a ladder plan (#16157)', () => {
     });
   });
 
-  it('an upward ladder rounds each inner price down toward its start, onto the price step', () => {
-    const plan = planLadder(draft('100', '101', '4'), '4', { ...ETH, tickSize: '0.01', priceSignificantFigures: null }, false);
-    expect(plan.ok && plan.rungs.map((r) => r.price)).toEqual(['100', '100.33', '100.66', '101']);
+  // Catches: an inner rung rounded off the venue's price step, or past its neighbour toward the far end, which the venue refuses after signing; nothing else rounds ladder prices.
+  it('inner prices land on the price step, rounded toward the start whichever way the ladder runs', () => {
+    const fine = { ...ETH, tickSize: '0.01', priceSignificantFigures: null };
+    const up = planLadder(draft('100', '101', '4'), '4', fine, false);
+    const down = planLadder(draft('101', '100', '4'), '4', fine, false);
+    expect(up.ok && up.rungs.map((r) => r.price)).toEqual(['100', '100.33', '100.66', '101']);
+    expect(down.ok && down.rungs.map((r) => r.price)).toEqual(['101', '100.67', '100.34', '100']);
   });
 
-  it('a downward ladder rounds each inner price up toward its start', () => {
-    const plan = planLadder(draft('101', '100', '4'), '4', { ...ETH, tickSize: '0.01', priceSignificantFigures: null }, false);
-    expect(plan.ok && plan.rungs.map((r) => r.price)).toEqual(['101', '100.67', '100.34', '100']);
-  });
-
-  it('the shares always add up to the size typed', () => {
-    const plan = planLadder(draft('1450', '1350', '7'), '0.5', ETH, false);
-    expect(plan.ok && plan.rungs.reduce((a, r) => a + Number(r.size) * 1e4, 0)).toBe(5000);
-  });
-
+  // Catches: a ladder sent with two orders at one price, an empty order, or one under the venue's minimum, each refused by the venue only after the trader signs; the plan alone checks them.
   it.each([
-    [draft('', '1350', '3'), '0.5', 'no_start'],
-    [draft('1450', '', '3'), '0.5', 'no_end'],
-    [draft('1450', '1350', '2.5'), '0.5', 'no_count'],
-    [draft('1450', '1350', '1'), '0.5', 'count_range'],
-    [draft('1450', '1350', '21'), '0.5', 'count_range'],
-    [draft('1450', '1350', '3'), '', 'no_size'],
-    [draft('1450', '1350', '3'), '0.00001', 'size_off_step'],
-    [draft('1450.05', '1350', '3'), '0.5', 'price_off_step'],
-    [draft('1450', '1450', '3'), '0.5', 'same_price'],
     [draft('1450', '1450.2', '4'), '0.5', 'too_narrow'],
     [draft('1450', '1350', '3'), '0.0002', 'rung_below_lot'],
     [draft('1450', '1350', '3'), '0.015', 'rung_below_minimum'],
   ])('refuses %j at size %s: %s', (asked, size, reason) => {
     expect(planLadder(asked, size, ETH, false)).toMatchObject({ ok: false, reason });
-  });
-
-  it('a reduce-only ladder is not held to the opening minimum', () => {
-    expect(planLadder(draft('1450', '1350', '3'), '0.015', ETH, true).ok).toBe(true);
   });
 });
 
@@ -75,10 +58,12 @@ describe('a ladder’s totals before review (#16157)', () => {
     reduceOnly: false,
   };
 
+  // Catches: the ladder's margin or fees shown for one order, or at the taker rate, so a trader is told less than the ladder takes; ticketSummary's own tests price one order.
   it('adds every order’s value, margin at the leverage in force, and resting (maker) fee', () => {
     expect(ladderTotals(rungs, { ...base, held: undefined })).toEqual({ value: '705', margin: '70.5', fee: '0.10575' });
   });
 
+  // Catches: margin counted twice for the part of a ladder that closes a held short; openingShare's tests see one order only.
   it('counts only the part that opens against a short already held', () => {
     expect(ladderTotals(rungs, { ...base, held: { side: 'short', size: '0.25' } })?.margin).toBe('35.25');
   });

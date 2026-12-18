@@ -4,8 +4,8 @@ import { isPrice, priceStepOf } from '../perps/price-step';
 import { ticketSummary } from './ticket-summary';
 import { openingShare, type OpeningOrder } from './margin-short';
 
-export const LADDER_FEWEST = 2;
-export const LADDER_MOST = 20;
+const LADDER_FEWEST = 2;
+const LADDER_MOST = 20;
 
 export interface LadderDraft {
   readonly start: string;
