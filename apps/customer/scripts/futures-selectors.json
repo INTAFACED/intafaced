@@ -1369,21 +1369,27 @@
     {
       "kind": "role",
       "role": "option",
-      "name": "${RESTING[x]}: not offered by this venue",
-      "from": ["apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs"]
-    },
-    {
-      "kind": "role",
-      "role": "option",
       "name": "${contract.symbol}",
       "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"]
     },
-    { "kind": "role", "role": "option", "name": "${name}", "from": ["apps/customer/tests/real-app/futures-desk.mjs"] },
     {
       "kind": "role",
       "role": "option",
-      "name": "${name}: not offered by this venue",
-      "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"]
+      "name": "${name}",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
+        "apps/customer/tests/real-app/futures-desk.mjs"
+      ]
+    },
+    {
+      "kind": "role",
+      "role": "option",
+      "name": "/not offered/",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
+      ]
     },
     {
       "kind": "role",
@@ -2245,6 +2251,14 @@
     { "kind": "testid", "name": "profit-lock-to", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     { "kind": "testid", "name": "profit-lock-unread", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     { "kind": "testid", "name": "profit-lock-withdrawable", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
+    {
+      "kind": "testid",
+      "name": "protect-dialog",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
+      ]
+    },
     { "kind": "testid", "name": "protection-covers", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
     {
       "kind": "testid",
@@ -2501,6 +2515,14 @@
     { "kind": "testid", "name": "venue-edit", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "testid", "name": "venue-edit-note", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "testid", "name": "venue-executions", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
+    {
+      "kind": "testid",
+      "name": "venue-exit-type-needs-position",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
+      ]
+    },
     {
       "kind": "testid",
       "name": "venue-family",
@@ -2844,7 +2866,6 @@
     { "kind": "testid", "name": "venue-tiers", "from": ["apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs"] },
     { "kind": "testid", "name": "venue-tiers-unpublished", "from": ["apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs"] },
     { "kind": "testid", "name": "venue-trading-hours", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
-    { "kind": "testid", "name": "venue-wallet", "from": ["project-state:tooling/beta/tester.mjs"] },
     {
       "kind": "testid",
       "name": "venue-wallet-address",
@@ -2864,8 +2885,7 @@
         "apps/customer/tests/real-app/J-derivatives-35.pw.mjs",
         "apps/customer/tests/real-app/J-portfolio-18.pw.mjs",
         "apps/customer/tests/real-app/venue-door.mjs",
-        "apps/customer/tests/real-app/venue.mjs",
-        "project-state:tooling/beta/tester.mjs"
+        "apps/customer/tests/real-app/venue.mjs"
       ]
     },
     {
