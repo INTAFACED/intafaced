@@ -61,6 +61,7 @@ test('the pass history takes only what a run really ran, from its own report and
   assert.deepEqual([passedSteps(report), passedTests(report)], [['J-x-02#1'], []]);
   const got = historyThrough([{ id: 9, run_number: 12, run_attempt: 1 }], { stored: null, read: () => report });
   assert.deepEqual(got.entries[9].passed, ['J-x-02#1']);
+  assert.deepEqual(got.entries[9].waits, ['J-x-01#1'], 'named as waiting, so the beta does not read it as lost');
   assert.deepEqual(got.reports, [[12, { states: { 'J-x-02#1': 'passed' }, tests: {} }]]);
 });
 

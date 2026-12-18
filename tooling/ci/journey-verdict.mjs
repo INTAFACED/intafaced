@@ -713,6 +713,15 @@ export const passedTests = (report) =>
     .filter(([k, s]) => (s === 'passed' || s === 'flaky') && !report.carried?.has(report.testFiles?.[k]))
     .map(([k]) => k)
     .sort(byStep);
+/** Steps whose test waits for the night run (night-tests.mjs): this run didn't run them, so they are neither a pass nor a loss of it. */
+export const waitingSteps = (report) =>
+  Object.keys(report.files ?? {})
+    .filter((step) => report.carried?.has(report.files[step]))
+    .sort(byStep);
+export const historyEntry = (number, attempt, report) => {
+  const waits = waitingSteps(report);
+  return { number, attempt, passed: passedSteps(report), tests: passedTests(report), ...(waits.length ? { waits } : {}) };
+};
 export const attemptOf = (run) => Number(run.run_attempt || 1);
 export function storedRuns(file) {
   if (file?.version !== HISTORY_VERSION || !file.runs || typeof file.runs !== 'object') return null;
@@ -754,7 +763,7 @@ export function historyThrough(runs, { stored, read }) {
     downloaded.push(r.run_number);
     const report = read(r);
     if (!report) return report;
-    entries[r.id] = { number: r.run_number, attempt: attemptOf(r), passed: passedSteps(report), tests: passedTests(report) };
+    entries[r.id] = historyEntry(r.run_number, attemptOf(r), report);
     return report.carried?.size ? passesOf(entries[r.id]) : report;
   });
   return { ...got, entries, read: downloaded };
@@ -1105,12 +1114,7 @@ function main() {
   if (arg('--history-out') && onMain && entries) {
     const runs = { ...entries };
     if (newest && process.env.GITHUB_RUN_ID)
-      runs[process.env.GITHUB_RUN_ID] = {
-        number: thisRun.number,
-        attempt: Number(process.env.GITHUB_RUN_ATTEMPT || 1),
-        passed: passedSteps(newest),
-        tests: passedTests(newest),
-      };
+      runs[process.env.GITHUB_RUN_ID] = historyEntry(thisRun.number, Number(process.env.GITHUB_RUN_ATTEMPT || 1), newest);
     writeFileSync(arg('--history-out'), `${JSON.stringify({ version: HISTORY_VERSION, run: thisRun.number, runs })}\n`);
   }
   const setAside = newest
