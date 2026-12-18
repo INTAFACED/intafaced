@@ -85,6 +85,13 @@ export type DeskRequest =
       readonly reason: string;
     }
   | { readonly kind: 'market.listing.takedown'; readonly listingId: string; readonly reason: string }
+  | {
+      readonly kind: 'p2p.dispute.resolve';
+      readonly tradeId: string;
+      readonly disputeId: string;
+      readonly resolution: DisputeResolution;
+      readonly reason: string;
+    }
   | { readonly kind: 'identity.auth_key.rotate'; readonly keyId: string }
   | { readonly kind: 'identity.auth_key.remove_old'; readonly keyIds: string }
   | {
@@ -214,6 +221,8 @@ export type DeskRequest =
 
 const VENDOR_DECISIONS = ['approved', 'rejected', 'suspended'] as const;
 export type VendorDecision = (typeof VENDOR_DECISIONS)[number];
+const DISPUTE_RESOLUTIONS = ['release', 'refund'] as const;
+export type DisputeResolution = (typeof DISPUTE_RESOLUTIONS)[number];
 const CARD_STATUSES = ['frozen', 'active'] as const;
 export type CardStatus = (typeof CARD_STATUSES)[number];
 const CARD_FUNDING_KINDS = ['fund', 'defund', 'auto_reload'] as const;
@@ -518,6 +527,14 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.listingId !== 'string' || !UUID.test(raw.listingId) || !validReason(raw.reason)) return null;
     return { kind: 'market.listing.takedown', listingId: raw.listingId, reason: raw.reason };
   }
+  if (raw.kind === 'p2p.dispute.resolve') {
+    if (keys !== 'disputeId,kind,reason,resolution,tradeId') return null;
+    const { tradeId, disputeId, resolution, reason } = raw;
+    if (typeof tradeId !== 'string' || !UUID.test(tradeId) || typeof disputeId !== 'string' || !UUID.test(disputeId)) return null;
+    if (typeof resolution !== 'string' || !(DISPUTE_RESOLUTIONS as readonly string[]).includes(resolution) || !validReason(reason))
+      return null;
+    return { kind: 'p2p.dispute.resolve', tradeId, disputeId, resolution: resolution as DisputeResolution, reason };
+  }
   if (raw.kind === 'identity.auth_key.rotate') {
     if (keys !== 'keyId,kind') return null;
     if (typeof raw.keyId !== 'string' || !AUTH_KEY_ID.test(raw.keyId) || raw.keyId === 'legacy') return null;
@@ -781,6 +798,8 @@ export function confirmPhrase(request: DeskRequest): string {
       return `${request.fundingKind === 'auto_reload' ? 'AUTO RELOAD' : request.fundingKind.toUpperCase()} CARD PROGRAMME ${request.amount}`;
     case 'market.listing.takedown':
       return `TAKE DOWN LISTING ${request.listingId.slice(0, 8)}`;
+    case 'p2p.dispute.resolve':
+      return `${request.resolution === 'release' ? 'PAY BUYER' : 'RETURN TO SELLER'} ${request.tradeId.slice(0, 8)}`;
     case 'identity.auth_key.rotate':
       return `ROTATE KEY ${request.keyId}`;
     case 'identity.auth_key.remove_old':
@@ -904,6 +923,8 @@ export function describeRequest(request: DeskRequest): string {
         : `${request.fundingKind === 'fund' ? 'Fund' : 'Defund'} the card programme at the partner by ${request.amount} of the funding stablecoin. The partner moves the money under its own licence; nothing posts to INTAFACED's ledger.`;
     case 'market.listing.takedown':
       return `Take down market listing ${request.listingId}: it leaves the market for good. Nobody can set it active again, and the vendor cannot restore it. Purchases already settled keep their access, and nothing is refunded.`;
+    case 'p2p.dispute.resolve':
+      return `Rule on dispute ${request.disputeId}: the coins of order ${request.tradeId} go ${request.resolution === 'release' ? 'to the buyer' : 'back to the seller'}. A ruling cannot be changed here afterwards. The escrow contract holds the coins, so they move only when two support judges sign this ruling with their own wallets.`;
     case 'identity.auth_key.rotate':
       return `Rotate the access-token signing key to "${request.keyId}": new sign-ins are signed with it from now on, and the key that signs today keeps verifying, so nobody is signed out. Every other service must already carry the same key, or its checks of new tokens fail.`;
     case 'identity.auth_key.remove_old':

@@ -3,6 +3,7 @@ import { Column, Icon, Key, Mono, Row, Rows, StateCard, ToolsPage } from '@intaf
 import { AppScope } from '../shared/app-system';
 import { notFoundCopy } from './not-found-copy';
 import { APP_LINKS } from './app-links';
+import { DESK_PATH } from './way-in';
 import { openTopSearch } from './TopSearch';
 
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
@@ -46,7 +47,7 @@ export default function NotFound({ path }: { path: string }) {
                 <Row size="one" lead={<Icon name="money" small />} name={t('Money')} href={APP_LINKS.money} chevron />
               </li>
               <li>
-                <Row size="one" lead={<Icon name="desk" small />} name={t('Trade on the desk')} href={APP_LINKS.trade} chevron />
+                <Row size="one" lead={<Icon name="desk" small />} name={t('Trade on the desk')} href={DESK_PATH} chevron />
               </li>
             </Rows>
           </section>

@@ -54,7 +54,9 @@ export function OrderDetail({ pay, tradeId, userId }: { pay: PersonalPayApi; tra
           <PaymentNoteRules trade={trade} pay={pay} userId={userId} />
           <ReportRemark key={trade.id} trade={trade} pay={pay} userId={userId} />
           <OrderChat pay={pay} trade={trade} userId={userId} />
-          {trade.escrowKind !== 'contract' ? <OrderDispute trade={trade} pay={pay} reloadOrder={reload} /> : null}
+          {trade.escrowKind !== 'contract' || trade.status === 'disputed' ? (
+            <OrderDispute trade={trade} pay={pay} reloadOrder={reload} />
+          ) : null}
         </>
       )}
     />

@@ -16,6 +16,7 @@ import {
 } from '@intafaced/ui/app';
 import { AppScope } from '../../../../shared/app-system';
 import { assetName, marketsCopy } from './copy';
+import { DESK_PATH, isHiddenPath } from './deps';
 import {
   marketName,
   refusalCopy,
@@ -224,7 +225,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
           action={{ label: t('Browse markets'), onClick: () => change({ tab: 'all', chip: 'all' }) }}
         />
       ) : (
-        <EmptyMarkets title={t('Log in to keep your favorites here.')} action={{ label: t('Log in'), href: signIn }} />
+        <EmptyMarkets title={t('Sign in to keep your favorites here.')} action={{ label: t('Sign in'), href: signIn }} />
       );
     if (query.trim())
       return (
@@ -444,7 +445,21 @@ function Frame({
   return (
     <AppScope>
       <div data-testid="if-markets" className="app-marketpage">
-        <PageHead title={t('Markets')} words={description} aside={meta} />
+        <PageHead
+          title={t('Markets')}
+          words={description}
+          aside={
+            <>
+              {meta}
+              {isHiddenPath(DESK_PATH) ? null : (
+                <Key variant="grey" href={DESK_PATH} data-testid="mkt-pro-desk">
+                  <Icon name="desk" small />
+                  {t('Pro Desk')}
+                </Key>
+              )}
+            </>
+          }
+        />
         <TradeAccess />
         {featured}
         {children}

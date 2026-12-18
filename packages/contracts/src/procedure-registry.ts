@@ -2554,6 +2554,8 @@ const part_p2p_disputes_procedures: readonly ProcedureRecord[] = [
   m_p2p_disputes_procedures.P2P_DISPUTES_BACKLOG,
   m_p2p_disputes_procedures.P2P_DISPUTES_LIST,
   m_p2p_disputes_procedures.P2P_DISPUTES_ESCALATE,
+  m_p2p_disputes_procedures.P2P_DISPUTES_RESOLVE,
+  m_p2p_disputes_procedures.P2P_DISPUTES_CONTRACT_RULING,
   m_p2p_disputes_procedures.P2P_DISPUTES_GET,
   m_p2p_disputes_procedures.P2P_DISPUTES_OPEN,
   m_p2p_disputes_procedures.P2P_DISPUTES_APPEND_EVIDENCE,

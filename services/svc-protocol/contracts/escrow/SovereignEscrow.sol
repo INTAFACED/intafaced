@@ -6,7 +6,8 @@ import {IERC20Minimal} from "../amm/IERC20Minimal.sol";
 /**
  * SOVEREIGN P2P ESCROW — Protocol Plane (board S-A3 / `protocol.escrow`).
  *
- * Not the ledger escrow in svc-p2p. Here the CONTRACT holds the ERC-20. The platform has no role, no pause and no key.
+ * Not the ledger escrow in svc-p2p. Here the CONTRACT holds the ERC-20. The platform has no pause and no role of its own:
+ * support rules only on a disputed deal that named its judge (EscrowJudge) as arbiter at `open`.
  *
  * Lifecycle: open → lock → markPaid → { release | returnToSeller | dispute → arbiter }.
  *
@@ -172,7 +173,7 @@ contract SovereignEscrow {
         emit DealDisputed(dealId, msg.sender);
     }
 
-    /** The arbiter named at `open` rules on a disputed deal. Never a platform role. */
+    /** The arbiter named at `open` rules on a disputed deal: to its buyer or back to its seller, never elsewhere. */
     function arbiterResolve(uint256 dealId, bool releaseToBuyer) external {
         Deal storage d = deals[dealId];
         if (d.status != Status.Disputed) revert BadStatus();

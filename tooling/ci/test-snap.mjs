@@ -412,6 +412,24 @@ const packageOf = (f) => {
   return ['services', 'packages', 'apps'].includes(parts[0]) ? parts.slice(0, 2).join('/') : parts[0];
 };
 
+export function requiredCheckInputs(added, read = (f) => readFileSync(f, 'utf8')) {
+  const checks = new Map();
+  const overrides = JSON.parse(read('.oxlintrc.json')).overrides ?? [];
+  for (const finding of added) {
+    const [file, name] = finding.split('#');
+    if (/^packages\/[^/]+\/src\/procedure-registry\.ts$/.test(file)) {
+      const manifest = packageOf(file) + '/package.json';
+      if (JSON.parse(read(manifest)).scripts?.['procedures:write']?.includes('procedure-registry.mjs')) checks.set(file, manifest);
+    }
+    for (const override of overrides) {
+      const rule = override.rules?.['garden/compose-only'];
+      if (rule?.[0] === 'error' && override.files.includes(file) && rule[1]?.spreads?.some((key) => !name || key === name))
+        checks.set(file, '.oxlintrc.json');
+    }
+  }
+  return [...checks].map(([file, by]) => ({ file, by: [by] }));
+}
+
 export function readsBuildOf(file, text) {
   const m = /^((?:services|packages|apps)\/([^/]+))\/src\/(.+)\.[cm]?[jt]sx?$/.exec(file);
   if (!m || !text.includes(m[2])) return false;
@@ -667,6 +685,7 @@ function main() {
     }
     console.log(`cut ${cases} case(s) from ${touched.size} listed file(s), keeping the cases their catches name`);
   }
+  const deletedOrTrimmedTests = [...gone, ...touched];
   if (existsSync(CLOCK_READERS)) {
     const text = readFileSync(CLOCK_READERS, 'utf8');
     const out = dropClockReaders(text, gone);
@@ -699,7 +718,7 @@ function main() {
     let edited = 0;
     const editedNow = [];
     const binary = [];
-    const buildRead = [];
+    const buildRead = requiredCheckInputs(added);
     for (const file of exportsBy.keys()) {
       const name = file.split('/')[1];
       const by = git(['grep', '-l', '-F', '--', name])
@@ -776,7 +795,7 @@ function main() {
         before,
         (p) => tracked.has(p),
       );
-      const keep = reachers(gone, targets, [...files, ...removed, ...touched], before, (p) => tracked.has(p));
+      const keep = reachers(deletedOrTrimmedTests, targets, [...files, ...removed, ...touched], before, (p) => tracked.has(p));
       for (const k of kept) console.log(`cited by path, kept: ${k.file} (named in ${k.by.slice(0, 2).join(', ')})`);
       const out = at('--keep-out');
       if (out) writeFileSync(out, keep.map((t) => `${t}\n`).join(''));

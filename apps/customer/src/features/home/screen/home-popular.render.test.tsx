@@ -117,6 +117,36 @@ describe("Home's What's moving, the drawn list in place of Popular, with the ven
   });
 });
 
+describe("Home's first-trade step", () => {
+  // Catches: the venue's own prefix read out to a new customer, or two listings that then read the same. Both are plain strings, so types miss it.
+  it('names the market that moved most without the venue’s prefix, and keeps it where two listings would read the same', () => {
+    const { hideBalances } = currentPreferences();
+    const draw = (...symbols: string[]) => {
+      shown.catalogue = {
+        source: 'venue',
+        markets: ready([market('PURR-USDC')]),
+        perpetuals: ready(symbols.map((symbol) => market(symbol))),
+        tickers: ready(Object.fromEntries(symbols.map((symbol, at) => [symbol, ticker(symbol, '5', at === 0 ? '-0.15' : '0.01')]))),
+      };
+      return renderHome().replace(/<[^>]*>/g, '');
+    };
+    shown.empty = true;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T00:00:00.000Z'));
+    try {
+      savePreferences({ hideBalances: false });
+      const alone = draw('xyz:TSLA-PERP', 'BTC-PERP');
+      expect(alone).toContain('TSLA-PERP is moving most today');
+      expect(alone).not.toContain('xyz:');
+      expect(draw('xyz:GOLD-PERP', 'GOLD-PERP')).toContain('xyz:GOLD-PERP is moving most today');
+    } finally {
+      vi.useRealTimers();
+      shown.empty = false;
+      savePreferences({ hideBalances });
+    }
+  });
+});
+
 describe("Home's boot frame (intafaced issue 12858)", () => {
   it("draws Home's own scope, page grid and columns, so Home's layout places the frame's boxes", () => {
     vi.useFakeTimers({ toFake: ['Date'] });

@@ -38,8 +38,8 @@ describe('the shell draws its controls whatever the feature registry says', () =
       const desk = [...bar!.querySelectorAll('nav a')].filter((link) => link.textContent === 'Trade');
       expect(
         desk.map((link) => link.getAttribute('href')),
-        'one Trade link opens the desk',
-      ).toEqual(['/trade/futures']);
+        'one Trade link opens the markets list (#16126)',
+      ).toEqual(['/trade']);
       expect(bar!.querySelector('nav button[aria-haspopup="dialog"]')?.textContent).toBe('Widgets');
       expect(bar!.querySelector('button[aria-label="Account menu"]'), 'the account menu').not.toBeNull();
       expect(page.querySelector('[aria-label="Simple or Pro layout"]'), 'no Simple/Pro switch').toBeNull();

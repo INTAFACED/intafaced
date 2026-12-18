@@ -1,8 +1,8 @@
 import type { Context } from '@intafaced/contracts';
 import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
-import { PROTOCOL_ESCROW_DEAL, PROTOCOL_ESCROW_STATUS } from '@intafaced/contracts/protocol-chain-procedures';
-import type { ProtocolEscrowStatus as EscrowStatusReply } from '@intafaced/contracts/protocol-escrow';
+import { PROTOCOL_ESCROW_BUILD, PROTOCOL_ESCROW_DEAL, PROTOCOL_ESCROW_STATUS } from '@intafaced/contracts/protocol-chain-procedures';
+import type { ProtocolEscrowBuild, ProtocolEscrowStatus as EscrowStatusReply } from '@intafaced/contracts/protocol-escrow';
 import { z } from 'zod';
 import { P2pError, type ContractDealRead } from './p2p-service.js';
 
@@ -24,6 +24,7 @@ export type ProtocolEscrowStatus = EscrowStatusReply;
 export interface ProtocolEscrowReader {
   status(ctx: Pick<Context, 'forwardedPrincipal'>): Promise<ProtocolEscrowStatus>;
   deal(ctx: Pick<Context, 'forwardedPrincipal'>, dealId: string): Promise<ContractDealRead>;
+  ruling(ctx: Pick<Context, 'forwardedPrincipal'>, input: { dealId: string; releaseToBuyer: boolean }): Promise<ProtocolEscrowBuild>;
 }
 
 export interface ContractEscrowSetting {
@@ -89,6 +90,20 @@ export function createProtocolEscrowReader(options: {
       if (deal === null) throw unavailable('svc-protocol answered a deal that is not the published shape');
       return deal;
     },
+    async ruling(ctx, input) {
+      const target = trpcRecordRequest(PROTOCOL_ESCROW_BUILD, base, { action: 'rule', ...input }).url;
+      let res;
+      try {
+        res = await getJson(fetcher, target, headersOf(ctx), timeoutMs);
+      } catch (err) {
+        if (err instanceof P2pError) throw err;
+        throw unavailable('svc-protocol could not be reached');
+      }
+      if (!res.ok) throw unavailable(res.message);
+      const call = trpcRecordReply(PROTOCOL_ESCROW_BUILD, res.body);
+      if (call === null) throw unavailable('svc-protocol answered a call that is not the published shape');
+      return call;
+    },
   };
 }
 
@@ -96,7 +111,7 @@ export interface ContractEscrowOffer {
   available: boolean;
   blocker: string | null;
   reason: string | null;
-  network: { chainId: number; label: string; escrow: string } | null;
+  network: { chainId: number; label: string; escrow: string; judge: string } | null;
   token: { address: string; decimals: number } | null;
   mainnet: { available: false; blocker: 'audit.external' };
   audited: false;
@@ -106,7 +121,7 @@ export async function contractTermsFor(
   setting: ContractEscrowSetting,
   ctx: Pick<Context, 'forwardedPrincipal'>,
   asset: string,
-): Promise<{ chainId: number; token: string; decimals: number; label: string; escrow: string }> {
+): Promise<{ chainId: number; token: string; decimals: number; label: string; escrow: string; judge: string }> {
   if (!setting.reader) throw unavailable('svc-protocol is not connected (PROTOCOL_URL is unset)');
   if (!setting.tokens) throw unavailable('the owner has not published which token carries each asset (P2P_CONTRACT_ESCROW_TOKENS)');
   const token = setting.tokens[asset];
@@ -116,12 +131,17 @@ export async function contractTermsFor(
     throw unavailable(
       `${status.testnet.blocker ?? 'protocol.escrow_not_deployed'}: the escrow contract is not deployed on ${status.testnet.label}`,
     );
+  if (!status.testnet.judge)
+    throw unavailable(
+      `${status.testnet.blocker ?? 'protocol.escrow_judge_unset'}: no support judge can decide a dispute on ${status.testnet.label}`,
+    );
   return {
     chainId: status.testnet.chainId,
     token: token.address,
     decimals: token.decimals,
     label: status.testnet.label,
     escrow: status.testnet.escrow,
+    judge: status.testnet.judge,
   };
 }
 
@@ -140,7 +160,7 @@ export async function contractEscrowOffer(
       available: true,
       blocker: null,
       reason: null,
-      network: { chainId: terms.chainId, label: terms.label, escrow: terms.escrow },
+      network: { chainId: terms.chainId, label: terms.label, escrow: terms.escrow, judge: terms.judge },
       token: { address: terms.token, decimals: terms.decimals },
       ...fixed,
     };

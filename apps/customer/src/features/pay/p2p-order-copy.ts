@@ -13,7 +13,7 @@ const en = {
   disputed: 'A dispute is open. Inspect its status and evidence; release requires the recorded resolution.',
   sellerWaitingContract: 'The buyer has not marked the payment sent. Release the coins only if the money is already in your account.',
   disputedContract:
-    'A dispute is open on the escrow contract. The coins stay there until the seller releases them or the buyer returns them; no one at INTAFACED can move them.',
+    'A dispute is open on the escrow contract. The coins stay there until the seller releases them, the buyer returns them, or INTAFACED’s support decides who gets them. Add your evidence below.',
   created: 'Escrow has not been reported as locked. Inspect the order’s current status.',
   terminal: 'Inspect the reported outcome and ledger settlement. A terminal status alone does not confirm settlement.',
   details: 'Order details',
@@ -71,7 +71,7 @@ const es = {
   disputed: 'Hay una disputa abierta. Consulta su estado y las pruebas; la liberación requiere una resolución registrada.',
   sellerWaitingContract: 'El comprador no ha marcado el pago como enviado. Libera las monedas solo si el dinero ya está en tu cuenta.',
   disputedContract:
-    'Hay una disputa abierta en el contrato de custodia. Las monedas siguen allí hasta que el vendedor las libere o el comprador las devuelva; nadie en INTAFACED puede moverlas.',
+    'Hay una disputa abierta en el contrato de custodia. Las monedas siguen allí hasta que el vendedor las libere, el comprador las devuelva o el soporte de INTAFACED decida quién las recibe. Añade tus pruebas más abajo.',
   created: 'No se ha comunicado el bloqueo del depósito. Consulta el estado actual del pedido.',
   terminal: 'Consulta el resultado comunicado y la liquidación del libro. Un estado final por sí solo no confirma la liquidación.',
   details: 'Datos del pedido',
@@ -130,7 +130,7 @@ const fr = {
   sellerWaitingContract:
     'L’acheteur n’a pas indiqué le paiement comme envoyé. Libérez les pièces uniquement si l’argent est déjà sur votre compte.',
   disputedContract:
-    'Un litige est ouvert sur le contrat de séquestre. Les pièces y restent jusqu’à ce que le vendeur les libère ou que l’acheteur les rende ; personne chez INTAFACED ne peut les déplacer.',
+    'Un litige est ouvert sur le contrat de séquestre. Les pièces y restent jusqu’à ce que le vendeur les libère, que l’acheteur les rende ou que l’assistance d’INTAFACED décide à qui elles reviennent. Ajoutez vos preuves ci-dessous.',
   created: 'Le verrouillage du séquestre n’a pas été signalé. Consultez l’état actuel de la commande.',
   terminal: 'Consultez le résultat signalé et le règlement du livre. Un état final ne confirme pas à lui seul le règlement.',
   details: 'Détails de la commande',

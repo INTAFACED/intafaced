@@ -298,7 +298,7 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     await mount();
     await type('btc');
     await vi.waitFor(() => expect(rowNames()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
-    expect(rowNames()).toEqual(['BTC-USDC', 'BTC-PERP', 'Trade BTC-USDC on the desk', 'Bitcoin', 'Open Help']);
+    expect(rowNames()).toEqual(['BTC-USDC', 'BTC-PERP', 'Trade BTC-USDC on Pro Desk', 'Bitcoin', 'Open Help']);
     const perp = Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(
       (row) => row.querySelector('.app-row__name')?.textContent === 'BTC-PERP',
     )!;

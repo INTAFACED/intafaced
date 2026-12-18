@@ -3,6 +3,7 @@ import { defineCopy } from '../../../../shared/i18n';
 const messages = {
   Markets: 'Markets',
   'Buy on desk': 'Buy {asset} on Pro Desk',
+  'Pro Desk': 'Pro Desk',
   'Markets intro both': {
     one: '{count} market, spot and perpetuals. Open any row to trade.',
     other: '{count} markets, spot and perpetuals. Open any row to trade.',
@@ -131,11 +132,11 @@ const messages = {
   'Prices updated {time}': 'Prices updated {time}',
   'Add {asset} to favorites': 'Add {asset} to favorites',
   'Remove {asset} from favorites': 'Remove {asset} from favorites',
-  'Log in to star {asset}': 'Log in to star {asset}',
+  'Sign in to star {asset}': 'Sign in to star {asset}',
   'Star a market to keep it here.': 'Star a market to keep it here.',
-  'Log in to keep your favorites here.': 'Log in to keep your favorites here.',
+  'Sign in to keep your favorites here.': 'Sign in to keep your favorites here.',
   'Browse markets': 'Browse markets',
-  'Log in': 'Log in',
+  'Sign in': 'Sign in',
   'No markets are open right now.': 'No markets are open right now.',
   'No markets match “{query}”.': 'No markets match “{query}”.',
   'Nothing is gaining right now.': 'Nothing is gaining right now.',

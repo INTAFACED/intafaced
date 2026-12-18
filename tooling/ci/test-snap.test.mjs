@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   bugEvidence,
   cited,
+  requiredCheckInputs,
   cutCases,
   namesInTitles,
   snappable,
@@ -667,4 +668,91 @@ test('a case whose source says RED before, names a run or calls itself a regress
     r.src,
     "it('pays once', () => {\n  // RED before the fix\n});\nit('seen in run 48858806374', f);\nit('a regression test', f);\nit('caught', f);\n",
   );
+});
+
+// Catches: scheduled cleanup treated two generated registries and two required exports as test-only (run 50340612255).
+test('snap retries with the tests protecting generator and compose-only inputs, without retaining ordinary exports', () => {
+  const text = {
+    '.oxlintrc.json': JSON.stringify({
+      overrides: [
+        {
+          files: ['apps/x/contracts.ts'],
+          rules: { 'garden/compose-only': ['error', { spreads: ['reads', 'writes'], names: ['optional'] }] },
+        },
+      ],
+    }),
+    'packages/x/package.json': JSON.stringify({
+      scripts: { 'procedures:write': 'node ../contracts/scripts/procedure-registry.mjs . API ./procedure.js' },
+    }),
+    'packages/y/package.json': '{}',
+    'packages/x/src/procedure-registry.test.ts': "import { api } from './procedure-registry.js';",
+    'apps/x/rules.test.ts': "import { reads } from './contracts';",
+    'apps/x/ordinary.test.ts': "import { helper } from './ordinary';",
+  };
+  const registry = 'packages/x/src/procedure-registry.ts',
+    composer = 'apps/x/contracts.ts';
+  const inputs = requiredCheckInputs(
+    [registry, 'packages/y/src/procedure-registry.ts', composer + '#reads', composer + '#writes', 'apps/x/ordinary.ts#reads'],
+    (f) => text[f],
+  );
+  assert.deepEqual(inputs.map((k) => k.file).sort(), [composer, registry]);
+  assert.deepEqual(
+    requiredCheckInputs([composer + '#optional', 'apps/x/ordinary.ts'], (f) => text[f]),
+    [],
+  );
+  assert.deepEqual(
+    reachers(
+      Object.keys(text).filter((f) => f.endsWith('.test.ts')),
+      inputs.map((k) => k.file),
+      [],
+      (f) => text[f],
+      (f) => [registry, composer, 'apps/x/ordinary.ts'].includes(f),
+    ),
+    ['packages/x/src/procedure-registry.test.ts', 'apps/x/rules.test.ts'],
+  );
+});
+
+// Catches: a partial cut dropped the registry's last import, but the retry only searched deleted files (run 50351493579).
+test('the monthly retry keeps a partly cut test whose removed case reads a required registry', async () => {
+  const { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join, dirname } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const { execFileSync, spawnSync } = await import('node:child_process');
+  const cwd = mkdtempSync(join(tmpdir(), 'snap-partial-'));
+  const write = (name, text) => {
+    mkdirSync(dirname(join(cwd, name)), { recursive: true });
+    writeFileSync(join(cwd, name), text);
+  };
+  const file = 'packages/x/src/registry.test.ts';
+  const registry = 'packages/x/src/procedure-registry.ts';
+  try {
+    write('.oxlintrc.json', '{}');
+    write('tooling/ci/dead-code-baseline.json', '[]');
+    write('tooling/ci/test-catches.json', '{"since":"2026-09-19","catches":{}}');
+    write('packages/x/package.json', '{"scripts":{"procedures:write":"node procedure-registry.mjs"}}');
+    write(registry, 'export const api = 1;\n');
+    write(
+      file,
+      "import { api } from './procedure-registry.js';\nit('checks schemas', () => check(api));\nit('keeps #8847', () => check(1));\n",
+    );
+    write('packages/x/src/other.test.ts', "it('unrelated', () => check(2));\n");
+    for (const args of [
+      ['init', '-q'],
+      ['add', '.'],
+      ['commit', '-qm', 'fixture'],
+    ])
+      execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args], { cwd });
+    write('list', file + '\npackages/x/src/other.test.ts\n');
+    write('node_modules/knip/bin/knip.js', `console.log(JSON.stringify({ issues: [{ file: '${registry}', files: [{}] }] }));`);
+    const script = fileURLToPath(new URL('./test-snap.mjs', import.meta.url));
+    const run = spawnSync(process.execPath, [script, '--list', 'list', '--keep-out', 'keep'], { cwd, encoding: 'utf8' });
+    assert.equal(run.status, 3, run.stdout + run.stderr);
+    assert.equal(readFileSync(join(cwd, 'keep'), 'utf8'), file + '\n');
+    const remaining = readFileSync(join(cwd, file), 'utf8');
+    assert.match(remaining, /keeps #8847/);
+    assert.doesNotMatch(remaining, /procedure-registry/);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

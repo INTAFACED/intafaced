@@ -79,7 +79,7 @@ const finderCopy = defineCopy('customer.finder', {
   'Buy crypto': 'Buy crypto',
   'Convert between assets': 'Convert between assets',
   'Deposit, withdraw or send': 'Deposit, withdraw or send',
-  'Open trading desk': 'Open trading desk',
+  'Open trading desk': 'Pro Desk',
   'Open wallet': 'Open wallet',
   'Go to Home': 'Go to Home',
   'Open Money': 'Open Money',

@@ -10,7 +10,7 @@ const en = {
   escrowContractHint:
     'A contract on {network} holds the seller’s coins, and INTAFACED holds none of them. Release pays your own wallet. The contract’s audit is external.',
   escrowContractRules:
-    'You mark the payment sent from your own wallet, which needs a little of the network’s coin for its fee. The seller cannot take the coins back once you mark the payment sent. No timer and no one at INTAFACED moves them: they go to you when the seller releases them, or back when you return them. If you two never agree, they stay in the contract.',
+    'You mark the payment sent from your own wallet, which needs a little of the network’s coin for its fee. The seller cannot take the coins back once you mark the payment sent. They go to you when the seller releases them, or back when you return them. If you two disagree, either of you can open a dispute and INTAFACED’s support decides: two support judges must sign, and they can send the coins only to you or back to the seller.',
   escrowContractBuyerOnly: 'The contract escrow is chosen by the buyer of a sell ad.',
   escrowContractUnavailable: 'Not available: {reason}',
   escrowContractChecking: 'Checking the contract escrow…',
@@ -20,6 +20,7 @@ const en = {
   escrowNoWallet: 'No browser wallet found. Install one to use the contract escrow.',
   escrowWallet: 'Paid to your wallet {address}',
   escrowSwitchNetwork: 'Switch network',
+  supportJudge: 'Support judge',
   orderEscrow: 'Escrow',
   orderEscrowLedger: 'Ledger escrow',
   orderEscrowContract: 'Contract escrow on {network}',
@@ -40,7 +41,7 @@ const en = {
   stateOpen: 'Opened, not funded',
   stateLocked: 'Funded and locked',
   statePaid: 'Marked paid by the buyer; still locked',
-  stateDisputed: 'In dispute: the coins stay locked until the seller releases them or the buyer returns them',
+  stateDisputed: 'In dispute: the coins stay locked until the seller releases them, the buyer returns them, or support decides',
   stateReleased: 'Released to the buyer',
   stateRefunded: 'Refunded to the seller',
   paymentDeadline: 'Mark paid before',
@@ -53,7 +54,7 @@ const en = {
     'Marking the payment sent is a transaction from your wallet. Before you pay, check it holds a little of the network’s coin for the fee.',
   markPaidStep: 'Mark deal {dealId} paid',
   fundRules:
-    'The buyer has {window} to pay once you lock the coins. You can take them back only after that, and only if the buyer has not marked the payment sent. After they mark it, the coins move when you release them or the buyer returns them, and no one else can move them.',
+    'The buyer has {window} to pay once you lock the coins. You can take them back only after that, and only if the buyer has not marked the payment sent. After they mark it, the coins move when you release them or the buyer returns them. If you two disagree, INTAFACED’s support decides: two support judges must sign, and they can send the coins only to the buyer or back to you.',
   fundOldTerms: 'This order was placed under earlier escrow terms and cannot be funded. Place a new order.',
   refundWaits: 'If the buyer does not mark the payment sent before the time above, you can take the coins back then.',
   fund: 'Open and fund the deal in your wallet',
@@ -91,7 +92,8 @@ const en = {
     'Deal #{dealId} of this order is on the escrow contract {address}, which this app no longer reads, so it cannot show or move the deal here. Any coins in it are still in that contract.',
   otherContractUnnamed:
     'Deal #{dealId} of this order is on an earlier escrow contract this app no longer reads, so it cannot show or move the deal here. Any coins in it are still in that contract.',
-  contractChanged: 'this order is on another escrow contract than the one this app now uses, so nothing was sent to your wallet',
+  contractChanged:
+    'this order names another escrow contract or support judge than the ones this app now uses, so nothing was sent to your wallet',
   doNotPayRefunded: 'The seller took the coins back from the contract. Do not send money for this order.',
   doNotPayUnread: 'The coins in the contract could not be read. Do not send money until this order shows them locked.',
   lockNotKept:

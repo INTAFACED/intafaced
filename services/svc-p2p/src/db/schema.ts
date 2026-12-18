@@ -111,6 +111,7 @@ export const p2pTrades = p2p.table(
     contractDisputeWindowSeconds: integer('contract_dispute_window_seconds'),
     contractPaymentWindowSeconds: integer('contract_payment_window_seconds'),
     contractEscrow: text('contract_escrow'),
+    contractJudge: text('contract_judge'),
     contractDealId: numeric('contract_deal_id', { precision: 78, scale: 0 }),
     contractSellerWallet: text('contract_seller_wallet'),
   },
