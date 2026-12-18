@@ -1037,7 +1037,7 @@ const REFUSALS_SYNC_CONTRACT_DEAL = {
   'p2p.trade_moved': 'CONFLICT',
   'p2p.escrow_terms_unproven': 'PRECONDITION_FAILED',
 } as const;
-const REFUSALS_MARK_FIAT_SENT = { ...TRADE_MOVE, 'p2p.not_the_buyer': 'FORBIDDEN' } as const;
+const REFUSALS_MARK_FIAT_SENT = { ...TRADE_MOVE, 'p2p.not_the_buyer': 'FORBIDDEN', 'p2p.escrow_contract_held': 'CONFLICT' } as const;
 const REFUSALS_CONFIRM_RECEIVED = {
   ...TRADE_MOVE,
   ...STEP_UP,
@@ -1173,8 +1173,8 @@ export const P2P_TRADE = z.object({
       token: z.string(),
       units: z.string().regex(/^[1-9][0-9]*$/),
       buyerWallet: z.string(),
-      disputeWindowSeconds: z.number().int().positive(),
-      timeout: z.literal('refund_seller'),
+      paymentWindowSeconds: z.number().int().positive().nullable(),
+      escrow: z.string().nullable(),
       dealId: z.string().nullable(),
       sellerWallet: z.string().nullable(),
     })
@@ -1308,8 +1308,6 @@ export const P2P_TRADES_CONTRACT_ESCROW = defineProcedure({
     reason: z.string().nullable(),
     network: z.object({ chainId: z.number().int().positive(), label: z.string(), escrow: z.string() }).nullable(),
     token: z.object({ address: z.string(), decimals: z.number().int() }).nullable(),
-    disputeWindowSeconds: z.number().int().positive().nullable(),
-    timeout: z.literal('refund_seller'),
     mainnet: z.object({ available: z.literal(false), blocker: z.literal('audit.external') }),
     audited: z.literal(false),
     ledgerEscrow: z.union([

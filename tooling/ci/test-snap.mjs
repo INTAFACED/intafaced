@@ -348,7 +348,7 @@ export function cutCases(file, src, keep, free = false) {
 }
 
 const NOT_A_READ =
-  /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|^tooling\/lint\/source-text\/verdicts\/[^/]+\.json$|^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$|^apps\/customer\/scripts\/clock-readers\.json$|^tooling\/tracker\/features\.mjs$|^tooling\/ci\/boundary-allow\.json$|^tooling\/ci\/test-snap(?:\.test)?\.mjs$|\.md$/;
+  /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$|^apps\/customer\/scripts\/clock-readers\.json$|^tooling\/tracker\/features\.mjs$|^tooling\/ci\/boundary-allow\.json$|^tooling\/ci\/test-snap(?:\.test)?\.mjs$|\.md$/;
 
 const CLOCK_READERS = 'apps/customer/scripts/clock-readers.json';
 const FEATURES_FILE = 'tooling/tracker/features.mjs';

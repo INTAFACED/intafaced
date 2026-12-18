@@ -892,7 +892,7 @@ export const FEATURES = [
     owner: 'shehzad002',
     dependsOn: ['protocol.smart-accounts'],
     requires: ['services/svc-protocol/contracts/escrow'],
-    note: 'CLOSED 2026-08-08 (S-A3). SovereignEscrow.sol — open/lock/release/refund/dispute + keeper settleTimeout with immutable TimeoutDisposition; optional user-elected arbiter; no platform key. Distinct from custodial svc-p2p escrow (ADR 2026-08-04). On-chain suite: release, refund, timeout refund, early-timeout refusal. Residuals: multi-asset, richer fee splits, svc wiring, indexer events. Law: docs/adr/2026-08-08-sovereign-p2p-escrow.md.',
+    note: 'CLOSED 2026-08-08 (S-A3). SovereignEscrow.sol — open/lock/markPaid/release/refund/returnToSeller/dispute; after the buyer marks paid only a release, a return or a named arbiter moves the coins (2026-12-18); no platform key. Distinct from custodial svc-p2p escrow (ADR 2026-08-04). On-chain and forge suites: every state, every caller. Residuals: multi-asset, richer fee splits, svc wiring, indexer events. Law: docs/adr/2026-08-08-sovereign-p2p-escrow.md.',
   }),
   f('protocol.router', 'Sovereign router — book vs pool best execution', {
     module: 'protocol',

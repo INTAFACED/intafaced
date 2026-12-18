@@ -13,7 +13,7 @@ Method: every licence was read from the artefact itself (embedded POM, banner, f
 
 ### 1.1 · TradingView Charting Library is proprietary and we have no licence
 
-**DECISION 2026-07-29 — Path A.** Charting Library purged from the product shell; chart rewired to lightweight-charts (Apache-2.0). Optional history rewrite: `tooling/scripts/purge-charting-library-history.sh`.
+**DECISION 2026-07-29 — Path A.** Charting Library purged from the product shell; chart rewired to lightweight-charts (Apache-2.0).
 
 - Was at `vendor/upstream-exchange/05_Web_Front/src/assets/js/charting_library/` (85 files, version `1.11 (internal id fe319232 @ 2017-11-14)`): no licence, NOTICE, EULA or header. Licensed software, not sublicensable; the upstream Apache-2.0 root licence cannot convey it.
 - Security finding: the vendored front end fetched `library.<hash>.js`, `vendors.<hash>.js`, `spin.min.js` at runtime from the upstream operator's Alibaba Cloud OSS bucket (hard-coded in `static/bundles/library.52f448f933885e5e0fed.js` and `static/tv-chart.*.html`). Cut that fetch regardless of any legal outcome.

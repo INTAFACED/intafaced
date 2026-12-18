@@ -1219,6 +1219,30 @@ test('the set-aside guard: money by the rule, a wallet, bank or pay journey, J-o
   });
 });
 
+// Catches: a step's own mark losing to the package rule, or a mark that can't be read taking a money step's protection away.
+test("the money mark: a step's own mark decides for the rule and the set-aside guard; without a readable one the package rule does", () => {
+  const steps = [{ n: 1, money: true }, { n: 2, money: false }, { n: 3 }, { n: 4, money: 'no' }, { n: 5, money: null }];
+  const list = (id, slice) => [{ id, steps: steps.map((st) => ({ ...st, slices: [slice] })) }];
+  const slices = [
+    { id: 'S-bank', touches: ['svc-bank'] },
+    { id: 'S-page', touches: ['customer: charts'] },
+  ];
+  const manifests = new Map([['services/svc-bank', { dependencies: { '@intafaced/ledger-client': '*' } }]]);
+  const marks = (journeys) => {
+    const rule = moneyRule({ journeys, slices, manifests });
+    return [Object.values(rule), Object.values(setAsideGuard({ journeys, slices, money: rule }))];
+  };
+  assert.deepEqual(marks(list('J-bank-01', 'S-bank')), [
+    [true, false, true, true, true],
+    [true, false, true, true, true],
+  ]);
+  assert.deepEqual(marks(list('J-charts-01', 'S-page')), [
+    [true, false, false, false, false],
+    [true, false, false, false, false],
+  ]);
+  assert.deepEqual(marks(list('J-pay-01', 'S-page'))[1], [true, false, true, true, true]);
+});
+
 test('never set aside: a wallet step the baseline rule calls non-money gets no set-aside, and its outright failure is red', () => {
   const guard = { ...money, 'J-wallet-01#1': true };
   const states = readReport(report(flaky('J-wallet-01 #1'))).states;
@@ -1248,7 +1272,9 @@ test("a carried list's end date is re-derived from its start, never taken as wri
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const repoJson = (f) => JSON.parse(readFileSync(`${ROOT}${f}`, 'utf8'));
-const realJourneys = repoJson('docs/roadmap/journeys.json');
+const markedJourneys = repoJson('docs/roadmap/journeys.json');
+const withoutMarks = (journeys) => journeys.map((j) => ({ ...j, steps: j.steps.map((st) => ({ ...st, money: undefined })) }));
+const realJourneys = withoutMarks(markedJourneys);
 const realSlices = repoJson('docs/roadmap/slices.json');
 const realMoney = moneyRule({ journeys: realJourneys, slices: realSlices, manifests: manifestsAt(ROOT) });
 const realGuard = setAsideGuard({ journeys: realJourneys, slices: realSlices, money: realMoney });
@@ -1424,7 +1450,14 @@ test('a refused download (403, 429, a rate limit) or a missing artifact is never
   }
 });
 
-const freeStep = Object.keys(realGuard).find((k) => realGuard[k] === false);
+// Catches: a step written without its mark, which the package rule would then judge by the folders it names.
+test('every step on the list carries its own mark', () => {
+  const bare = markedJourneys.flatMap((j) => j.steps.filter((st) => typeof st.money !== 'boolean').map((st) => `${j.id}#${st.n}`));
+  assert.deepEqual(bare, []);
+});
+
+const free = markedJourneys.find((j) => j.steps.some((st) => st.money === false));
+const freeStep = `${free.id}#${free.steps.find((st) => st.money === false).n}`;
 function cli({ ref, target, priorIncomplete = false, state = 'unexpected' }) {
   const dir = mkdtempSync(join(tmpdir(), 'verdict-test-'));
   const [id, n] = freeStep.split('#');

@@ -137,7 +137,9 @@ test(`${J} #8 hits the alert quota, and an alert that triggers too often is stop
     tool('local-test-market.mjs', 'move', 'BTC/USDT', shiftText(shift));
     await expect
       .poll(async () => (sign < 0 ? level - (await midCents()) : (await midCents()) - level), {
-        timeout: 30_000,
+        // The maker reads a move only when its next cycle starts, and a maker just restarted (the file before this one
+        // restarted the stack) takes 30 s or more over its first. 120 s is market.mjs `shiftQuoted`'s own limit.
+        timeout: 120_000,
         intervals: [1_000],
         message: `the book's mid moves ${sign < 0 ? 'under' : 'over'} ${levelText}`,
       })

@@ -7,7 +7,7 @@ export function windowParts(seconds: number): { unit: 'day' | 'days' | 'hour' | 
   return { unit: 'minutes', count: Math.ceil(seconds / 60) };
 }
 
-function useWindowText() {
+export function useWindowText() {
   const { t } = settlementCopy.useCopy();
   return (seconds: number) => {
     const { unit, count } = windowParts(seconds);
