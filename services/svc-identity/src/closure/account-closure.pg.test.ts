@@ -367,7 +367,7 @@ if (!available) {
       expect(again.status).toBe('requested');
     });
 
-    // Catches: an account closing while svc-pay still holds a screening case or cannot answer (#16090); compliance and held money
+    // Catches: an account closing while svc-pay still holds a screening case or cannot answer; compliance and held money
     it('refuses while svc-pay reports an open screening case or cannot answer, and stores nothing', async () => {
       const user = await register();
       const secret = await enrolTotp(user.userId);
@@ -456,7 +456,7 @@ if (!available) {
       expect(alive[0]?.status).toBe('active');
     });
 
-    // Catches: the waiting period ending in a closed account while svc-pay holds a screening case (#16090); compliance and held money
+    // Catches: the waiting period ending in a closed account while svc-pay holds a screening case; compliance and held money
     it('does not finalise while svc-pay holds an open screening case', async () => {
       const { user } = await openClean();
       now = new Date('2026-10-25T00:00:00.000Z');

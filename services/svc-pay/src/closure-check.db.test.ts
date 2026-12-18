@@ -38,7 +38,7 @@ afterAll(async () => {
   await stop();
 }, 30_000);
 
-// Catches: the door svc-identity asks before closing an account losing the open screening case (#16090); compliance and held money
+// Catches: the door svc-identity asks before closing an account losing the open screening case; compliance and held money
 it('answers svc-identity with the open withdrawal and its screening case, and only for that person', async () => {
   await db.sql`
     INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status, attempts)
