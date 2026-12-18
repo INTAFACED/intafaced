@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { getAddress, type Abi, type Address, type Hex } from 'viem';
 import type { ProtocolEscrowBuildInput } from '@intafaced/contracts';
 import { loadArtifact } from '../chain/artifacts.js';
-import { buildEscrowCall, orderRefOf, readDeal, type EscrowChain, type EscrowSetting } from './sovereign.js';
+import { buildEscrowCall, orderRefOf, readDeal, type EscrowSetting } from './sovereign.js';
 
 const devChainMod = await (async () => {
   try {
@@ -15,8 +15,6 @@ const devChainMod = await (async () => {
 const chainUp = devChainMod ? await devChainMod.devChainReachable() : false;
 const describeOnChain = !devChainMod || (!chainUp && !devChainMod.devChainRequired()) ? describe.skip : describe;
 
-// Every call is the one the app builds and every deal is read as the app reads it, against the compiled contract.
-// Who may move the coins from which state, over random sequences, is test/forge/SovereignEscrow.t.sol.
 describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A3, J-p2p-21)', () => {
   if (!devChainMod) return;
 
@@ -27,8 +25,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
   let tokenAbi: Abi;
   let setting: EscrowSetting;
   const amount = 1_000_000_000_000_000_000n;
-  // Short, because the suites in CI share one chain and moving its clock moves it for all of them.
-  const WINDOW = 30;
+  const WINDOW_SHORT_ON_THE_SHARED_CHAIN = 30;
   const ORDER = '7C41e9a2-0000-4000-8000-000000000001';
 
   const deploy = async (name: 'MockERC20' | 'SovereignEscrow') => {
@@ -58,7 +55,6 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     await publicClient.waitForTransactionReceipt({ hash });
   }, 120_000);
 
-  /** The call the app would hand this person's wallet, sent and mined. Rejects when the contract refuses it. */
   async function act(who: Clients, input: ProtocolEscrowBuildInput): Promise<void> {
     const call = buildEscrowCall(setting, input);
     const { walletClient, publicClient } = who;
@@ -70,7 +66,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     });
     expect((await publicClient.waitForTransactionReceipt({ hash })).status).toBe('success');
   }
-  const deal = (dealId: string) => readDeal(seller.publicClient as unknown as EscrowChain, setting, dealId);
+  const deal = (dealId: string) => readDeal(seller.publicClient, setting, dealId);
   const balance = (address: Address) =>
     seller.publicClient.readContract({ address: token, abi: tokenAbi, functionName: 'balanceOf', args: [address] }) as Promise<bigint>;
   const pass = async (seconds: number) => {
@@ -87,7 +83,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
       buyer: buyer.deployer,
       token,
       amount: amount.toString(),
-      paymentWindowSeconds: WINDOW,
+      paymentWindowSeconds: WINDOW_SHORT_ON_THE_SHARED_CHAIN,
       orderId: ORDER,
     });
     expect(await deal(dealId)).toMatchObject({ state: 'open', paymentDeadline: null, held: amount.toString() });
@@ -106,9 +102,9 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
       amount: amount.toString(),
       arbiter: null,
       orderRef: orderRefOf(ORDER),
-      paymentWindowSeconds: WINDOW,
+      paymentWindowSeconds: WINDOW_SHORT_ON_THE_SHARED_CHAIN,
     });
-    expect(read.paymentDeadline! - read.chainTime).toBe(WINDOW);
+    expect(read.paymentDeadline! - read.chainTime).toBe(WINDOW_SHORT_ON_THE_SHARED_CHAIN);
   });
 
   it('names the order by a hash svc-p2p computes the same way, whatever the case of the id', () => {
@@ -119,7 +115,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     const dealId = await locked();
     await expect(act(seller, { action: 'refund', dealId })).rejects.toThrow();
     const before = await balance(seller.deployer);
-    await pass(WINDOW);
+    await pass(WINDOW_SHORT_ON_THE_SHARED_CHAIN);
     await act(seller, { action: 'refund', dealId });
     expect((await balance(seller.deployer)) - before).toBe(amount);
     expect(await deal(dealId)).toMatchObject({ state: 'refunded', held: '0', amount: amount.toString() });
@@ -131,10 +127,10 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     await expect(act(seller, { action: 'markPaid', dealId })).rejects.toThrow();
     await act(buyer, { action: 'markPaid', dealId });
     expect((await deal(dealId)).state).toBe('paid');
-    await pass(WINDOW * 2);
+    await pass(WINDOW_SHORT_ON_THE_SHARED_CHAIN * 2);
     await expect(act(seller, { action: 'refund', dealId })).rejects.toThrow();
     await act(seller, { action: 'dispute', dealId });
-    await pass(WINDOW * 2);
+    await pass(WINDOW_SHORT_ON_THE_SHARED_CHAIN * 2);
     await expect(act(seller, { action: 'refund', dealId })).rejects.toThrow();
     await expect(act(seller, { action: 'returnToSeller', dealId })).rejects.toThrow();
     expect(await deal(dealId)).toMatchObject({ state: 'disputed', held: amount.toString() });

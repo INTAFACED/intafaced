@@ -6242,7 +6242,6 @@ function paymentWindowOf(settlement: MethodSettlement, deadlines: DeadlinePolicy
   return (settlement.instant ? null : settlement.windowSeconds) ?? deadlines.paymentSeconds;
 }
 
-/** How the contract's deal names its order: svc-protocol writes the same SHA-256 into `open` (escrow/sovereign.ts orderRefOf). */
 export const contractOrderRef = (tradeId: string): string => `0x${createHash('sha256').update(tradeId.toLowerCase()).digest('hex')}`;
 
 function assertLedgerEscrow(trade: Pick<TradeRecord, 'id' | 'escrowKind'>): void {

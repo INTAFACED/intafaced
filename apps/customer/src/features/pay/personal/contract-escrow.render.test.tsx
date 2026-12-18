@@ -55,19 +55,22 @@ const trade = (over: Partial<Trade> = {}, escrow: string | null = ESCROW): Trade
 
 async function panel(order: Trade, userId: string, deal: Partial<ProtocolEscrowDeal>) {
   const reload = vi.fn();
-  const syncContractDeal = vi.fn(async () => ({ ok: true, data: order }));
-  const pay = {
-    contractEscrow: async () => ({ ok: true, data: { network: { chainId: 84532, label: 'Test network', escrow: ESCROW } } }),
+  const sendSequence = vi.fn(async () => ({ status: 'rejected' }));
+  const syncContractDeal = vi.fn(async () => ({ ok: true as const, data: trade({ status: 'cancelled' }) }));
+  const pay: Partial<PersonalPayApi> = {
+    contractEscrow: async () => ({ ok: false, reason: 'error', code: 'p2p.contract_escrow_off', message: 'not offered' }),
     syncContractDeal,
-  } as unknown as PersonalPayApi;
+  };
   const read = { escrow: ESCROW, held: '10000000', state: 'locked', chainTime: 1, paymentDeadline: YEAR_2100, ...deal };
   const address = userId === SELLER ? SELLER_WALLET : BUYER_WALLET;
   await act(async () => {
     root.render(
-      <TestSessionProvider value={{ userId, session: null, api: { call: async () => ({ ok: true, data: read }) } }}>
-        <TestWalletProvider value={{ status: 'connected', address, chainId: 84532, guard: { ok: true } }}>
+      <TestSessionProvider
+        value={{ userId, session: null, api: { call: async () => ({ ok: true, data: { ...read, to: ESCROW, data: '0x' } }) } }}
+      >
+        <TestWalletProvider value={{ status: 'connected', address, chainId: 84532, guard: { ok: true }, sendSequence }}>
           <ContractEscrowPanel
-            pay={pay}
+            pay={pay as PersonalPayApi}
             trade={order}
             userId={userId}
             reload={reload}
@@ -86,6 +89,7 @@ async function panel(order: Trade, userId: string, deal: Partial<ProtocolEscrowD
   });
   return {
     reload,
+    sendSequence,
     syncContractDeal,
     part: (id: string) => host.querySelector(`[data-testid="${id}"]`),
     buttons: () => [...host.querySelectorAll('button')].map((button) => button.textContent?.trim()),
@@ -105,6 +109,7 @@ describe('the contract escrow on the order page (J-p2p-21)', () => {
     expect(shown.reload).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: an order that already matches its deal synced, and reloaded, again and again.
   it('leaves an order that already matches its deal alone', async () => {
     const shown = await panel(trade(), BUYER, {});
     expect(shown.buttons()).toContain('Mark payment sent');
@@ -116,7 +121,7 @@ describe('the contract escrow on the order page (J-p2p-21)', () => {
   it('neither shows nor moves a deal on a contract the order does not name', async () => {
     for (const escrow of [null, SELLER_WALLET]) {
       const shown = await panel(trade({}, escrow), BUYER, { state: 'released' });
-      expect(shown.part('order-contract-elsewhere')).not.toBeNull();
+      expect(shown.part('order-contract-elsewhere')?.textContent).toContain(escrow ?? 'an earlier escrow contract');
       expect(shown.part('order-contract-do-not-pay')).not.toBeNull();
       expect(shown.part('order-deal-state')).toBeNull();
       expect(shown.buttons()).toEqual([]);
@@ -124,14 +129,24 @@ describe('the contract escrow on the order page (J-p2p-21)', () => {
     }
   });
 
+  // Catches: no way in the app to pay a buyer whose wallet cannot mark the payment, or a refund offered inside their window.
   it('lets the seller release before the buyer marks it paid, and refund only after the window', async () => {
     const early = await panel(trade(), SELLER, {});
     expect(early.buttons()).toContain(EARLY);
     expect(early.buttons()).not.toContain(REFUND);
   });
 
+  // Catches: the window judged by the last block alone, so a quiet chain still tells the buyer to pay after it.
   it('offers the refund once the payment window has passed on the clock, though no new block says so', async () => {
     const shown = await panel(trade(), SELLER, { chainTime: 1, paymentDeadline: 2 });
     expect(shown.buttons()).toContain(REFUND);
+  });
+
+  // Catches: coins of a running deal stuck in the app because the contract escrow is no longer offered for new orders.
+  it('still moves a running deal when new orders are no longer offered the contract escrow', async () => {
+    const shown = await panel(trade({ status: 'fiat_sent' }), SELLER, { state: 'paid' });
+    const release = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Release from the contract'));
+    await act(async () => release?.click());
+    expect(shown.sendSequence).toHaveBeenCalledTimes(1);
   });
 });

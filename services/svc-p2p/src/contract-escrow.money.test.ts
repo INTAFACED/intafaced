@@ -119,7 +119,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
 
   const takeContract = async (offerId: string, takerId = BUYER) =>
     p2p.takeOffer({
-      tradeId: (taken = crypto.randomUUID()),
+      tradeId: (lastTakenOrder = crypto.randomUUID()),
       offerId,
       takerId,
       amount: parseAmount('20'),
@@ -128,13 +128,12 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
       contract: CONTRACT,
     });
 
-  // The deal of the order the test last took, unless it names another.
-  let taken = '';
+  let lastTakenOrder = '';
   const deal = (over: Partial<ContractDealRead> = {}): ContractDealRead => ({
     dealId: '7',
     chainId: CHAIN,
     escrow: ESCROW.toLowerCase(),
-    orderRef: contractOrderRef(taken),
+    orderRef: contractOrderRef(lastTakenOrder),
     seller: SELLER_WALLET,
     buyer: BUYER_WALLET,
     token: TOKEN,

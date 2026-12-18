@@ -61,7 +61,6 @@ export interface EscrowSetting {
   mainnet: boolean;
 }
 
-/** What a deal carries to name its order: the order id's SHA-256, so the chain does not publish the id. svc-p2p computes the same. */
 export const orderRefOf = (orderId: string): Hex => sha256(stringToHex(orderId.toLowerCase()));
 
 function networkLabel(chainId: number): string {

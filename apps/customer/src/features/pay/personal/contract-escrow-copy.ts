@@ -87,10 +87,16 @@ const en = {
     'The order did not take deal {dealId}: {reason}. Your coins are still locked in that deal, and this browser keeps it for this order. Attach it again; if this order has closed, you can then take the coins back after the payment window.',
   syncFailed: 'The order could not follow the deal on the chain: {reason}. Read the deal again.',
   otherContract:
-    'Deal #{dealId} of this order is on an escrow contract this app no longer reads, so it cannot show or move it here. Any coins in it are still in that contract.',
-  contractNotRead: 'the escrow contract could not be checked; reload the order and try again',
+    'Deal #{dealId} of this order is on the escrow contract {address}, which this app no longer reads, so it cannot show or move the deal here. Any coins in it are still in that contract.',
+  otherContractUnnamed:
+    'Deal #{dealId} of this order is on an earlier escrow contract this app no longer reads, so it cannot show or move the deal here. Any coins in it are still in that contract.',
+  contractChanged: 'this order is on another escrow contract than the one this app now uses, so nothing was sent to your wallet',
   doNotPayRefunded: 'The seller took the coins back from the contract. Do not send money for this order.',
   doNotPayUnread: 'The coins in the contract could not be read. Do not send money until this order shows them locked.',
+  lockNotKept:
+    'Deal {dealId} is open, and nothing is locked in it. This browser cannot store the deal’s number, so the coins were not locked: allow this site to store data, then try again.',
+  nothingLocked: 'Nothing is locked in deal {dealId}, and this order has closed.',
+  continueLock: 'Continue with deal {dealId}',
   attachLock: 'Attach deal {dealId} when its lock is confirmed',
   callReverted: '{step}: reverted on the chain. Nothing changed.',
   callPending: '{step}: no receipt from the chain after a minute. Check it in your wallet, then read the deal again.',

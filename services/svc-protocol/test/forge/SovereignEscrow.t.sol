@@ -98,6 +98,7 @@ contract SovereignEscrowForgeTest {
 
     // ── once marked paid, the seller never recovers the coins alone ──────────
 
+    // Catches: any call, order or wait that lets a seller take back coins a buyer has paid for; only random sequences reach it.
     function testFuzz_seller_alone_never_recovers_a_paid_deal(uint256 seed, bool disputedByBuyer, bool withArbiter) public {
         uint256 id = _paid(withArbiter ? ARBITER : address(0));
         if (disputedByBuyer) require(_as(BUYER, escrow.dispute.selector, id), "buyer disputes");
@@ -117,6 +118,7 @@ contract SovereignEscrowForgeTest {
         }
     }
 
+    // Catches: a dispute timeout that pays the seller who opened the dispute and waited.
     function test_paid_deal_has_no_timer() public {
         uint256 id = _disputed(address(0), SELLER);
         vm.warp(block.timestamp + 3650 days);
@@ -127,6 +129,7 @@ contract SovereignEscrowForgeTest {
 
     // ── the payment window ───────────────────────────────────────────────────
 
+    // Catches: a refund while the buyer is still inside the time they were given to pay.
     function testFuzz_seller_refund_waits_for_the_payment_window(uint32 early) public {
         uint256 id = _lock(address(0));
         uint256 lockedAt = block.timestamp;
@@ -138,6 +141,7 @@ contract SovereignEscrowForgeTest {
         _settled(id, SELLER);
     }
 
+    // Catches: a deal opened early and locked late, refundable at once.
     function test_the_window_starts_at_lock_not_at_open() public {
         uint256 id = _open(address(0));
         vm.warp(block.timestamp + 10 days);
@@ -151,6 +155,7 @@ contract SovereignEscrowForgeTest {
         require(deadline == block.timestamp + WINDOW, "deadline from lock");
     }
 
+    // Catches: a buyer who paid in time and marked late losing the coins.
     function test_a_late_mark_still_holds_the_coins_until_refunded() public {
         uint256 id = _lock(address(0));
         vm.warp(block.timestamp + WINDOW + 1 days);
@@ -164,6 +169,7 @@ contract SovereignEscrowForgeTest {
 
     // ── who may do what ──────────────────────────────────────────────────────
 
+    // Catches: someone else's mark freezing the seller's coins.
     function test_only_the_buyer_marks_paid_and_only_once() public {
         uint256 id = _open(address(0));
         require(!_as(BUYER, escrow.markPaid.selector, id), "not before the coins are locked");
@@ -174,6 +180,7 @@ contract SovereignEscrowForgeTest {
         require(!_as(BUYER, escrow.markPaid.selector, id), "once");
     }
 
+    // Catches: a dispute on an unpaid deal blocking the seller's refund.
     function test_dispute_needs_a_paid_deal_and_a_party() public {
         uint256 id = _lock(address(0));
         require(!_as(SELLER, escrow.dispute.selector, id) && !_as(BUYER, escrow.dispute.selector, id), "not while locked");
@@ -183,6 +190,7 @@ contract SovereignEscrowForgeTest {
         require(!_as(BUYER, escrow.dispute.selector, id), "once");
     }
 
+    // Catches: a settled deal paid again out of another deal's coins.
     function testFuzz_release_and_return_settle_once_from_every_held_state(uint8 state, bool byBuyer) public {
         uint256 id = state % 3 == 0 ? _lock(address(0)) : state % 3 == 1 ? _paid(address(0)) : _disputed(address(0), BUYER);
         bytes4 selector = byBuyer ? escrow.returnToSeller.selector : escrow.release.selector;
@@ -204,6 +212,7 @@ contract SovereignEscrowForgeTest {
         require(token.balanceOf(address(escrow)) == AMOUNT, "the other deal is whole");
     }
 
+    // Catches: a ruling by a party, a stranger, or on a deal that named no arbiter.
     function testFuzz_only_the_named_arbiter_rules_and_only_once_disputed(bool toBuyer) public {
         uint256 id = _paid(ARBITER);
         bytes memory ruling = abi.encodeWithSelector(escrow.arbiterResolve.selector, id, toBuyer);
@@ -216,6 +225,7 @@ contract SovereignEscrowForgeTest {
         require(!_call(address(0), abi.encodeWithSelector(escrow.arbiterResolve.selector, none, false)), "no arbiter named");
     }
 
+    // Catches: a seller who names themselves the judge, or gives the buyer no time.
     function test_a_party_cannot_be_the_arbiter_and_a_window_is_required() public {
         vm.prank(SELLER);
         try escrow.open(BUYER, address(token), AMOUNT, SELLER, WINDOW, ORDER) {
@@ -231,6 +241,7 @@ contract SovereignEscrowForgeTest {
         } catch {}
     }
 
+    // Catches: a deal shown as funded that holds less than its amount.
     function test_a_token_that_delivers_less_is_refused() public {
         token = MockERC20(address(new ShortToken()));
         uint256 id = _open(address(0));
