@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { getAddress, type Abi, type Address, type Hex } from 'viem';
 import type { ProtocolEscrowBuildInput } from '@intafaced/contracts';
 import { loadArtifact } from '../chain/artifacts.js';
-import { buildEscrowCall, orderRefOf, readDeal, type EscrowSetting } from './sovereign.js';
+import { buildEscrowCall, readDeal, type EscrowSetting } from './sovereign.js';
 
 const devChainMod = await (async () => {
   try {
@@ -91,7 +91,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     return dealId;
   }
 
-  it('reads a locked deal with its terms, its deadline counted from the lock, its order, and no arbiter', async () => {
+  it('reads a locked deal as it is on chain, and the seller can refund it only once its payment window has passed', async () => {
     const dealId = await locked();
     const read = await deal(dealId);
     expect(read).toMatchObject({
@@ -101,18 +101,10 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
       token: getAddress(token),
       amount: amount.toString(),
       arbiter: null,
-      orderRef: orderRefOf(ORDER),
+      orderRef: '0xf2e03d58fa87cedcd0413c3d1e495e1819f118e901d50d81e4ef4647a959ad5a',
       paymentWindowSeconds: WINDOW_SHORT_ON_THE_SHARED_CHAIN,
     });
     expect(read.paymentDeadline! - read.chainTime).toBe(WINDOW_SHORT_ON_THE_SHARED_CHAIN);
-  });
-
-  it('names the order by a hash svc-p2p computes the same way, whatever the case of the id', () => {
-    expect(orderRefOf(ORDER)).toBe('0xf2e03d58fa87cedcd0413c3d1e495e1819f118e901d50d81e4ef4647a959ad5a');
-  });
-
-  it('the seller cannot refund inside the payment window, and can after it', async () => {
-    const dealId = await locked();
     await expect(act(seller, { action: 'refund', dealId })).rejects.toThrow();
     const before = await balance(seller.deployer);
     await pass(WINDOW_SHORT_ON_THE_SHARED_CHAIN);

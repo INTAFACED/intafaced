@@ -68,6 +68,7 @@ async function panel(order: Trade, userId: string, deal: Partial<ProtocolEscrowD
   await act(async () => {
     root.render(
       <TestSessionProvider
+        key={crypto.randomUUID()}
         value={{ userId, session: null, api: { call: async () => ({ ok: true, data: { ...read, to: ESCROW, data: '0x' } }) } }}
       >
         <TestWalletProvider value={{ status: 'connected', address, chainId: 84532, guard: { ok: true }, sendSequence }}>
@@ -102,21 +103,17 @@ const REFUND = 'Refund to me from the contract';
 const EARLY = 'Release now, before the buyer marks it paid';
 
 describe('the contract escrow on the order page (J-p2p-21)', () => {
-  // Catches: a buyer sent to pay for coins the seller already took back from the contract with another tool.
-  it('tells the buyer not to pay once the seller was refunded, and brings the order up to the deal', async () => {
+  // Catches: a buyer sent to pay for coins the seller already took back with another tool, or a matching order synced again and again.
+  it('asks the buyer to pay only while the contract holds the coins, and syncs the order only when its deal moved', async () => {
+    const matching = await panel(trade(), BUYER, {});
+    expect(matching.buttons()).toContain('Mark payment sent');
+    expect(matching.part('order-contract-do-not-pay')).toBeNull();
+    expect(matching.syncContractDeal).not.toHaveBeenCalled();
     const shown = await panel(trade(), BUYER, { state: 'refunded', held: '0' });
     expect(shown.part('order-contract-do-not-pay')?.textContent).toContain('Do not send money');
     expect(shown.buttons()).not.toContain('Mark payment sent');
     expect(shown.syncContractDeal).toHaveBeenCalledTimes(1);
     expect(shown.reload).toHaveBeenCalledTimes(1);
-  });
-
-  // Catches: an order that already matches its deal synced, and reloaded, again and again.
-  it('leaves an order that already matches its deal alone', async () => {
-    const shown = await panel(trade(), BUYER, {});
-    expect(shown.buttons()).toContain('Mark payment sent');
-    expect(shown.part('order-contract-do-not-pay')).toBeNull();
-    expect(shown.syncContractDeal).not.toHaveBeenCalled();
   });
 
   // Catches: a deal with the same number on another contract shown, or moved, as this order's.
@@ -131,17 +128,13 @@ describe('the contract escrow on the order page (J-p2p-21)', () => {
     }
   });
 
-  // Catches: no way in the app to pay a buyer whose wallet cannot mark the payment, or a refund offered inside their window.
+  // Catches: no way in the app to pay a buyer whose wallet cannot mark the payment, a refund offered inside their window, or none after it on a quiet chain.
   it('lets the seller release before the buyer marks it paid, and refund only after the window', async () => {
     const early = await panel(trade(), SELLER, {});
     expect(early.buttons()).toContain(EARLY);
     expect(early.buttons()).not.toContain(REFUND);
-  });
-
-  // Catches: the window judged by the last block alone, so a quiet chain still tells the buyer to pay after it.
-  it('offers the refund once the payment window has passed on the clock, though no new block says so', async () => {
-    const shown = await panel(trade(), SELLER, { chainTime: 1, paymentDeadline: 2 });
-    expect(shown.buttons()).toContain(REFUND);
+    const lateOnAQuietChain = await panel(trade(), SELLER, { chainTime: 1, paymentDeadline: 2 });
+    expect(lateOnAQuietChain.buttons()).toContain(REFUND);
   });
 
   // Catches: coins of a running deal stuck in the app because the contract escrow is no longer offered for new orders.
