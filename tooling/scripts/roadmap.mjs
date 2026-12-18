@@ -1,17 +1,15 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const PROGRESS_LOG_MAX_BYTES = 64 * 1024 * 1024;
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const INDEX = join(ROOT, 'docs', 'roadmap', 'slices.json');
-const OVERRIDES = join(ROOT, 'docs', 'roadmap', 'lane-overrides.json');
+const SLICES = join(ROOT, 'docs', 'roadmap', 'slices.json');
 const JOURNEY_INDEX = join(ROOT, 'docs', 'roadmap', 'journeys.json');
 
-const HEADING = /^###\s+([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d+[a-z]?)\.?\s+(.*)$/;
 const SLICE_ID =
   /(?<![A-Za-z0-9])(?=([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*?-\d+[a-z]?)(?![A-Za-z0-9]))(?=([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d+[a-z]?)(?![A-Za-z0-9]))/g;
 export function sliceIdCandidates(text, { longest = false } = {}) {
@@ -26,77 +24,13 @@ export function sliceIdCandidates(text, { longest = false } = {}) {
   }
   return [...new Set(out)];
 }
-const FAMILY_ID = /`([a-z0-9-]+-\d{3})`/g;
-const REVERSE =
-  /\b(?:Un)?[Bb]locks?\b|\bblocking\b|\bunlocks\b|\bfeeds\b|\bneeded by\b|\bused by\b|\bdepends\)|\bdepends on this\b|\blater slices?\b/;
-const SERVICE = /\bservices\/(svc-[a-z0-9-]+)/g;
-const PACKAGE = /\bpackages\/([a-z0-9-]+)/g;
-const APP_AREA = /\bapps\/(customer|admin)\/src\/(?:app\/)?(?:features|screens|pages|routes|components|lib)\/([a-zA-Z0-9_-]+)/g;
-const APP = /\bapps\/(customer|admin)\b/g;
-
-export const JOURNEYS = {
-  trader: [
-    'cex-spot/*',
-    'identity/identity-signin-sessions',
-    'identity/identity-kyc-compliance',
-    'identity/identity-account-lifecycle',
-    'wallet/wallet-deposit',
-    'wallet/wallet-withdraw',
-    'wallet/wallet-balances',
-    'wallet/wallet-security-accounts',
-    'portfolio/portfolio-overview',
-    'portfolio/portfolio-balances',
-    'portfolio/portfolio-performance',
-    'portfolio/portfolio-activity',
-    'portfolio/portfolio-statements',
-    'portfolio/portfolio-cost-basis',
-    'home-ia/home-shell',
-    'home-ia/home-navigation',
-    'home-ia/home-dashboard',
-    'charts-desk/charts-chart-core',
-    'charts-desk/charts-trade-dom',
-    'ops-console/ops-accounts-desk',
-    'ops-console/ops-screening',
-    'ops-console/ops-ledger-desk',
-  ],
-  'bank-fund-trade-withdraw': [
-    'bank/bank-accounts',
-    'bank/bank-transfers',
-    'bank/bank-ramps-pages',
-    'wallet/wallet-deposit',
-    'wallet/wallet-withdraw',
-  ],
-  'merchant-payout-to-bank': ['merchant/merchant-pay-dev-out', 'pay/*', 'bank/bank-transfers'],
-  'one-portfolio': ['portfolio/*'],
-};
-
-function cell(line) {
-  const parts = line.replace(/\|\s*$/, '').split('|');
-  return parts.length >= 3 ? [parts[1].trim(), parts.slice(2).join('|').trim()] : null;
-}
-
-export function parseSpec(text, module, group, file) {
-  const slices = [];
-  let cur = null;
-  for (const line of text.split('\n')) {
-    const m = HEADING.exec(line.trimEnd());
-    if (m) {
-      cur = { id: m[1], title: m[2].trim(), module, group, file, fields: {} };
-      slices.push(cur);
-      continue;
-    }
-    if (!cur || !line.startsWith('| ') || line.startsWith('| |') || line.startsWith('|---')) continue;
-    const kv = cell(line);
-    if (kv && kv[0] && kv[0].length < 30) cur.fields[kv[0]] = kv[1];
-  }
-  return slices;
-}
-
 const JOURNEY_HEADING = /^##\s+(J-[a-z0-9-]+-\d+):\s+(.*)$/;
 const JOURNEY_FIELD = /^-\s+(Persona|Tier|Order|Deferred|Parked|Later):\s*(.*)$/;
 const STEP_ROW = /^\|\s*(\d+)\s*\|/;
 
-export function parseJourneys(text, module, known = null) {
+const isListed = (id, slices) => slices.some((s) => id === s || id.startsWith(`${s}-`));
+
+export function parseJourneys(text, module, known = null, missing = []) {
   const journeys = [];
   let cur = null;
   for (const raw of text.split('\n')) {
@@ -140,7 +74,11 @@ export function parseJourneys(text, module, known = null) {
       const outside = sliceCell.replace(/\([^()]*\)/g, '');
       const stepDeferred = /\bDEFERRED\b/.test(outside);
       const liveCell = stepDeferred ? sliceCell : deferredParts.reduce((cell, part) => cell.replace(part, ''), sliceCell);
-      const slices = known ? sliceIdCandidates(liveCell).filter((id) => known.has(id)) : sliceIdCandidates(liveCell, { longest: true });
+      const written = sliceIdCandidates(liveCell, { longest: true });
+      const slices = known ? sliceIdCandidates(liveCell).filter((id) => known.has(id)) : written;
+      const named = written.filter((id) => !id.startsWith('J-'));
+      if (known) missing.push(...named.filter((id) => !isListed(id, slices)).map((id) => `${cur.id} #${row[1]}: ${id}`));
+      if (!named.length && !/\b(?:NO-SLICE|DEFERRED)\b/.test(sliceCell)) missing.push(`${cur.id} #${row[1]}: no slice, and no NO-SLICE`);
       const step = { n: Number(row[1]), slices, noSlice: /\bNO-SLICE\b/.test(sliceCell) || !slices.length };
       if (LATER_STEP.test(does)) step.later = 'custody';
       else if (LOOKS_LATER_STEP.test(does))
@@ -160,13 +98,18 @@ export function parseJourneys(text, module, known = null) {
   return journeys;
 }
 
-export function buildJourneys(ozDir, known = new Set(specSlices(ozDir).map((s) => s.id))) {
+const listed = () => new Set(JSON.parse(readFileSync(SLICES, 'utf8')).map((s) => s.id));
+
+export function buildJourneys(ozDir, { known = listed(), missing = null } = {}) {
   const modulesDir = join(ozDir, 'modules');
   const out = [];
+  const lacks = [];
   for (const module of readdirSync(modulesDir).sort()) {
     const file = join(modulesDir, module, 'acceptance', 'journeys.md');
-    if (existsSync(file)) out.push(...parseJourneys(readFileSync(file, 'utf8'), module, known));
+    if (existsSync(file)) out.push(...parseJourneys(readFileSync(file, 'utf8'), module, known, lacks));
   }
+  if (missing) missing.push(...lacks);
+  else if (lacks.length) throw new Error(`roadmap: ${lackLine(lacks)}`);
   const seen = new Set();
   for (const j of out) {
     if (seen.has(j.id)) throw new Error(`roadmap: journey id ${j.id} is used twice`);
@@ -178,7 +121,6 @@ export function buildJourneys(ozDir, known = new Set(specSlices(ozDir).map((s) =
 }
 
 export const LATER_REASONS = ['custody'];
-export const LATER_ORDER = 4;
 export const isLater = (j) => LATER_REASONS.includes(j.later);
 export const LATER_STEP = /^Later \(OWNER 226\):/;
 export const isLaterStep = (st) => LATER_REASONS.includes(st.later);
@@ -270,116 +212,23 @@ export function parkedJourneys(journeys) {
   return { whole, steps, stepCount };
 }
 
-export function journeyOrder(journeys) {
-  const order = new Map();
-  for (const j of liveJourneys(journeys)) {
-    if (!j.order) continue;
-    const o = isLater(j) ? LATER_ORDER : j.order;
-    for (const step of j.steps) {
-      const so = isLaterStep(step) ? LATER_ORDER : o;
-      for (const id of step.slices) order.set(id, Math.min(order.get(id) ?? 9, so));
+/** External: Playwright's JSON report marks a skipped spec `ok`. */
+export function passedSteps(report) {
+  const seen = new Set();
+  const failed = new Set();
+  const walk = (suite) => {
+    for (const spec of suite.specs ?? []) {
+      const m = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b/.exec(spec.title ?? '');
+      if (!m) continue;
+      const key = `${m[1]}#${Number(m[2])}`;
+      seen.add(key);
+      const tests = spec.tests ?? [];
+      if (!tests.length || !tests.every((t) => t.status === 'expected')) failed.add(key);
     }
-  }
-  return order;
-}
-
-const SAME_GROUP = /\bslices?\s+(\d{1,3}(?:\s*(?:,|and|or|&)\s*\d{1,3})*)(?!\s*(?:is |are )?not (?:needed|required))/gi;
-const SAME_MODULE = /\b[Ss]lices?\s+([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+[a-z]?)\b(?!\s*(?:is |are )?not (?:needed|required))/g;
-
-export function dependsOn(text, known, self) {
-  const cut = text.search(REVERSE);
-  const needs = cut === -1 ? text : text.slice(0, cut);
-  const ids = sliceIdCandidates(needs);
-  const prefix = self.replace(/-\d+[a-z]?$/, '');
-  for (const m of needs.matchAll(SAME_GROUP)) {
-    for (const n of m[1].match(/\d+/g)) ids.push(`${prefix}-${n.padStart(2, '0')}`);
-  }
-  for (const m of needs.matchAll(SAME_MODULE)) ids.push(`${self.split('-')[0]}-${m[1]}`);
-  return [...new Set(ids)].filter((id) => known.has(id) && id !== self).sort();
-}
-
-const uniq = (re, text, pick) => [...new Set([...text.matchAll(re)].map(pick))];
-
-export function laneFor({ module, services, packages, areas, apps }) {
-  const svc = services.filter((s) => s !== 'svc-ledger');
-  if (svc.length) {
-    const first = svc[0];
-    if (first === 'svc-trade') return module === 'derivatives' ? 'svc-trade futures' : 'svc-trade spot';
-    if (first === 'svc-pay') return module === 'wallet' ? 'svc-pay wallet' : 'svc-pay merchant';
-    return first;
-  }
-  if (services.includes('svc-ledger') || packages.includes('ledger-client')) return 'ledger';
-  if (areas.length) return areas[0];
-  if (packages.includes('contracts') || packages.includes('events')) return 'contracts';
-  if (apps.length) return `${apps[0]} shell`;
-  return 'unplaced';
-}
-
-function journeysFor(module, group) {
-  const out = [];
-  for (const [name, keys] of Object.entries(JOURNEYS)) {
-    if (keys.includes(`${module}/*`) || keys.includes(`${module}/${group}`)) out.push(name);
-  }
-  return out;
-}
-
-export function specSlices(ozDir) {
-  const files = [];
-  const modulesDir = join(ozDir, 'modules');
-  for (const module of readdirSync(modulesDir).sort()) {
-    const specs = join(modulesDir, module, 'specs');
-    if (!existsSync(specs)) continue;
-    for (const name of readdirSync(specs).sort()) if (name.endsWith('.md')) files.push({ path: join(specs, name), module });
-  }
-  const merchant = join(ozDir, 'specs');
-  if (existsSync(merchant)) {
-    for (const name of readdirSync(merchant).sort())
-      if (/^merchant-.*\.md$/.test(name)) files.push({ path: join(merchant, name), module: 'merchant' });
-  }
-  const raw = [];
-  for (const { path, module } of files) {
-    if (/REVIEW|FIXES/.test(basename(path))) continue;
-    raw.push(...parseSpec(readFileSync(path, 'utf8'), module, basename(path, '.md'), relative(ozDir, path)));
-  }
-  return raw;
-}
-
-export function buildIndex(
-  ozDir,
-  overrides = existsSync(OVERRIDES) ? JSON.parse(readFileSync(OVERRIDES, 'utf8')).lanes : {},
-  journeys = buildJourneys(ozDir),
-) {
-  const raw = specSlices(ozDir);
-  const known = new Set(raw.map((s) => s.id));
-  const seen = new Map();
-  const slices = [];
-  const order = journeyOrder(journeys);
-  for (const s of raw) {
-    if (seen.has(s.id)) throw new Error(`roadmap: slice id ${s.id} is used in both ${seen.get(s.id)} and ${s.file}`);
-    seen.set(s.id, s.file);
-    const where = `${s.fields.Module ?? ''} ${s.fields.Split ?? ''} ${s.fields.Routes ?? ''}`;
-    const services = uniq(SERVICE, where, (m) => m[1]);
-    const packages = uniq(PACKAGE, where, (m) => m[1]);
-    const areas = uniq(APP_AREA, where, (m) => `${m[1]}: ${m[2]}`);
-    const apps = uniq(APP, where, (m) => m[1]);
-    const outside = (s.fields.NotConnected ?? '').trim();
-    slices.push({
-      id: s.id,
-      title: s.title,
-      module: s.module,
-      group: s.group,
-      spec: s.file,
-      lane: overrides[s.id] ?? laneFor({ module: s.module, services, packages, areas, apps }),
-      touches: [...services, ...packages.map((p) => `packages/${p}`), ...areas],
-      depends: dependsOn(s.fields.Depends ?? '', known, s.id),
-      journeys: journeysFor(s.module, s.group),
-      outside: outside && !/^none\b/i.test(outside) ? outside.slice(0, 160) : '',
-      size: (s.fields.Size ?? '').slice(0, 1),
-      families: uniq(FAMILY_ID, s.fields.IDs ?? '', (m) => m[1]).length,
-      order: order.get(s.id) ?? 0,
-    });
-  }
-  return keepParkedNeeds(untangle(pullLaterDepsForward(slices)), journeys);
+    for (const child of suite.suites ?? []) walk(child);
+  };
+  for (const suite of report.suites ?? []) walk(suite);
+  return new Set([...seen].filter((key) => !failed.has(key)));
 }
 
 export function keepParkedNeeds(slices, journeys) {
@@ -413,144 +262,6 @@ export function keepParkedNeeds(slices, journeys) {
     }
   }
   return slices.map((s) => (keptFor.has(s.id) ? { ...s, order: order.get(s.id) ?? s.order, keptFor: [...keptFor.get(s.id)].sort() } : s));
-}
-
-export function pullLaterDepsForward(slices) {
-  const byId = new Map(slices.map((s) => [s.id, s]));
-  const queuedLater = new Set(slices.filter((s) => s.order === LATER_ORDER).map((s) => s.id));
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const s of slices) {
-      if (!s.order || s.order >= LATER_ORDER) continue;
-      for (const id of s.depends) {
-        const d = byId.get(id);
-        if (d && queuedLater.has(id) && d.order > s.order) {
-          d.order = s.order;
-          changed = true;
-        }
-      }
-    }
-  }
-  return slices;
-}
-
-export function untangle(slices) {
-  const byId = new Map(slices.map((s) => [s.id, s]));
-  const pos = new Map(slices.map((s, i) => [s.id, i]));
-  const goesFirst = (a, b) => {
-    const A = byId.get(a);
-    const B = byId.get(b);
-    if (A.spec === B.spec) return pos.get(a) < pos.get(b);
-    if (A.depends.length !== B.depends.length) return A.depends.length < B.depends.length;
-    return a < b;
-  };
-  return slices.map((s) => {
-    const later = s.depends.filter((d) => byId.get(d)?.depends.includes(s.id) && goesFirst(s.id, d));
-    return later.length ? { ...s, depends: s.depends.filter((d) => !later.includes(d)), later } : s;
-  });
-}
-
-export function analyse(slices) {
-  const deps = new Map(slices.map((s) => [s.id, s.depends]));
-  let counter = 0;
-  const index = new Map();
-  const low = new Map();
-  const stack = [];
-  const onStack = new Set();
-  const groups = [];
-  for (const start of deps.keys()) {
-    if (index.has(start)) continue;
-    const work = [[start, 0]];
-    while (work.length) {
-      const frame = work[work.length - 1];
-      const [v, i] = frame;
-      if (i === 0) {
-        index.set(v, counter);
-        low.set(v, counter++);
-        stack.push(v);
-        onStack.add(v);
-      }
-      const next = deps.get(v)[i];
-      if (next !== undefined) {
-        frame[1] = i + 1;
-        if (!index.has(next)) work.push([next, 0]);
-        else if (onStack.has(next)) low.set(v, Math.min(low.get(v), index.get(next)));
-        continue;
-      }
-      work.pop();
-      if (work.length) {
-        const parent = work[work.length - 1][0];
-        low.set(parent, Math.min(low.get(parent), low.get(v)));
-      }
-      if (low.get(v) === index.get(v)) {
-        const group = [];
-        let w;
-        do {
-          w = stack.pop();
-          onStack.delete(w);
-          group.push(w);
-        } while (w !== v);
-        groups.push(group);
-      }
-    }
-  }
-  const groupOf = new Map();
-  groups.forEach((g, i) => g.forEach((v) => groupOf.set(v, i)));
-  const depthOfGroup = [];
-  groups.forEach((g, i) => {
-    let d = 0;
-    for (const v of g) for (const w of deps.get(v)) if (groupOf.get(w) !== i) d = Math.max(d, depthOfGroup[groupOf.get(w)]);
-    depthOfGroup[i] = d + 1;
-  });
-  const depth = new Map([...deps.keys()].map((v) => [v, depthOfGroup[groupOf.get(v)]]));
-  const tangled = new Set(groups.filter((g) => g.length > 1).flat());
-  return { depth, tangled };
-}
-
-export function queue(slices, analysis) {
-  const rank = (s) => (s.depends.length === 0 && !analysis.tangled.has(s.id) ? 0 : 1);
-  const loop = (s) => (analysis.tangled.has(s.id) ? 1 : 0);
-  const order = (s) => s.order || 9;
-  return [...slices].sort(
-    (a, b) =>
-      rank(a) - rank(b) ||
-      order(a) - order(b) ||
-      analysis.depth.get(a.id) - analysis.depth.get(b.id) ||
-      loop(a) - loop(b) ||
-      a.module.localeCompare(b.module) ||
-      a.id.localeCompare(b.id),
-  );
-}
-
-function queueLines(slices, analysis) {
-  return queue(slices, analysis).map((s) => {
-    const flags = [s.size || '?', `depth ${analysis.depth.get(s.id)}`];
-    if (s.order) flags.push(`journey order ${s.order}`);
-    if (analysis.tangled.has(s.id)) flags.push('untangle first');
-    if (s.keptFor) flags.push(`only parked journeys name it; kept for ${s.keptFor.join(', ')}`);
-    if (s.outside) flags.push('refuses for an outside service');
-    const needs = s.depends.length ? ` · needs ${s.depends.join(', ')}` : '';
-    return `- \`${s.id}\` ${s.title} (${flags.join(', ')})${needs}`;
-  });
-}
-
-/** External: Playwright's JSON report marks a skipped spec `ok`. */
-export function passedSteps(report) {
-  const seen = new Set();
-  const failed = new Set();
-  const walk = (suite) => {
-    for (const spec of suite.specs ?? []) {
-      const m = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b/.exec(spec.title ?? '');
-      if (!m) continue;
-      const key = `${m[1]}#${Number(m[2])}`;
-      seen.add(key);
-      const tests = spec.tests ?? [];
-      if (!tests.length || !tests.every((t) => t.status === 'expected')) failed.add(key);
-    }
-    for (const child of suite.suites ?? []) walk(child);
-  };
-  for (const suite of report.suites ?? []) walk(suite);
-  return new Set([...seen].filter((key) => !failed.has(key)));
 }
 
 export function progress(slices, commits, now, allJourneys = [], passed = null) {
@@ -653,31 +364,27 @@ export function progress(slices, commits, now, allJourneys = [], passed = null) 
   return `${lines.join('\n')}\n`;
 }
 
-export function listDrift(ozDir, { journeysFile = JOURNEY_INDEX, slicesFile = INDEX } = {}) {
-  const journeys = buildJourneys(ozDir);
-  const slices = buildIndex(ozDir, undefined, journeys);
-  const compare = (fresh, file) => {
-    const had = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
-    const byId = (list) => new Map(list.map((x) => [x.id, JSON.stringify(x)]));
-    const [was, now] = [byId(had), byId(fresh)];
-    const ids = [...new Set([...was.keys(), ...now.keys()])].filter((id) => was.get(id) !== now.get(id)).sort();
-    return { ids, differs: JSON.stringify(had) !== JSON.stringify(fresh) };
-  };
-  const j = compare(journeys, journeysFile);
-  const s = compare(slices, slicesFile);
-  return { journeys: j.ids, slices: s.ids, behind: j.differs || s.differs };
+const lackLine = (lacks) =>
+  `${relative(ROOT, SLICES)} lacks what ${lacks.length} step(s) of the words name (${lacks.slice(0, 12).join('; ')}${lacks.length > 12 ? '; ...' : ''}); ` +
+  'add each as { "id", "touches" }, its touches being the services, packages and screens the step changes';
+
+export function listDrift(ozDir, { journeysFile = JOURNEY_INDEX, known } = {}) {
+  const missing = [];
+  const fresh = buildJourneys(ozDir, { known, missing });
+  const had = existsSync(journeysFile) ? JSON.parse(readFileSync(journeysFile, 'utf8')) : [];
+  const byId = (list) => new Map(list.map((x) => [x.id, JSON.stringify(x)]));
+  const [was, now] = [byId(had), byId(fresh)];
+  const journeys = [...new Set([...was.keys(), ...now.keys()])].filter((id) => was.get(id) !== now.get(id)).sort();
+  return { journeys, missing, behind: missing.length > 0 || JSON.stringify(had) !== JSON.stringify(fresh) };
 }
 
-export function driftLine(drift) {
-  const name = (ids, what) => {
-    if (!ids.length) return [];
-    const shown = ids.slice(0, 12).join(', ');
-    return [`${relative(ROOT, what)}: ${ids.length} differ (${shown}${ids.length > 12 ? ', ...' : ''})`];
-  };
-  const parts = [...name(drift.journeys, JOURNEY_INDEX), ...name(drift.slices, INDEX)];
+export function driftLine({ journeys, missing }) {
+  const shown = `${journeys.slice(0, 12).join(', ')}${journeys.length > 12 ? ', ...' : ''}`;
+  const differs = journeys.length ? `${relative(ROOT, JOURNEY_INDEX)}: ${journeys.length} differ (${shown})` : 'only the order differs';
   return (
-    'roadmap: the journey list is behind the words; run node tooling/scripts/roadmap.mjs --index <operation-zero dir> ' +
-    `and commit docs/roadmap (${parts.length ? parts.join('; ') : 'the records are the same but their order differs'})`
+    'roadmap: the journey list is behind the words; ' +
+    (missing.length ? `${lackLine(missing)}; then ` : '') +
+    `run node tooling/scripts/roadmap.mjs --index <operation-zero dir> and commit docs/roadmap (${missing.length && !journeys.length ? 'the list itself follows' : differs})`
   );
 }
 
@@ -689,22 +396,20 @@ async function main(argv) {
   const ozDir = flag('--index');
   if (ozDir !== undefined) {
     if (!ozDir || !existsSync(join(ozDir, 'modules'))) {
-      console.error('roadmap: --index needs the Operation Zero folder (it has modules/<module>/specs)');
+      console.error('roadmap: --index needs the Operation Zero folder (it has modules/<module>/acceptance/journeys.md)');
       return 1;
     }
     const journeys = buildJourneys(ozDir);
-    const slices = buildIndex(ozDir, undefined, journeys);
     const prettier = await import('prettier');
-    const config = (await prettier.resolveConfig(INDEX)) ?? {};
-    writeFileSync(INDEX, await prettier.format(JSON.stringify(slices), { ...config, parser: 'json' }));
+    const config = (await prettier.resolveConfig(JOURNEY_INDEX)) ?? {};
     writeFileSync(JOURNEY_INDEX, await prettier.format(JSON.stringify(journeys), { ...config, parser: 'json' }));
-    console.log(`roadmap: ${slices.length} slices and ${journeys.length} journeys written to ${relative(ROOT, dirname(INDEX))}`);
+    console.log(`roadmap: ${journeys.length} journeys written to ${relative(ROOT, JOURNEY_INDEX)}`);
     return 0;
   }
   const checkDir = flag('--check');
   if (checkDir !== undefined) {
     if (!checkDir || !existsSync(join(checkDir, 'modules'))) {
-      console.error('roadmap: --check needs the Operation Zero folder (it has modules/<module>/specs)');
+      console.error('roadmap: --check needs the Operation Zero folder (it has modules/<module>/acceptance/journeys.md)');
       return 1;
     }
     const drift = listDrift(checkDir);
@@ -712,11 +417,11 @@ async function main(argv) {
       console.error(driftLine(drift));
       return 1;
     }
-    console.log('roadmap: docs/roadmap/journeys.json and slices.json follow the words');
+    console.log('roadmap: docs/roadmap/journeys.json follows the words, and slices.json holds every slice they name');
     return 0;
   }
-  const slices = JSON.parse(readFileSync(INDEX, 'utf8'));
   const journeys = existsSync(JOURNEY_INDEX) ? JSON.parse(readFileSync(JOURNEY_INDEX, 'utf8')) : [];
+  const passedIn = (file) => (file ? passedSteps(JSON.parse(readFileSync(file, 'utf8'))) : null);
   const progressFlag = flag('--progress');
   if (progressFlag !== undefined) {
     const ref = progressFlag.startsWith('--') ? '' : progressFlag;
@@ -732,9 +437,8 @@ async function main(argv) {
         const tab = line.indexOf('\t');
         return { at: line.slice(0, tab), subject: line.slice(tab + 1) };
       });
-    const results = flag('--results');
-    const passed = results ? passedSteps(JSON.parse(readFileSync(results, 'utf8'))) : null;
-    console.log(progress(slices, commits, new Date().toISOString(), journeys, passed));
+    const slices = JSON.parse(readFileSync(SLICES, 'utf8'));
+    console.log(progress(slices, commits, new Date().toISOString(), journeys, passedIn(flag('--results'))));
     return 0;
   }
   if (argv.includes('--finish-line')) {
@@ -743,23 +447,11 @@ async function main(argv) {
       console.error(`roadmap: the finish line's order is wrong: ${problems.join('; ')}`);
       return 1;
     }
-    const results = flag('--results');
-    const passed = results ? passedSteps(JSON.parse(readFileSync(results, 'utf8'))) : null;
+    const passed = passedIn(flag('--results'));
     console.log(finishLineLines(finishLine(journeys, passed), passed).join('\n'));
     return 0;
   }
-  const lane = flag('--lane');
-  const journey = flag('--journey');
-  if (lane !== undefined || journey !== undefined) {
-    const pick = slices.filter((s) => (lane !== undefined ? s.lane === lane : s.journeys.includes(journey)));
-    if (!pick.length) {
-      console.error(`roadmap: nothing in ${lane !== undefined ? `lane "${lane}"` : `journey "${journey}"`}`);
-      return 1;
-    }
-    console.log(queueLines(pick, analyse(slices)).join('\n'));
-    return 0;
-  }
-  console.error('roadmap: give --index, --check, --progress, --finish-line, --lane or --journey (the usage is at the top of this file)');
+  console.error('roadmap: give --index, --check, --progress or --finish-line');
   return 1;
 }
 
