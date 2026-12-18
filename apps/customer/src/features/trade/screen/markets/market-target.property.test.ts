@@ -43,7 +43,7 @@ describe('marketTarget on a venue market, as a property (#13380)', () => {
           const simple = mode === 'simple' && q === 'USDC';
           const expected =
             simple && signedIn && shown('/coin/:asset')
-              ? `/coin/${base}`
+              ? `/coin/${base}?quote=${q}`
               : simple && shown('/trade/buy')
                 ? `/trade/buy?asset=${base}`
                 : shown('desk')

@@ -145,7 +145,7 @@ it('draws a venue spot market’s day from the venue’s candles, not our own en
   );
   expect(host.querySelector('[data-testid="mkt-hero"] .app-gridlink')?.getAttribute('href')).toBe('/coin/BTC?quote=USDC');
   expect(
-    host.querySelector('[data-testid="mkt-hero"] a[href="/coin/BTC"]')?.textContent,
+    host.querySelector('[data-testid="mkt-hero"] a.app-key[href="/coin/BTC?quote=USDC"]')?.textContent,
     'a USDC pair the simple buy trades opens its coin page (#16126)',
   ).toBe('Buy BTC');
   draw(venueBtc);

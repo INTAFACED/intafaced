@@ -81,12 +81,17 @@ describe('marketTarget', () => {
   // Catches: Trade's simple list sending a coin the simple buy can trade to the desk, or a desk-only pair to a coin page with no Buy.
   it("the venue's USDC market opens its coin page signed in and the Buy card signed out; pro mode and other pairs open the desk", () => {
     const purr = market('PURR', 'USDC', { symbol: 'PURR-USDC', venue: true });
-    expect(marketTarget(purr, 'simple', () => false, true)).toBe('/coin/PURR');
+    expect(marketTarget(purr, 'simple', () => false, true)).toBe('/coin/PURR?quote=USDC');
     expect(marketTarget(purr, 'simple', () => false, false)).toBe('/trade/buy?asset=PURR');
     expect(marketTarget(purr, 'pro', () => false, true)).toBe('/trade/spot/PURR-USDC');
     const usdt = market('PURR', 'USDT', { symbol: 'PURR-USDT', venue: true });
     for (const signedIn of [true, false]) expect(marketTarget(usdt, 'simple', () => false, signedIn)).toBe('/trade/spot/PURR-USDT');
     expect(marketTarget(usdt, 'simple', (path) => path === '/trade/spot/PURR-USDT')).toBeNull();
+  });
+  // Catches: a limit-only venue market (the higher-risk zone) sent to the coin page, whose simple buy places no limit order.
+  it('a limit-only venue USDC market opens its spot desk, signed in or out', () => {
+    const zoned = market('XRSK', 'USDC', { symbol: 'XRSK-USDC', venue: true, limitOnly: true });
+    for (const signedIn of [true, false]) expect(marketTarget(zoned, 'simple', () => false, signedIn)).toBe('/trade/spot/XRSK-USDC');
   });
 });
 

@@ -17,7 +17,7 @@ for (const [width, height] of [
       node: node.url,
       refusal: { code: 'markets_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    const coin = '/coin/PURR';
+    const coin = '/coin/PURR?quote=USDC';
     const desk = '/trade/spot/PURR-USDC';
     const press = async (link, key) => {
       await page.goto('/trade');
@@ -34,9 +34,9 @@ for (const [width, height] of [
       await expect(target).toHaveAttribute('href', coin);
       if (key) await target.press(key);
       else await target.click();
-      await expect(page).toHaveURL(new RegExp(`${coin}$`));
+      await expect(page).toHaveURL((url) => url.pathname + url.search === coin);
       await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
-      await expect(page).toHaveURL(new RegExp(`${coin}$`));
+      await expect(page).toHaveURL((url) => url.pathname + url.search === coin);
       await expect(page.getByTestId('buy-button'), "the coin page's own Buy and Sell").toHaveText('Buy or sell');
       const proDesk = page.getByTestId('trade-button');
       await expect(proDesk).toHaveText('Pro Desk');

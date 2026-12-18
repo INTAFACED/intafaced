@@ -163,7 +163,7 @@ function CoinPage({
 
   const keys = market ? (
     <>
-      {perpetual || (venue && market.quote !== 'USDC') || isHiddenPath('/trade/buy') ? null : (
+      {perpetual || (venue && (market.quote !== 'USDC' || market.limitOnly)) || isHiddenPath('/trade/buy') ? null : (
         <Key variant={wide ? 'grey' : 'lime'} href={`/trade/buy?asset=${encodeURIComponent(asset)}`} data-testid="buy-button">
           <Icon name="trade" small />
           {t('Buy or sell')}

@@ -66,6 +66,12 @@ describe('venueMarketRow', () => {
     expect(venueMarketRow(market({ assetClass: 'crypto' })).orderable).toBe(true);
     expect(venueMarketRow(market()).assetClass).toBeNull();
   });
+  // Catches: a higher-risk-zone or limit-only market read as one the simple buy can trade, so its row opens a coin page whose Buy only market-orders.
+  it('marks a higher-risk-zone or limit-only market as limit-only, and no other', () => {
+    expect(venueMarketRow(market({ zone: 'higher_risk', zoneOrderCap: '100' })).limitOnly).toBe(true);
+    expect(venueMarketRow(market({ status: 'limit_only' })).limitOnly).toBe(true);
+    expect(venueMarketRow(market()).limitOnly).toBeUndefined();
+  });
 });
 
 describe('venueTickerRow', () => {
