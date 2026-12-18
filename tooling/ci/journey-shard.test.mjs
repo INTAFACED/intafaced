@@ -196,3 +196,29 @@ test('journey-shard.sh test-markets: off for launch-desk on HEAD, on for frozen,
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Catches: main's runs losing the recording too, which would empty the map that picks the journeys a change must run.
+test('a pull request run records no reach; every other run and probe still does', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'journey-shard-'));
+  try {
+    const said = join(dir, 'said');
+    writeFileSync(join(dir, 'node'), `#!/bin/sh\nprintf '%s' "\${LOCAL_STACK_CODE_REACH:-on}" > '${said}'\n`, { mode: 0o755 });
+    for (const [event, want] of [
+      ['pull_request', 'off'],
+      ['push', 'on'],
+      ['schedule', 'on'],
+      ['workflow_dispatch', 'on'],
+      [undefined, 'on'],
+    ]) {
+      const { GITHUB_EVENT_NAME: _event, LOCAL_STACK_CODE_REACH: _reach, ...env } = process.env;
+      execFileSync('bash', [join(ROOT, SHARD_SH), 'start'], {
+        cwd: ROOT,
+        env: { ...env, PATH: `${dir}:${process.env.PATH}`, ...(event ? { GITHUB_EVENT_NAME: event } : {}) },
+        stdio: 'ignore',
+      });
+      assert.equal(readFileSync(said, 'utf8'), want, String(event));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

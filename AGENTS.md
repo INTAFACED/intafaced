@@ -2,6 +2,8 @@
 
 Wins over repo; acceptance wins.
 
+Agent knowledge (our system, trading rules, product evidence) lives in the private INTAFACED/knowledge repo; start at kb/README.md.
+
 ## The floor
 
 1. **Money:** `packages/ledger-client` recipes in `svc-ledger` only (`garden/no-raw-ledger-post`); no module-balances/second-money-book/external-ledger-truth/own-order-book/`ccxt` (adapters: markets/wallets/FIX/SBE/Greeks); ledger=obligations-only; launch=INTAFACED-money-only; custody off (`LEDGER_CUSTODY_LAYER`, `docs/adr/2026-11-10-launch-money-model.md`).
