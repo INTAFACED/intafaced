@@ -481,7 +481,7 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
   });
 
   // Catches: the portal leaving an endpoint off for good, so the events kept for it are never sent, or turning it on past
-  // the active endpoint cap (#16096); the cap and the kept delivery live in SQL no type checks.
+  // the active endpoint cap; the cap and the kept delivery live in SQL no type checks.
   it('#16096 an endpoint turned off is turned on again from the portal, within the cap, and the event kept for it is delivered', async () => {
     const owner = id();
     const merchantId = (await sql<Array<{ id: string }>>`INSERT INTO pay.merchants (user_id) VALUES (${owner}) RETURNING id`)[0]!.id;
@@ -512,7 +512,7 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
       status: 'captured',
       capturedAmount: parseAmount('10'),
       refundedAmount: parseAmount('0'),
-      createdAt: new Date(),
+      createdAt: new Date('2026-12-18T00:00:00.000Z'),
     } as PaymentView;
     const kept = `payment.captured:${payment.id}`;
     await sender.enqueue({ type: 'payment.captured', payment });
