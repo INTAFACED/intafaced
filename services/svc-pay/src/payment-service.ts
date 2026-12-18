@@ -200,6 +200,7 @@ export type PayErrorCode =
   | 'pay.webhook_url_invalid'
   | 'pay.webhook_endpoint_not_found'
   | 'pay.webhook_not_configured'
+  | 'pay.webhook_secret_key_unset'
   | 'pay.webhook_delivery_list_limit_unset'
   | 'pay.webhook_endpoint_list_limit_unset'
   | 'pay.nothing_to_settle'

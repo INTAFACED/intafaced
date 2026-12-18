@@ -238,6 +238,7 @@ function statusFor(code: string): number {
     case 'pay.sandbox_looks_live':
     case 'pay.rail_mode_undisclosed':
     case 'pay.webhook_not_configured':
+    case 'pay.webhook_secret_key_unset':
       return 503;
     default:
       return 400;
