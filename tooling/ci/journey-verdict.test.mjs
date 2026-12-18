@@ -1272,7 +1272,9 @@ test("a carried list's end date is re-derived from its start, never taken as wri
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const repoJson = (f) => JSON.parse(readFileSync(`${ROOT}${f}`, 'utf8'));
-const realJourneys = repoJson('docs/roadmap/journeys.json');
+const markedJourneys = repoJson('docs/roadmap/journeys.json');
+const withoutMarks = (journeys) => journeys.map((j) => ({ ...j, steps: j.steps.map((st) => ({ ...st, money: undefined })) }));
+const realJourneys = withoutMarks(markedJourneys);
 const realSlices = repoJson('docs/roadmap/slices.json');
 const realMoney = moneyRule({ journeys: realJourneys, slices: realSlices, manifests: manifestsAt(ROOT) });
 const realGuard = setAsideGuard({ journeys: realJourneys, slices: realSlices, money: realMoney });
@@ -1448,7 +1450,14 @@ test('a refused download (403, 429, a rate limit) or a missing artifact is never
   }
 });
 
-const freeStep = Object.keys(realGuard).find((k) => realGuard[k] === false);
+// Catches: a step written without its mark, which the package rule would then judge by the folders it names.
+test('every step on the list carries its own mark', () => {
+  const bare = markedJourneys.flatMap((j) => j.steps.filter((st) => typeof st.money !== 'boolean').map((st) => `${j.id}#${st.n}`));
+  assert.deepEqual(bare, []);
+});
+
+const free = markedJourneys.find((j) => j.steps.some((st) => st.money === false));
+const freeStep = `${free.id}#${free.steps.find((st) => st.money === false).n}`;
 function cli({ ref, target, priorIncomplete = false, state = 'unexpected' }) {
   const dir = mkdtempSync(join(tmpdir(), 'verdict-test-'));
   const [id, n] = freeStep.split('#');
