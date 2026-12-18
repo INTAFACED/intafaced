@@ -41,7 +41,8 @@ export async function attachPendingLock(
     else if (state === 'open' && lock.lockHash === null) outcome = { kind: 'open' };
     else if (state === null && outcome.kind === 'reverted') outcome = { kind: 'pending' };
   }
-  if (outcome.kind === 'attached' || outcome.kind === 'reverted') pendingLocks.clear(tradeId);
+  if (outcome.kind === 'attached') pendingLocks.clear(tradeId);
+  if (outcome.kind === 'reverted') pendingLocks.write(tradeId, { dealId: lock.dealId, lockHash: null });
   return outcome;
 }
 

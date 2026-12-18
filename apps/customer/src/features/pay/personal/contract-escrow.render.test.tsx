@@ -57,9 +57,11 @@ async function panel(order: Trade, userId: string, deal: Partial<ProtocolEscrowD
   const reload = vi.fn();
   const sendSequence = vi.fn(async () => ({ status: 'rejected' }));
   const syncContractDeal = vi.fn(async () => ({ ok: true as const, data: trade({ status: 'cancelled' }) }));
+  const closed = { ok: true, data: trade({ status: 'cancelled' }) } as Awaited<ReturnType<PersonalPayApi['trade']>>;
   const pay: Partial<PersonalPayApi> = {
     contractEscrow: async () => ({ ok: false, reason: 'error', code: 'p2p.contract_escrow_off', message: 'not offered' }),
     syncContractDeal,
+    trade: async () => closed,
   };
   const read = { escrow: ESCROW, held: '10000000', state: 'locked', chainTime: 1, paymentDeadline: YEAR_2100, ...deal };
   const address = userId === SELLER ? SELLER_WALLET : BUYER_WALLET;
@@ -148,5 +150,16 @@ describe('the contract escrow on the order page (J-p2p-21)', () => {
     const release = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Release from the contract'));
     await act(async () => release?.click());
     expect(shown.sendSequence).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: coins locked for an order that closed while the page still showed it waiting for them.
+  it('asks for no coins once the order has closed on the server', async () => {
+    const waiting = trade({ status: 'created' });
+    const shown = await panel({ ...waiting, contract: { ...waiting.contract!, dealId: null, sellerWallet: null } }, SELLER, {});
+    const fund = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Open and fund'));
+    expect(fund).toBeDefined();
+    await act(async () => fund?.click());
+    expect(shown.sendSequence).not.toHaveBeenCalled();
+    expect(shown.reload).toHaveBeenCalledTimes(1);
   });
 });

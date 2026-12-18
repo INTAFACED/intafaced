@@ -80,7 +80,8 @@ const en = {
   failed: 'Nothing changed: {reason}',
   openReverted: 'Opening the deal reverted on the chain. Nothing is locked; you can open it again.',
   openPending: 'Opening the deal has no receipt from the chain after a minute. Check it in your wallet, then read the order again.',
-  lockReverted: 'Locking the coins in deal {dealId} reverted on the chain. Nothing is locked and the deal is not attached.',
+  lockReverted:
+    'Locking the coins in deal {dealId} reverted on the chain. This browser keeps the deal: continue with it to check what it holds and lock it again.',
   lockPending:
     'Locking the coins in deal {dealId} has no receipt from the chain after a minute. This browser keeps the deal for this order: attach it when your wallet shows the lock confirmed.',
   attachRefused:
@@ -95,6 +96,8 @@ const en = {
   doNotPayUnread: 'The coins in the contract could not be read. Do not send money until this order shows them locked.',
   lockNotKept:
     'Deal {dealId} is open, and nothing is locked in it. This browser cannot store the deal’s number, so the coins were not locked: allow this site to store data, then try again.',
+  otherDealKept:
+    'Deal {dealId} was already opened for this order in this browser. Continue with that one, so the coins are locked only once.',
   nothingLocked: 'Nothing is locked in deal {dealId}, and this order has closed.',
   continueLock: 'Continue with deal {dealId}',
   attachLock: 'Attach deal {dealId} when its lock is confirmed',

@@ -241,7 +241,7 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
     });
     setPendingLock(pendingLocks.read(trade.id));
     if (outcome.kind === 'open')
-      return trade.status === 'created' ? lockDeal(lock.dealId) : { notice: t('nothingLocked', { dealId: lock.dealId }) };
+      return trade.status === 'created' ? lockDeal(lock.dealId, 'again') : { notice: t('nothingLocked', { dealId: lock.dealId }) };
     if (outcome.kind === 'pending') return { notice: t('lockPending', { dealId: lock.dealId }) };
     if (outcome.kind === 'reverted') return { notice: t('lockReverted', { dealId: lock.dealId }) };
     return outcome.kind === 'refused' ? { notice: t('attachRefused', { dealId: lock.dealId, reason: outcome.message }) } : null;
@@ -252,8 +252,40 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
     return pendingLocks.write(trade.id, lock);
   };
 
-  const lockDeal = async (id: string): Promise<string | { notice: string } | null> => {
+  const stillFunding = async (): Promise<{ go: true } | { go: false; why: string | { notice: string } | null }> => {
+    const current = await pay.trade(trade.id);
+    if (!current.ok) return { go: false, why: current.message || current.code || '' };
+    return current.data.status === 'created' ? { go: true } : { go: false, why: null };
+  };
+
+  const approval = {
+    label: approveAmount === null ? t('fundApproveUnits', { units: terms.units }) : t('fundApprove', { amount: approveAmount }),
+    input: { action: 'approve' as const, token: terms.token, amount: terms.units },
+  };
+
+  const approveAgain = async (): Promise<string | { notice: string } | null> => {
+    const approved = await send(t('fundLockSteps'), [approval]);
+    if (typeof approved === 'string') return approved;
+    const why = failed(approved);
+    if (why || approved.status !== 'sent') return why;
+    const mined = await waitMined(wallet.receipt, approved.hashes[0]!, DEAL_MINED_TIMEOUT_MS);
+    if (mined.status === 'reverted') return { notice: t('callReverted', { step: approval.label }) };
+    return mined.status === 'timeout' ? { notice: t('callPending', { step: approval.label }) } : null;
+  };
+
+  const lockDeal = async (id: string, attempt: 'first' | 'again'): Promise<string | { notice: string } | null> => {
+    const kept = pendingLocks.read(trade.id);
+    if (kept && kept.dealId !== id) {
+      setPendingLock(kept);
+      return { notice: t('otherDealKept', { dealId: kept.dealId }) };
+    }
     if (!keepLock({ dealId: id, lockHash: null })) return { notice: t('lockNotKept', { dealId: id }) };
+    if (attempt === 'again') {
+      const why = await approveAgain();
+      if (why !== null) return why;
+    }
+    const funding = await stillFunding();
+    if (!funding.go) return funding.why;
     const locked = await send(t('fundLockSteps'), [{ label: t('fundLock', { dealId: id }), input: { action: 'lock', dealId: id } }]);
     if (typeof locked === 'string') return locked;
     const why = failed(locked);
@@ -272,11 +304,15 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
     act(async () => {
       const paymentWindowSeconds = terms.paymentWindowSeconds;
       if (paymentWindowSeconds === null) return { notice: t('fundOldTerms') };
+      const kept = pendingLocks.read(trade.id);
+      if (kept) {
+        setPendingLock(kept);
+        return { notice: t('otherDealKept', { dealId: kept.dealId }) };
+      }
+      const funding = await stillFunding();
+      if (!funding.go) return funding.why;
       const opened = await send(t('fundSteps'), [
-        {
-          label: approveAmount === null ? t('fundApproveUnits', { units: terms.units }) : t('fundApprove', { amount: approveAmount }),
-          input: { action: 'approve', token: terms.token, amount: terms.units },
-        },
+        approval,
         {
           label: t('fundOpen'),
           input: {
@@ -305,7 +341,7 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
         } catch {}
       }
       if (!newDeal) return t('noDealId');
-      return lockDeal(newDeal);
+      return lockDeal(newDeal, 'first');
     });
 
   const onDeal = (action: 'markPaid' | 'release' | 'refund' | 'returnToSeller' | 'dispute', label: string) =>

@@ -52,7 +52,7 @@ describe('attachWhenLocked', () => {
 
 describe('the lock this browser keeps', () => {
   // Catches: one refusal making the app forget which deal the seller's coins are in, when the order never recorded it.
-  it('is kept after a refusal or no receipt, and forgotten once the order holds the deal or nothing was locked', async () => {
+  it('is kept after a refusal or no receipt, and forgotten only once the order holds the deal', async () => {
     const lock = { dealId: '7', lockHash };
     const after = async (
       status: '0x0' | '0x1' | null,
@@ -71,7 +71,7 @@ describe('the lock this browser keeps', () => {
     expect(await after('0x1', { ok: false, message: 'too late' })).toEqual(lock);
     expect(await after(null, { ok: true })).toEqual(lock);
     expect(await after('0x1', { ok: true })).toBeNull();
-    expect(await after('0x0', { ok: true })).toBeNull();
+    expect(await after('0x0', { ok: true })).toEqual({ dealId: '7', lockHash: null });
     expect(await after('0x0', { ok: false, message: 'too late' }, 'locked')).toEqual(lock);
     expect(await after('0x0', { ok: true }, null)).toEqual(lock);
     expect(await after(null, { ok: true }, 'locked')).toBeNull();
