@@ -34,8 +34,7 @@ interface Sent {
   readonly token?: boolean;
 }
 
-/** A node with a block every two seconds. It counts the whole blocks it was asked for. */
-class StubNode {
+class TwoSecondBlockNode {
   tip = 0n;
   blocksRead = 0;
   readonly sent: Array<Sent & { readonly hash: Hex }> = [];
@@ -96,7 +95,7 @@ class StubNode {
 describe('a restarted svc-pay remembers every transfer to an open payment', () => {
   let stop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
-  let node: StubNode;
+  let node: TwoSecondBlockNode;
 
   beforeAll(async () => {
     let url = process.env.TEST_DATABASE_URL?.trim();
@@ -108,15 +107,15 @@ describe('a restarted svc-pay remembers every transfer to an open payment', () =
       };
     }
     db = await createTestDatabase({ service: 'pay', url, migrations });
-  }, 240_000);
+  });
 
   afterAll(async () => {
     await db?.drop();
     await stop();
-  }, 60_000);
+  });
 
   beforeEach(async () => {
-    node = new StubNode();
+    node = new TwoSecondBlockNode();
     await db!.sql`TRUNCATE pay.crypto_inbound_transfers, pay.crypto_deposit_scans`;
   });
 
@@ -146,7 +145,7 @@ describe('a restarted svc-pay remembers every transfer to an open payment', () =
     return { chain, rail, restore, authorize };
   }
 
-  // Catches: a restart that sums a payment from recent blocks only, so a bill paid in two parts reads as short (#16085);
+  // Catches: a restart that sums a payment from recent blocks only, so a bill paid in two parts reads as short;
   // types cannot see it, and the node is stubbed because the gap is thousands of blocks.
   it('adds a part paid long before the restart to the part paid after it, without reading the old blocks again', async () => {
     node.tip = 10_000n;
@@ -166,7 +165,7 @@ describe('a restarted svc-pay remembers every transfer to an open payment', () =
     expect(node.blocksRead).toBeLessThan(3_800);
   });
 
-  // Catches: a payment made in full while svc-pay was down for longer than its look-back never showing as paid (#16085).
+  // Catches: a payment made in full while svc-pay was down for longer than its look-back never showing as paid.
   it.each(['ETH', 'USDT'])('finds a %s payment made in full while svc-pay was down', async (assetId) => {
     node.tip = 20_000n;
     const address = await boot().chain.acceptanceAddress('pay-while-down', assetId);
@@ -179,7 +178,7 @@ describe('a restarted svc-pay remembers every transfer to an open payment', () =
     expect(await after.authorize('pay-while-down', assetId)).toMatchObject({ status: 'authorized', amount: parseAmount('100') });
   });
 
-  // Catches: an abandoned checkout making every restart read the chain from the day it was opened (#16085).
+  // Catches: an abandoned checkout making every restart read the chain from the day it was opened.
   it('does not read whole blocks for an old payment nobody paid', async () => {
     node.tip = 1_000_000n;
     const after = boot();
@@ -188,7 +187,7 @@ describe('a restarted svc-pay remembers every transfer to an open payment', () =
     expect(node.blocksRead).toBe(0);
   });
 
-  // Catches: a transfer still too shallow to be final being saved, or the scan being marked past it (#16085).
+  // Catches: a transfer still too shallow to be final being saved, or the scan being marked past it.
   it('keeps only final transfers, and reads a shallow one again after the restart', async () => {
     node.tip = 1_000n;
     const before = boot();
@@ -204,7 +203,7 @@ describe('a restarted svc-pay remembers every transfer to an open payment', () =
     expect(await store.transfersTo(CHAIN_ID, address as Address)).toHaveLength(1);
   });
 
-  // Catches: a captured payment that cannot be refunded after a restart because its transfer is no longer known (#16085).
+  // Catches: a captured payment that cannot be refunded after a restart because its transfer is no longer known.
   it('still knows the transfer of a captured payment, which no restore watches', async () => {
     node.tip = 1_000n;
     const before = boot();
@@ -217,7 +216,7 @@ describe('a restarted svc-pay remembers every transfer to an open payment', () =
     expect(await boot().rail.capture(address)).toMatchObject({ ok: true, amount: parseAmount('100') });
   });
 
-  // Catches: a narrower scan from a second process overwriting a wider one, hiding blocks nobody read (#16085).
+  // Catches: a narrower scan from a second process overwriting a wider one, hiding blocks nobody read.
   it('replaces a stored scan only with one that contains it', async () => {
     const store = new PostgresInboundTransferStore(db!.sql);
     const scan = (scannedFrom: bigint, scannedTo: bigint) => ({ address: PAYER, scannedFrom, scannedFromTime: 5_000, scannedTo });
