@@ -183,6 +183,7 @@
     "src/features/trade/screen/copybots/signals-session.render.test.tsx",
     "src/features/trade/screen/copybots/wallet-connect.render.test.tsx",
     "src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx",
+    "src/features/trade/screen/desk/cancel-starts-session.render.test.tsx",
     "src/features/trade/screen/desk/cancel-then-place.render.test.tsx",
     "src/features/trade/screen/desk/desk-fee-read.test.tsx",
     "src/features/trade/screen/desk/flatten-unsold.render.test.tsx",
