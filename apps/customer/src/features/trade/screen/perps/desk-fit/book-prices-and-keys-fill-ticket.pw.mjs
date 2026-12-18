@@ -45,7 +45,7 @@ test('desk at 1440x900: a book price fills the ticket at its price and the book 
 
   const ask = column
     .locator('[data-testid="perps-book-row"][data-side="ask"]')
-    .getByRole('button', { name: `Use ${shown(BEST_ASK)} on the ticket` });
+    .getByRole('button', { name: `Long 0.00101 BTC at ${shown(BEST_ASK)}: opens the review on the ticket` });
   await ask.click();
   await expect(side('Long')).toHaveAttribute('aria-pressed', 'true');
   await expect(side('Short')).toHaveAttribute('aria-pressed', 'false');
@@ -55,7 +55,7 @@ test('desk at 1440x900: a book price fills the ticket at its price and the book 
 
   const bid = column
     .locator('[data-testid="perps-book-row"][data-side="bid"]')
-    .getByRole('button', { name: `Use ${shown(BEST_BID)} on the ticket` });
+    .getByRole('button', { name: `Short 0.00101 BTC at ${shown(BEST_BID)}: opens the review on the ticket` });
   await bid.click();
   await expect(side('Short')).toHaveAttribute('aria-pressed', 'true');
   await expect(side('Long')).toHaveAttribute('aria-pressed', 'false');

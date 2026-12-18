@@ -370,6 +370,24 @@ describe('the perp chart panel', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  // Catches: the book's price key named for the price alone ("Use 60,031 on the ticket") while a press sets the side, puts the
+  // ladder's size over the size typed on the ticket and opens the review; types and the fill tests never read the name.
+  it('a book price and the last price are named for what they do: the side, the ladder’s size and the review, not the price alone (#16073)', () => {
+    const l = layers();
+    draw(l);
+    const prices = [...host.querySelectorAll<HTMLElement>('[data-testid="perps-book-price"]')];
+    const name = (price: string) =>
+      prices
+        .find((p) => p.textContent === price)!
+        .querySelector('button')!
+        .getAttribute('aria-label');
+    expect(name('60,031')).toBe('Long 0.01 BTC at 60,031: opens the review on the ticket');
+    expect(name('60,029')).toBe('Short 0.01 BTC at 60,029: opens the review on the ticket');
+    expect(byId('perps-book-last').getAttribute('aria-label')).toMatch(
+      /^Long 0\.01 BTC at the last price, [\d,.]+: opens the review on the ticket$/,
+    );
+  });
+
   it("the book's Long limit key fills a buy at the best ask it shows, with the ladder's size; nothing goes to the venue (#13287)", () => {
     const l = layers();
     draw(l);
