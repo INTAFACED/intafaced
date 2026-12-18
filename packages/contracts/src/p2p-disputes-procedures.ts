@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
-import { P2P_MODERATION } from './p2p-procedures.js';
+import { P2P_MODERATION, P2P_TRADE } from './p2p-procedures.js';
+import { protocolEscrowBuildOutputSchema, protocolEscrowDealStateSchema } from './protocol-escrow.js';
 import { disputeOutput, evidenceOutput, MAX_EVIDENCE_PER_CALL } from './p2p-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
@@ -34,7 +35,7 @@ export const P2P_DISPUTES_LIST = defineProcedure({
   refusals: {},
   input: z
     .object({
-      status: z.enum(['open', 'resolved']).optional(),
+      status: z.enum(['open', 'resolved', 'unsigned']).optional(),
       limit: z.number().int().min(1).max(200).optional(),
       cursor: z.string().max(200).nullable().optional(),
     })
@@ -70,6 +71,52 @@ export const P2P_DISPUTES_ESCALATE = defineProcedure({
   }),
   samples: [
     { verdict: 'accept', input: { disputeId: '11111111-1111-4111-8111-111111111111', reason: 'USDC', clientRequestId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const P2P_DISPUTES_RESOLVE = defineProcedure({
+  ...base,
+  name: 'p2p.disputes.resolve',
+  kind: 'mutation',
+  path: 'disputes.resolve',
+  access: { caller: 'scope', scope: 'p2p:read', module: 'p2p', check: 'merchantApi' },
+  refusals: {},
+  input: z.object({
+    tradeId: z.string().guid(),
+    resolution: z.enum(['release', 'refund']),
+    notes: z.string().max(2000).optional(),
+    approvalId: z.string().max(128).optional(),
+    operationId: z.string().max(128).optional(),
+  }),
+  output: P2P_TRADE,
+  samples: [
+    { verdict: 'accept', input: { tradeId: '11111111-1111-4111-8111-111111111111', resolution: 'release' } },
+    { verdict: 'refuse', input: { tradeId: '11111111-1111-4111-8111-111111111111', resolution: 'split' } },
+  ],
+});
+
+/** Reads a disputed deal again, records where it stands, and answers the call two judges sign once a ruling is recorded. */
+export const P2P_DISPUTES_CONTRACT_RULING = defineProcedure({
+  ...base,
+  name: 'p2p.disputes.contractRuling',
+  kind: 'mutation',
+  path: 'disputes.contractRuling',
+  access: { caller: 'scope', scope: 'p2p:read', module: 'p2p', check: 'merchantApi' },
+  refusals: {},
+  input: z.object({ tradeId: z.string().guid() }),
+  output: z.object({
+    tradeId: z.string().guid(),
+    dealId: z.string(),
+    network: z.number().int().positive(),
+    judge: z.string().nullable(),
+    state: protocolEscrowDealStateSchema,
+    ruling: z.enum(['release', 'refund']).nullable(),
+    signedBy: z.string().nullable(),
+    call: protocolEscrowBuildOutputSchema.nullable(),
+  }),
+  samples: [
+    { verdict: 'accept', input: { tradeId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

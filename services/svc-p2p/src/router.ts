@@ -86,6 +86,8 @@ import {
   P2P_DISPUTES_LIST,
   P2P_DISPUTES_ESCALATE,
   P2P_DISPUTES_GET,
+  P2P_DISPUTES_RESOLVE,
+  P2P_DISPUTES_CONTRACT_RULING,
   P2P_DISPUTES_OPEN,
   P2P_DISPUTES_APPEND_EVIDENCE,
 } from '@intafaced/contracts/p2p-disputes-procedures';
@@ -476,13 +478,6 @@ const inlineSchema6 = z
   .strict();
 const inlineSchema7 = z.object({ limit: z.number().int().min(1).max(200) });
 const inlineSchema8 = z.object({ cases: z.array(P2P_REMARK_CASE) });
-const inlineSchema9 = z.object({
-  tradeId: z.string().guid(),
-  resolution: z.enum(['release', 'refund']),
-  notes: z.string().max(2000).optional(),
-  approvalId: z.string().max(128).optional(),
-  operationId: z.string().max(128).optional(),
-});
 const inlineSchema10 = z
   .object({
     status: z.enum(['open', 'resolved']).optional(),
@@ -546,6 +541,17 @@ export function createP2pRouter(
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'p2p.ops_reads_unwired' });
     }
     return opsReads;
+  };
+
+  /** Support reads the deal from the chain and the order follows it, so nobody rules on a deal that already moved. */
+  const followDeal = async (ctx: Pick<Context, 'forwardedPrincipal'>, tradeId: string) => {
+    const { contract } = await p2p.getTrade(tradeId);
+    if (!contract?.dealId) throw new P2pError('This order is not held by a contract deal', 'p2p.escrow_deal_mismatch');
+    const { reader } = contractEscrow;
+    if (!reader) throw new P2pError('svc-protocol is not connected (PROTOCOL_URL is unset)', 'p2p.contract_escrow_unavailable');
+    const deal = await reader.deal(ctx, contract.dealId);
+    await p2p.syncContractDeal({ tradeId, by: 'support', deal });
+    return { deal, reader, judge: contract.judge };
   };
 
   const mapDisputeApprovalError = (err: unknown): never => {
@@ -914,27 +920,29 @@ export function createP2pRouter(
         p2pParts,
       ),
 
-      resolve: merchantApiProcedure('p2p:read')
-        .input(inlineSchema9)
-        .output(P2P_TRADE)
-        .mutation(async ({ ctx, input }) =>
+      resolve: mountRecord(
+        P2P_DISPUTES_RESOLVE,
+        async ({ ctx, input }) =>
           guard(async () => {
             assertModerator(ctx.principal, moderatorUserIds);
             const note = input.notes ?? '';
+            const onContract = (await p2p.getTrade(input.tradeId)).escrowKind === 'contract';
+            if (onContract) await followDeal(ctx, input.tradeId);
+            const needsApproval = onContract || disputeResolveRequiresApproval;
             const trade = await p2p.resolveDispute({
               tradeId: input.tradeId,
               moderatorId: ctx.principal.userId,
               resolution: input.resolution,
               ...(input.notes ? { notes: input.notes } : {}),
-              fourEyes: disputeResolveRequiresApproval,
-              ...(disputeResolveRequiresApproval
+              fourEyes: needsApproval,
+              ...(needsApproval
                 ? {
                     consumeApproval: async (binding: { disputeId: string; winner: 'buyer' | 'seller'; note: string }) => {
                       const approvalId = input.approvalId?.trim() ?? '';
                       const operationId = input.operationId?.trim() ?? '';
                       if (!approvalId || !operationId) {
                         throw new P2pError(
-                          'p2p.dispute_resolve_no_four_eyes — P2P_DISPUTE_RESOLVE_REQUIRES_APPROVAL is on and this ruling has no approval',
+                          'p2p.dispute_resolve_no_four_eyes — this ruling needs a second person and has no approval',
                           'p2p.dispute_resolve_no_four_eyes',
                         );
                       }
@@ -974,7 +982,32 @@ export function createP2pRouter(
 
             return toTradeOut(trade);
           }),
-        ),
+        p2pParts,
+      ),
+
+      contractRuling: mountRecord(
+        P2P_DISPUTES_CONTRACT_RULING,
+        async ({ ctx, input }) =>
+          guard(async () => {
+            assertModerator(ctx.principal, moderatorUserIds);
+            const { deal, reader, judge } = await followDeal(ctx, input.tradeId);
+            const ruling = (await p2p.getDispute(input.tradeId)).resolution;
+            return {
+              tradeId: input.tradeId,
+              dealId: deal.dealId,
+              network: deal.chainId,
+              judge,
+              state: deal.state,
+              ruling,
+              signedBy: ruling !== null && deal.pendingRuling?.releaseToBuyer === (ruling === 'release') ? deal.pendingRuling.judge : null,
+              call:
+                ruling !== null && deal.state === 'disputed'
+                  ? await reader.ruling(ctx, { dealId: deal.dealId, releaseToBuyer: ruling === 'release' })
+                  : null,
+            };
+          }),
+        p2pParts,
+      ),
 
       mine: merchantApiProcedure('p2p:read')
         .input(inlineSchema10)
@@ -1611,7 +1644,7 @@ export function createP2pRouter(
         const caller = signed(ctx);
         const { principal } = caller;
         await takeGate.assertCanTake(caller);
-        let contract: { chainId: number; token: string; decimals: number; buyerWallet: string; escrow: string } | undefined;
+        let contract: { chainId: number; token: string; decimals: number; buyerWallet: string; escrow: string; judge: string } | undefined;
         if (input.escrowKind === 'contract') {
           if (!input.buyerWallet) {
             throw new P2pError(
@@ -1681,7 +1714,7 @@ export function createP2pRouter(
         if (!contractEscrow.reader)
           throw new P2pError('svc-protocol is not connected (PROTOCOL_URL is unset)', 'p2p.contract_escrow_unavailable');
         const deal = await contractEscrow.reader.deal(caller, dealId);
-        return toTradeOut(await p2p.syncContractDeal({ tradeId: input.tradeId, actorId: me, deal }));
+        return toTradeOut(await p2p.syncContractDeal({ tradeId: input.tradeId, by: { party: me }, deal }));
       },
       'p2p.trades.markFiatSent': async ({ ctx, input }) => {
         await merchantApi(ctx);
