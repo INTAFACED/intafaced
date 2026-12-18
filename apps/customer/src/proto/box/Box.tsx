@@ -5,7 +5,7 @@ import { Coin, Icon, Key, SearchInput, type IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { str, type Scaled } from '../../data/decimal';
 import { usePreferences } from '../../shared/preferences';
-import { useEventListener, useInterval, useWhenSet } from '../../shared/outside';
+import { observeResize, useEventListener, useInterval, useWhenSet } from '../../shared/outside';
 import { useLocation } from '../../app/location';
 import {
   actionById,
@@ -764,10 +764,10 @@ function ActionMenu({ menu }: { menu: Menu }) {
   }, []);
 
   const panelHeightRef = useRef(0);
-  const panelObsRef = useRef<ResizeObserver | null>(null);
+  const stopPanelResizeRef = useRef<(() => void) | null>(null);
   const attachPanel = useCallback((el: HTMLDivElement | null) => {
-    panelObsRef.current?.disconnect();
-    panelObsRef.current = null;
+    stopPanelResizeRef.current?.();
+    stopPanelResizeRef.current = null;
     if (!el) {
       panelHeightRef.current = 0;
       return;
@@ -785,11 +785,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
       }
     };
     grow();
-    if (typeof ResizeObserver !== 'undefined') {
-      const obs = new ResizeObserver(grow);
-      obs.observe(el);
-      panelObsRef.current = obs;
-    }
+    stopPanelResizeRef.current = observeResize(el, grow);
   }, []);
 
   const scrollSelected = useCallback((el: HTMLDivElement | null) => {

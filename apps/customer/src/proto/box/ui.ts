@@ -302,11 +302,13 @@ export function back() {
 }
 
 export const push = (view: View, enterHeld = false) =>
-  setUi({
-    stack: [...ui.stack, view],
-    menu: null,
-    host: view.v === 'review' ? { ...IDLE_HOST, enterHeld } : ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
-  });
+  flushSync(() =>
+    setUi({
+      stack: [...ui.stack, view],
+      menu: null,
+      host: view.v === 'review' ? { ...IDLE_HOST, enterHeld } : ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
+    }),
+  );
 
 export function openForm(spec: FormSpec, review = false, enterHeld = false) {
   const full = withDraft(spec);
