@@ -1,6 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { Coin, Icon, Row, Rows } from '@intafaced/ui/app';
-import { Button } from '@intafaced/ui/lit';
+import { Coin, Icon, Key, Row, Rows } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { usePreferences } from '../../shared/preferences';
 import { navigate } from '../../app/location';
@@ -10,16 +9,14 @@ import { pin, useMine } from './mine';
 import { doAction, openPageMenu } from './ui';
 import { GlanceBody } from './Box';
 
-export const coinThing = (asset: string) => `coin:${asset}`;
-
 export function More({ thing, label }: { thing: string; label?: string }) {
   useWorld();
   const t = thingOf(thing);
   if (!t || !exists(t)) return null;
   return (
-    <Button
-      tone="bare"
-      className="bx-more"
+    <Key
+      variant="quiet"
+      data-bx="more"
       aria-haspopup="menu"
       aria-label={`What you can do with ${label ?? nameOf(t)}`}
       onClick={(e) => {
@@ -30,7 +27,7 @@ export function More({ thing, label }: { thing: string; label?: string }) {
       }}
     >
       ⋯
-    </Button>
+    </Key>
   );
 }
 
@@ -141,14 +138,14 @@ export function Pins() {
         >
           <GlanceBody thing={t} hidden={hideBalances} big={size === 2} />
           <span className="bx-pinkeys">
-            <Button
-              tone="bare"
+            <Key
+              variant="quiet"
               tabIndex={-1}
               aria-label={size === 2 ? 'Make it smaller' : 'Make it bigger'}
               onClick={() => pin.resize(thing, size === 2 ? 1 : 2)}
             >
               {size === 2 ? '−' : <Icon name="plus" small />}
-            </Button>
+            </Key>
             <More thing={thing} />
           </span>
         </div>

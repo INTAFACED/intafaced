@@ -1,14 +1,11 @@
 import '@intafaced/ui/app/parts-shared.css';
 import './box.css';
 import { Fragment, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Coin, Icon, type IconName } from '@intafaced/ui/app';
-import { Button, DateOrInput } from '@intafaced/ui/lit';
+import { Coin, Icon, Key, SearchInput, type IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { str, type Scaled } from '../../data/decimal';
 import { usePreferences } from '../../shared/preferences';
-import { useEventListener, useInterval, useTimeout, useWhenSet } from '../../shared/outside';
-import { findRoom } from '../../app/navigation';
-import { preloadScreen } from '../../app/screens';
+import { useEventListener, useInterval, useWhenSet } from '../../shared/outside';
 import { useLocation } from '../../app/location';
 import {
   actionById,
@@ -63,7 +60,7 @@ const isMac = /mac|iphone|ipad/i.test(navigator.platform);
 const MOD = isMac ? '⌘' : 'Ctrl ';
 const K = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 
-export function Line({ points, up, wide = false }: { points: readonly Scaled[] | undefined; up: boolean; wide?: boolean }) {
+function Line({ points, up, wide = false }: { points: readonly Scaled[] | undefined; up: boolean; wide?: boolean }) {
   const w = wide ? 270 : 64;
   const h = wide ? 62 : 18;
   let d = '';
@@ -79,15 +76,15 @@ export function Line({ points, up, wide = false }: { points: readonly Scaled[] |
     d = points
       .map((v, i) => {
         const ratio = Number(((v - lo) * 1000n) / span) / 1000;
-        const x = ((i * w) / lastIdx).toFixed(1);
-        const y = (h - 2 - ratio * (h - 4)).toFixed(1);
+        const x = String(Math.round(((i * w) / lastIdx) * 10) / 10);
+        const y = String(Math.round((h - 2 - ratio * (h - 4)) * 10) / 10);
         return `${i ? 'L' : 'M'}${x} ${y}`;
       })
       .join('');
   }
   return (
     <svg
-      className={`bx-line ${up ? 'is-up' : 'is-down'}`}
+      className={`bx-line ${up ? 'is-gain' : 'is-down'}`}
       data-wide={wide || undefined}
       viewBox={`0 0 ${w} ${h}`}
       preserveAspectRatio="none"
@@ -98,11 +95,17 @@ export function Line({ points, up, wide = false }: { points: readonly Scaled[] |
   );
 }
 
-const trend = (value: string | null | undefined) => (n(value) < 0n ? 'is-down' : n(value) > 0n ? 'is-up' : '');
+const trend = (value: string | null | undefined) => (n(value) < 0n ? 'is-down' : n(value) > 0n ? 'is-gain' : '');
 const Mark = ({ coin, icon }: { coin?: string; icon?: IconName }) =>
-  coin ? <Coin asset={coin} /> : <span className="bx-ic">{icon ? <Icon name={icon} small /> : null}</span>;
+  coin ? (
+    <span className="bx-coin">
+      <Coin asset={coin} />
+    </span>
+  ) : (
+    <span className="bx-ic">{icon ? <Icon name={icon} small /> : null}</span>
+  );
 
-export function glanceOf(t: Thing, w: World, hidden: boolean) {
+function glanceOf(t: Thing, w: World, hidden: boolean) {
   const hide = (s: string) => (hidden ? '••••' : s);
   if (t.kind === 'position') {
     const p = w.positions.find((x) => x.symbol === t.symbol);
@@ -316,7 +319,6 @@ function List({ active }: { active: boolean }) {
   const at = none ? -1 : Math.min(ui.at ?? first, Math.max(0, count - 1));
   const row = at >= first ? rows[at - first] : undefined;
   const thing = none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
-  const highlighted = none || row?.kind === 'form' ? null : thing ? openOf(thing) : row?.kind === 'go' ? row.href : null;
   useMenuKey(thing, row?.kind === 'act' ? row.action : undefined, active);
 
   useWhenSet(w.ready ? true : null, () => {
@@ -327,16 +329,6 @@ function List({ active }: { active: boolean }) {
     setUi({ wantMenu: false });
     if (!typed && (now ?? widgets[0])) openMenu((now ?? widgets[0])!);
   });
-
-  useTimeout(
-    () => {
-      if (!highlighted) return;
-      const screen = findRoom(highlighted.split('?')[0]!)?.screen;
-      if (screen) preloadScreen(screen);
-    },
-    ui.open && highlighted ? 60 : null,
-    highlighted,
-  );
 
   const attachInput = useCallback((el: HTMLInputElement | null) => {
     inputRef.current = el;
@@ -454,7 +446,7 @@ function List({ active }: { active: boolean }) {
     <>
       <div className="bx-in">
         <Icon name="search" />
-        <DateOrInput
+        <SearchInput
           ref={attachInput}
           data-main
           role="combobox"
@@ -472,13 +464,13 @@ function List({ active }: { active: boolean }) {
           onKeyDown={keys}
         />
         {small ? (
-          <Button tone="bare" tabIndex={-1} className="bx-more-of-it" onClick={() => (grow(), inputRef.current?.focus())}>
+          <Key variant="quiet" tabIndex={-1} data-bx="more-of-it" onClick={() => (grow(), inputRef.current?.focus())}>
             <span>{plan ? `Go on: ${plan.title}` : ui.context && exists(ui.context) ? nameOf(ui.context) : 'More'}</span> <K>↓</K>
-          </Button>
+          </Key>
         ) : null}
-        <Button tone="bare" className="bx-shut" aria-label="Close" onClick={() => closeBox()}>
+        <Key variant="quiet" data-bx="shut" aria-label="Close" onClick={() => closeBox()}>
           <Icon name="close" small />
-        </Button>
+        </Key>
       </div>
       <div className="bx-body" id="bx-list" role="listbox" aria-label="Results">
         {empty && widgets.length ? (
@@ -572,10 +564,10 @@ function List({ active }: { active: boolean }) {
                       </span>
                       <span className="bx-r">{rightOf(r, w, hideBalances)}</span>
                       {t ? (
-                        <Button
-                          tone="bare"
+                        <Key
+                          variant="quiet"
                           tabIndex={-1}
-                          className="bx-dots"
+                          data-bx="dots"
                           aria-label={`What you can do with ${nameOf(t)}`}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -584,7 +576,7 @@ function List({ active }: { active: boolean }) {
                           }}
                         >
                           ⋯
-                        </Button>
+                        </Key>
                       ) : null}
                     </div>
                   );
@@ -631,10 +623,10 @@ function Foot({
       <div className="bx-cut">{where}</div>
       <div>
         {does ? (
-          <Button
-            tone="bare"
+          <Key
+            variant={main && !danger ? 'lime' : 'quiet'}
             tabIndex={main ? undefined : -1}
-            className={main ? 'bx-next' : 'bx-do'}
+            data-bx={main ? 'next' : 'do'}
             data-danger={danger || undefined}
             disabled={off}
             onClick={run}
@@ -648,12 +640,12 @@ function Foot({
             onKeyUp={(e) => keys !== '↵' && e.key === ' ' && e.preventDefault()}
           >
             {does} <K>{keys}</K>
-          </Button>
+          </Key>
         ) : null}
         {thing && actionsFor(thing).length ? (
-          <Button tone="bare" tabIndex={-1} className="bx-do" data-actions onClick={() => openMenu(thing, action)}>
+          <Key variant="quiet" tabIndex={-1} data-bx="do" data-actions onClick={() => openMenu(thing, action)}>
             Actions <K>{MOD}K</K>
-          </Button>
+          </Key>
         ) : null}
       </div>
     </div>
@@ -818,9 +810,9 @@ function ActionMenu({ menu }: { menu: Menu }) {
                     : 'Press a new letter to change it.')}
             </p>
             {now && !pressed && (set === 'word' || mine.keys[chosen.id]) ? (
-              <Button tone="bare" tabIndex={-1} className="bx-do" onClick={remove}>
+              <Key variant="quiet" tabIndex={-1} data-bx="do" onClick={remove}>
                 {set === 'word' ? 'Remove it' : 'Back to the usual letter'} <K>⌫</K>
-              </Button>
+              </Key>
             ) : null}
           </div>
         ) : (
@@ -850,11 +842,11 @@ function ActionMenu({ menu }: { menu: Menu }) {
             {shown.length === 0 ? <p className="bx-none">Nothing here for “{menu.typed}”.</p> : null}
           </div>
         )}
-        <DateOrInput
+        <SearchInput
           key={`${set ?? 'main'}:${menu.action ?? ''}`}
           ref={attachInput}
           data-main
-          className={chosen ? 'bx-nar bx-unseen' : 'bx-nar'}
+          data-bx={chosen ? 'nar-unseen' : 'nar'}
           role={chosen ? undefined : 'combobox'}
           aria-expanded={chosen ? undefined : true}
           aria-controls={chosen ? undefined : 'bx-actlist'}
@@ -935,9 +927,9 @@ function Price({ value }: { value: string }) {
 
 const Head = ({ title, coin, icon, right }: { title: string; coin?: string; icon?: IconName; right?: ReactNode }) => (
   <div className="bx-crumb">
-    <Button tone="bare" aria-label="One step back" onClick={back}>
+    <Key variant="quiet" aria-label="One step back" onClick={back}>
       <Icon name="back" small />
-    </Button>
+    </Key>
     <Mark coin={coin} icon={icon} />
     <b>{title}</b>
     <span className="bx-r bx-q">{right}</span>
@@ -990,9 +982,9 @@ function Choice<T extends string>({
       }}
     >
       {options.map(([v, name]) => (
-        <Button
+        <Key
           key={v}
-          tone="bare"
+          variant="quiet"
           aria-pressed={v === value}
           onClick={() => choose(v)}
           onKeyDown={(e) => {
@@ -1000,7 +992,7 @@ function Choice<T extends string>({
           }}
         >
           {name}
-        </Button>
+        </Key>
       ))}
     </div>
   );
@@ -1093,7 +1085,7 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
       <div className="bx-form bx-body">
         <label htmlFor="bx-amount">{spec.form === 'alert' ? 'Tell me at' : 'Amount'}</label>
         <div className="bx-field">
-          <DateOrInput
+          <SearchInput
             ref={attachInput}
             id="bx-amount"
             data-main
@@ -1178,14 +1170,14 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
         <p id="bx-form-error" className="bx-problem" role="alert" aria-atomic="true">
           {errorText}
           {host.error ? (
-            <Button tone="bare" onClick={dismissHostError}>
+            <Key variant="quiet" onClick={dismissHostError}>
               Dismiss
-            </Button>
+            </Key>
           ) : null}
           {plan.fix ? (
-            <Button tone="bare" onClick={() => openForm(plan.fix!.spec)}>
+            <Key variant="quiet" onClick={() => openForm(plan.fix!.spec)}>
               {plan.fix.label}
-            </Button>
+            </Key>
           ) : null}
         </p>
       </div>
@@ -1229,7 +1221,7 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
       <div className="bx-form bx-body">
         <label htmlFor="bx-tp">Take profit</label>
         <div className="bx-field">
-          <DateOrInput
+          <SearchInput
             ref={attachTp}
             id="bx-tp"
             data-main
@@ -1251,7 +1243,7 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
         </div>
         <label htmlFor="bx-sl">Stop loss</label>
         <div className="bx-field">
-          <DateOrInput
+          <SearchInput
             id="bx-sl"
             inputMode="decimal"
             autoComplete="off"
@@ -1279,9 +1271,9 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
         <p id="bx-form-error" className="bx-problem" role="alert" aria-atomic="true">
           {errorText}
           {host.error ? (
-            <Button tone="bare" onClick={dismissHostError}>
+            <Key variant="quiet" onClick={dismissHostError}>
               Dismiss
-            </Button>
+            </Key>
           ) : null}
         </p>
       </div>
@@ -1359,7 +1351,9 @@ function Review({ spec }: { spec: FormSpec }) {
           {plan.lines.map((l) => (
             <div key={l.label}>
               <span>{l.label}</span>
-              <div className={l.tone ? (l.tone === 'warn' ? 'bx-warn' : `is-${l.tone}`) : undefined}>{l.value}</div>
+              <div className={l.tone ? (l.tone === 'warn' ? 'bx-warn' : l.tone === 'up' ? 'is-gain' : `is-${l.tone}`) : undefined}>
+                {l.value}
+              </div>
             </div>
           ))}
           {plan.changes.length ? <hr /> : null}
@@ -1376,14 +1370,14 @@ function Review({ spec }: { spec: FormSpec }) {
             <p className="bx-problem" role="alert" aria-atomic="true">
               {alertText}
               {host.error ? (
-                <Button tone="bare" onClick={dismissHostError}>
+                <Key variant="quiet" onClick={dismissHostError}>
                   Dismiss
-                </Button>
+                </Key>
               ) : null}
               {plan.fix ? (
-                <Button tone="bare" onClick={() => openForm(plan.fix!.spec)}>
+                <Key variant="quiet" onClick={() => openForm(plan.fix!.spec)}>
                   {plan.fix.label}
-                </Button>
+                </Key>
               ) : null}
             </p>
           ) : null}
@@ -1436,7 +1430,10 @@ function PageMenuView() {
     closePageMenu();
     doAction(a.id, page.thing);
   };
-  const pos = place && place.key === key ? { left: place.left, top: place.top } : { left: page.x, top: page.y };
+  const pos =
+    place && place.key === key
+      ? { insetInlineStart: place.left, insetBlockStart: place.top }
+      : { insetInlineStart: page.x, insetBlockStart: page.y };
   return (
     <div className="bx bx-pm" data-system="app" data-palette="titanium">
       <div className="bx-veil" data-clear onPointerDown={closePageMenu} onContextMenu={(e) => (e.preventDefault(), closePageMenu())} />
@@ -1462,12 +1459,12 @@ function PageMenuView() {
       >
         <div className="bx-grp">{nameOf(page.thing)}</div>
         {items.map((a, i) => (
-          <Button
+          <Key
             key={a.id}
-            tone="bare"
+            variant="quiet"
             role="menuitem"
             tabIndex={-1}
-            className="bx-row"
+            data-bx="row"
             data-on={i === page.at || undefined}
             data-danger={a.danger || undefined}
             onMouseMove={() => i !== page.at && setUi({ page: { ...page, at: i } })}
@@ -1479,7 +1476,7 @@ function PageMenuView() {
               {a.hint ? <span className="bx-q">{a.hint}</span> : null}
             </span>
             <span className="bx-r">{keyOf(a) && !keysOff ? <K>{keyOf(a)}</K> : null}</span>
-          </Button>
+          </Key>
         ))}
       </div>
     </div>
@@ -1492,7 +1489,7 @@ function Toasts() {
     <div className="bx bx-toasts" data-system="app" data-palette="titanium" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className="bx-toast" role={t.tone === 'error' ? 'alert' : undefined}>
-          <span className={t.tone === 'error' ? 'bx-err' : 'bx-ok'}>
+          <span className={t.tone === 'error' ? 'bx-err' : 'bx-gain-ok'}>
             <Icon name={t.tone === 'error' ? 'close' : t.word ? 'star' : 'check'} small />
           </span>
           <span>
@@ -1500,9 +1497,9 @@ function Toasts() {
             {t.sub ? <span className="bx-q">{t.sub}</span> : null}
           </span>
           {t.word ? (
-            <Button
-              tone="bare"
-              className="bx-use"
+            <Key
+              variant="quiet"
+              data-bx="use"
               onClick={() => {
                 const { word } = t;
                 if (word) setMine({ words: [...getMine().words, word] });
@@ -1511,11 +1508,11 @@ function Toasts() {
               }}
             >
               Use “{t.word.word}”
-            </Button>
+            </Key>
           ) : null}
-          <Button tone="bare" className="bx-x" aria-label="Dismiss" onClick={() => dropToast(t.id)}>
+          <Key variant="quiet" data-bx="x" aria-label="Dismiss" onClick={() => dropToast(t.id)}>
             <Icon name="close" small />
-          </Button>
+          </Key>
         </div>
       ))}
     </div>
@@ -1605,4 +1602,3 @@ export function Box() {
     </>
   );
 }
-export { openBox };

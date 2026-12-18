@@ -86,7 +86,7 @@ export const setUi = (next: Partial<Ui>) => {
   ui = { ...ui, ...next };
   for (const listener of listeners) listener();
 };
-export const top = () => ui.stack.at(-1)!;
+const top = () => ui.stack.at(-1)!;
 
 const SECRET_KEYS = /(password|passphrase|secret|token|seed|mnemonic|private|pin|otp|totp|cvv|code)/i;
 
@@ -138,7 +138,7 @@ const withDraft = (s: FormSpec): FormSpec => {
   return s;
 };
 
-export function saveDraft(spec: FormSpec) {
+function saveDraft(spec: FormSpec) {
   const key = draftKey(spec);
   if (!key) return;
   if (spec.form === 'protect') {
@@ -157,7 +157,7 @@ export function saveDraft(spec: FormSpec) {
 
 export const getDraft = (spec: FormSpec) => drafts.get(draftKey(spec)) ?? null;
 
-export function thingAt(el: Element | null): Thing | null {
+function thingAt(el: Element | null): Thing | null {
   const id =
     el?.closest<HTMLElement>('[data-thing]')?.dataset.thing ??
     el?.closest('tr')?.querySelector<HTMLElement>('[data-thing-row]')?.dataset.thingRow;
@@ -334,7 +334,7 @@ export function dismissHostError() {
   setUi({ host: { ...ui.host, phase: ui.host.phase === 'refused' ? 'idle' : ui.host.phase, error: null } });
 }
 
-export function intentKeyOf(spec: FormSpec): string {
+function intentKeyOf(spec: FormSpec): string {
   const base = `${spec.form}:${thingId(thingOfSpec(spec))}`;
   const detail =
     spec.form === 'trade'
@@ -357,7 +357,7 @@ export function intentKeyOf(spec: FormSpec): string {
   return `trial:${base}:${detail}`;
 }
 
-export function submissionKeyOf(spec: FormSpec): string {
+function submissionKeyOf(spec: FormSpec): string {
   return `${intentKeyOf(spec)}:v${getWorld().version}`;
 }
 
@@ -411,7 +411,7 @@ export function submitReview(spec: FormSpec, shownPlan: Plan): boolean {
   return true;
 }
 
-export function finished(spec: FormSpec) {
+function finished(spec: FormSpec) {
   drafts.delete(draftKey(spec));
   ui = { ...ui, left: null, stack: [{ v: 'list' }], host: IDLE_HOST };
   closeBox();
@@ -424,14 +424,14 @@ export function say(title: string, sub?: string, word?: Toast['word']) {
   setTimeout(() => dropToast(id), word ? 20_000 : 6_000);
 }
 
-export function sayError(title: string, sub?: string) {
+function sayError(title: string, sub?: string) {
   const id = (toastId += 1);
   setUi({ toasts: [...ui.toasts.slice(-2), { id, title, sub, tone: 'error', sticky: true }] });
 }
 
 export const dropToast = (id: number) => setUi({ toasts: ui.toasts.filter((x) => x.id !== id) });
 
-export function didIt(action: string, thing: string) {
+function didIt(action: string, thing: string) {
   const id = `${action}|${thing}`;
   const mine = getMine();
   const times = (mine.done[id] ?? 0) + 1;
@@ -452,7 +452,8 @@ export function didIt(action: string, thing: string) {
           : action === 'move' || plain.includes(name)
             ? plain
             : `${plain}: ${name}`;
-  say(`You do this often: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, 'Next time, just type a short word for it.', {
+  const lowerFirst = what.replace(/^./, (c) => c.toLowerCase());
+  say(`You do this often: ${lowerFirst}`, 'Next time, just type a short word for it.', {
     action,
     thing,
     word: suggestWord(what, getWorld().coins),
@@ -565,13 +566,6 @@ function markMounted() {
   if (earlyMenu && !typed) queueMicrotask(() => askMenu());
   earlyMenu = false;
 }
-
-export const boxMounted = () => {
-  markMounted();
-  return () => {
-    mounted = false;
-  };
-};
 
 export type TrialBoxProbe = {
   field: () => string | null;

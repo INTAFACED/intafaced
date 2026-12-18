@@ -106,7 +106,7 @@ const money = (value: Scaled) => {
 const inWords = (amount: string, coin: string) =>
   coin === 'BTC' && !amount.includes('.') ? `${num.coin(amount)} whole bitcoin${amount === '1' ? '' : 's'}` : `${num.coin(amount)} ${coin}`;
 
-export function tradeReadings(side: 'buy' | 'sell', coin: Coin, amount: string, only: 'usdc' | 'coin' | null, word?: string): Result[] {
+function tradeReadings(side: 'buy' | 'sell', coin: Coin, amount: string, only: 'usdc' | 'coin' | null, word?: string): Result[] {
   const w = getWorld();
   const a = n(amount);
   const last = n(coin.last);
@@ -229,7 +229,7 @@ const convertRow = (from: string, to: string, amount?: string): Result => ({
   icon: 'swap',
 });
 
-export const GENERAL: readonly Result[] = [
+const GENERAL: readonly Result[] = [
   { id: 'g:trade', kind: 'type', text: 'buy ', label: 'Buy or sell', icon: 'trade' },
   {
     id: 'g:move',

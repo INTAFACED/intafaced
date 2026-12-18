@@ -65,6 +65,7 @@ describe('foundation', () => {
     vi.useRealTimers();
   });
 
+  // Catches: a money action accidentally given a direct run/go handler or two actions sharing a shortcut key on one thing
   it('enforces that money actions have no direct run or go and no two actions on one thing share a key', () => {
     for (const action of ACTIONS) {
       if (action.movesMoney) {
@@ -88,6 +89,7 @@ describe('foundation', () => {
     }
   });
 
+  // Catches: any of the seven opened trial actions failing to plan or mutate demo state through the shared review host
   it('opens all seven formerly trapped actions on demo data and applies state through the review plan', () => {
     const protectPlan = planOf({ form: 'protect', symbol: 'BTC-PERP', takeProfit: '68000', stopLoss: '55000' });
     expect(protectPlan?.problem).toBeNull();
@@ -137,6 +139,7 @@ describe('foundation', () => {
     expect(n(getWorld().held.SOL) > 0n).toBe(true);
   });
 
+  // Catches: duplicate submission within 1s, stale-spec submission, held-Enter bypass, auto-dismissing money error, or secret leakage
   it('enforces review host rules: one press only, on-screen match, held enter guard, sticky errors, secret-free drafts', () => {
     const spec: FormSpec = { form: 'trade', side: 'buy', coin: 'BTC', amount: '100', unit: 'usdc' };
     openBox();
@@ -176,6 +179,7 @@ describe('foundation', () => {
     expect(cleaned).toEqual({ amount: '50' });
   });
 
+  // Catches: missing or misnamed test-machine probe functions or Mod+Escape failing to clear nested form views
   it('exposes the four test-machine probe functions and resets to root on backToRoot', () => {
     const probe = (window as { __trialBox?: TrialBoxProbe }).__trialBox;
     expect(probe).toBeDefined();
@@ -194,6 +198,7 @@ describe('foundation', () => {
     expect(getUi().stack).toEqual([{ v: 'list' }]);
   });
 
+  // Catches: locale decimal/thousands parsing regressions or search failing to route new money commands to their form
   it('parses international amounts and finds new actions via search', () => {
     expect(normalizeAmountToken('1.000,50')).toBe('1000.5');
     expect(normalizeAmountToken('$1,250.50')).toBe('1250.5');
@@ -209,6 +214,7 @@ describe('foundation', () => {
     ).toBe(true);
   });
 
+  // Catches: arbitrary secret-like field names surviving draft serialization into browser storage
   it('never keeps secret keys in sanitized drafts for any arbitrary secret key name', () => {
     fc.assert(
       fc.property(
@@ -225,6 +231,7 @@ describe('foundation', () => {
     );
   });
 
+  // Catches: drift in canonical thing identifiers used by pins, shortcuts, and action menus
   it('keeps thingId stable across round-trips', () => {
     expect(thingId({ kind: 'coin', coin: 'BTC' })).toBe('coin:BTC');
     expect(apply).toBeDefined();

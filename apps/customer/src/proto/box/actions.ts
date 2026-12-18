@@ -78,7 +78,7 @@ export const coinOfThing = (t: Thing): string | null =>
         ? (getWorld().orders.find((o) => o.id === t.id)?.coin ?? null)
         : null;
 
-export const positionFor = (t: Thing) => {
+const positionFor = (t: Thing) => {
   const { positions } = getWorld();
   return t.kind === 'position'
     ? positions.find((p) => p.symbol === t.symbol)

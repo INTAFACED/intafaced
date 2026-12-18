@@ -445,7 +445,13 @@ export function MarketsList({
         );
       },
     };
-    const moreColumn: GridColumn<Entry> = { key: 'more', label: 'What you can do', quietLabel: true, align: 'end', cell: ({ market }) => <More thing={`coin:${market.base}`} /> };
+    const moreColumn: GridColumn<Entry> = {
+      key: 'more',
+      label: 'What you can do',
+      quietLabel: true,
+      align: 'end',
+      cell: ({ market }) => <More thing={`coin:${market.base}`} />,
+    };
     const perpColumns = withPerps ? [funding, interest] : [];
     const columns = pro
       ? [

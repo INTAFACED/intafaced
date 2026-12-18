@@ -96,7 +96,12 @@ export function HomeMarkets({
             const venueRow = venue.status === 'ready' ? venue.data[item.symbol] : undefined;
             const line = source === 'venue' ? venueRow?.closes : points[item.symbol];
             return (
-              <li key={item.symbol} className={index < ROWS ? 'bx-has-more' : 'app-only-l bx-has-more'} data-thing={`coin:${marketName(item.base)}`} data-market={item.symbol}>
+              <li
+                key={item.symbol}
+                className={index < ROWS ? 'bx-has-more' : 'app-only-l bx-has-more'}
+                data-thing={`coin:${marketName(item.base)}`}
+                data-market={item.symbol}
+              >
                 <Row
                   href={item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base)}
                   lead={<Coin asset={item.base} />}
