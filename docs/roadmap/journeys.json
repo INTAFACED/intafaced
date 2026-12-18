@@ -1240,7 +1240,7 @@
       { "n": 1, "slices": ["BK-loan-06"], "noSlice": false, "money": false },
       { "n": 2, "slices": ["BK-loan-05"], "noSlice": false, "money": true },
       { "n": 3, "slices": ["LOAN-01", "LOAN-07"], "noSlice": false, "money": true },
-      { "n": 4, "slices": ["LOAN-05"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["LOAN-05"], "noSlice": false, "money": true },
       { "n": 5, "slices": ["BK-loan-05"], "noSlice": false, "money": true },
       { "n": 6, "slices": ["BK-loan-06"], "noSlice": false, "money": false }
     ],
@@ -1465,7 +1465,7 @@
       { "n": 4, "slices": ["BK-loan-04", "LOAN-04"], "noSlice": false, "money": true },
       { "n": 5, "slices": ["LOAN-04"], "noSlice": false, "money": true },
       { "n": 6, "slices": ["LOAN-06"], "noSlice": false, "money": false },
-      { "n": 7, "slices": ["LOAN-05"], "noSlice": false, "money": false }
+      { "n": 7, "slices": ["LOAN-05"], "noSlice": false, "money": true }
     ],
     "later": "custody"
   },
@@ -1482,7 +1482,7 @@
       { "n": 3, "slices": ["BK-cops-01"], "noSlice": false, "money": false },
       { "n": 4, "slices": ["BK-cops-02"], "noSlice": false, "money": true },
       { "n": 5, "slices": ["BK-cops-04"], "noSlice": false, "money": false },
-      { "n": 6, "slices": ["BK-cops-05"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["BK-cops-05"], "noSlice": false, "money": true },
       { "n": 7, "slices": ["BK-cops-06"], "noSlice": false, "money": false },
       { "n": 8, "slices": ["BK-cops-08"], "noSlice": false, "money": false }
     ]
@@ -2848,7 +2848,7 @@
       { "n": 1, "slices": ["CB-copy-pro-share-11"], "noSlice": false, "money": false },
       { "n": 2, "slices": ["CB-copy-pro-share-04"], "noSlice": false, "money": false },
       { "n": 3, "slices": ["CB-copy-pro-share-04"], "noSlice": false, "money": false },
-      { "n": 4, "slices": ["CB-copy-pro-share-07", "CB-copy-pro-share-08"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["CB-copy-pro-share-07", "CB-copy-pro-share-08"], "noSlice": false, "money": true },
       { "n": 5, "slices": ["CB-copy-pro-share-11"], "noSlice": false, "money": false },
       { "n": 6, "slices": ["CB-copy-pro-share-09"], "noSlice": false, "money": false },
       { "n": 7, "slices": ["CB-copy-pro-share-13"], "noSlice": false, "money": false },
@@ -2883,8 +2883,8 @@
     "order": 2,
     "steps": [
       { "n": 1, "slices": ["CB-ops-02"], "noSlice": false, "money": true },
-      { "n": 2, "slices": ["CB-ops-02"], "noSlice": false, "money": false },
-      { "n": 3, "slices": ["CB-ops-02"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["CB-ops-02"], "noSlice": false, "money": true },
+      { "n": 3, "slices": ["CB-ops-02"], "noSlice": false, "money": true },
       { "n": 4, "slices": ["CB-copy-pro-share-01"], "noSlice": false, "money": true },
       { "n": 5, "slices": ["CB-execution-07"], "noSlice": false, "money": true }
     ]
@@ -5833,10 +5833,10 @@
     "order": 3,
     "steps": [
       { "n": 1, "slices": ["M-rep-03"], "noSlice": false, "money": true },
-      { "n": 2, "slices": ["M-adv-reporting-recon-07"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["M-adv-reporting-recon-07"], "noSlice": false, "money": true },
       { "n": 3, "slices": ["M-adv-reporting-recon-08"], "noSlice": false, "money": false },
       { "n": 4, "slices": ["M-adv-reporting-recon-08"], "noSlice": false, "money": false },
-      { "n": 5, "slices": ["M-adv-reporting-recon-08"], "noSlice": false, "money": false }
+      { "n": 5, "slices": ["M-adv-reporting-recon-08"], "noSlice": false, "money": true }
     ]
   },
   {
@@ -6018,7 +6018,7 @@
     "steps": [
       { "n": 1, "slices": ["M-adv-payments-core-15"], "noSlice": false, "money": false },
       { "n": 2, "slices": ["M-adv-phantom-order-04"], "noSlice": false, "money": true },
-      { "n": 3, "slices": ["M-adv-phantom-order-05"], "noSlice": false, "money": false }
+      { "n": 3, "slices": ["M-adv-phantom-order-05"], "noSlice": false, "money": true }
     ]
   },
   {
@@ -6557,7 +6557,7 @@
     "order": 2,
     "steps": [
       { "n": 1, "slices": ["OPS-ledger-desk-02", "OPS-change-control-01"], "noSlice": false, "money": true },
-      { "n": 2, "slices": ["OPS-ledger-desk-02"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["OPS-ledger-desk-02"], "noSlice": false, "money": true },
       { "n": 3, "slices": ["OPS-ledger-desk-02"], "noSlice": false, "money": true },
       { "n": 4, "slices": ["OPS-ledger-desk-02"], "noSlice": false, "money": true },
       { "n": 5, "slices": ["OPS-ledger-desk-02"], "noSlice": false, "money": true },
@@ -6618,7 +6618,7 @@
     "tier": "core",
     "order": 2,
     "steps": [
-      { "n": 1, "slices": ["OPS-ledger-desk-04"], "noSlice": false, "money": false },
+      { "n": 1, "slices": ["OPS-ledger-desk-04"], "noSlice": false, "money": true },
       { "n": 2, "slices": ["OPS-ledger-desk-04"], "noSlice": false, "money": false },
       { "n": 3, "slices": ["OPS-ledger-desk-04"], "noSlice": false, "money": false },
       { "n": 4, "slices": ["OPS-ledger-desk-05"], "noSlice": false, "money": false },
@@ -6923,7 +6923,7 @@
       { "n": 4, "slices": ["RC-ops-console-04"], "noSlice": false, "money": false },
       { "n": 5, "slices": ["RC-ops-console-05"], "noSlice": false, "money": false },
       { "n": 6, "slices": ["RC-ops-console-04"], "noSlice": false, "money": false },
-      { "n": 7, "slices": ["RC-ops-console-23"], "noSlice": false, "money": false },
+      { "n": 7, "slices": ["RC-ops-console-23"], "noSlice": false, "money": true },
       { "n": 8, "slices": ["RC-ops-console-24"], "noSlice": false, "money": false }
     ]
   },
@@ -6949,7 +6949,7 @@
       },
       { "n": 5, "slices": ["RC-ops-console-09"], "noSlice": false, "money": false },
       { "n": 6, "slices": ["RC-ops-console-07"], "noSlice": false, "money": true },
-      { "n": 7, "slices": ["RC-ops-console-11"], "noSlice": false, "money": false },
+      { "n": 7, "slices": ["RC-ops-console-11"], "noSlice": false, "money": true },
       { "n": 8, "slices": ["RC-ops-console-10"], "noSlice": false, "money": false }
     ]
   },
@@ -7008,7 +7008,7 @@
       { "n": 5, "slices": ["PP-send-request-01"], "noSlice": false, "money": true },
       { "n": 6, "slices": ["BK-ord-01", "BK-xfer-08"], "noSlice": false, "money": true },
       { "n": 7, "slices": ["W-withdraw-01", "W-withdraw-06"], "noSlice": false, "money": true },
-      { "n": 8, "slices": ["OPS-reconciliation-02", "OPS-reconciliation-03", "OPS-reconciliation-04"], "noSlice": false, "money": false }
+      { "n": 8, "slices": ["OPS-reconciliation-02", "OPS-reconciliation-03", "OPS-reconciliation-04"], "noSlice": false, "money": true }
     ]
   },
   {
@@ -8707,7 +8707,7 @@
       { "n": 2, "slices": ["W-balances-07"], "noSlice": false, "money": false },
       { "n": 3, "slices": ["W-balances-07"], "noSlice": false, "money": false },
       { "n": 4, "slices": ["W-balances-07"], "noSlice": false, "money": false },
-      { "n": 5, "slices": ["W-balances-07", "W-balances-08"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["W-balances-07", "W-balances-08"], "noSlice": false, "money": true },
       { "n": 6, "slices": ["W-balances-08"], "noSlice": false, "money": false },
       { "n": 7, "slices": ["W-balances-09"], "noSlice": false, "money": false }
     ]

@@ -290,7 +290,7 @@
       "step": "J-copy-bots-otc-09#4",
       "file": "apps/customer/tests/real-app/J-copy-bots-otc-09.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
@@ -2188,7 +2188,7 @@
       "step": "J-ops-console-08#1",
       "file": "apps/customer/tests/real-app/J-ops-console-08.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "the console has no ledger integrity check yet (OPS-ledger-desk-04)"
     },
     {

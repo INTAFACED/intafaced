@@ -46,6 +46,7 @@ const MOVES_MONEY = new RegExp(
     String.raw`\b(?:adds?|removes?|raises?|provides?)\b[^|]{0,25}\b(?:margin|collateral|liquidity|size)\b`,
     String.raw`\b(?:one|two|each|no|second|the) (?:credit|debit|fill|capture|sweep|rebate)s?\b`,
     String.raw`\b(?:chase|scale|bracket|block|opening|reducing|market|limit|stop) (?:orders?|fill)\b`,
+    String.raw`\breconcil\w*\b|\bnets? to zero\b|\bnetting\b|\bto the cent\b`,
   ].join('|'),
   'i',
 );

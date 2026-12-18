@@ -153,6 +153,11 @@ test('the money mark: a step whose words move a balance, send a payment or handl
   ];
   assert.deepEqual(marks(...moves), [true, true, true, true, true]);
   assert.deepEqual(marks(...moves.slice(0, 1), ...looks), [true, false, false, false, false]);
+  const books = [
+    ['The founder runs the reconciliation', 'Every figure equals its source, to the cent'],
+    ['Runs the integrity check', 'The hash chain and the netting are green'],
+  ];
+  assert.deepEqual(marks(...books), [true, true], 'a check that the books agree is where a wrong amount shows');
   const confirm = ['Confirms', 'A refusal without the second step'];
   assert.deepEqual(marks(moves[1], confirm), [true, true], 'a bare confirm belongs to the order it confirms');
   assert.deepEqual(marks(looks[0], confirm), [false, false]);
