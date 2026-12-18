@@ -712,11 +712,11 @@ export function moveDue({ testers, invited = testers, now, updatedAt, at = BETA_
   if (!testers)
     return {
       due: true,
-      why: invited ? `with each merge: ${invited} invited, none seen in the last 24 hours` : 'with each merge: nobody is invited yet',
+      why: invited ? `with each merge: ${invited} invited, none used the app in the last hour` : 'with each merge: nobody is invited yet',
     };
   const moved = Date.parse(updatedAt ?? '');
   if (!Number.isFinite(moved) || moved < last) return { due: true, why: `at the daily slot, ${at} UTC` };
-  const who = `${testers} invited tester${testers === 1 ? '' : 's'} seen in the last 24 hours`;
+  const who = `${testers} invited tester${testers === 1 ? '' : 's'} used the app in the last hour`;
   return { due: false, why: `${who}: main waits for the daily slot at ${at} UTC (beta-host.mjs move moves it now)` };
 }
 
