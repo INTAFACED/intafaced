@@ -56,7 +56,7 @@ function funded(points: readonly Point[]): readonly Point[] {
 
 const fromOf = (hours: number) => new Date(Math.floor((Date.now() - hours * 3_600_000) / 60_000) * 60_000).toISOString();
 
-export function homeValueOf(input: {
+function homeValueOf(input: {
   range: RangeKey;
   bank:
     | { status: 'loading' }
@@ -145,7 +145,7 @@ export function useValueRange() {
   return useState<RangeKey>('1D');
 }
 
-export function ValueChartView({ range, hidden, value }: { range: RangeKey; hidden: boolean; value: HomeValue }) {
+function ValueChartView({ range, hidden, value }: { range: RangeKey; hidden: boolean; value: HomeValue }) {
   const { t } = commandCopy.useCopy();
   const { timeZone } = usePreferences();
   const { state, own, points } = value;

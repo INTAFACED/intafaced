@@ -2,17 +2,17 @@
   "repo": "INTAFACED/intafaced",
   "workflow": "ci.yml",
   "days": 90,
-  "since": "2026-09-19T10:38:28.088Z",
-  "generatedAt": "2026-12-18T10:38:28.088Z",
+  "since": "2026-09-19T18:22:47.951Z",
+  "generatedAt": "2026-12-18T18:22:47.951Z",
   "read": {
-    "failedRuns": 5298,
-    "passedRuns": 15450,
-    "mergedPullRequests": 8009,
-    "fixedHeads": 4279,
+    "failedRuns": 5302,
+    "passedRuns": 15533,
+    "mergedPullRequests": 8039,
+    "fixedHeads": 4287,
     "flakes": 11,
-    "logsRead": 513,
-    "bugFixes": 1706,
-    "bugFixesUnread": 338
+    "logsRead": 517,
+    "bugFixes": 1700,
+    "bugFixesUnread": 337
   },
   "catches": {
     "apps/admin/src/app/(console)/incidents/refusal-full-stop.test.tsx": "2026-12-01T02:31:47Z regression #11980 bug #11455",
@@ -76,7 +76,7 @@
     "apps/admin/src/lib/customer-record/record.test.ts": "2026-11-23T07:09:40Z regression #10246 bug #10212",
     "apps/admin/src/lib/desk/approval-hash.test.ts": "2026-12-07T18:14:55Z caught #14621 run 47888355799",
     "apps/admin/src/lib/desk/approval-steps.test.ts": "2026-11-21T15:12:19Z fix #9435",
-    "apps/admin/src/lib/desk/execute-decode.property.test.ts": "2026-12-12T13:14:11Z regression #15350 bug #4829",
+    "apps/admin/src/lib/desk/execute-decode.property.test.ts": "2026-12-12T13:14:10Z fix #15350",
     "apps/admin/src/lib/desk/execute-decode.test.ts": "2026-12-04T03:08:48Z regression #12912 bug #12765",
     "apps/admin/src/lib/flag-state-edge.test.ts": "2026-10-24T14:11:51Z caught #6287 run 40101416400",
     "apps/admin/src/lib/founder-ops/read-model.test.ts": "2026-10-19T00:58:03+08:00 fix #5068",
@@ -89,7 +89,7 @@
     "apps/admin/src/lib/ledger/partner-pay-in-recon-parse.test.ts": "2026-12-02T08:29:47Z regression #12490 bug #12380",
     "apps/admin/src/lib/merchants/control-copy.test.ts": "2026-10-16T14:28:39+08:00 fix #4822",
     "apps/admin/src/lib/merchants/fee-story.test.ts": "2026-10-18T05:11:19+08:00 fix #5003",
-    "apps/admin/src/lib/merchants/pay-call.property.test.ts": "2026-12-12T13:14:11Z regression #15350 bug #4829",
+    "apps/admin/src/lib/merchants/pay-call.property.test.ts": "2026-12-12T13:14:10Z fix #15350",
     "apps/admin/src/lib/merchants/pay-call.test.ts": "2026-12-11T14:10:32Z regression #15097 bug #8842",
     "apps/admin/src/lib/merchants/rails.test.ts": "2026-10-18T08:20:14+08:00 fix #5032",
     "apps/admin/src/lib/module-page-guard.test.ts": "2026-10-29T16:02:54Z caught #6674 run 40907672604",
@@ -185,7 +185,7 @@
     "apps/customer/src/features/account/device-signing-key.render.test.tsx": "2026-12-06T02:51:16Z regression #13215 bug #12959",
     "apps/customer/src/features/account/devices-api.test.ts": "2026-10-22T23:04:28Z fix #5894",
     "apps/customer/src/features/account/devices.render.test.tsx": "2026-12-06T12:45:07Z regression #14159 bug #13679",
-    "apps/customer/src/features/account/freeze-account.render.test.tsx": "2026-12-06T23:15:28Z regression #13713 bug #13709",
+    "apps/customer/src/features/account/freeze-account.render.test.tsx": "2026-12-18T14:02:50Z regression #16101 bug #16087",
     "apps/customer/src/features/account/identity-session-guards.test.ts": "2026-12-11T15:10:21Z regression #15121 bug #9746",
     "apps/customer/src/features/account/promotions-dividends.render.test.tsx": "2026-12-13T00:49:12Z caught #15501 run 49047710623",
     "apps/customer/src/features/account/recovery-keys.render.test.tsx": "2026-12-06T02:51:16Z regression #13215 bug #12959",
@@ -226,6 +226,7 @@
     "apps/customer/src/features/charts/screen/templates.test.ts": "2026-12-04T07:57:48Z fix #13047",
     "apps/customer/src/features/charts/screen/tick-clearance.render.test.ts": "2026-12-05T07:45:51Z regression #13637 bug #13347",
     "apps/customer/src/features/charts/screen/WorkbenchChart.look.render.test.tsx": "2026-12-12T00:35:01Z regression #15233 bug #15228",
+    "apps/customer/src/features/coin/screen/also-moving.render.test.tsx": "2026-12-18T13:23:47Z regression #16135 bug #16120",
     "apps/customer/src/features/coin/screen/coin-math.test.ts": "2026-12-13T03:22:06Z fix #15540",
     "apps/customer/src/features/coin/screen/coin-prices.render.test.tsx": "2026-12-12T21:35:38Z regression #15477 bug #15391",
     "apps/customer/src/features/coin/screen/coin-privacy.render.test.tsx": "2026-12-16T16:02:48Z fix #16045",
@@ -239,7 +240,7 @@
     "apps/customer/src/features/home/screen/home-desk.test.ts": "2026-12-15T08:25:29Z caught #16030 run 49497200715",
     "apps/customer/src/features/home/screen/home-inbox.render.test.tsx": "2026-12-13T06:39:22Z regression #15330 bug #15317",
     "apps/customer/src/features/home/screen/home-markets-trend.test.ts": "2026-12-13T06:39:22Z regression #15330 bug #15317",
-    "apps/customer/src/features/home/screen/home-popular.render.test.tsx": "2026-12-16T12:22:56Z regression #15925 bug #15919",
+    "apps/customer/src/features/home/screen/home-popular.render.test.tsx": "2026-12-18T17:55:31Z regression #16152 bug #16120",
     "apps/customer/src/features/home/screen/home-wallet.render.test.tsx": "2026-12-13T00:24:53Z caught #15330 run 49045496213",
     "apps/customer/src/features/home/screen/pay-yourself.test.ts": "2026-12-16T12:22:56Z regression #15925 bug #15919",
     "apps/customer/src/features/home/screen/PayYourself.lost-submit.render.test.tsx": "2026-12-13T06:00:17Z caught #15624 run 49074410103",
@@ -300,15 +301,15 @@
     "apps/customer/src/features/money/screen/pnl-model.test.ts": "2026-11-24T11:42:43Z regression #10707 bug #10702",
     "apps/customer/src/features/money/screen/pnl-notes.render.test.tsx": "2026-12-04T14:55:23Z regression #13220 bug #13190",
     "apps/customer/src/features/money/screen/scale-history.render.test.tsx": "2026-12-16T12:22:56Z regression #15925 bug #15919",
-    "apps/customer/src/features/money/screen/source-activity-withdrawals.render.test.tsx": "2026-12-13T01:49:08Z regression #15530 bug #15394",
+    "apps/customer/src/features/money/screen/source-activity-withdrawals.render.test.tsx": "2026-12-18T17:55:31Z regression #16152 bug #16120",
     "apps/customer/src/features/money/screen/standing-total.render.test.tsx": "2026-12-16T12:22:56Z regression #15925 bug #15919",
     "apps/customer/src/features/money/screen/standing.test.ts": "2026-12-16T12:22:56Z regression #15925 bug #15919",
     "apps/customer/src/features/money/screen/wallet-read-unconnected.dom.test.tsx": "2026-12-12T23:32:08Z regression #15525 bug #15523",
-    "apps/customer/src/features/money/screen/where-it-sits-locked.render.test.tsx": "2026-12-12T09:01:31Z regression #15264 bug #15061",
+    "apps/customer/src/features/money/screen/where-it-sits-locked.render.test.tsx": "2026-12-18T13:23:47Z regression #16135 bug #16120",
     "apps/customer/src/features/money/screen/where-side-network.render.test.tsx": "2026-12-13T06:29:10Z regression #15622 bug #15557",
-    "apps/customer/src/features/money/screen/where-tiles.render.test.tsx": "2026-12-13T06:29:10Z regression #15622 bug #15557",
-    "apps/customer/src/features/money/screen/where-tiles.test.ts": "2026-12-12T01:34:06Z regression #15160 bug #15153",
-    "apps/customer/src/features/money/screen/withdrawal-in-flight.render.test.tsx": "2026-12-13T06:29:10Z regression #15622 bug #15557",
+    "apps/customer/src/features/money/screen/where-tiles.render.test.tsx": "2026-12-18T13:23:47Z regression #16135 bug #16120",
+    "apps/customer/src/features/money/screen/where-tiles.test.ts": "2026-12-18T13:23:47Z regression #16135 bug #16120",
+    "apps/customer/src/features/money/screen/withdrawal-in-flight.render.test.tsx": "2026-12-18T13:23:47Z regression #16135 bug #16120",
     "apps/customer/src/features/money/spaces/IncomeSorter.render.test.tsx": "2026-10-24T18:46:47Z fix #6336",
     "apps/customer/src/features/money/spaces/SpacesRoom.render.test.tsx": "2026-12-11T11:22:39Z regression #14898 bug #14894",
     "apps/customer/src/features/money/step-up-no-factor.dom.test.tsx": "2026-12-12T20:33:00Z regression #15494 bug #15475",
@@ -371,7 +372,8 @@
     "apps/customer/src/features/pay/pay-api.test.ts": "2026-11-30T12:53:24Z regression #11791 bug #11693",
     "apps/customer/src/features/pay/pay-routes.test.tsx": "2026-12-13T00:49:12Z caught #15501 run 49047710623",
     "apps/customer/src/features/pay/pay-time.test.ts": "2026-12-13T13:53:53Z regression #15688 bug #15595",
-    "apps/customer/src/features/pay/personal/contract-escrow-lock.test.ts": "2026-12-14T21:22:05Z regression #15939 bug #15936",
+    "apps/customer/src/features/pay/personal/contract-escrow-lock.test.ts": "2026-12-18T12:53:19Z fix #16092",
+    "apps/customer/src/features/pay/personal/contract-escrow.render.test.tsx": "2026-12-18T12:53:19Z fix #16092",
     "apps/customer/src/features/pay/personal/p2p-model.test.ts": "2026-10-20T04:42:39+08:00 fix #5282",
     "apps/customer/src/features/pay/personal/p2p-rooms.test.tsx": "2026-12-12T05:15:31Z regression #15273 bug #15265",
     "apps/customer/src/features/pay/personal/p2p-take-api.test.ts": "2026-10-18T03:53:15+08:00 fix #4985",
@@ -415,7 +417,7 @@
     "apps/customer/src/features/protocol/embedded-wallet/embedded-wallet.test.ts": "2026-12-12T21:36:19Z fix #15506",
     "apps/customer/src/features/protocol/embedded-wallet/owner-provider-client.test.ts": "2026-12-02T09:38:21Z regression #12511 bug #12498",
     "apps/customer/src/features/protocol/embedded-wallet/session-key-storage.test.ts": "2026-12-02T06:14:58Z regression #12438 bug #12427",
-    "apps/customer/src/features/protocol/embedded-wallet/test-provider-cookie.test.ts": "2026-12-11T07:23:55Z regression #14967 bug #4732",
+    "apps/customer/src/features/protocol/embedded-wallet/test-provider-cookie.test.ts": "2026-12-11T07:23:54Z fix #14967",
     "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.test.tsx": "2026-12-03T18:31:55Z regression #12803 bug #12776",
     "apps/customer/src/features/protocol/embedded-wallet/trading-session.test.ts": "2026-12-10T15:04:07Z regression #14836 bug #14834",
     "apps/customer/src/features/protocol/embedded-wallet/venue-connect-provider.render.test.tsx": "2026-12-06T07:15:03Z regression #13269 bug #13237",
@@ -514,7 +516,7 @@
     "apps/customer/src/features/trade/risk/risk.render.test.tsx": "2026-12-04T02:08:16Z fix #12865",
     "apps/customer/src/features/trade/screen/buy/cost.test.ts": "2026-11-24T11:42:43Z regression #10707 bug #10702",
     "apps/customer/src/features/trade/screen/buy/receipt.test.ts": "2026-11-24T11:42:43Z regression #10707 bug #10702",
-    "apps/customer/src/features/trade/screen/buy/venue-buy.render.test.tsx": "2026-12-12T22:58:01Z regression #15514 bug #15398",
+    "apps/customer/src/features/trade/screen/buy/venue-buy.render.test.tsx": "2026-12-18T13:23:47Z regression #16135 bug #16120",
     "apps/customer/src/features/trade/screen/chart/chart-data.test.ts": "2026-12-01T16:56:29Z regression #12171 bug #12168",
     "apps/customer/src/features/trade/screen/chart/PriceChart.dispose.render.test.tsx": "2026-12-01T17:39:57Z regression #12206 bug #12198",
     "apps/customer/src/features/trade/screen/chart/PriceChart.look.render.test.tsx": "2026-12-08T13:49:11Z regression #14594 bug #14542",
@@ -531,6 +533,7 @@
     "apps/customer/src/features/trade/screen/copybots/wallet-connect.render.test.tsx": "2026-12-12T01:40:04Z regression #15231 bug #15209",
     "apps/customer/src/features/trade/screen/desk-kit.test.ts": "2026-12-06T07:15:03Z regression #13269 bug #13237",
     "apps/customer/src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx": "2026-12-14T08:58:53Z caught #15866 run 49249395537",
+    "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx": "2026-12-18T11:38:24Z regression #16123 bug #16118",
     "apps/customer/src/features/trade/screen/desk/cancel-then-place.render.test.tsx": "2026-12-04T08:14:33Z regression #13050 bug #12904",
     "apps/customer/src/features/trade/screen/desk/dead-man-keep-alive.render.test.tsx": "2026-12-08T17:16:21Z regression #14738 bug #14735",
     "apps/customer/src/features/trade/screen/desk/desk-fee-read.test.tsx": "2026-11-30T02:40:08Z regression #11769 bug #11767",
@@ -579,7 +582,7 @@
     "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx": "2026-12-04T19:26:41Z caught #13467 run 47408357197",
     "apps/customer/src/features/trade/screen/futures/exit-signer.render.test.tsx": "2026-12-13T00:49:12Z caught #15501 run 49047710623",
     "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx": "2026-12-12T12:48:57Z regression #15345 bug #15334",
-    "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx": "2026-12-05T12:44:59Z regression #13499 bug #13366",
+    "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx": "2026-12-18T14:40:55Z regression #16138 bug #12586",
     "apps/customer/src/features/trade/screen/futures/flatten-words.test.ts": "2026-12-04T20:44:28Z regression #13152 bug #13137",
     "apps/customer/src/features/trade/screen/futures/futures-layout.render.test.tsx": "2026-12-01T19:11:48Z regression #12149 bug #12137",
     "apps/customer/src/features/trade/screen/futures/history-closed.render.test.tsx": "2026-12-13T13:53:53Z regression #15688 bug #15595",
@@ -623,10 +626,10 @@
     "apps/customer/src/features/trade/screen/futures/venue-rules.test.ts": "2026-12-04T20:44:28Z regression #13152 bug #13137",
     "apps/customer/src/features/trade/screen/futures/venue-status-reconnect.render.test.tsx": "2026-12-05T09:49:47Z regression #13007 bug #13000",
     "apps/customer/src/features/trade/screen/futures/write.test.ts": "2026-10-18T09:23:44+08:00 fix #5028",
-    "apps/customer/src/features/trade/screen/markets/board.render.test.tsx": "2026-12-13T13:53:53Z regression #15688 bug #15595",
+    "apps/customer/src/features/trade/screen/markets/board.render.test.tsx": "2026-12-18T13:23:47Z regression #16135 bug #16120",
     "apps/customer/src/features/trade/screen/markets/listing-status.test.ts": "2026-12-13T13:53:53Z regression #15688 bug #15595",
     "apps/customer/src/features/trade/screen/markets/market-target.property.test.ts": "2026-12-11T15:57:55Z regression #15147 bug #13380",
-    "apps/customer/src/features/trade/screen/markets/markets-list.render.test.tsx": "2026-12-13T13:53:53Z regression #15688 bug #15595",
+    "apps/customer/src/features/trade/screen/markets/markets-list.render.test.tsx": "2026-12-18T16:21:56Z regression #16146 bug #16142",
     "apps/customer/src/features/trade/screen/markets/markets-table.render.test.tsx": "2026-11-24T05:54:35Z caught #10692 run 45336582570",
     "apps/customer/src/features/trade/screen/markets/select.test.ts": "2026-12-13T13:53:53Z regression #15688 bug #15595",
     "apps/customer/src/features/trade/screen/markets/view-state.test.ts": "2026-12-11T15:57:55Z regression #15147 bug #13380",
@@ -843,7 +846,7 @@
     "packages/contracts/src/service-auth.test.ts": "2026-10-14T07:21:26+08:00 fix #4667",
     "packages/contracts/src/support-settings-approval.test.ts": "2026-12-03T04:32:34Z regression #12656 bug #6509",
     "packages/contracts/src/trade-signal-alerts.test.ts": "2026-11-15T07:10:51Z fix #8460",
-    "packages/contracts/src/trpc-error-reply.property.test.ts": "2026-12-12T13:14:11Z regression #15350 bug #4829",
+    "packages/contracts/src/trpc-error-reply.property.test.ts": "2026-12-12T13:14:10Z fix #15350",
     "packages/contracts/src/trpc-error-shape.test.ts": "2026-11-24T01:56:18Z regression #10606 bug #10604",
     "packages/contracts/src/venue-price.test.ts": "2026-11-27T08:16:05Z regression #11022 bug #11018",
     "packages/db/src/claim.test.ts": "2026-12-02T08:38:06Z fix #12476",
@@ -924,7 +927,7 @@
     "packages/ui/src/components/use-client.test.ts": "2026-10-17T15:30:05+08:00 fix #4873",
     "packages/ui/src/lit/components/b2-basics.dom.test.tsx": "2026-12-13T15:04:03Z regression #15751 bug #15750",
     "packages/ui/src/lit/components/b2-chart-box.css.test.ts": "2026-11-23T00:47:45Z fix #10054",
-    "packages/ui/src/lit/components/b2-coverage.property.test.tsx": "2026-12-12T13:14:11Z regression #15350 bug #4829",
+    "packages/ui/src/lit/components/b2-coverage.property.test.tsx": "2026-12-12T13:14:10Z fix #15350",
     "packages/ui/src/lit/components/b2-coverage.test.tsx": "2026-11-30T18:24:54Z fix #11906",
     "packages/ui/src/lit/components/components.test.tsx": "2026-12-06T05:37:07Z fix #14024",
     "packages/ui/src/lit/components/controls.test.tsx": "2026-12-06T02:57:23Z regression #13642 bug #13335",
@@ -992,7 +995,7 @@
     "packages/venue-hyperliquid/src/venue.test.ts": "2026-12-13T09:13:12Z regression #15679 bug #15672",
     "packages/venue-hyperliquid/src/wallet-reads.test.ts": "2026-12-11T17:38:45Z regression #14924 bug #14919",
     "packages/venue-sim/src/account-mode.sim.test.ts": "2026-11-29T22:05:11Z regression #11714 bug #9964",
-    "packages/venue-sim/src/account-switches.test.ts": "2026-12-06T16:45:58Z regression #13548 bug #13526",
+    "packages/venue-sim/src/account-switches.test.ts": "2026-12-18T12:11:34Z regression #16102 bug #16086",
     "packages/venue-sim/src/book-stream.test.ts": "2026-12-02T03:56:31Z regression #12364 bug #12343",
     "packages/venue-sim/src/chain-deposits.test.ts": "2026-12-04T18:43:46Z regression #13432 bug #13178",
     "packages/venue-sim/src/core-writer.sim.test.ts": "2026-12-09T01:05:09Z regression #14811 bug #13453",
@@ -1122,7 +1125,7 @@
     "services/svc-execution/src/promise-falsify-public-doors.test.ts": "2026-10-14T07:21:26+08:00 fix #4667",
     "services/svc-execution/src/signal-shutdown.test.ts": "2026-10-11T23:32:14+08:00 fix #4531",
     "services/svc-execution/src/venue-adapters.test.ts": "2026-10-11T23:32:14+08:00 fix #4531",
-    "services/svc-identity/src/account/account-status.pg.test.ts": "2026-12-13T07:48:42Z caught #15665 run 49083729457",
+    "services/svc-identity/src/account/account-status.pg.test.ts": "2026-12-18T14:02:50Z regression #16101 bug #16087",
     "services/svc-identity/src/account/appeals-staff-freeze.pg.test.ts": "2026-12-01T08:43:53Z caught #12068 run 46609623597",
     "services/svc-identity/src/account/safety.pg.test.ts": "2026-12-04T14:56:06Z regression #13247 bug #13239",
     "services/svc-identity/src/action-approval-founder.test.ts": "2026-12-03T02:42:48Z regression #12620 bug #6596",
@@ -1130,7 +1133,8 @@
     "services/svc-identity/src/action-approval-policy-router.test.ts": "2026-11-07T10:56:50Z caught #7408 run 42366066685",
     "services/svc-identity/src/action-approval-same-person-router.test.ts": "2026-12-06T11:17:30Z regression #14140 bug #13842",
     "services/svc-identity/src/affiliates/accrual-store-one-per-hop.test.ts": "2026-12-03T07:03:56Z regression #12690 bug #12688",
-    "services/svc-identity/src/affiliates/payout-receipt-proof.test.ts": "2026-12-03T06:19:33Z regression #12681 bug #4545",
+    "services/svc-identity/src/affiliates/payout-receipt-proof.test.ts": "2026-12-18T12:11:34Z regression #16102 bug #16086",
+    "services/svc-identity/src/affiliates/payout-settlement.pg.test.ts": "2026-12-18T12:11:34Z regression #16102 bug #16086",
     "services/svc-identity/src/affiliates/producer-accrue.test.ts": "2026-11-29T23:14:12Z regression #11723 bug #9938",
     "services/svc-identity/src/affiliates/producer-payout.test.ts": "2026-12-03T06:19:33Z regression #12681 bug #4545",
     "services/svc-identity/src/affiliates/referral-attach.test.ts": "2026-11-13T01:23:31Z fix #8138",
@@ -1165,7 +1169,7 @@
     "services/svc-identity/src/auth/factor-step-up-lock.pg.test.ts": "2026-12-13T01:37:50Z regression #15492 bug #15476",
     "services/svc-identity/src/auth/founder-enrolment.test.ts": "2026-12-08T21:12:53Z regression #13192 bug #12935",
     "services/svc-identity/src/auth/freeze-closed-account.pg.test.ts": "2026-10-19T12:51:22+08:00 fix #5110",
-    "services/svc-identity/src/auth/gateway-mail.test.ts": "2026-12-11T11:24:11Z fix #15020",
+    "services/svc-identity/src/auth/gateway-mail.test.ts": "2026-12-18T14:02:50Z regression #16101 bug #16087",
     "services/svc-identity/src/auth/identity-credentials-concurrency.pg.test.ts": "2026-12-03T07:42:50Z fix #12694",
     "services/svc-identity/src/auth/identity-ownership-recovery.pg.test.ts": "2026-12-03T06:15:12Z regression #12680 bug #4543",
     "services/svc-identity/src/auth/last-passkey-unenroll.test.ts": "2026-12-03T06:48:35Z regression #12665 bug #12643",
@@ -1190,7 +1194,8 @@
     "services/svc-identity/src/auth/remaining-passkey-rotate.test.ts": "2026-11-14T08:06:19Z caught #8304 run 43574201189",
     "services/svc-identity/src/auth/rotate-api-key-bindings.test.ts": "2026-11-29T14:36:46Z regression #11589 bug #10102",
     "services/svc-identity/src/auth/security-step-up.pg.test.ts": "2026-12-06T02:51:16Z regression #13215 bug #12959",
-    "services/svc-identity/src/auth/self-freeze-lift.pg.test.ts": "2026-10-23T11:10:50+08:00 fix #5856",
+    "services/svc-identity/src/auth/self-freeze-lift.pg.test.ts": "2026-12-18T14:02:50Z regression #16101 bug #16087",
+    "services/svc-identity/src/auth/self-freeze.pg.test.ts": "2026-12-18T14:02:50Z regression #16101 bug #16087",
     "services/svc-identity/src/auth/session-refresh-recovery.pg.test.ts": "2026-10-18T05:39:48+08:00 fix #4995",
     "services/svc-identity/src/auth/session-restore.pg.test.ts": "2026-10-17T18:48:38+08:00 fix #4902",
     "services/svc-identity/src/auth/sign-up-eligibility.test.ts": "2026-12-06T07:15:03Z regression #13269 bug #13237",
@@ -1281,7 +1286,7 @@
     "services/svc-indexer/scripts/migrate.up.test.ts": "2026-10-11T20:15:49+08:00 fix #4520",
     "services/svc-indexer/scripts/seed-receipt.test.ts": "2026-10-11T20:15:49+08:00 fix #4520",
     "services/svc-indexer/src/chain/evm/reorg.live.test.ts": "2026-11-22T09:06:41Z regression #9724 bug #9610",
-    "services/svc-indexer/src/chain/evm/revert-reason.test.ts": "2026-11-15T04:52:59Z regression #8452 bug #2522",
+    "services/svc-indexer/src/chain/evm/revert-reason.test.ts": "2026-11-15T04:52:59Z fix #8452",
     "services/svc-indexer/src/chain/evm/source.live.test.ts": "2026-12-08T14:04:12Z caught #14714 run 48077088255",
     "services/svc-indexer/src/chain/evm/source.unit.test.ts": "2026-11-29T08:23:43Z regression #11501 bug #7469",
     "services/svc-indexer/src/clob-fixture-http.honesty.test.ts": "2026-10-14T07:21:26+08:00 fix #4667",
@@ -1332,7 +1337,7 @@
     "services/svc-notify/src/alerts/price-source.test.ts": "2026-11-29T10:35:08Z regression #11539 bug #10281",
     "services/svc-notify/src/alerts/service.test.ts": "2026-10-11T16:03:47+08:00 fix #4503",
     "services/svc-notify/src/alerts/sweep-driver.test.ts": "2026-12-04T07:50:20Z regression #12931 bug #12909",
-    "services/svc-notify/src/alerts/trade-http-mark.property.test.ts": "2026-12-12T13:14:11Z regression #15350 bug #4829",
+    "services/svc-notify/src/alerts/trade-http-mark.property.test.ts": "2026-12-12T13:14:10Z fix #15350",
     "services/svc-notify/src/alerts/trade-http-mark.test.ts": "2026-12-11T11:35:15Z regression #15047 bug #12954",
     "services/svc-notify/src/alerts/whale-mark.test.ts": "2026-10-11T16:03:47+08:00 fix #4503",
     "services/svc-notify/src/boot-refusal.test.ts": "2026-10-13T23:34:20+08:00 fix #4633",
@@ -1390,7 +1395,7 @@
     "services/svc-ops/src/callers.test.ts": "2026-11-18T15:10:16Z regression #8920 bug #8848",
     "services/svc-ops/src/capital/capital.test.ts": "2026-11-18T16:48:25Z fix #8923",
     "services/svc-ops/src/compliance/cases.test.ts": "2026-11-29T06:27:23Z regression #11469 bug #8911",
-    "services/svc-ops/src/compliance/inbox-open-count.property.test.ts": "2026-12-12T13:14:11Z regression #15350 bug #4829",
+    "services/svc-ops/src/compliance/inbox-open-count.property.test.ts": "2026-12-12T13:14:10Z fix #15350",
     "services/svc-ops/src/compliance/inbox-open-count.test.ts": "2026-11-29T12:51:57Z regression #11566 bug #10174",
     "services/svc-ops/src/console-announcements/console-announcements.test.ts": "2026-11-29T13:24:19Z regression #11570 bug #11564",
     "services/svc-ops/src/db/migrate.test.ts": "2026-11-12T00:26:53Z caught #8016 run 43127341686",
@@ -1416,40 +1421,45 @@
     "services/svc-ops/src/staff-holds/staff-holds.test.ts": "2026-12-06T03:10:19Z fix #13954",
     "services/svc-ops/src/venue-economics.test.ts": "2026-11-18T16:48:25Z fix #8923",
     "services/svc-ops/src/wire-replay.test.ts": "2026-11-24T01:56:18Z regression #10606 bug #10604",
+    "services/svc-p2p/src/access-log-limit-unset.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-p2p/src/action-approval-consume.test.ts": "2026-11-30T13:37:52Z regression #11811 bug #10404",
     "services/svc-p2p/src/affiliate-release.pg.test.ts": "2026-12-18T10:26:14Z regression #16104 bug #16094",
     "services/svc-p2p/src/block-quote-lifecycle-race.test.ts": "2026-10-11T21:55:14+08:00 fix #4524",
     "services/svc-p2p/src/block-rfq.bound-reaccept.test.ts": "2026-10-19T12:54:06+08:00 fix #5105",
     "services/svc-p2p/src/block-rfq.test.ts": "2026-10-01T18:38:08+08:00 fix #4409",
-    "services/svc-p2p/src/contract-escrow.money.test.ts": "2026-12-14T21:22:05Z regression #15939 bug #15936",
+    "services/svc-p2p/src/contract-escrow.money.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-p2p/src/counterparty-state.unit.test.ts": "2026-11-13T20:51:16Z regression #8274 bug #4689",
     "services/svc-p2p/src/customer-depth.test.ts": "2026-10-17T21:49:21+08:00 fix #4930",
     "services/svc-p2p/src/dual-control.test.ts": "2026-10-11T21:55:14+08:00 fix #4524",
     "services/svc-p2p/src/erase-take-race.test.ts": "2026-11-22T09:06:41Z regression #9724 bug #9610",
     "services/svc-p2p/src/erasure.test.ts": "2026-11-22T09:06:41Z regression #9724 bug #9610",
     "services/svc-p2p/src/escrow-lock-recovery.money.test.ts": "2026-12-02T11:33:52Z regression #12542 bug #12415",
-    "services/svc-p2p/src/immutable-terms.test.ts": "2026-12-06T02:50:49Z fix #13963",
+    "services/svc-p2p/src/immutable-terms.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-p2p/src/index-boot.test.ts": "2026-12-18T10:26:14Z regression #16104 bug #16094",
     "services/svc-p2p/src/instrument-kms.test.ts": "2026-10-17T22:48:29+08:00 fix #4928",
+    "services/svc-p2p/src/instrument-list-limit-unset.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-p2p/src/instrument-service.test.ts": "2026-11-22T09:06:41Z regression #9724 bug #9610",
     "services/svc-p2p/src/instruments.test.ts": "2026-11-30T18:17:57Z regression #11895 bug #11893",
     "services/svc-p2p/src/ledger-client.test.ts": "2026-10-11T21:55:14+08:00 fix #4524",
     "services/svc-p2p/src/linear-pattern.test.ts": "2026-10-19T00:27:21Z caught #5087 run 39180845652",
     "services/svc-p2p/src/merchant-console.test.ts": "2026-11-24T05:35:59Z fix #10677",
     "services/svc-p2p/src/method-id-case.test.ts": "2026-11-30T18:17:57Z regression #11895 bug #11893",
+    "services/svc-p2p/src/method-schema-list-limit-unset.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-p2p/src/migration-down-native.test.ts": "2026-11-30T19:13:01Z caught #11929 run 46492772789",
+    "services/svc-p2p/src/offer-list-limit-unset.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-p2p/src/ops/ops-acceptance.test.ts": "2026-10-18T02:48:57+08:00 fix #4967",
     "services/svc-p2p/src/p2p-service.test.ts": "2026-11-30T18:33:32Z regression #11910 bug #11903",
     "services/svc-p2p/src/posting-eligibility.test.ts": "2026-11-30T14:35:53Z regression #11829 bug #11824",
-    "services/svc-p2p/src/promise-falsify-public-doors.test.ts": "2026-12-02T11:20:59Z regression #12546 bug #12414",
+    "services/svc-p2p/src/promise-falsify-public-doors.test.ts": "2026-12-18T12:53:19Z fix #16092",
+    "services/svc-p2p/src/purge-snapshots-limit-unset.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-p2p/src/readme-deadline-clocks.test.ts": "2026-10-11T21:55:14+08:00 fix #4524",
     "services/svc-p2p/src/router.mount.test.ts": "2026-10-17T22:48:29+08:00 fix #4928",
     "services/svc-p2p/src/take-counterparty.test.ts": "2026-11-13T20:51:16Z regression #8274 bug #4689",
     "services/svc-p2p/src/take-limits.test.ts": "2026-11-23T00:40:16Z regression #10052 bug #10042",
     "services/svc-p2p/src/take-quote.test.ts": "2026-11-29T22:00:38Z caught #11784 run 46315305789",
-    "services/svc-p2p/src/take-refusal-deadlock.test.ts": "2026-11-30T15:47:45Z caught #11929 run 46454422683",
+    "services/svc-p2p/src/take-refusal-deadlock.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-p2p/src/user-center.test.ts": "2026-11-30T17:10:46Z regression #11870 bug #10237",
-    "services/svc-p2p/src/wire-replay.test.ts": "2026-11-24T01:56:18Z regression #10606 bug #10604",
+    "services/svc-p2p/src/wire-replay.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-pay/src/action-approval-consume.test.ts": "2026-12-03T06:54:10Z regression #12686 bug #4536",
     "services/svc-pay/src/affiliate-accrual-retry.db.test.ts": "2026-12-02T11:20:59Z regression #12546 bug #12414",
     "services/svc-pay/src/agents/merchant-watch-metrics-project.db.test.ts": "2026-11-22T09:06:41Z regression #9724 bug #9610",
@@ -1604,8 +1614,8 @@
     "services/svc-pay/src/subscriptions/charge-cycle.test.ts": "2026-12-02T11:34:58Z regression #12552 bug #12391",
     "services/svc-pay/src/subscriptions/cycle-reachability.test.ts": "2026-12-13T10:04:54Z caught #15711 run 49096203977",
     "services/svc-pay/src/subscriptions/decline-classification.test.ts": "2026-12-02T11:34:58Z regression #12552 bug #12391",
-    "services/svc-pay/src/subscriptions/mandate-product.test.ts": "2026-11-15T04:00:06Z regression #8445 bug #2525",
-    "services/svc-pay/src/subscriptions/mandate-rail-absent.test.ts": "2026-11-15T04:00:06Z regression #8445 bug #2525",
+    "services/svc-pay/src/subscriptions/mandate-product.test.ts": "2026-11-15T04:00:05Z fix #8445",
+    "services/svc-pay/src/subscriptions/mandate-rail-absent.test.ts": "2026-11-15T04:00:05Z fix #8445",
     "services/svc-pay/src/subscriptions/merchant-disp-bill-rep-collection-method.db.test.ts": "2026-11-22T09:06:41Z regression #9724 bug #9610",
     "services/svc-pay/src/subscriptions/subscriptions-done-bar.test.ts": "2026-12-13T10:04:54Z caught #15711 run 49096203977",
     "services/svc-pay/src/team-read-projection.test.ts": "2026-10-30T01:28:10Z fix #6785",
@@ -1662,6 +1672,7 @@
     "services/svc-protocol/src/embedded-wallet/paid-signatures-person-cap.test.ts": "2026-12-02T08:16:10Z regression #12482 bug #12384",
     "services/svc-protocol/src/embedded-wallet/paid-signatures.pg.test.ts": "2026-12-02T08:16:10Z regression #12482 bug #12384",
     "services/svc-protocol/src/embedded-wallet/paid-signatures.test.ts": "2026-12-02T08:16:10Z regression #12482 bug #12384",
+    "services/svc-protocol/src/escrow/sovereign-escrow.onchain.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-protocol/src/events.session-factory.test.ts": "2026-10-13T12:39:31+08:00 fix #4567",
     "services/svc-protocol/src/launch/meme-launch.onchain.test.ts": "2026-10-19T10:47:05+08:00 fix #5099",
     "services/svc-protocol/src/lending/lending-borrow-after-zero-debt.onchain.test.ts": "2026-11-29T10:40:08Z regression #11537 bug #10332",
@@ -1687,7 +1698,7 @@
     "services/svc-protocol/src/router.mount.test.ts": "2026-11-29T10:14:49Z regression #11534 bug #10335",
     "services/svc-protocol/src/rwa/rwa-mount-vs-tracker.test.ts": "2026-12-08T12:10:00Z caught #14699 run 48056843947",
     "services/svc-protocol/src/rwa/rwa-tracker-status-pin.test.ts": "2026-12-08T12:10:00Z caught #14699 run 48056843947",
-    "services/svc-protocol/src/session/erc20-recipient-scope.test.ts": "2026-12-09T01:05:09Z regression #14811 bug #13453",
+    "services/svc-protocol/src/session/erc20-recipient-scope.test.ts": "2026-12-18T12:53:19Z fix #16092",
     "services/svc-protocol/src/session/spec.test.ts": "2026-12-03T05:36:55Z fix #12672",
     "services/svc-protocol/src/session/swap-slippage.test.ts": "2026-10-17T18:48:53+08:00 fix #4911",
     "services/svc-protocol/src/sovereignty.test.ts": "2026-11-24T00:24:37Z caught #10585 run 45296915969",
@@ -1711,7 +1722,7 @@
     "services/svc-quant/src/routes/backtest.account-rules-error.test.ts": "2026-11-29T08:45:45Z regression #11506 bug #10373",
     "services/svc-quant/src/runs/cut-off.pg.test.ts": "2026-12-12T15:19:55Z regression #15354 bug #15349",
     "services/svc-quant/src/runs/runs.pg.test.ts": "2026-11-22T02:09:58Z caught #9590 run 44974789233",
-    "services/svc-quant/src/sandbox/book.property.test.ts": "2026-12-12T13:14:11Z regression #15350 bug #4829",
+    "services/svc-quant/src/sandbox/book.property.test.ts": "2026-12-12T13:14:10Z fix #15350",
     "services/svc-quant/src/sandbox/isolate.test.ts": "2026-10-11T16:28:23+08:00 fix #4505",
     "services/svc-quant/src/sandbox/orders.test.ts": "2026-11-29T09:12:36Z regression #11513 bug #10371",
     "services/svc-quant/src/studio/account.test.ts": "2026-10-18T02:48:45+08:00 fix #4959",
@@ -1790,7 +1801,7 @@
     "services/svc-token/src/yield-window-nan-total.test.ts": "2026-10-11T17:19:16+08:00 fix #4510",
     "services/svc-trade/src/__tests__/entry.ts": "2026-12-03T02:42:00Z regression #12619 bug #4557",
     "services/svc-trade/src/admin/agreements.pg.test.ts": "2026-10-23T15:52:36Z fix #6127",
-    "services/svc-trade/src/admin/trade-ops-admin.pg.test.ts": "2026-11-17T00:28:57Z regression #8709 bug #2658",
+    "services/svc-trade/src/admin/trade-ops-admin.pg.test.ts": "2026-11-17T00:28:56Z fix #8709",
     "services/svc-trade/src/admin/venue-markets.test.ts": "2026-11-27T12:11:42Z fix #11116",
     "services/svc-trade/src/admin/vip-review.pg.test.ts": "2026-11-23T17:29:15Z regression #10493 bug #10274",
     "services/svc-trade/src/agents/copy-leader-fixtures-store.sql.test.ts": "2026-10-20T05:49:16Z fix #5382",
@@ -1862,7 +1873,7 @@
     "services/svc-trade/src/desk/desk-acceptance.test.ts": "2026-12-04T04:36:31Z fix #12943",
     "services/svc-trade/src/error-leak.test.ts": "2026-12-03T02:42:00Z regression #12619 bug #4557",
     "services/svc-trade/src/futures/adl-pairing.money.test.ts": "2026-12-06T02:46:10Z fix #13968",
-    "services/svc-trade/src/futures/at-mark-figures.money.test.ts": "2026-12-06T00:46:07Z regression #13847 bug #4443",
+    "services/svc-trade/src/futures/at-mark-figures.money.test.ts": "2026-12-06T00:46:07Z fix #13847",
     "services/svc-trade/src/futures/closing-position-uniqueness.test.ts": "2026-11-22T09:06:41Z regression #9724 bug #9610",
     "services/svc-trade/src/futures/collateral-haircut.money.test.ts": "2026-11-22T09:06:41Z regression #9724 bug #9610",
     "services/svc-trade/src/futures/conditional-orders/fire-through-book.money.test.ts": "2026-12-01T03:04:36Z caught #11967 run 46565838150",
@@ -1896,7 +1907,7 @@
     "services/svc-trade/src/futures/margin-adjust-sequence.money.test.ts": "2026-12-02T07:40:11Z regression #12478 bug #12404",
     "services/svc-trade/src/futures/margin-call-transport.pg.test.ts": "2026-11-19T21:14:11Z regression #9118 bug #8876",
     "services/svc-trade/src/futures/margin-mode-switch.money.test.ts": "2026-12-06T19:14:45Z caught #14460 run 47690231987",
-    "services/svc-trade/src/futures/margin-summary.test.ts": "2026-12-06T00:46:07Z regression #13847 bug #4443",
+    "services/svc-trade/src/futures/margin-summary.test.ts": "2026-12-06T00:46:07Z fix #13847",
     "services/svc-trade/src/futures/mark-from-venue-payout.test.ts": "2026-11-22T09:06:41Z regression #9724 bug #9610",
     "services/svc-trade/src/futures/mark-observed-at.test.ts": "2026-10-18T09:23:49+08:00 fix #5033",
     "services/svc-trade/src/futures/matched-liquidation.money.test.ts": "2026-12-06T02:46:10Z fix #13968",
@@ -1993,7 +2004,7 @@
     "services/svc-trade/src/spot/options-outside-quotes.test.ts": "2026-12-06T10:39:44Z regression #14105 bug #14064",
     "services/svc-trade/src/spot/options-test-quotes.test.ts": "2026-12-04T04:36:31Z fix #12943",
     "services/svc-trade/src/spot/options-tracker-status-pin.test.ts": "2026-12-07T21:03:58Z caught #14632 run 47918564820",
-    "services/svc-trade/src/spot/order-by-client-id-rest.test.ts": "2026-11-15T05:08:26Z regression #8453 bug #2521",
+    "services/svc-trade/src/spot/order-by-client-id-rest.test.ts": "2026-11-15T05:08:25Z fix #8453",
     "services/svc-trade/src/spot/order-exit-rest.test.ts": "2026-12-07T11:49:45Z regression #14359 bug #14348",
     "services/svc-trade/src/spot/order-fills-batch.pg.test.ts": "2026-11-22T09:06:41Z regression #9724 bug #9610",
     "services/svc-trade/src/spot/order-hold-rest.test.ts": "2026-12-07T11:49:45Z regression #14359 bug #14348",
@@ -2072,7 +2083,7 @@
     "services/svc-trade/src/venue/spot-tickers.hyperliquid.test.ts": "2026-12-05T10:45:15Z regression #13457 bug #13386",
     "services/svc-trade/src/venue/trade-journal-store.sql.test.ts": "2026-12-05T16:57:46Z fix #13700",
     "services/svc-trade/src/venue/trade-journal.hyperliquid.test.ts": "2026-12-04T09:29:49Z caught #16083 run 47307042850",
-    "services/svc-trade/src/venue/trade-journal.property.test.ts": "2026-12-12T13:14:11Z regression #15350 bug #4829",
+    "services/svc-trade/src/venue/trade-journal.property.test.ts": "2026-12-12T13:14:10Z fix #15350",
     "services/svc-trade/src/venue/trade-journal.sim.test.ts": "2026-11-28T05:54:56Z regression #11256 bug #11222",
     "services/svc-trade/src/venue/trade-journal.test.ts": "2026-12-15T04:29:10Z regression #15976 bug #15942",
     "services/svc-trade/src/venue/user-venue-door.fee-discount.test.ts": "2026-12-05T14:45:17Z regression #13757 bug #13295",
@@ -2154,7 +2165,6 @@
     "services/svc-ws/src/trade/venue-push.test.ts": "2026-12-05T18:53:59Z regression #13823 bug #12930",
     "services/svc-ws/src/venue-source.test.ts": "2026-12-09T04:47:56Z fix #14841",
     "services/svc-ws/src/ws/gateway.test.ts": "2026-10-17T20:39:47Z caught #5002 run 39067657303",
-    "tooling/bench/desk-bench.test.mjs": "2026-12-02T02:17:07Z regression #12341 bug #12338",
     "tooling/beta/beta-backup.test.mjs": "2026-12-02T04:03:57Z fix #12442",
     "tooling/beta/beta-build-scope.test.mjs": "2026-12-04T07:20:00Z regression #13019 bug #12926",
     "tooling/beta/beta-down.test.mjs": "2026-12-02T04:07:33Z regression #12435 bug #12396",
@@ -2167,7 +2177,7 @@
     "tooling/beta/beta-priority.test.mjs": "2026-12-02T05:03:54Z regression #12449 bug #12444",
     "tooling/beta/beta-refused.test.mjs": "2026-11-29T13:32:32Z regression #11579 bug #11417",
     "tooling/beta/beta-reports.test.mjs": "2026-12-11T07:18:35Z regression #14965 bug #14946",
-    "tooling/beta/beta-round.test.mjs": "2026-12-18T08:11:45Z fix #16107",
+    "tooling/beta/beta-round.test.mjs": "2026-12-18T15:39:33Z fix #16144",
     "tooling/beta/beta-secrets.test.mjs": "2026-12-17T08:36:04Z regression #16066 bug #12633",
     "tooling/beta/beta-sockets.test.mjs": "2026-12-02T03:44:22Z fix #12432",
     "tooling/beta/beta-testers.test.mjs": "2026-12-02T03:43:22Z regression #12433 bug #12397",
@@ -2175,7 +2185,7 @@
     "tooling/beta/beta-tour.property.test.mjs": "2026-12-11T15:37:47Z regression #15141 bug #14409",
     "tooling/beta/hl-drive.test.mjs": "2026-11-27T10:21:15Z regression #11091 bug #11060",
     "tooling/beta/testers-on.property.test.mjs": "2026-12-18T08:11:45Z fix #16107",
-    "tooling/ci/api-budget.test.mjs": "2026-12-18T08:17:30Z fix #16108",
+    "tooling/ci/api-budget.test.mjs": "2026-12-18T11:39:41Z caught #16127 run 50287636837",
     "tooling/ci/app-values.test.mjs": "2026-12-13T04:57:26Z fix #15608",
     "tooling/ci/architecture-map.test.mjs": "2026-11-15T06:00:48Z fix #8459",
     "tooling/ci/bisect-main.test.mjs": "2026-12-13T03:04:26Z fix #15573",
@@ -2188,7 +2198,7 @@
     "tooling/ci/ci-review-carry.test.mjs": "2026-12-13T09:27:54Z fix #15693",
     "tooling/ci/ci-review-deleted.test.mjs": "2026-11-22T13:28:01Z fix #9830",
     "tooling/ci/ci-review-exports.test.mjs": "2026-11-21T02:06:27Z fix #9317",
-    "tooling/ci/ci-review-narrow.test.mjs": "2026-12-18T09:48:46Z regression #16115 bug #4992",
+    "tooling/ci/ci-review-narrow.test.mjs": "2026-12-18T09:48:45Z fix #16115",
     "tooling/ci/ci-review-notes.test.mjs": "2026-11-25T10:47:06Z regression #10956 bug #9357",
     "tooling/ci/ci-review-owner.test.mjs": "2026-12-12T17:50:37Z fix #15450",
     "tooling/ci/ci-review-recordings.test.mjs": "2026-12-15T06:26:19Z fix #15995",
@@ -2208,7 +2218,6 @@
     "tooling/ci/hl-funding-workflows.test.mjs": "2026-12-02T12:40:50Z regression #12554 bug #12387",
     "tooling/ci/journey-carry.test.mjs": "2026-11-27T12:33:39Z regression #11098 bug #11076",
     "tooling/ci/journey-reach-map.test.mjs": "2026-12-08T21:41:54Z regression #14715 bug #14713",
-    "tooling/ci/journey-run-times.test.mjs": "2026-12-06T00:05:14Z fix #13906",
     "tooling/ci/journey-seal.test.mjs": "2026-12-13T21:17:54Z fix #15808",
     "tooling/ci/journey-shard.test.mjs": "2026-12-18T11:04:05Z fix #16121",
     "tooling/ci/journey-touch.test.mjs": "2026-12-15T04:08:46Z caught #15997 run 49460664609",
@@ -2236,16 +2245,18 @@
     "tooling/ci/model-runs.test.mjs": "2026-12-06T13:34:43Z regression #14185 bug #13651",
     "tooling/ci/money-browser-time.test.mjs": "2026-12-06T08:47:34Z regression #14097 bug #14094",
     "tooling/ci/money-red-revert.test.mjs": "2026-12-05T22:21:30Z regression #13810 bug #13596",
+    "tooling/ci/night-tests.test.mjs": "2026-12-18T15:39:33Z fix #16144",
     "tooling/ci/node-version.test.mjs": "2026-12-13T07:51:18Z caught #15666 run 49083957649",
     "tooling/ci/open-flaky.test.mjs": "2026-11-29T06:36:24Z regression #11474 bug #8763",
     "tooling/ci/port-notes.test.mjs": "2026-11-23T03:44:09Z fix #10143",
     "tooling/ci/post-merge-trust.test.mjs": "2026-12-06T13:56:33Z regression #14215 bug #14211",
+    "tooling/ci/postgres-skip-durability.test.mjs": "2026-12-18T17:17:52Z caught #16151 run 50347711758",
     "tooling/ci/prepull-images.test.mjs": "2026-12-08T19:27:21Z regression #14668 bug #14664",
     "tooling/ci/published-routes.test.mjs": "2026-11-18T13:58:50Z fix #8863",
     "tooling/ci/refusal.test.mjs": "2026-11-19T19:22:22Z regression #9094 bug #9093",
     "tooling/ci/revert-replay.test.mjs": "2026-12-07T14:11:31Z fix #14565",
     "tooling/ci/reviewer-error.test.mjs": "2026-12-09T02:57:47Z regression #14833 bug #14832",
-    "tooling/ci/rules-from-main.test.mjs": "2026-12-06T00:12:30Z regression #13911 bug #4413",
+    "tooling/ci/rules-from-main.test.mjs": "2026-12-06T00:12:29Z fix #13911",
     "tooling/ci/run-jobs.test.mjs": "2026-12-04T17:50:35Z regression #13392 bug #13349",
     "tooling/ci/run-targeted-tests.test.mjs": "2026-12-18T01:19:22Z regression #16082 bug #16081",
     "tooling/ci/runner-pin.test.mjs": "2026-12-01T09:34:27Z fix #12068",
@@ -2257,7 +2268,7 @@
     "tooling/ci/service-names.test.mjs": "2026-12-07T05:44:33Z regression #14404 bug #14332",
     "tooling/ci/service-tracing.test.mjs": "2026-11-17T19:40:17Z fix #8785",
     "tooling/ci/setup-node-cache.test.mjs": "2026-12-06T11:25:49Z regression #14146 bug #13824",
-    "tooling/ci/shard-download.test.mjs": "2026-12-04T23:44:35Z regression #13489 bug #13396",
+    "tooling/ci/shard-download.test.mjs": "2026-12-18T11:53:17Z caught #16127 run 50289736513",
     "tooling/ci/shard-merge.test.mjs": "2026-12-05T09:49:50Z regression #13706 bug #13687",
     "tooling/ci/stack-log-window.test.mjs": "2026-12-06T08:43:47Z fix #14098",
     "tooling/ci/step-read.test.mjs": "2026-12-14T00:16:51Z fix #15823",
@@ -2303,7 +2314,6 @@
     "tooling/scripts/build-scope.test.mjs": "2026-12-04T07:20:00Z regression #13019 bug #12926",
     "tooling/scripts/ci-checks.test.mjs": "2026-12-01T09:34:27Z fix #12068",
     "tooling/scripts/journey-fail-fast-retries.test.mjs": "2026-12-14T14:47:09Z caught #15903 run 49313185629",
-    "tooling/scripts/journey-market-past.test.mjs": "2026-11-28T09:16:26Z regression #11272 bug #4151",
     "tooling/scripts/journey-moves.test.mjs": "2026-11-24T19:43:55Z fix #10810",
     "tooling/scripts/journey-reach.test.mjs": "2026-11-17T11:08:55Z regression #8755 bug #8657",
     "tooling/scripts/journey-screens.test.mjs": "2026-11-24T21:16:17Z regression #10799 bug #10798",
@@ -2336,7 +2346,7 @@
     "tooling/scripts/local-tester-seed.test.mjs": "2026-10-29T21:15:09Z fix #6752",
     "tooling/scripts/menu-crawl.test.mjs": "2026-12-07T05:09:00Z fix #14396",
     "tooling/scripts/mvn-run.test.mjs": "2026-11-12T15:09:46Z fix #8127",
-    "tooling/scripts/order-path-cx8-boot.test.mjs": "2026-11-15T05:19:45Z regression #8454 bug #2520",
+    "tooling/scripts/order-path-cx8-boot.test.mjs": "2026-11-15T05:19:44Z fix #8454",
     "tooling/scripts/owner-settings.test.mjs": "2026-10-20T05:05:18Z fix #5375",
     "tooling/scripts/pre-push-bug-imports.test.mjs": "2026-12-11T14:57:31Z regression #15112 bug #13836",
     "tooling/scripts/pre-push-changed.property.test.mjs": "2026-12-11T14:57:31Z regression #15112 bug #13836",
@@ -3398,6 +3408,9 @@
       "with a comparison whose history is longer than the main market’s (#13381) > Go to date centres the main market’s bar",
       "with a comparison whose history is longer than the main market’s (#13381) > older bars are asked for as the main market’s first bar comes into view"
     ],
+    "apps/customer/src/features/coin/screen/also-moving.render.test.tsx": [
+      "names a venue-listed market without its prefix and opens it where it trades"
+    ],
     "apps/customer/src/features/coin/screen/coin-math.test.ts": [
       "coinMarkets and pickMarket: the coin page prices a spot market, else the perpetual > falls to the perpetual when no spot market can be priced, and to none when the perpetual cannot be either",
       "coinMarkets and pickMarket: the coin page prices a spot market, else the perpetual > finds the coin’s perpetual where the venue lists no spot market for it",
@@ -3451,7 +3464,8 @@
       "Home's What's moving, the drawn list in place of Popular, with the venue on (intafaced issues 12748 and 15317; project-state decision PR #4839; the watchlist's favourite perpetual is now checked in trade/screen/markets/select.test.ts) > lists the busiest open markets, perpetuals included, each once and opening where it trades, when nothing has risen",
       "Home's What's moving, the drawn list in place of Popular, with the venue on (intafaced issues 12748 and 15317; project-state decision PR #4839; the watchlist's favourite perpetual is now checked in trade/screen/markets/select.test.ts) > lists the risers, perpetuals included, each once and opening where it trades, and no market that fell",
       "Home's boot frame (intafaced issue 12858) > draws Home's own page grid, so Home's layout places the frame's boxes",
-      "Home's boot frame (intafaced issue 12858) > draws Home's own scope, page grid and columns, so Home's layout places the frame's boxes"
+      "Home's boot frame (intafaced issue 12858) > draws Home's own scope, page grid and columns, so Home's layout places the frame's boxes",
+      "Home's first-trade step > names the market that moved most without the venue’s prefix, and keeps it where two listings would read the same"
     ],
     "apps/customer/src/features/home/screen/pay-yourself.test.ts": [
       "Pay yourself asks at most what the venue lets leave, its fee on top > J-bank-31 #3: Max picks an amount Pay yourself then accepts",
@@ -3690,6 +3704,7 @@
       "suppresses premature No total and no-price refusals on Money while valuation.prices is cold-loading"
     ],
     "apps/customer/src/features/money/screen/source-activity-withdrawals.render.test.tsx": [
+      "Activity for someone with no partner account > says nothing of a partner account in the empty pages or in the note under an unverified customer’s list",
       "Activity: venue withdrawals (#13167) > J-portfolio-03 #1: the note says when the venue reported, once, never \"at As of\" (#13877)",
       "Activity: venue withdrawals (#13167) > a full read adds no such sentence",
       "Activity: venue withdrawals (#13167) > a venue with no deposit list says so, and a failed withdrawals read says none are listed, never an unexplained empty list",
@@ -3719,32 +3734,29 @@
     "apps/customer/src/features/money/screen/where-it-sits-locked.render.test.tsx": [
       "Venue locked cell on a phone (#12569) > keeps open-order lock notes and unknown-split notes inside the same single block",
       "Venue locked cell on a phone (#12569) > keeps the locked figure and its split list inside one block so the kit never column-stacks Locked under Free",
+      "Venue locked cell on a phone (#12569) > says the lock is unexplained only for what the open orders leave over, inside the same single block",
       "the perp account’s USDC by a name a person understands (#12908) > the venue’s USDC-PERP row reads as USDC, with Perp account under it"
     ],
     "apps/customer/src/features/money/screen/where-tiles.render.test.tsx": [
       "Withdrawable now agrees with the partner’s Withdraw, and a source that did not answer is not known, never zero > names the partner as not known when it does not report what can be withdrawn",
       "Withdrawable now agrees with the partner’s Withdraw, and a source that did not answer is not known, never zero > shows the partner’s 1,000 USDT and names the wallet as not known",
       "Withdrawable now agrees with the partner’s Withdraw, and a source that did not answer is not known, never zero > with nothing free among the sources that answered, never says nothing is free while one is not known",
-      "Withdrawable now names the perp account’s USDC as USDC (#12908) > the venue’s recorded USDC and USDC-PERP read as one USDC, never the venue’s raw name"
+      "Withdrawable now names the perp account’s USDC as USDC (#12908) > the venue’s recorded USDC and USDC-PERP read as one USDC, never the venue’s raw name",
+      "names a partner account only to the customer who has one",
+      "says an open order holds the lock and links to the orders"
     ],
     "apps/customer/src/features/money/screen/where-tiles.test.ts": [
       "Assets tiles: withdrawable, locked and moving, only from what the page reads > adds the venue’s withdrawable and the wallet’s amounts, values only what is priced, and names what is not",
       "Assets tiles: withdrawable, locked and moving, only from what the page reads > adds the withdrawable of the sources that answered and names the one that did not",
       "Assets tiles: withdrawable, locked and moving, only from what the page reads > adds what the partner says can be withdrawn now, the same figure its Withdraw shows",
       "Assets tiles: withdrawable, locked and moving, only from what the page reads > counts only the venue’s own free figure as withdrawable, never what it holds locked",
+      "Assets tiles: withdrawable, locked and moving, only from what the page reads > gives a lock to the open orders that hold it, and keeps only the rest as not explained",
       "Assets tiles: withdrawable, locked and moving, only from what the page reads > gives no figure for a tile that holds only unpriced assets",
       "Assets tiles: withdrawable, locked and moving, only from what the page reads > is not known when no source that holds the person’s money answered",
       "Assets tiles: withdrawable, locked and moving, only from what the page reads > names a partner that did not answer, and leaves out a person the partner holds nothing for",
       "Assets tiles: withdrawable, locked and moving, only from what the page reads > names each part of a lock as the venue splits it, and leaves out parts at zero",
       "Assets tiles: withdrawable, locked and moving, only from what the page reads > names the partner as not known when it does not report what can be withdrawn, and adds the rest",
       "Assets tiles: withdrawable, locked and moving, only from what the page reads > says a tile is not known when no source was read, never zero, and leaves it out of the bar"
-    ],
-    "apps/customer/src/features/money/screen/withdrawal-in-flight.render.test.tsx": [
-      "#15557: a withdrawal the venue has taken but not paid stays on Money until it lands > Activity lists it as pending while the venue has not paid it, then completed",
-      "#15557: a withdrawal the venue has taken but not paid stays on Money until it lands > Moving now shows the outgoing amount, its stage and where it is going, never \"nothing is on its way\"",
-      "#15557: a withdrawal the venue has taken but not paid stays on Money until it lands > once the venue reports it paid, Moving now and the tile no longer show it",
-      "#15557: a withdrawal the venue has taken but not paid stays on Money until it lands > the Moving tile counts it and says where it is going",
-      "#15557: a withdrawal the venue has taken but not paid stays on Money until it lands > the total still counts it, as its own part on its way to the wallet; once paid it leaves the total"
     ],
     "apps/customer/src/features/money/spaces/IncomeSorter.render.test.tsx": [
       "IncomeSorter > names an archived target from the bank and says its share stays in the account"
@@ -3977,7 +3989,16 @@
       "attachWhenLocked > a mined lock (status 0x1) is attached",
       "attachWhenLocked > a mined lock the order refuses carries the order’s own reason",
       "attachWhenLocked > a reverted lock (status 0x0) is not attached and says it reverted",
-      "contract escrow figures > shows what the contract holds in the order’s own units, and nothing it cannot prove"
+      "contract escrow figures > shows what the contract holds in the order’s own units, and nothing it cannot prove",
+      "the lock this browser keeps > is kept after a refusal or no receipt, and forgotten only once the order holds the deal",
+      "the lock this browser keeps > with no lock transaction known, is settled by what the contract holds"
+    ],
+    "apps/customer/src/features/pay/personal/contract-escrow.render.test.tsx": [
+      "the contract escrow on the order page (J-p2p-21) > asks for no coins once the order has closed on the server",
+      "the contract escrow on the order page (J-p2p-21) > asks the buyer to pay only while the contract holds the coins, and syncs the order only when its deal moved",
+      "the contract escrow on the order page (J-p2p-21) > lets the seller release before the buyer marks it paid, and refund only after the window",
+      "the contract escrow on the order page (J-p2p-21) > neither shows nor moves a deal on a contract the order does not name",
+      "the contract escrow on the order page (J-p2p-21) > still moves a running deal when new orders are no longer offered the contract escrow"
     ],
     "apps/customer/src/features/pay/personal/p2p-model.test.ts": [
       "escrowView > payment sent: the seller verifies and releases",
@@ -4599,7 +4620,8 @@
       "/trade/buy on the venue (the beta) > is one sheet with a close key, opens on Bitcoin, and keeps the wallet and session one tap away",
       "/trade/buy on the venue (the beta) > is the Trade sheet over the trading account, and refuses more than the account holds with no Review",
       "/trade/buy on the venue (the beta) > offers to move the missing USDC from the futures side, and only that much",
-      "/trade/buy on the venue (the beta) > prices a buy from USDC, shows its price protection at review, and says so when the venue refuses the accept"
+      "/trade/buy on the venue (the beta) > prices a buy from USDC, shows its price protection at review, and says so when the venue refuses the accept",
+      "/trade/buy on the venue (the beta) > says the USDC is on the futures side before an amount is typed, with no error"
     ],
     "apps/customer/src/features/trade/screen/chart/chart-data.test.ts": [
       "legendValues > keeps a large or long volume short enough for a phone (#12168)",
@@ -4671,6 +4693,10 @@
       "the review is cancelled while Confirm asks the venue again > says so when the good-till-date order cannot be withdrawn after Cancel",
       "the review is cancelled while Confirm asks the venue again > sends nothing once the trader pressed Cancel",
       "the review is cancelled while Confirm asks the venue again > withdraws a good-till-date order our engine took while Cancel was pressed, so it is not left listed"
+    ],
+    "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx": [
+      "cancelling orders with no trading session running > %s: the box starts the session and then cancels",
+      "cancelling orders with no trading session running > approval declined: the box says so and no order is cancelled"
     ],
     "apps/customer/src/features/trade/screen/desk/cancel-then-place.render.test.tsx": [
       "Edit on a venue whose replacement carries no builder fee (#12904) > cancels the order under its own key, then places the reviewed one; never a one-action replace",
@@ -4872,6 +4898,7 @@
       "Flatten everything (J-derivatives-33) > #2 a second Flatten after a cancel with no definite answer sends that cancel again under a key of its own (#12586)",
       "Flatten everything (J-derivatives-33) > #2 cancels an order whose cancel elsewhere got no definite answer: Flatten sends its own, never reads back that one (#12586)",
       "Flatten everything (J-derivatives-33) > #3 a cancel that failed on an order the venue then reads as gone is not left failed beside All clear (#12195)",
+      "Flatten everything (J-derivatives-33) > #4 #5 a refused close keeps that market's stop on the venue; once Retry closes it, the stop is cancelled (#12586)",
       "Flatten everything (J-derivatives-33) > #4 #5 a refused close names the market and the venue reason; Retry sends only it, under the same client order key",
       "Flatten everything (J-derivatives-33) > All clear says the time it was read in the trader's own zone, not as a UTC code (#13366)",
       "the F key over one market’s panel flattens that market alone > a market with no position and no order starts no hold",
@@ -5162,8 +5189,10 @@
       "runIntent: unknown outcomes > an unrelated 5xx code stays uncertain"
     ],
     "apps/customer/src/features/trade/screen/markets/board.render.test.tsx": [
+      "draws a row chart as one whole line across gaps, and none from a single point",
       "draws a venue spot market’s day from the venue’s candles, not our own engine’s (#15698)",
       "keeps a lit chip for its market when four other coins trade more",
+      "names a market without its venue prefix unless another listing reads the same",
       "offers no Trade button until the most traded spot market’s day is read, then opens on a market with a day to draw",
       "replaces a market that closes, and stays on the replacement when it opens again",
       "stays on its market when another becomes the most traded, until the person picks another",
@@ -5182,8 +5211,10 @@
     ],
     "apps/customer/src/features/trade/screen/markets/markets-list.render.test.tsx": [
       "J-cex-spot-14 #1 > a market past its delisting date names it, with the date, and its button says it is being delisted",
+      "names a venue-listed market without its prefix unless another reads the same",
       "the paused note on the markets list > describes the button of a paused market",
-      "the paused note on the markets list > is not on the page when no listed market is paused"
+      "the paused note on the markets list > is not on the page when no listed market is paused",
+      "the signed-out star says Sign in, as the top bar does"
     ],
     "apps/customer/src/features/trade/screen/markets/markets-table.render.test.tsx": [
       "the markets table and top cards in the beta's build > names every pair, in Pro, with no link the beta would drop"
@@ -7198,6 +7229,7 @@
       "the daily action count (J-derivatives-29 #9 #10, #9964) > an account capped yesterday places an order today, and that order is today’s first action"
     ],
     "packages/venue-sim/src/account-switches.test.ts": [
+      "the TEST venue per-account switches > downAfterLostAnswer takes the account down with the lost answer, so no read can find the order in between",
       "the TEST venue per-account switches > dropAnswers applies nothing and answers not definite; the same bytes again are applied once",
       "the TEST venue per-account switches > failBeforeApply answers a 5xx and applies nothing; the same bytes again are applied then, one order (#13511)",
       "the TEST venue per-account switches > holdAccountReads holds /positions and /open-orders for that owner until released, stamping asOf at release",
@@ -7830,25 +7862,12 @@
       "actionApproval.createSamePerson > refuses every identity.step_up.* security change before any factor check",
       "actionApproval.createSamePerson > verifies a TOTP code for this user and session, then mints an approval only they can spend, once"
     ],
-    "services/svc-identity/src/affiliates/payout-receipt-proof.test.ts": [
-      "issue #4545: HTTP accrue doors refuse conflicting durable terms > HTTP tRPC affiliates.accrue returns 409 CONFLICT on conflicting durable accrual terms",
-      "issue #4545: HTTP accrue doors refuse conflicting durable terms > producer accrue returns 409 affiliate.accrual.conflict on a corrected feeAmount for an existing feeEventId",
-      "issue #4545: original-key receipt proof and lost ACK reconciliation over HTTP > HTTP producer payout follows the same original-key receipt proof on lost payout ACK and absent receipt",
-      "issue #4545: original-key receipt proof and lost ACK reconciliation over HTTP > HTTP tRPC affiliates.payout reconciles lost sweep ACK by exact original-key receipt",
-      "issue #4545: original-key receipt proof and lost ACK reconciliation over HTTP > a corrected commission cannot pay twice under strict ledger (idempotency_conflict) nor report its new amount from an old accepted tx",
-      "issue #4545: original-key receipt proof and lost ACK reconciliation over HTTP > getTxReceiptByKey returns real fields only — no invented balanceAfter or blank entry id — and refuses blank account/asset",
-      "issue #4545: original-key receipt proof and lost ACK reconciliation over HTTP > keeps an absent receipt after lost ACK unknown and never resends under a fresh key",
-      "issue #4545: original-key receipt proof and lost ACK reconciliation over HTTP > reconciles a lost sweep acknowledgement by exact original key, accounts, entries, asset and amount before completing payout",
-      "issue #4545: original-key receipt proof and lost ACK reconciliation over HTTP > refuses a mismatched reconciled receipt (%s) as unknown instead of reporting paid",
-      "issue #4545: payout depth, duplicate beneficiary/hop, and absent freeze roster > HTTP producer payout refuses absent freeze service with 412 freeze_unwired and moves nothing",
-      "issue #4545: payout depth, duplicate beneficiary/hop, and absent freeze roster > HTTP producer payout refuses invalid/noninteger programmeDepth (%s) and moves nothing",
-      "issue #4545: payout depth, duplicate beneficiary/hop, and absent freeze roster > HTTP tRPC affiliates.payout refuses invalid/noninteger programmeDepth (%s) and moves nothing",
-      "issue #4545: payout depth, duplicate beneficiary/hop, and absent freeze roster > planAffiliatePayout refuses absent freeze roster without claiming omitted means empty",
-      "issue #4545: payout depth, duplicate beneficiary/hop, and absent freeze roster > planAffiliatePayout refuses conflicting payerId across rows of one feeEvent",
-      "issue #4545: payout depth, duplicate beneficiary/hop, and absent freeze roster > planAffiliatePayout refuses duplicate beneficiary across hops",
-      "issue #4545: payout depth, duplicate beneficiary/hop, and absent freeze roster > planAffiliatePayout refuses invalid/noninteger maxTierDepth (%s)",
-      "issue #4545: payout depth, duplicate beneficiary/hop, and absent freeze roster > planAffiliatePayout refuses invalid/noninteger row.hop (%s)",
-      "issue #4545: payout depth, duplicate beneficiary/hop, and absent freeze roster > planAffiliatePayout refuses multiple beneficiaries at one hop"
+    "services/svc-identity/src/affiliates/payout-settlement.pg.test.ts": [
+      "affiliate commissions are owed until paid or held > a commission an operator typed in waits for an approved payout: no retry pays it",
+      "affiliate commissions are owed until paid or held > a frozen partner is held by name while the others are paid, and is paid once the freeze is lifted",
+      "affiliate commissions are owed until paid or held > a payout door that fails once, then recovers, pays the commission exactly once",
+      "affiliate commissions are owed until paid or held > a payout that landed with its answer lost is recorded paid, even when the account is frozen before the retry",
+      "affiliate commissions are owed until paid or held > an unset programme holds the commission by its code and pays nothing"
     ],
     "services/svc-identity/src/affiliates/producer-accrue.test.ts": [
       "D26-P1-O2 S2S producer accrue > preserves commission attribution when a settled fee is redelivered after a referrer rebind (#9938)"
@@ -8753,6 +8772,9 @@
     "services/svc-ops/src/venue-economics.test.ts": [
       "net per asset from ledger fee revenue > works the net per asset when the ledger answered and all seven lines are in, negative included"
     ],
+    "services/svc-p2p/src/access-log-limit-unset.test.ts": [
+      "instruments.accessLog limit unset refuse > accessLogFor reads the log by the limit it was given, capped at 500"
+    ],
     "services/svc-p2p/src/action-approval-consume.test.ts": [
       "p2p action-approval consume > hashes a dispute ruling as actionType, dispute id, winner and note",
       "p2p action-approval consume > refuses a reply that is not the approval asked for",
@@ -8778,9 +8800,18 @@
     ],
     "services/svc-p2p/src/contract-escrow.money.test.ts": [
       "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > #15936 a deal locked after the sweep voided its order is recorded on the cancelled order, so its coins can be refunded; the refund leaves the order as it is",
+      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > a contract take holds nothing in the ledger and waits for the seller to fund the deal",
+      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > a deal on another contract never moves an order, and an order from before contracts were recorded is only readable",
+      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > an order reads paid only once the contract does; then the seller cannot cancel, and no ledger door moves it",
+      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > attaches a deal in the state the contract is in, and tells the seller when it is already paid",
+      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > attaches only a locked deal carrying exactly the order’s terms, once",
       "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > keeps ledger integrity clean while a contract holds escrow",
       "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > ledger money in a contract order’s escrow pot is drift: the contract order holds nothing in the ledger",
-      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > syncs a contract refund after recording the dispute"
+      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > one deal backs one order, per contract, and only the order it names",
+      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > syncs a contract refund after recording the dispute",
+      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > the contract’s dispute disputes the order; the coins stay in the contract",
+      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > the contract’s release completes the order once, with no ledger post",
+      "svc-p2p contract escrow (RC-p2p-02, J-p2p-21) > the escrow kind and the deal’s terms cannot change after take (database trigger)"
     ],
     "services/svc-p2p/src/counterparty-state.unit.test.ts": [
       "identity counterparty state (#4689) > reads %s from identity /internal/account/:userId",
@@ -8836,6 +8867,9 @@
       "native P2P original terms and decisions > uses the existing HTTP adapter without inferring an outcome from %s"
     ],
     "services/svc-p2p/src/instrument-kms.test.ts": ["live offers refuse until OWNER KMS > does not ship an env that pretends KMS is wired"],
+    "services/svc-p2p/src/instrument-list-limit-unset.test.ts": [
+      "instruments.list limit unset refuse > listInstruments reads by the limit it was given, capped at 200, and asks nothing without one"
+    ],
     "services/svc-p2p/src/instruments.test.ts": [
       "normalising the keys of the registry > names in its SQL pad class exactly the characters trim() strips"
     ],
@@ -8860,6 +8894,12 @@
       "case-insensitive methodId matching on board filter and bank-rail validation > board filter: an offer method padded with a tab matches the canonical methodId",
       "case-insensitive methodId matching on board filter and bank-rail validation > board filter: inner whitespace is still meaning, so a different method does not match"
     ],
+    "services/svc-p2p/src/method-schema-list-limit-unset.test.ts": [
+      "instruments.methods.list limit unset refuse > listMethodSchemas reads the registry by the limit it was given, capped at 200"
+    ],
+    "services/svc-p2p/src/offer-list-limit-unset.test.ts": [
+      "offers.list limit unset refuse > listOffers refuses an omitted limit before any query, and reads the board by the limit it was given"
+    ],
     "services/svc-p2p/src/ops/ops-acceptance.test.ts": [
       "p2p.dispute_resolve stays an operator approval > svc-p2p is already an operator-level target, so this type needs no identity change",
       "svc-p2p operator desk > consumes one matching approval and refuses a second use or a different ruling",
@@ -8873,6 +8913,9 @@
     ],
     "services/svc-p2p/src/posting-eligibility.test.ts": [
       "svc-p2p posting thresholds at post, and the posting checklist (P-ads-merchant-12) > posts exactly one of two ads sent at the same moment against a quota of one (#11824)"
+    ],
+    "services/svc-p2p/src/purge-snapshots-limit-unset.test.ts": [
+      "purgeExpiredSnapshots limit unset refuse > purgeExpiredSnapshots purges by the batch it was given, capped at 5000, and touches nothing without one"
     ],
     "services/svc-p2p/src/readme-deadline-clocks.test.ts": [
       "svc-p2p README deadline clocks > does not state invented live clocks and names the blank-env refusals"
@@ -11678,22 +11721,6 @@
       "the beta's testers are the people seen in the last 24 hours, never the agents' own walks",
       "the beta's testers are the people who used the app in the last hour, never the agents' own walks or an open mailbox"
     ],
-    "tooling/ci/api-budget.test.mjs": [
-      "#13213: a seal that meets a budget spent for 40 more minutes is judged after the reset; its own red is asked once",
-      "#13395: the CI review indexes its head across a spent budget: one wait, one more ask, the same index",
-      "#13395: the CI review reads wait for a reset once (afterReset); no wait allowed, or a refusal that is not the budget, never waits",
-      "#13395: the CI review's index and diff steps allow the wait, and the review job's time limit holds it",
-      "#4332: the seal-now step waits for a reset on a push or an open alone, inside its time limit",
-      "a 403 or 429 with no calls remaining is the spent budget; every other refusal is not",
-      "a gh read in the seal (journey-verdict.mjs) waits for a near reset once, and a refusal that is not the budget never waits",
-      "a reset at most API_BUDGET_WAIT_MIN away is waited for; a further one, or none allowed, is not",
-      "every Start the seal, and CI jobs, waits for any reset, inside its time limit",
-      "every api-budget notice goes to stderr unless the caller passes its own log",
-      "githubFetch waits for a reset 7 minutes away and asks once more, replayed on run 44981346475",
-      "journey-touch --carried, its first gh read answered HTTP 502, prints only its JSON on stdout and the notice on stderr",
-      "the journeys verdict's step waits for any reset, inside its job's time limit",
-      "the merge seal job allows the wait, and its time limit holds it"
-    ],
     "tooling/ci/architecture-map.test.mjs": [
       "a grouped packages cell names each package",
       "a row for a deleted service or a missing package fails",
@@ -11867,18 +11894,11 @@
       "stripComments: what it can't read for certain is null, never a guess",
       "supersededRuns: stops this pull request's runs still going on another commit, never one the head carries"
     ],
-    "tooling/ci/journey-run-times.test.mjs": [
-      "an attempt runs from its first job to its last; its spread is its slowest shard over its median one",
-      "runs with no shard are left out of the bars; either bar fails on one run past it"
-    ],
     "tooling/ci/journey-shard.test.mjs": [
       "a pull request run records no reach; every other run and probe still does",
       "journey-shard.sh test-markets: off for launch-desk on HEAD, on for frozen, and on for commits before #12369",
       "planted: a probe job that sets up its own stack, or skips the shared runner, fails",
-      "planted: a setup step only the shard has fails",
-      "planted: a shard that drops its custody or test-markets switch fails",
-      "planted: main before the fix fails, naming the custody switch only a shard set",
-      "the probes and a shard set up the stack one way"
+      "planted: a shard that drops its custody or test-markets switch fails"
     ],
     "tooling/ci/journey-verdict.test.mjs": [
       "#10704: a beta rule that throws or gives no list is unread",
@@ -12005,6 +12025,9 @@
       "the bisect takes each Playwright config the money check runs as a failing test, and still refuses a path out",
       "the money check's revert says which check it undoes, so it is never judged on CI's green"
     ],
+    "tooling/ci/night-tests.test.mjs": [
+      "the pass history takes only what a run really ran, from its own report and from an older one it reads"
+    ],
     "tooling/ci/port-notes.test.mjs": [
       "#10037's mistake, a slice's line added again instead of edited, is refused",
       "a list in order reads, and a following section ends it",
@@ -12118,7 +12141,6 @@
       "planted: the Bug test shape of #13603 fails",
       "planted: the scoreboard shape of #13824 fails"
     ],
-    "tooling/ci/shard-download.test.mjs": ["the scoreboard downloads its shards through the artifact service, never the API budget"],
     "tooling/ci/shard-merge.test.mjs": [
       "no shard sent anything: 0 found and nothing merged, so the red step after it names the missing shards",
       "one of several shards sent a report, unpacked flat: it counts as 1, so the run stays short of its shards",
@@ -12371,9 +12393,6 @@
     "tooling/pay-sim/src/database.test.ts": ["creates its own database when CREATE DATABASE outlasts the work clients’ 5 s statement wait"],
     "tooling/pay-sim/src/seal-wait.property.test.ts": [
       "the seal's wait for its inputs > starts no further wait once its hour has passed, however long GitHub takes to answer, and then fails closed"
-    ],
-    "tooling/scripts/journey-market-past.test.mjs": [
-      "the market step asks on every planned shard, a full run's too, and writes the history on any doubt"
     ],
     "tooling/scripts/journey-moves.test.mjs": [
       "a URL that throws is not recorded and never throws",

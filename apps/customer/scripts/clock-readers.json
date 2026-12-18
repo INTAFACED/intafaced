@@ -1,7 +1,6 @@
 {
   "about": "Written by scripts/clock-readers.mjs: the test files that read the real clock.",
   "files": [
-    "scripts/strip-contracts.test.mjs",
     "src/app/TopSearch.test.tsx",
     "src/app/bank-room-frame.render.test.tsx",
     "src/app/beta-links.test.ts",
@@ -58,7 +57,6 @@
     "src/features/money/recovery-claim.render.test.tsx",
     "src/features/money/reported-time.test.tsx",
     "src/features/money/screen/activity-server-filters.test.ts",
-    "src/features/money/screen/pnl-drawing.render.test.tsx",
     "src/features/money/screen/pnl-notes.render.test.tsx",
     "src/features/money/screen/range-start.render.test.tsx",
     "src/features/money/screen/scale-history.render.test.tsx",
