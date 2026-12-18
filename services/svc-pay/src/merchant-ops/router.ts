@@ -99,6 +99,7 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
   PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
   PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  PAY_MERCHANT_OPS_WEBHOOKS_ENABLE,
   PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
@@ -509,6 +510,11 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
         disable: mountRecord(
           PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
           ({ ctx, input }) => wrapOps(async () => need().webhooks.disable(await callerOf(ctx), input.endpointId)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
+        enable: mountRecord(
+          PAY_MERCHANT_OPS_WEBHOOKS_ENABLE,
+          ({ ctx, input }) => wrapOps(async () => need().webhooks.enable(await callerOf(ctx), input.endpointId)),
           { refusalOf: payRefusal, checks: { teamMember } },
         ),
         rotateSecret: mountRecord(

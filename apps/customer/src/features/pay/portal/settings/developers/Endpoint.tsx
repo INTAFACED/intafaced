@@ -172,7 +172,19 @@ function EndpointView({
               onConfirmed={reload}
             />
           ) : (
-            <p className="lt-muted">{t('cannotReEnable')}</p>
+            <PortalReview
+              title={t('enableAction')}
+              description={t('enableReview')}
+              disabled={!canManage}
+              disabledReason={t('readOnlyRole')}
+              review={
+                <p>
+                  <strong className="lt-wrap">{shownEndpointUrl(endpoint.url)}</strong> {t('enableEffect')}
+                </p>
+              }
+              perform={() => api.endpointEnable(endpoint.id)}
+              onConfirmed={reload}
+            />
           )}
         </div>
       </Section>

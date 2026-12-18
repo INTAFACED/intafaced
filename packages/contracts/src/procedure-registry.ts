@@ -2911,6 +2911,7 @@ const part_pay_merchant_ops_procedures: readonly ProcedureRecord[] = [
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_ENABLE,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
