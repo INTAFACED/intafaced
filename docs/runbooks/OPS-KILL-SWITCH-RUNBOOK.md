@@ -1,6 +1,6 @@
 # Operator kill-switch runbook
 
-Law: `INTAFACED_DEFINITIVE_BUILD.md` section 14.6: edge fail-closed, never trap funds. Money-path incidents: [`INCIDENT-MONEY-PATH-RUNBOOK.md`](INCIDENT-MONEY-PATH-RUNBOOK.md).
+The rule: the edge fails closed, and nobody's funds are ever trapped. Money-path incidents: [`INCIDENT-MONEY-PATH-RUNBOOK.md`](INCIDENT-MONEY-PATH-RUNBOOK.md).
 
 ## Not live
 
