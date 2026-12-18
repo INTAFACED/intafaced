@@ -141,8 +141,6 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/local-founder-seed.test.mjs',
   'tooling/scripts/local-jobs.test.mjs',
   'tooling/scripts/local-tester-seed.test.mjs',
-  'tooling/scripts/main-journeys-time.mjs',
-  'tooling/scripts/main-journeys-time.test.mjs',
   'tooling/scripts/matching-ledger-load-test.mjs',
   'tooling/scripts/mvn-run.test.mjs',
   'tooling/scripts/order-path-cx8-boot.test.mjs',
