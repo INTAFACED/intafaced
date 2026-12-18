@@ -4780,13 +4780,13 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
   };
 
   assert.ok(
-    staleCrossing(['apps/customer/render-record/agents__new.html'], ['apps/customer/src/app/Shell.tsx'], map).some((r) =>
+    staleCrossing(['apps/customer/render-record/agents__new.html'], ['apps/customer/src/app/Shell.tsx']).some((r) =>
       r.includes('shell-vs-render-record'),
     ),
     '#4834 #15134 -> #15315: shared shell change on main crosses even a brand-new render-record file',
   );
   assert.ok(
-    staleCrossing(['packages/ui/src/Button.tsx'], ['apps/customer/render-record/agents.html'], map).some((r) =>
+    staleCrossing(['packages/ui/src/Button.tsx'], ['apps/customer/render-record/agents.html']).some((r) =>
       r.includes('shell-vs-render-record'),
     ),
     '#4834 reverse order: PR shell/kit change crosses intervening render-record on main',
@@ -4795,7 +4795,6 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
     staleCrossing(
       ['apps/customer/render-record/money__move.html', 'apps/customer/src/features/money/screen/MoneyRoom.tsx'],
       ['apps/customer/src/features/money/screen/MoneyRoom.tsx'],
-      map,
     ).some((r) => r.includes('same-file')),
     '#4834 #15322 -> #15318: same file and domain caught',
   );
@@ -4803,31 +4802,45 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
     staleCrossing(
       ['apps/customer/src/features/trade/screen/futures/VenueBlotter.tsx'],
       ['apps/customer/src/features/trade/screen/perps/DeskMarkets.tsx'],
-      map,
     ).some((r) => r.includes('same-domain')),
     'CI auto-revert #15180: same feature domain on stale main caught',
   );
   assert.ok(
-    staleCrossing(['services/svc-wallet/src/send.ts'], ['crates/svc-wallet/src/lib.rs'], map).some((r) =>
+    staleCrossing(['services/svc-wallet/src/send.ts'], ['crates/svc-wallet/src/lib.rs']).some((r) =>
       r.includes('same-domain(services/svc-wallet)'),
     ),
     'crates/svc-* normalizes to services/svc-*',
   );
   assert.ok(
-    staleCrossing(['apps/customer/src/screens/trade/perps/DeskChartSettings.tsx'], ['packages/contracts/src/index.ts'], map).length === 0,
+    staleCrossing(['apps/customer/src/screens/trade/perps/DeskChartSettings.tsx'], ['packages/contracts/src/index.ts']).length === 0,
     'unrelated unmapped screen and package stay disjoint when map has no overlap',
   );
   assert.deepEqual(
     staleCrossing(
       ['apps/customer/src/features/coin/CoinPage.tsx', 'apps/customer/render-record/coin.html'],
       ['apps/customer/src/features/status/StatusPage.tsx', 'apps/customer/render-record/status.html'],
-      map,
     ),
     [],
     'disjoint feature screens with their own recordings do not cross',
   );
   assert.deepEqual(
-    staleCrossing(['services/svc-wallet/src/send.ts'], ['README.md', 'tooling/ci/journey-seal.mjs', '.github/workflows/ci.yml'], map),
+    staleCrossing(
+      ['services/svc-identity/src/index.ts', 'services/svc-identity/drizzle/1_x.sql', 'packages/contracts/src/identity.ts'],
+      ['services/svc-pay/src/index.ts', 'services/svc-pay/src/rails/evm-chain.ts', 'services/svc-pay/drizzle/2_y.sql'],
+    ),
+    [],
+    '#16101 and #16102 against #16099: two services that every journey starts do not cross by that alone',
+  );
+  assert.match(
+    staleCrossing(
+      ['services/svc-identity/src/index.ts', 'packages/contracts/src/identity.ts'],
+      ['services/svc-pay/src/index.ts', 'packages/contracts/src/pay.ts'],
+    ).join(),
+    /same-domain\(packages\/contracts\)/,
+    'two changes to the shared contracts still cross',
+  );
+  assert.deepEqual(
+    staleCrossing(['services/svc-wallet/src/send.ts'], ['README.md', 'tooling/ci/journey-seal.mjs', '.github/workflows/ci.yml']),
     [],
     'docs and CI changes on main never cross runtime PRs',
   );
