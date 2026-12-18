@@ -9,6 +9,7 @@ import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNo
 import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
+import { classifyRefusal } from '../../../data/refusal-codes';
 import { NO_FILTERS, hasFilters, type ActivityFilters } from './activity-filter';
 import { useActivityReading, type Part } from './activity-reading';
 import {
@@ -268,7 +269,7 @@ function RefusedBlock({ code }: { code: string }) {
     <StateNote kind="refused" testId="money-state" title={words.title} body={words.body} code={words.reference} action={words.action} />
   );
 }
-function SourceNote({
+export function SourceNote({
   kind,
   part,
   words,
@@ -292,7 +293,7 @@ function SourceNote({
           : part.state === 'refused'
             ? t('Source refused', { reason: refusalCopy(part.code).title })
             : words.unread;
-  if (text === null) return null;
+  if (text === null || (kind === 'partner' && part.state === 'refused' && classifyRefusal(part.code) === 'verify')) return null;
   return (
     <p data-testid="money-source-note" data-source={kind} data-state={part.state} className="app-pline">
       {text}

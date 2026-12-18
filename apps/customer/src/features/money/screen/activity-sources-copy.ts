@@ -1,7 +1,7 @@
 import { defineCopy } from '../../../shared/i18n';
 
 export const sourcesCopy = defineCopy('money.activity-sources', {
-  Lede: 'Every movement from your wallet, your venue account and your partner account, in one list. Each line says where it comes from.',
+  Lede: 'Every movement from your wallet and your accounts, in one list. Each line says where it comes from.',
   'From wallet': 'Your wallet on {name}',
   'From venue': 'Your venue account on {name}',
   'From partner': 'Your account at {name}',
@@ -23,7 +23,7 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   'Partner unread': 'Your partner account’s movements couldn’t be read right now, so none are listed.',
   'Partner more': 'Load more from your partner account',
   'Nothing yet': 'Nothing has moved yet',
-  'Nothing yet body': 'Movements show here as your wallet, your venue account and your partner account report them.',
+  'Nothing yet body': 'Movements show here as your wallet and your accounts report them.',
   'No matches': 'No matches',
   'Buy crypto': 'Buy crypto',
   Receive: 'Receive',
