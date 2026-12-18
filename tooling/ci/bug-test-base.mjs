@@ -50,9 +50,14 @@ export function isTestPath(path) {
 
 export const GENERATED_LISTS = [
   {
-    paths: ['docs/roadmap/journeys.json', 'docs/roadmap/slices.json'],
+    paths: ['docs/roadmap/journeys.json'],
     check:
       '`node tooling/scripts/roadmap.mjs --check` against the journey words, run by the Journey words workflow (.github/workflows/journey-words.yml) on main after this merges; it keeps the drift issue open until the list follows the words',
+  },
+  {
+    paths: ['docs/roadmap/slices.json'],
+    check:
+      '`node tooling/ci/journey-list-guard.mjs` on this pull request: every slice a step names is in the list once, and touches code that exists',
   },
 ];
 
