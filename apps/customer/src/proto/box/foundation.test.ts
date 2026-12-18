@@ -87,10 +87,8 @@ describe('foundation', () => {
     }) as typeof requestAnimationFrame;
     try {
       registerReviewHost(el);
-      const t1 = performance.now() + 16;
-      frames.shift()?.(t1);
-      const t2 = t1 + 16;
-      frames.shift()?.(t2);
+      frames.shift()?.(1_000_000);
+      frames.shift()?.(1_000_016);
       const paintedAt = getReviewPaintedAt();
       expect(paintedAt).not.toBeNull();
       return paintedAt!;
@@ -378,19 +376,19 @@ describe('foundation', () => {
       push({ v: 'review', spec }, false);
       registerReviewHost(el);
 
-      const typedAheadStamp = performance.now() + 5;
+      const typedAheadStamp = 999_995;
       expect(getReviewPaintedAt()).toBeNull();
-      expect(submitReview(spec, plan, typedAheadStamp + 500)).toBe(false);
+      expect(submitReview(spec, plan, 2_000_000)).toBe(false);
       expect(n(getWorld().cash.spot)).toBe(beforeSpot);
 
       vi.advanceTimersByTime(16);
-      frames.shift()?.(performance.now());
+      frames.shift()?.(1_000_000);
       expect(getReviewPaintedAt()).toBeNull();
-      expect(submitReview(spec, plan, performance.now() + 500)).toBe(false);
+      expect(submitReview(spec, plan, 2_000_000)).toBe(false);
       expect(n(getWorld().cash.spot)).toBe(beforeSpot);
 
       vi.advanceTimersByTime(16);
-      frames.shift()?.(performance.now());
+      frames.shift()?.(1_000_016);
       const paintedAt = getReviewPaintedAt();
       expect(paintedAt).not.toBeNull();
 
