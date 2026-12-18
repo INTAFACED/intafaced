@@ -1,3 +1,4 @@
+import { Box } from '../proto/box/Box';
 import { Component, lazy, Suspense, useRef, type MouseEvent, type ReactNode } from 'react';
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
@@ -351,6 +352,7 @@ export function App() {
           </Suspense>
         ) : null}
         <RoomBoundary key={`${frameKey}:${visits}`}>{content}</RoomBoundary>
+        <Box />
       </div>
       {wayIn ? (
         <div onClick={followLink}>

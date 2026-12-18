@@ -1,3 +1,4 @@
+import { More } from '../../../proto/box/Rows';
 import { MarketSpark } from '../../../shared/MarketSpark';
 import { useState } from 'react';
 import { ChipGroup, Coin, Note, Row, Rows, Skel } from '@intafaced/ui/app';
@@ -95,7 +96,7 @@ export function HomeMarkets({
             const venueRow = venue.status === 'ready' ? venue.data[item.symbol] : undefined;
             const line = source === 'venue' ? venueRow?.closes : points[item.symbol];
             return (
-              <li key={item.symbol} className={index < ROWS ? undefined : 'app-only-l'} data-market={item.symbol}>
+              <li key={item.symbol} className={index < ROWS ? 'bx-has-more' : 'app-only-l bx-has-more'} data-thing={`coin:${marketName(item.base)}`} data-market={item.symbol}>
                 <Row
                   href={item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base)}
                   lead={<Coin asset={item.base} />}
@@ -112,6 +113,7 @@ export function HomeMarkets({
                   note={moveText(ticker?.changePct24h) ?? '—'}
                   noteTrend={trend}
                 />
+                <More thing={`coin:${marketName(item.base)}`} />
               </li>
             );
           })}

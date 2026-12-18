@@ -8,6 +8,8 @@ import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import { navigate } from '../../../app/location';
 import { commandCopy } from './command-copy';
+import { useWorldVersion } from '../../../proto/box/store';
+import { More } from '../../../proto/box/Rows';
 import { tradingAccounts } from './trading-accounts';
 import { dec, decOrNull, isHiddenPath, marketCoin, marketName, num, ratio, sharedNames, venueNote, type Decimal } from './deps';
 import { useLaunchVenue } from './HomeStanding';
@@ -17,6 +19,7 @@ type Open = { positions: VenuePosition[]; wallets: number };
 
 function useOpenPositionsRead(): Resource<Open> {
   const { api, userId } = useSession();
+  const trial = useWorldVersion();
   return useResource(async (signal): Promise<ApiResult<Open>> => {
     if (!userId) return authoredRefusal('aborted', { key: 'beforeDispatch' });
     const accounts = await tradingAccounts(api, signal);
@@ -27,7 +30,7 @@ function useOpenPositionsRead(): Resource<Open> {
     const reads = await Promise.all(owners.map((owner) => venue.positions(owner, signal)));
     if (reads.some((read) => !read.ok)) return authoredRefusal('error', { key: 'loadFailed' });
     return { ok: true, data: { positions: reads.flatMap((read) => (read.ok ? read.data.value : [])), wallets: owners.length } };
-  }, `home-open:${userId}`).resource;
+  }, `home-open:${userId}:${trial}`).resource;
 }
 
 function unrealisedShare(position: Pick<VenuePosition, 'size' | 'entryPrice' | 'unrealisedPnl'>): Decimal | null {
@@ -125,7 +128,7 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
           <OnlyOn on="phone">
             <Rows label={t('Positions')}>
               {drawn.map((row) => (
-                <li key={row.id} data-row="position">
+                <li key={row.id} data-row="position" className="bx-has-more" data-thing={`position:${row.symbol}`}>
                   <Row
                     href={deskOf(row.symbol)}
                     lead={<Coin asset={marketCoin(row.symbol)} />}
@@ -141,6 +144,7 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
                     trend={row.trend}
                     noteTrend={row.trend}
                   />
+                  <More thing={`position:${row.symbol}`} />
                 </li>
               ))}
             </Rows>
@@ -171,8 +175,8 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
                     </span>
                   ),
                   go: (
-                    <span className="app-table__go">
-                      <Icon name="chev" small />
+                    <span className="app-table__go" data-thing-row={`position:${row.symbol}`}>
+                      <More thing={`position:${row.symbol}`} />
                     </span>
                   ),
                 },

@@ -3,7 +3,7 @@ import { Column, Icon, Key, Mono, Row, Rows, StateCard, ToolsPage } from '@intaf
 import { AppScope } from '../shared/app-system';
 import { notFoundCopy } from './not-found-copy';
 import { APP_LINKS } from './app-links';
-import { openTopSearch } from './TopSearch';
+import { openTopSearch } from '../proto/box/TopSearch';
 
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 

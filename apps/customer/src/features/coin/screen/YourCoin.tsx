@@ -1,5 +1,6 @@
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { Fail, Figures, Note, Skel } from '@intafaced/ui/app';
+import { More } from '../../../proto/box/Rows';
 import { coinCopy } from './copy';
 import { positionOf } from './coin-math';
 import type { CoinAccount } from './coin-account';
@@ -17,12 +18,13 @@ export function YourPosition({ asset, account, holding }: { asset: string; accou
     ? t(position.side === 'long' ? 'Long {times}' : 'Short {times}', { times: num.times(position.leverageBps) })
     : null;
   return (
-    <section className="app-panel" aria-labelledby="coin-yours-title" data-testid="your-coin">
+    <section className="app-panel" aria-labelledby="coin-yours-title" data-testid="your-coin" data-thing={position ? `position:${position.symbol}` : undefined}>
       <div className="app-panel__head">
         <h2 className="app-head" id="coin-yours-title" data-testid="coin-h2">
           {t('Your position')}
           {count ? <span className="app-panel__count">{count}</span> : null}
         </h2>
+        {position ? <More thing={`position:${position.symbol}`} /> : null}
       </div>
       {hideBalances ? (
         <Amount value="" hidden />

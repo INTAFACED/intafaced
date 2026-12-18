@@ -1,4 +1,5 @@
 import type { VenueBalance, VenueFill, VenuePosition } from '@intafaced/contracts/trade-venue-door';
+import { useWorldVersion } from '../../../proto/box/store';
 import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import type { VenueHeld } from './coin-math';
@@ -23,6 +24,7 @@ function heldOf(asset: string, balances: VenueBalance[]): VenueHeld | null {
 
 export function useCoinAccount(asset: string): Resource<CoinAccount> | null {
   const { api, userId } = useSession();
+  const trial = useWorldVersion();
   const { resource } = useResource(async (signal): Promise<ApiResult<CoinAccount>> => {
     if (!userId) return authoredRefusal('aborted', { key: 'beforeDispatch' });
     const accounts = await tradingAccounts(api, signal);
@@ -57,6 +59,6 @@ export function useCoinAccount(asset: string): Resource<CoinAccount> | null {
         ),
       },
     };
-  }, `coin-account:${userId}:${asset}`);
+  }, `coin-account:${userId}:${asset}:${trial}`);
   return userId ? resource : null;
 }

@@ -1,3 +1,4 @@
+import { More } from '../../../proto/box/Rows';
 import { MarketSpark } from '../../../shared/MarketSpark';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { Coin, Note, Row, Rows, type Trend } from '@intafaced/ui/app';
@@ -98,7 +99,7 @@ export function AlsoMoving({
               const trend: Trend = pct === null || pct === 0n ? 'flat' : pct > 0n ? 'gain' : 'loss';
               const named = coinName(base, copy) ?? base;
               return (
-                <li key={row.symbol} data-row="mover">
+                <li key={row.symbol} data-row="mover" className="bx-has-more" data-thing={`coin:${base}`}>
                   <Row
                     href={`/coin/${encodeURIComponent(base)}`}
                     lead={<Coin asset={base} />}
@@ -109,6 +110,7 @@ export function AlsoMoving({
                     note={num.percent(row.changePct24h)}
                     noteTrend={trend}
                   />
+                  <More thing={`coin:${base}`} />
                 </li>
               );
             })}

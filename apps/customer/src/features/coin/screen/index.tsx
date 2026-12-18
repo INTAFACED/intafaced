@@ -3,6 +3,7 @@ import { BackBesideSearch, Col, Grid, Icon, Key, Skel } from '@intafaced/ui/app'
 import { AppScope } from '../../../shared/app-system';
 import { useMediaQuery, useWhenSet } from '../../../shared/outside';
 import type { ScreenProps } from '../../../app/screen-types';
+import { More, WaitingOrders } from '../../../proto/box/Rows';
 import { AboutSection } from './AboutSection';
 import { AlsoMoving } from './AlsoMoving';
 import { CoinActivity } from './CoinActivity';
@@ -175,6 +176,7 @@ function CoinPage({
           {t('Trade on the desk')}
         </Key>
       ) : null}
+      <More thing={`coin:${asset}`} />
     </>
   ) : null;
   const marketWords = market ? (
@@ -229,6 +231,7 @@ function CoinPage({
       </Col>
       <div className="app-c4 app-stack app-stack--col coin-side">
         {account ? <YourPosition asset={asset} account={account} holding={holds} /> : null}
+        <WaitingOrders asset={asset} />
         <AboutSection asset={asset} name={name ?? asset} onDetails={() => setDetails(true)} />
         <AlsoMoving asset={asset} markets={allMarkets} perpetuals={perpSet} tickers={catalogue.tickers} venue={venue} />
       </div>

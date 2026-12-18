@@ -13,7 +13,7 @@ import type { Door } from './navigation';
 import { findRoom, roomTitle, safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
 import { AccountButton, TopBar } from './TopBar';
-import { TopSearch, useHeldSearch, openTopSearch } from './TopSearch';
+import { TopSearch, useHeldSearch, openTopSearch } from '../proto/box/TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { currentReturnLocation, navigate } from './location';

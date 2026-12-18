@@ -57,6 +57,7 @@ import { useNeedsYou, WorkListView } from './WorkList';
 import { useWorkList } from './work-list-data';
 import { TotalUnitNote } from './TotalFigure';
 import { useStartedTile } from './started-data';
+import { Pins, WaitingOrders } from '../../../proto/box/Rows';
 import { CustomiseHome } from './CustomiseHome';
 import { HomeNotices } from './Notices';
 import { useLatestNotice } from './HomeInbox';
@@ -518,6 +519,7 @@ function HomeFace({
         <Grid>
           <Col span={12} stack>
             <HomeNotices />
+            <Pins />
           </Col>
           <Col span={7} stack="col">
             {hero}
@@ -531,6 +533,7 @@ function HomeFace({
               />
             )}
             {fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />}
+            <WaitingOrders />
           </Col>
           <Col span={5} stack="col">
             {stepsInHero ? null : first}
