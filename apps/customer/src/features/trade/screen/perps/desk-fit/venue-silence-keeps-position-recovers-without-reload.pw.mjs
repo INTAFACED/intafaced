@@ -54,8 +54,9 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
   expect(warnedBefore.join(' ')).not.toMatch(/isn’t answering|hasn’t answered/);
 
   silent = true;
-  await expect(down).toHaveCount(1);
-  await expect(down).toContainText('isn’t answering');
+  const outage = down.filter({ hasText: 'isn’t answering' });
+  await expect(outage).toHaveCount(1);
+  await expect(outage.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
   const unread = (panel) => panel.getByTestId('venue-read-problem').or(panel.getByTestId('venue-read-missing')).first();
   await expect(unread(positions)).toBeVisible();
   await expect(unread(chart)).toBeVisible();
