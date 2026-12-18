@@ -36,7 +36,7 @@ function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteCo
   const { t } = marketsCopy.useCopy();
   if ('signInHref' in favorite)
     return (
-      <a className="app-iconkey" href={favorite.signInHref} aria-label={t('Log in to star {asset}', { asset })}>
+      <a className="app-iconkey" href={favorite.signInHref} aria-label={t('Sign in to star {asset}', { asset })}>
         <Icon name="star" small />
       </a>
     );
