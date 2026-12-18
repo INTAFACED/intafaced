@@ -15,6 +15,8 @@ import { createFounderAuthority } from '../founder-authority.js';
 import { MemoryDisputeCaseStore } from '../fraud/dispute-case.js';
 import { createMerchantOpsRouter, type MerchantOpsDeps } from './router.js';
 import { ExportService } from './exports.js';
+import { MerchantWebhookService, PostgresMerchantWebhookStore } from '../merchant-webhooks.js';
+import type { PaymentView } from '../payment-service.js';
 import { signPayload } from '../rails/webhook-signature.js';
 import type { WebhookResolver } from '../webhook-url-guard.js';
 import { openWebhookSecret } from '../webhook-secret-seal.js';
@@ -479,6 +481,59 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
     );
     expect(full.cause).toBe('pay.webhook_endpoint_cap_reached');
     await dev.merchantOps.webhooks.disable({ endpointId: created.endpoint.id });
+  });
+
+  // Catches: the portal leaving an endpoint off for good, so the events kept for it are never sent, or turning it on past
+  // the active endpoint cap; the cap and the kept delivery live in SQL no type checks.
+  it('#16096 an endpoint turned off is turned on again from the portal, within the cap, and the event kept for it is delivered', async () => {
+    const owner = id();
+    const merchantId = (await sql<Array<{ id: string }>>`INSERT INTO pay.merchants (user_id) VALUES (${owner}) RETURNING id`)[0]!.id;
+    const portal = as(owner, {}, { webhookSettings: { endpointCap: 1 } });
+    const add = async (url: string) => (await portal.merchantOps.webhooks.create({ url, eventTypes: ['payment.captured'] })).endpoint.id;
+    const first = await add('http://localhost:9/kept');
+    await portal.merchantOps.webhooks.disable({ endpointId: first });
+
+    const posts: string[] = [];
+    const sender = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql, WEBHOOK_KEY), {
+      transport: async (req) => {
+        posts.push(req.headers['x-intafaced-event-id'] ?? '');
+        return { status: 200 };
+      },
+      allowLocalHttp: true,
+      resolver: async () => [{ address: '127.0.0.1', family: 4 }],
+      retryScheduleSeconds: [5],
+    });
+    const payment = {
+      id: id(),
+      merchantId,
+      profileId: null,
+      amount: parseAmount('10'),
+      assetId: 'USDT',
+      method: 'card',
+      railAdapter: 'card-sandbox',
+      railRef: 'ref',
+      status: 'captured',
+      capturedAmount: parseAmount('10'),
+      refundedAmount: parseAmount('0'),
+      createdAt: new Date('2026-12-18T00:00:00.000Z'),
+    } as PaymentView;
+    const kept = `payment.captured:${payment.id}`;
+    await sender.enqueue({ type: 'payment.captured', payment });
+    await sender.processDue(25);
+    expect(posts).not.toContain(kept);
+
+    const second = await add('http://localhost:9/second');
+    const enable = (caller: ReturnType<typeof as>) => caller.merchantOps.webhooks.enable({ endpointId: first });
+    expect((await refusal(() => enable(portal))).cause).toBe('pay.webhook_endpoint_cap_reached');
+    await portal.merchantOps.webhooks.disable({ endpointId: second });
+    expect((await refusal(() => enable(as(owner, {}, { webhookSettings: {} })))).cause).toBe('pay.webhook_endpoint_cap_unset');
+    expect(await refusal(() => enable(as(userB)))).toMatchObject({ cause: 'pay.webhook_endpoint_not_found' });
+    expect((await refusal(() => enable(as(owner, { mfa: false })))).cause).toBe('pay.webhook_step_up_required');
+    expect(await enable(portal)).toMatchObject({ status: 'active', disabledReason: null, consecutiveFailures: 0 });
+    expect(await enable(portal)).toMatchObject({ status: 'active' });
+
+    await sender.processDue(25);
+    expect(posts.filter((event) => event === kept)).toHaveLength(1);
   });
 
   it('J-developer-10 #4 #6: the catalogue names public types only, the guide publishes a vector the delivery code signs', async () => {

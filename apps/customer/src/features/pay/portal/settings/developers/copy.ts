@@ -250,8 +250,10 @@ const en = {
   rotateAlreadyDone: 'This was already done. The secret was shown the first time and cannot be shown again.',
   disableAction: 'Turn off endpoint',
   disableReview: 'We stop sending events to it.',
-  disableEffect: 'will stop receiving events. To use the address again you add it as a new endpoint.',
-  cannotReEnable: 'This endpoint is off. To use the address again, add it as a new endpoint.',
+  disableEffect: 'will stop receiving events. We keep the events it misses and send them when you turn it on again.',
+  enableAction: 'Turn on endpoint',
+  enableReview: 'We start sending events to it again, with the events kept while it was off.',
+  enableEffect: 'will receive events again. Events kept while it was off are sent too.',
   endpointMissing: 'Endpoint not found',
   endpointMissingBody: 'It may have been removed, or the address you opened is wrong.',
   endpointAdded: 'Endpoint added',
@@ -423,7 +425,8 @@ registerRefusals({
   'pay.webhook_url_https_required': () => 'That address was refused: it must start with https:// so events cannot be read in transit.',
   'pay.webhook_url_private': () =>
     'That address was refused: it is private or internal, or its name leads to a private address. Use a public address.',
-  'pay.webhook_endpoint_cap_unset': () => 'An endpoint cannot be added yet: INTAFACED has not set how many endpoints a business may have.',
+  'pay.webhook_endpoint_cap_unset': () =>
+    'An endpoint cannot be added or turned on yet: INTAFACED has not set how many endpoints a business may have.',
   'pay.webhook_endpoint_cap_reached': () => 'You already have the most active endpoints allowed. Turn one off first.',
   'pay.webhook_event_types_required': () => 'Tick at least one event for this endpoint.',
   'pay.webhook_event_type_unknown': () => 'One of those events does not exist. Choose from the list.',
@@ -437,7 +440,8 @@ registerRefusals({
     'Sending again is not available yet: INTAFACED has not set how far back you may send events again.',
   'pay.webhook_resend_outside_window': () => 'That is too long ago to send again. Only recent events can be sent again.',
   'pay.webhook_resend_already_queued': () => 'This event is already waiting to be sent. Its status updates here once your system answers.',
-  'pay.webhook_endpoint_disabled': () => 'That endpoint is off, so nothing can be sent to it. Add the address again as a new endpoint.',
+  'pay.webhook_endpoint_disabled': () =>
+    'That endpoint is off, so nothing can be sent to it. Turn it on again and the events kept for it are sent.',
   'pay.webhook_recover_since_invalid': () => 'Choose a time in the past to recover from.',
   'identity.key_cap_unset': () => 'A key cannot be made yet: INTAFACED has not set how many keys an account may have.',
   'identity.key_cap_reached': () => 'Your account already has the most API keys allowed. Revoke one to make another.',

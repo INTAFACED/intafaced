@@ -22,6 +22,7 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
   PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
   PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  PAY_MERCHANT_OPS_WEBHOOKS_ENABLE,
   PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
@@ -62,6 +63,7 @@ export const developersApi = ({ identityQueryRecord, identityMutateRecord, query
     mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_CREATE, { url, eventTypes: [...eventTypes] }),
   endpointUpdate: (endpointId: string, url: string) => mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_UPDATE, { endpointId, url }),
   endpointDisable: (endpointId: string) => mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_DISABLE, { endpointId }),
+  endpointEnable: (endpointId: string) => mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_ENABLE, { endpointId }),
   endpointRotate: (endpointId: string, requestId: string, overlapSeconds = 0) =>
     mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET, { endpointId, requestId, overlapSeconds }),
   deliveriesList: async (

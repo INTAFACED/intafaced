@@ -16733,7 +16733,7 @@
                   },
                   "status": {
                     "type": "string",
-                    "enum": ["live", "disconnected", "blocked"]
+                    "enum": ["live", "expired", "disconnected", "blocked"]
                   }
                 },
                 "required": ["address", "status"],
