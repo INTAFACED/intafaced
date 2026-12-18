@@ -65,17 +65,15 @@ describe('the demo world', () => {
     expect(recordedAnswer('/api/v1/venue/fees?venueId=another-venue', 'GET', { signedIn: true })).toBeNull();
   });
 
+  // Catches: a second '/api/v1/venue/status' answer added to the seed overwriting the first and dropping its deposit route; the .mjs seed has no types and the look gate only shows it as a refusal picture.
   // Catches: the venue menu and account panels naming the same testnet differently in the recorded walk.
-  it('uses the adapter name for both the active venue and its venue list entry', () => {
-    const { venue, venues, test } = read('/api/v1/venue/status').json;
+  it('publishes one venue status carrying both the deposit route and the cancel limit, so Move money draws its deposit form (#15393), and names the venue and its list entry alike', () => {
+    const status = read('/api/v1/venue/status').json;
+    expect(status).toMatchObject({ enabled: true, cancelsPerAction: 20, deposit: { asset: 'USDC-PERP' } });
+    const { venue, venues, test } = status;
     expect(test).toBe(true);
     expect(venue.displayName).toBe('Hyperliquid testnet');
     expect(venues.find(({ venueId }) => venueId === venue.id)).toMatchObject({ displayName: venue.displayName, test: true });
-  });
-
-  // Catches: a second '/api/v1/venue/status' answer added to the seed overwriting the first and dropping its deposit route; the .mjs seed has no types and the look gate only shows it as a refusal picture.
-  it('publishes one venue status carrying both the deposit route and the cancel limit, so Move money draws its deposit form (#15393)', () => {
-    expect(read('/api/v1/venue/status').json).toMatchObject({ enabled: true, cancelsPerAction: 20, deposit: { asset: 'USDC-PERP' } });
   });
 
   it("answers the desk's Options layout (#13829): the policy, TEST paper contracts after the recorded markets, and their TEST figures", () => {

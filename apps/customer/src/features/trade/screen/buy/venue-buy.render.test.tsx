@@ -181,17 +181,6 @@ const quote = (quoteKey: string) => ({
 });
 
 describe('/trade/buy on the venue (the beta)', () => {
-  // Catches: a typed budget being presented as a final price before a fee is quoted.
-  it('distinguishes the spot balance and entered amount from a fee-inclusive quote', async () => {
-    await render('?asset=PURR');
-    await act(async () => type('20'));
-    const text = sheet().textContent;
-    expect(text).toContain('Available on spot');
-    expect(text).toContain('Order amount');
-    expect(text).toContain('Awaiting quote');
-    expect(text).not.toContain('What this will cost');
-  });
-
   // Catches: a link for an unavailable asset silently pricing the first coin in the list.
   it.each(['buy', 'sell'])('keeps an unavailable %s request off the first listed coin', async (side) => {
     await render('?asset=SOL&side=' + side);
@@ -201,12 +190,18 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(sheet().querySelector('a[href="/trade"]')).not.toBeNull();
   });
 
+  // Catches: a typed budget being presented as a final price before a fee is quoted.
   // Catches: switching sides drops the chosen coin from the address, reopening a different ticket after refresh.
-  it('keeps the requested coin on Buy and Sell and carries no order size in the URL', async () => {
+  it('keeps the entered amount apart from a fee-inclusive quote, and keeps the requested coin on Buy and Sell with no order size in the URL', async () => {
     const saved = window.location.href;
     try {
       await render('?asset=PURR');
       await act(async () => type('20'));
+      const text = sheet().textContent;
+      expect(text).toContain('Available on spot');
+      expect(text).toContain('Order amount');
+      expect(text).toContain('Awaiting quote');
+      expect(text).not.toContain('What this will cost');
       await act(async () => button('Sell')!.click());
       expect(new URLSearchParams(window.location.search).get('asset')).toBe('PURR');
       expect(new URLSearchParams(window.location.search).get('side')).toBe('sell');
