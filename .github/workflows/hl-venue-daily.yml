@@ -253,9 +253,12 @@ jobs:
             gh pr edit "$open" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/body.md"
             echo "updated #$open"
           else
-            gh pr create -R "$GITHUB_REPOSITORY" --head "$branch" --base main \
-              --title "chore(venue-hyperliquid): the daily live run's Hyperliquid recordings (#9049)" --body-file "$RUNNER_TEMP/body.md"
+            open=$(gh pr create -R "$GITHUB_REPOSITORY" --head "$branch" --base main \
+              --title "chore(venue-hyperliquid): the daily live run's Hyperliquid recordings (#9049)" --body-file "$RUNNER_TEMP/body.md")
+            echo "$open"
           fi
+          # The merge seal starts only on an armed pull request; unarmed, a green one waits for a builder to take it over.
+          gh pr merge "$open" -R "$GITHUB_REPOSITORY" --auto --squash
 
   # One issue while the live run is red: opened on the first red, commented on each later one, closed by the next green.
   issue:
