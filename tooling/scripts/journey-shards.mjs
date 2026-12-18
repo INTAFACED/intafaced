@@ -403,7 +403,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   const reports = argv.flatMap((a, i) => (argv[i - 1] === '--report' && fs.existsSync(a) ? [a] : []));
   if (!reports.length) console.error('journey-shards: no report from a finished run, so every step counts the same');
-  const files = only === null ? journeyFiles(JOURNEY_DIR) : targetFiles(only, journeyFiles(JOURNEY_DIR));
+  const night = new Set(argv.includes('--without') ? argv[argv.indexOf('--without') + 1].split(' ').filter(Boolean) : []);
+  const files = only === null ? journeyFiles(JOURNEY_DIR).filter((f) => !night.has(f)) : targetFiles(only, journeyFiles(JOURNEY_DIR));
+  if (night.size) console.error(`journey-shards: ${night.size} journey file(s) wait for the night run (tooling/ci/night-tests.mjs)`);
   if (only !== null) console.error(`journey-shards: a targeted run of ${files.length} journey file(s): ${files.join(' ')}`);
   const read = reports.map(readReport);
   const past = longestDurations(read.map((r) => fileDurations(r)));
