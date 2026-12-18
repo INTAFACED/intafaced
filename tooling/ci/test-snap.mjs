@@ -685,6 +685,7 @@ function main() {
     }
     console.log(`cut ${cases} case(s) from ${touched.size} listed file(s), keeping the cases their catches name`);
   }
+  const deletedOrTrimmedTests = [...gone, ...touched];
   if (existsSync(CLOCK_READERS)) {
     const text = readFileSync(CLOCK_READERS, 'utf8');
     const out = dropClockReaders(text, gone);
@@ -794,7 +795,7 @@ function main() {
         before,
         (p) => tracked.has(p),
       );
-      const keep = reachers(gone, targets, [...files, ...removed, ...touched], before, (p) => tracked.has(p));
+      const keep = reachers(deletedOrTrimmedTests, targets, [...files, ...removed, ...touched], before, (p) => tracked.has(p));
       for (const k of kept) console.log(`cited by path, kept: ${k.file} (named in ${k.by.slice(0, 2).join(', ')})`);
       const out = at('--keep-out');
       if (out) writeFileSync(out, keep.map((t) => `${t}\n`).join(''));
