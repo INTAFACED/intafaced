@@ -311,6 +311,7 @@
   "services/svc-trade/src/grid/store.pg.test.ts": 3,
   "services/svc-trade/src/grid/venue-grid.test.ts": 1,
   "services/svc-trade/src/market-lifecycle-publish.pg.test.ts": 4,
+  "services/svc-trade/src/mm/seed-orders.money.test.ts": 2,
   "services/svc-trade/src/quant/live-run/sql-store.sql.test.ts": 2,
   "services/svc-trade/src/recurring/recurring-buys.test.ts": 1,
   "services/svc-trade/src/recurring/store.pg.test.ts": 2,

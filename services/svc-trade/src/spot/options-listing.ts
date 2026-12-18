@@ -9,7 +9,7 @@ import {
   type OptionType,
 } from './options-policy.js';
 
-export { OPTIONS_SETTLEMENT_LAW_UNSET, type OptionStyle, type OptionType } from './options-policy.js';
+export { OPTIONS_FIXING_UNCONFIGURED, OPTIONS_SETTLEMENT_LAW_UNSET, type OptionStyle, type OptionType } from './options-policy.js';
 
 function assertOptionsSettlementAssetLawStamped(settlementAssetLawConfigured: string): string {
   const assetLaw = settlementAssetLawConfigured.trim();

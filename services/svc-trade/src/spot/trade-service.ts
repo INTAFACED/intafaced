@@ -126,6 +126,7 @@ import * as buyback from './trade-service/buyback.js';
 import { orderIdFor } from './ids.js';
 
 export {
+  assertSamePlaceCommand,
   fillsProveNoFill,
   publishedFillsMineLimit,
   publishedOpenOrdersLimit,
