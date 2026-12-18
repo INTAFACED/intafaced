@@ -61,17 +61,13 @@ const ERC20_TRANSFER_EVENT = {
   ],
 } as const;
 
-/** How far back a newly watched address is read when nothing says when its payment began. */
-const RECENT_BLOCKS = 2_000n;
-/** Blocks read before progress is kept, so a long catch-up that fails resumes where it stopped. */
+const UNDATED_LOOKBACK_BLOCKS = 2_000n;
 const SCAN_CHUNK_BLOCKS = 2_000n;
 const SCAN_PARALLEL_READS = 10;
-/** Node providers cap how many addresses one log filter may name. */
+// External: node providers cap how many addresses one log filter may name.
 const LOG_FILTER_ADDRESSES = 500;
-/** A stored scan may trail by this much: re-reading is free of effect, writing every block is not. */
 const SCAN_SAVE_EVERY_BLOCKS = 50n;
-/** Our clock and the chain's differ; start this much before a payment was created. */
-const CREATION_MARGIN_MS = 3_600_000;
+const CHAIN_CLOCK_SKEW_MS = 3_600_000;
 
 export interface EvmLiveChainOptions {
   readonly rpcUrl: string;
@@ -568,13 +564,11 @@ export class EvmLiveChain implements CryptoChainPort {
     return { txHash: stored };
   }
 
-  /** The payment at `address` began at `createdAt`: its transfers are read from then, however many blocks ago. */
   scanSince(address: string, createdAt: Date): void {
     const key = address.toLowerCase();
     this.createdAt.set(key, Math.min(createdAt.getTime(), this.createdAt.get(key) ?? Number.POSITIVE_INFINITY));
   }
 
-  /** One scan runs at a time. Callers that arrive during a scan share the next one, which sees their address. */
   refresh(): Promise<void> {
     if (this.nextRefresh) return this.nextRefresh;
     const run = this.lastRefresh.then(() => {
@@ -620,7 +614,7 @@ export class EvmLiveChain implements CryptoChainPort {
 
   private async openScans(tip: bigint): Promise<void> {
     let recent: Promise<{ from: bigint; fromTime: number }> | null = null;
-    for (const address of [...this.byAddress.keys()]) {
+    for (const address of this.byAddress.keys()) {
       let scan = this.scans.get(address);
       if (!scan) {
         await this.loadStored(address);
@@ -641,7 +635,7 @@ export class EvmLiveChain implements CryptoChainPort {
       const createdAt = this.createdAt.get(address);
       if (createdAt === undefined) continue;
       if (createdAt < scan.fromTime) {
-        const from = await this.firstBlockAt(createdAt - CREATION_MARGIN_MS, tip);
+        const from = await this.firstBlockAt(createdAt - CHAIN_CLOCK_SKEW_MS, tip);
         if (from < scan.from) {
           scan.from = from;
           scan.next = from;
@@ -653,7 +647,7 @@ export class EvmLiveChain implements CryptoChainPort {
   }
 
   private async recentStart(tip: bigint): Promise<{ from: bigint; fromTime: number }> {
-    const from = this.scanStart ?? (tip > RECENT_BLOCKS ? tip - RECENT_BLOCKS : 0n);
+    const from = this.scanStart ?? (tip > UNDATED_LOOKBACK_BLOCKS ? tip - UNDATED_LOOKBACK_BLOCKS : 0n);
     return { from, fromTime: from === 0n || this.scanStart !== null ? 0 : await this.blockTime(from) };
   }
 
@@ -672,11 +666,11 @@ export class EvmLiveChain implements CryptoChainPort {
     return low;
   }
 
-  /** A native scan reads whole blocks. An account with no balance that never sent anything never received anything either. */
+  // External: an EVM account with no balance that never sent a transaction never received a native transfer.
   private async skipUntouched(tip: bigint): Promise<void> {
     const behind = [...this.scans.entries()].filter(([address, scan]) => {
       const entry = this.byAddress.get(address);
-      return tip - scan.next >= RECENT_BLOCKS && entry !== undefined && this.assets.get(entry.assetId)?.kind === 'native';
+      return tip - scan.next >= UNDATED_LOOKBACK_BLOCKS && entry !== undefined && this.assets.get(entry.assetId)?.kind === 'native';
     });
     for (let i = 0; i < behind.length; i += SCAN_PARALLEL_READS) {
       await Promise.all(
@@ -692,7 +686,6 @@ export class EvmLiveChain implements CryptoChainPort {
     }
   }
 
-  /** Keeps what is now final. A scan is never marked past a transfer whose receipt could not be read. */
   private async saveSettled(tip: bigint): Promise<void> {
     const settled = tip - BigInt(this.minConfirmations) + 1n;
     const transfers = [...this.observed.entries()].filter(
@@ -717,7 +710,7 @@ export class EvmLiveChain implements CryptoChainPort {
     if (transfers.length === 0 && due.length === 0) return;
     await this.inbound.save(
       this.options.chainId,
-      transfers.map(([, seen]) => ({ ...seen, txHash: seen.txHash as Hex, from: getAddress(seen.from) })),
+      transfers.map(([, seen]) => ({ ...seen, from: getAddress(seen.from) })),
       due.map(({ row }) => row),
     );
     for (const [key] of transfers) this.storedKeys.add(key);
@@ -887,7 +880,7 @@ export class EvmLiveChain implements CryptoChainPort {
       }
       const blockNumber = typeof receipt.blockNumber === 'bigint' ? receipt.blockNumber : observed.blockNumber;
       const confirmations = Number(this.tip - blockNumber + 1n);
-      // A reorg can move a native transfer to another place in its block. It is still the one transfer, so it keeps one entry.
+      // External: a reorg can move a native transfer to another index in its block; it is still one transfer.
       const native = this.assets.get(observed.assetId)?.kind === 'native';
       const logIndex = native && typeof receipt.transactionIndex === 'number' ? receipt.transactionIndex : observed.logIndex;
       const placed = observationKey(observed.address, observed.txHash, logIndex);

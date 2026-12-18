@@ -1,12 +1,11 @@
-import { getAddress, type Address, type Hex } from 'viem';
+import { getAddress, type Address } from 'viem';
 import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { TaggedSql } from '../tagged-sql.js';
 
-/** A transfer deep enough to be final. Shallow ones are never stored: the chain may still drop them. */
 export interface FinalInboundTransfer {
   readonly address: Address;
-  readonly txHash: Hex;
+  readonly txHash: string;
   readonly logIndex: number;
   readonly from: Address;
   readonly assetId: string;
@@ -14,11 +13,9 @@ export interface FinalInboundTransfer {
   readonly blockNumber: bigint;
 }
 
-/** Every final transfer to `address` in blocks `scannedFrom`..`scannedTo` is stored. */
 export interface DepositScan {
   readonly address: Address;
   readonly scannedFrom: bigint;
-  /** Unix milliseconds: a payment created at or after this time is wholly inside the scan. */
   readonly scannedFromTime: number;
   readonly scannedTo: bigint;
 }
@@ -26,7 +23,6 @@ export interface DepositScan {
 export interface InboundTransferStore {
   transfersTo(chainId: number, address: Address): Promise<readonly FinalInboundTransfer[]>;
   scanOf(chainId: number, address: Address): Promise<DepositScan | null>;
-  /** Transfers are written before the scans that vouch for them, and a scan is replaced only by one that contains it. */
   save(chainId: number, transfers: readonly FinalInboundTransfer[], scans: readonly DepositScan[]): Promise<void>;
 }
 
@@ -83,7 +79,7 @@ export class PostgresInboundTransferStore implements InboundTransferStore {
     );
     return rows.map((row) => ({
       address: getAddress(row.address),
-      txHash: row.tx_hash as Hex,
+      txHash: row.tx_hash,
       logIndex: row.log_index,
       from: getAddress(row.from_address),
       assetId: row.asset_id,
