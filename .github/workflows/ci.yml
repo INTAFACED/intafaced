@@ -1906,7 +1906,7 @@ jobs:
       # Compiles every contract again and compares the whole committed file, bytecode included (about 25 s).
       - name: Compiled contracts match a fresh compile
         if: steps.pick.outputs.protocol == 'true'
-        run: pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:check
+        run: pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check
 
       # S-A8 — forge fuzz + gas ceilings. Does not compile committed artefacts
       # (solc-js still owns contracts/out/). Uses the same foundry image as anvil.

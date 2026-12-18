@@ -13,7 +13,6 @@
     "test:watch": "vitest",
     "db:migrate": "tsx scripts/migrate.ts",
     "contracts:build": "node scripts/compile-contracts.mjs",
-    "contracts:check": "node scripts/compile-contracts.mjs --check",
     "chain:deploy": "tsx scripts/deploy-dev-venue.ts",
     "clean": "rimraf dist .turbo"
   },
