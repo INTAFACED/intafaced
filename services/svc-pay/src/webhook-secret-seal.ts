@@ -1,7 +1,7 @@
 import { PayError } from './payment-service.js';
 import { decrypt, encrypt, parseKybDocKey } from './kyb-documents.js';
 
-export const WEBHOOK_SECRET_KEY_ENV = 'PAY_WEBHOOK_SECRET_KEY';
+const WEBHOOK_SECRET_KEY_ENV = 'PAY_WEBHOOK_SECRET_KEY';
 export const WEBHOOK_SECRET_KEY_UNSET = 'pay.webhook_secret_key_unset';
 export const SEALED_WEBHOOK_SECRET_PREFIX = 'enc:v1:';
 
