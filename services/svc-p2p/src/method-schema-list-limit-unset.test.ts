@@ -5,9 +5,7 @@ import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
 describe('instruments.methods.list limit unset refuse', () => {
-  it('reads the registry by the limit it was given, capped at 200, and refuses a blank one without inventing 50', async () => {
-    const { sql, calls } = recordingSql();
-    const instruments = new InstrumentService(sql);
+  it('listMethodSchemas reads the registry by the limit it was given, capped at 200', async () => {
     expect(() => assertMethodSchemaListLimit(undefined)).toThrow(InstrumentError);
     expect(() => assertMethodSchemaListLimit(Number.NaN)).toThrow(InstrumentError);
     expect(() => assertMethodSchemaListLimit(0)).toThrow(InstrumentError);
@@ -20,20 +18,25 @@ describe('instruments.methods.list limit unset refuse', () => {
       expect((e as InstrumentError).message).toBe(resolveP2pCopy(P2P_COPY.methodSchemaListLimitUnset));
       expect((e as InstrumentError).message).not.toMatch(/50-row|default 50|LIMIT 200/i);
     }
+    {
+      const instruments = new InstrumentService({} as never);
+      await expect(instruments.listMethodSchemas()).rejects.toMatchObject({
+        code: 'p2p.method_schema_list_limit_unset',
+      });
+      await expect(instruments.listMethodSchemas({})).rejects.toMatchObject({
+        code: 'p2p.method_schema_list_limit_unset',
+      });
+      await expect(instruments.listMethodSchemas({ country: 'DE' })).rejects.toMatchObject({
+        code: 'p2p.method_schema_list_limit_unset',
+      });
+      expect(assertMethodSchemaListLimit(50)).toBe(50);
+    }
     expect(assertMethodSchemaListLimit(50)).toBe(50);
     expect(assertMethodSchemaListLimit(1)).toBe(1);
     expect(assertMethodSchemaListLimit(200)).toBe(200);
     expect(assertMethodSchemaListLimit(201)).toBe(200);
-    await expect(instruments.listMethodSchemas()).rejects.toMatchObject({
-      code: 'p2p.method_schema_list_limit_unset',
-    });
-    await expect(instruments.listMethodSchemas({})).rejects.toMatchObject({
-      code: 'p2p.method_schema_list_limit_unset',
-    });
-    await expect(instruments.listMethodSchemas({ country: 'DE' })).rejects.toMatchObject({
-      code: 'p2p.method_schema_list_limit_unset',
-    });
-    expect(assertMethodSchemaListLimit(50)).toBe(50);
+    const { sql, calls } = recordingSql();
+    const instruments = new InstrumentService(sql);
     await expect(instruments.listMethodSchemas({ includeDisabled: true })).rejects.toMatchObject({
       code: 'p2p.method_schema_list_limit_unset',
     });

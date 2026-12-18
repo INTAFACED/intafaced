@@ -5,9 +5,7 @@ import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
 describe('offers.list limit unset refuse', () => {
-  it('reads the board by the limit it was given, capped at 200, and refuses a blank one before any query', async () => {
-    const { sql, calls } = recordingSql();
-    const p2p = new P2pService(sql, {} as never, {} as never, { instruments: new InstrumentService(sql) } as never);
+  it('listOffers refuses an omitted limit before any query, and reads the board by the limit it was given', async () => {
     expect(() => assertOfferListLimit(undefined)).toThrow(P2pError);
     expect(() => assertOfferListLimit(Number.NaN)).toThrow(P2pError);
     expect(() => assertOfferListLimit(0)).toThrow(P2pError);
@@ -24,6 +22,8 @@ describe('offers.list limit unset refuse', () => {
     expect(assertOfferListLimit(1)).toBe(1);
     expect(assertOfferListLimit(200)).toBe(200);
     expect(assertOfferListLimit(201)).toBe(200);
+    const { sql, calls } = recordingSql();
+    const p2p = new P2pService(sql, {} as never, {} as never, { instruments: new InstrumentService(sql) } as never);
     await expect(p2p.listOffers()).rejects.toMatchObject({ code: 'p2p.offer_list_limit_unset' });
     await expect(p2p.listOffers({ asset: 'USDT' })).rejects.toMatchObject({ code: 'p2p.offer_list_limit_unset' });
     expect(calls).toHaveLength(0);

@@ -5,9 +5,7 @@ import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
 describe('instruments.list limit unset refuse', () => {
-  it('lists by the limit it was given, capped at 200, and refuses a blank one without inventing 50', async () => {
-    const { sql, calls } = recordingSql();
-    const instruments = new InstrumentService(sql);
+  it('listInstruments reads by the limit it was given, capped at 200, and asks nothing without one', async () => {
     expect(() => assertInstrumentListLimit(undefined)).toThrow(InstrumentError);
     expect(() => assertInstrumentListLimit(Number.NaN)).toThrow(InstrumentError);
     expect(() => assertInstrumentListLimit(0)).toThrow(InstrumentError);
@@ -20,17 +18,22 @@ describe('instruments.list limit unset refuse', () => {
       expect((e as InstrumentError).message).toBe(resolveP2pCopy(P2P_COPY.instrumentListLimitUnset));
       expect((e as InstrumentError).message).not.toMatch(/50-row|default 50|LIMIT 200/i);
     }
+    {
+      const instruments = new InstrumentService({} as never);
+      await expect(instruments.listInstruments('owner')).rejects.toMatchObject({
+        code: 'p2p.instrument_list_limit_unset',
+      });
+      await expect(instruments.listInstruments('owner', false)).rejects.toMatchObject({
+        code: 'p2p.instrument_list_limit_unset',
+      });
+      expect(assertInstrumentListLimit(50)).toBe(50);
+    }
     expect(assertInstrumentListLimit(50)).toBe(50);
     expect(assertInstrumentListLimit(1)).toBe(1);
     expect(assertInstrumentListLimit(200)).toBe(200);
     expect(assertInstrumentListLimit(201)).toBe(200);
-    await expect(instruments.listInstruments('owner')).rejects.toMatchObject({
-      code: 'p2p.instrument_list_limit_unset',
-    });
-    await expect(instruments.listInstruments('owner', false)).rejects.toMatchObject({
-      code: 'p2p.instrument_list_limit_unset',
-    });
-    expect(assertInstrumentListLimit(50)).toBe(50);
+    const { sql, calls } = recordingSql();
+    const instruments = new InstrumentService(sql);
     await expect(instruments.listInstruments('owner', true)).rejects.toMatchObject({ code: 'p2p.instrument_list_limit_unset' });
     expect(calls).toHaveLength(0);
     await expect(instruments.listInstruments('owner', false, 50)).resolves.toEqual([]);
