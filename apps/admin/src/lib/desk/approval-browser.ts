@@ -25,6 +25,7 @@ export type ApprovalEndpoint =
   | '/api/ledger-reversals/approve'
   | '/api/academy-ops'
   | '/api/more-ops'
+  | '/api/p2p-ops/ruling'
   | '/api/protocol-ops'
   | '/api/bank-ops'
   | '/api/identity-ops/keys'

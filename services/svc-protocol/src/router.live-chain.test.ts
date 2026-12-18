@@ -38,7 +38,12 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
 
   const ownerAccount = suiteAccount(import.meta.url);
 
-  const chainNow = async (): Promise<number> => Number((await clients.publicClient.getBlock()).timestamp);
+  let chainClock = new Date(0);
+  const chainNow = async (): Promise<number> => {
+    const seconds = Number((await clients.publicClient.getBlock()).timestamp);
+    chainClock = new Date(seconds * 1000);
+    return seconds;
+  };
 
   beforeAll(async () => {
     clients = await devSuiteClients(import.meta.url, rpcUrl);
@@ -60,6 +65,7 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
       relayEnabled: () => true,
       ammFactoryAddress: () => '0x0000000000000000000000000000000000000000',
       swapSlippageBps: () => null,
+      now: () => chainClock,
     });
     anonCaller = router.createCaller(anonymousContext());
   }, 60_000);

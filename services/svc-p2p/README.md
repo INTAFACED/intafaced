@@ -30,7 +30,7 @@ Crash after the inventory reserve, before `escrowLock`: nothing is locked; `crea
 Procedures and error codes: `src/router.ts`.
 
 - `trades.*` never carry a payment instrument; `instruments.list` returns headers only (a fingerprint is an oracle).
-- `disputes.list`/`disputes.resolve` need `admin:compliance` or an id in `P2P_MODERATOR_USER_IDS`; API keys never rule on disputes (D-S-08). The `p2p:moderate` scope split is an owner sign-off, not minted here.
+- `disputes.list`/`disputes.resolve` need `admin:compliance` or an id in `P2P_MODERATOR_USER_IDS`; API keys never rule on disputes (D-S-08). A contract order's ruling always needs a second person, and closes the order only once two support judges have signed it on the chain (`disputes.contractRuling`; `docs/adr/2026-08-08-sovereign-p2p-escrow.md`). The `p2p:moderate` scope split is an owner sign-off, not minted here.
 - `instruments.*` changes need a fresh single-use confirmation (`stepUpApprovalId`). `trades.take` and `trades.confirmReceived` need one too, repeatable for ten minutes (D-145, fixed); a take's confirmation never covers a release. An API key never takes, releases or changes payment methods.
 - Without the instrument key, `instruments.create` and `offers.create` refuse `p2p.instrument_kms_required`; no env unblocks plaintext. `details` is plain `jsonb`: envelope encryption needs an owner-gated key-management decision (Class X, `AGENTS.md`).
 - `p2p.counterparty_unavailable` covers frozen, closed and unknown maker accounts alike.

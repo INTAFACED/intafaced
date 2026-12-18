@@ -16,6 +16,7 @@ import { marketTargetId, poolTargetId } from '@intafaced/contracts/protocol-ops'
 import { MARKET_OPS_TAKEDOWN_LISTING, MARKET_VET } from '@intafaced/contracts/market-procedures';
 import { normaliseCostAmount } from '@/lib/venue-economics';
 import { isRecord } from '@intafaced/contracts/guards';
+import { P2P_DISPUTES_RESOLVE } from '@intafaced/contracts/p2p-disputes-procedures';
 import { ACADEMY_ADMIN_GRANT_CERT_EXCEPTION, ACADEMY_ADMIN_REVOKE_CERT } from '@intafaced/contracts/academy-admin-records';
 import { ACADEMY_APPOINT_AMBASSADOR } from '@intafaced/contracts/academy-appoint-ambassador-procedures';
 import { ACADEMY_DECIDE_RESIDENCY } from '@intafaced/contracts/academy-decide-residency-procedures';
@@ -392,6 +393,21 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       return {
         ok: true,
         detail: `svc-ops answered and ${a.targetId} is ${a.state}${a.outcome === 'noop' ? ' (it already was, so nothing changed)' : ''}.`,
+      };
+    }
+    if (request.kind === 'p2p.dispute.resolve') {
+      const result = await founderRecordCall(ctx, P2P_DISPUTES_RESOLVE, {
+        tradeId: request.tradeId,
+        resolution: request.resolution,
+        notes: request.reason,
+        ...ids,
+      });
+      if (result.kind !== 'ok') return failureRefusal('svc-p2p', 'p2p', result);
+      const a = result.data;
+      if (a.id !== request.tradeId || a.escrowKind !== 'contract' || a.status !== 'disputed') return WRONG_STATE;
+      return {
+        ok: true,
+        detail: `svc-p2p recorded the ruling: the coins go ${request.resolution === 'release' ? 'to the buyer' : 'back to the seller'}. They have not moved yet: two support judges now sign it, each with their own wallet.`,
       };
     }
     return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };

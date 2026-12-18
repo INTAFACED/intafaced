@@ -11202,7 +11202,12 @@
       "refusals": {
         "audit.external": "PRECONDITION_FAILED",
         "protocol.escrow_not_deployed": "PRECONDITION_FAILED",
-        "protocol.escrow_amount_invalid": "BAD_REQUEST"
+        "protocol.escrow_judge_unset": "PRECONDITION_FAILED",
+        "protocol.escrow_amount_invalid": "BAD_REQUEST",
+        "protocol.chain_not_configured": "SERVICE_UNAVAILABLE",
+        "protocol.chain_unreachable": "SERVICE_UNAVAILABLE",
+        "protocol.contract_not_deployed": "SERVICE_UNAVAILABLE",
+        "protocol.chain_id_mismatch": "SERVICE_UNAVAILABLE"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -11273,6 +11278,24 @@
             },
             "required": ["action", "dealId"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "rule"
+              },
+              "dealId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,77}$"
+              },
+              "releaseToBuyer": {
+                "type": "boolean"
+              }
+            },
+            "required": ["action", "dealId", "releaseToBuyer"],
+            "additionalProperties": false
           }
         ]
       },
@@ -11318,6 +11341,21 @@
           "verdict": "accept",
           "input": {
             "action": "release",
+            "dealId": "7"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "action": "rule",
+            "dealId": "7",
+            "releaseToBuyer": true
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "action": "rule",
             "dealId": "7"
           }
         },
@@ -11443,6 +11481,38 @@
             "type": "string",
             "enum": ["open", "locked", "paid", "disputed", "released", "refunded"]
           },
+          "disputedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{40}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pendingRuling": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "judge": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "releaseToBuyer": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["judge", "releaseToBuyer"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "chainTime": {
             "type": "integer",
             "minimum": 0,
@@ -11467,6 +11537,8 @@
           "paymentDeadline",
           "orderRef",
           "state",
+          "disputedBy",
+          "pendingRuling",
           "chainTime",
           "audited"
         ],
@@ -11503,7 +11575,11 @@
         "plane": "protocol"
       },
       "refusals": {
-        "audit.external": "PRECONDITION_FAILED"
+        "audit.external": "PRECONDITION_FAILED",
+        "protocol.chain_not_configured": "SERVICE_UNAVAILABLE",
+        "protocol.chain_unreachable": "SERVICE_UNAVAILABLE",
+        "protocol.contract_not_deployed": "SERVICE_UNAVAILABLE",
+        "protocol.chain_id_mismatch": "SERVICE_UNAVAILABLE"
       },
       "input": null,
       "output": {
@@ -11536,11 +11612,22 @@
                   }
                 ]
               },
+              "judge": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "blocker": {
                 "anyOf": [
                   {
                     "type": "string",
-                    "const": "protocol.escrow_not_deployed"
+                    "enum": ["protocol.escrow_not_deployed", "protocol.escrow_judge_unset"]
                   },
                   {
                     "type": "null"
@@ -11548,7 +11635,7 @@
                 ]
               }
             },
-            "required": ["chainId", "label", "deployed", "escrow", "blocker"],
+            "required": ["chainId", "label", "deployed", "escrow", "judge", "blocker"],
             "additionalProperties": false
           },
           "mainnet": {

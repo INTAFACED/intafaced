@@ -10,6 +10,7 @@ import { GET as payOpsGet } from './pay-ops/route.js';
 import { GET as payOpsTransferGet } from './pay-ops/transfer/route.js';
 import { GET as payOpsPageGet } from './pay-ops/page/route.js';
 import { GET as p2pOpsGet } from './p2p-ops/route.js';
+import { GET as p2pRulingGet, POST as p2pRulingPost } from './p2p-ops/ruling/route.js';
 import { GET as academyOpsGet, POST as academyOpsPost } from './academy-ops/route.js';
 import { GET as moreOpsGet, POST as moreOpsPost } from './more-ops/route.js';
 import { GET as protocolOpsGet, POST as protocolOpsPost } from './protocol-ops/route.js';
@@ -51,6 +52,8 @@ const routes = [
   ['GET /api/pay-ops/transfer', payOpsTransferGet, 'GET'],
   ['GET /api/pay-ops/page', payOpsPageGet, 'GET'],
   ['GET /api/p2p-ops', p2pOpsGet, 'GET'],
+  ['GET /api/p2p-ops/ruling', p2pRulingGet, 'GET'],
+  ['POST /api/p2p-ops/ruling', p2pRulingPost, 'POST'],
   ['GET /api/academy-ops', academyOpsGet, 'GET'],
   ['POST /api/academy-ops', academyOpsPost, 'POST'],
   ['GET /api/more-ops', moreOpsGet, 'GET'],

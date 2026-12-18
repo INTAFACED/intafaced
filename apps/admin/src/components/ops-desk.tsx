@@ -13,6 +13,7 @@ import {
   ResidencyActions,
   VendorActions,
 } from '@/components/ops-actions';
+import { DisputeRuling } from '@/components/dispute-ruling';
 import { CustomerBalances } from '@/components/customer-balances';
 import { DeskSectionSet } from '@/components/desk-section-set';
 import { DepositAddressActions } from '@/components/deposit-address-actions';
@@ -103,6 +104,9 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
       {spec.rowAction === 'academy.ambassador' && <AmbassadorActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
       {spec.rowAction === 'academy.residency' && <ResidencyActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
       {spec.rowAction === 'market.listing.takedown' && <ListingActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
+      {(spec.rowAction === 'p2p.dispute.escalate' || spec.rowAction === 'p2p.dispute.sign') && (
+        <DisputeRuling row={row} userId={ctx.userId} onChanged={ctx.onChanged} />
+      )}
       {spec.rowAction === 'p2p.dispute.escalate' && <DisputeActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
       {spec.rowAction === 'pay.transfer.detail' && <TransferRecord key={row.id} id={row.id} />}
       {spec.rowAction === 'identity.kyc_document.open' && <KycDocumentOpen row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
