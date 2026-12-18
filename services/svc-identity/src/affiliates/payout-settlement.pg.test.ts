@@ -2,9 +2,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts';
-import { postgresAvailable, rewriteSchemaSql } from '@intafaced/db';
+import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { affiliatePayoutLedgerOver, type AffiliatePayoutLedger } from '../ledger-client.js';
@@ -48,15 +48,14 @@ const rowAt = (hop: 0 | 1): CommissionRow => ({
   sourceModule: 'trade',
 });
 
-if (!(await postgresAvailable(URL))) {
-  describe.skip('affiliate payout settlement (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
-} else {
-  const db = await createTestDb({
-    service: 'identity',
-    url: URL,
-    migrations: migrations.map((body) => (schema: string) => rewriteSchemaSql(body, 'identity', schema)),
+describe.skipIf(!(await postgresAvailable(URL)))('affiliate commissions are owed until paid or held', () => {
+  let db: TestDb;
+  beforeAll(async () => {
+    db = await createTestDb({
+      service: 'identity',
+      url: URL,
+      migrations: migrations.map((body) => (schema: string) => rewriteSchemaSql(body, 'identity', schema)),
+    });
   });
   beforeEach(async () => {
     await db.truncateAll();
@@ -125,91 +124,89 @@ if (!(await postgresAvailable(URL))) {
     return { status: res.statusCode, body: res.json() };
   }
 
-  describe('affiliate commissions are owed until paid or held (#16086)', () => {
-    // Catches: a commission whose one payout call failed is never tried again, or is paid twice by the retry; it needs the real due-row claim and the ledger keys together, which no type or lint holds.
-    it('a payout door that fails once, then recovers, pays the commission exactly once', async () => {
-      const t = await setUp();
-      await t.store.saveRows([rowAt(0)]);
-      t.fault.mode = 'unreachable';
-      expect((await callDoor(t.deps)).status).toBe(503);
-      expect(await t.payouts()).toEqual([{ status: 'owed', reason: 'affiliate.payout.outcome_unknown' }]);
-      expect(await t.balance(HOP0)).toBe('0');
+  // Catches: a commission whose one payout call failed is never tried again, or is paid twice by the retry; it needs the real due-row claim and the ledger keys together, which no type or lint holds.
+  it('a payout door that fails once, then recovers, pays the commission exactly once', async () => {
+    const t = await setUp();
+    await t.store.saveRows([rowAt(0)]);
+    t.fault.mode = 'unreachable';
+    expect((await callDoor(t.deps)).status).toBe(503);
+    expect(await t.payouts()).toEqual([{ status: 'owed', reason: 'affiliate.payout.outcome_unknown' }]);
+    expect(await t.balance(HOP0)).toBe('0');
 
-      t.fault.mode = 'none';
-      expect(await sweepAffiliatePayouts(t.deps)).toEqual({ events: 1, unpaid: 0, errors: [] });
-      const paid = await t.payouts();
-      expect(paid).toEqual([{ status: 'paid', txId: expect.any(String) }]);
-      expect(t.book.journal().some((tx) => paid[0]?.status === 'paid' && tx.id === paid[0].txId)).toBe(true);
+    t.fault.mode = 'none';
+    expect(await sweepAffiliatePayouts(t.deps)).toEqual({ events: 1, unpaid: 0, errors: [] });
+    const paid = await t.payouts();
+    expect(paid).toEqual([{ status: 'paid', txId: expect.any(String) }]);
+    expect(t.book.journal().some((tx) => paid[0]?.status === 'paid' && tx.id === paid[0].txId)).toBe(true);
 
-      await t.retryIsDue();
-      expect(await sweepAffiliatePayouts(t.deps)).toEqual({ events: 0, unpaid: 0, errors: [] });
-      expect(await callDoor(t.deps)).toMatchObject({ status: 200, body: { posted: true, totalCommission: '13', legCount: 1 } });
-      expect(await t.balance(HOP0)).toBe('13');
-      expect(await t.fees()).toBe('87');
-    });
-
-    // Catches: a commission already paid in the ledger shown as held and unpaid because its answer was lost; only the ledger receipt tells them apart, so types pass.
-    it('a payout that landed with its answer lost is recorded paid, even when the account is frozen before the retry', async () => {
-      const t = await setUp();
-      await t.store.saveRows([rowAt(0)]);
-      t.fault.mode = 'answer lost';
-      await sweepAffiliatePayouts(t.deps);
-      expect(await t.payouts()).toEqual([{ status: 'owed', reason: 'affiliate.payout.outcome_unknown' }]);
-      expect(await t.balance(HOP0)).toBe('13');
-
-      t.fault.mode = 'none';
-      t.frozen.add(HOP0);
-      await t.retryIsDue();
-      expect(await sweepAffiliatePayouts(t.deps)).toEqual({ events: 1, unpaid: 0, errors: [] });
-      expect(await t.payouts()).toEqual([{ status: 'paid', txId: expect.any(String) }]);
-      expect(await t.balance(HOP0)).toBe('13');
-    });
-
-    // Catches: one frozen partner stopping the commission of everyone else on the fee, or staying unpaid after the freeze is lifted; every state involved is a valid type.
-    it('a frozen partner is held by name while the others are paid, and is paid once the freeze is lifted', async () => {
-      const t = await setUp();
-      await t.store.saveRows([rowAt(0), rowAt(1)]);
-      t.frozen.add(HOP0);
-      expect(await sweepAffiliatePayouts(t.deps)).toEqual({ events: 1, unpaid: 1, errors: [] });
-      expect(await t.payouts()).toEqual([
-        { status: 'held', reason: 'affiliate.payout.beneficiary_frozen' },
-        { status: 'paid', txId: expect.any(String) },
-      ]);
-      expect([await t.balance(HOP0), await t.balance(HOP1)]).toEqual(['0', '7']);
-      expect(await t.store.listUnpaid(10)).toMatchObject({ total: 1, rows: [{ hop: 0, attempts: 1, payout: { status: 'held' } }] });
-
-      t.frozen.clear();
-      expect((await sweepAffiliatePayouts(t.deps)).events).toBe(0);
-      await t.retryIsDue();
-      await sweepAffiliatePayouts(t.deps);
-      expect([await t.balance(HOP0), await t.balance(HOP1)]).toEqual(['13', '7']);
-      expect((await t.store.listUnpaid(10)).total).toBe(0);
-    });
-
-    // Catches: an unset owner setting read as a paid or silently skipped commission, so nobody sees why it is unpaid; the refusal is swallowed by the caller.
-    it('an unset programme holds the commission by its code and pays nothing', async () => {
-      const t = await setUp();
-      await t.store.saveRows([rowAt(0)]);
-      await sweepAffiliatePayouts({ ...t.deps, programmeDepth: undefined });
-      expect(await t.payouts()).toEqual([{ status: 'held', reason: 'affiliate.programme_depth_unset' }]);
-      await t.retryIsDue();
-      await sweepAffiliatePayouts({ ...t.deps, accrualTierLaw: undefined });
-      expect(await t.payouts()).toEqual([{ status: 'held', reason: 'affiliate.payout.rates_unset' }]);
-      expect(await t.balance(HOP0)).toBe('0');
-    });
-
-    // Catches: the retry paying a commission an operator typed in without the second person its payout needs; both kinds of row have one type.
-    it('a commission an operator typed in waits for an approved payout: no retry pays it', async () => {
-      const t = await setUp();
-      await t.store.saveRows([rowAt(0)], 'operator');
-      await t.store.saveRows([rowAt(0), rowAt(1)]);
-      await t.retryIsDue();
-      await sweepAffiliatePayouts(t.deps);
-      expect(await t.payouts()).toEqual([
-        { status: 'held', reason: 'affiliate.payout.approval_required' },
-        { status: 'paid', txId: expect.any(String) },
-      ]);
-      expect(await t.balance(HOP0)).toBe('0');
-    });
+    await t.retryIsDue();
+    expect(await sweepAffiliatePayouts(t.deps)).toEqual({ events: 0, unpaid: 0, errors: [] });
+    expect(await callDoor(t.deps)).toMatchObject({ status: 200, body: { posted: true, totalCommission: '13', legCount: 1 } });
+    expect(await t.balance(HOP0)).toBe('13');
+    expect(await t.fees()).toBe('87');
   });
-}
+
+  // Catches: a commission already paid in the ledger shown as held and unpaid because its answer was lost; only the ledger receipt tells them apart, so types pass.
+  it('a payout that landed with its answer lost is recorded paid, even when the account is frozen before the retry', async () => {
+    const t = await setUp();
+    await t.store.saveRows([rowAt(0)]);
+    t.fault.mode = 'answer lost';
+    await sweepAffiliatePayouts(t.deps);
+    expect(await t.payouts()).toEqual([{ status: 'owed', reason: 'affiliate.payout.outcome_unknown' }]);
+    expect(await t.balance(HOP0)).toBe('13');
+
+    t.fault.mode = 'none';
+    t.frozen.add(HOP0);
+    await t.retryIsDue();
+    expect(await sweepAffiliatePayouts(t.deps)).toEqual({ events: 1, unpaid: 0, errors: [] });
+    expect(await t.payouts()).toEqual([{ status: 'paid', txId: expect.any(String) }]);
+    expect(await t.balance(HOP0)).toBe('13');
+  });
+
+  // Catches: one frozen partner stopping the commission of everyone else on the fee, or staying unpaid after the freeze is lifted; every state involved is a valid type.
+  it('a frozen partner is held by name while the others are paid, and is paid once the freeze is lifted', async () => {
+    const t = await setUp();
+    await t.store.saveRows([rowAt(0), rowAt(1)]);
+    t.frozen.add(HOP0);
+    expect(await sweepAffiliatePayouts(t.deps)).toEqual({ events: 1, unpaid: 1, errors: [] });
+    expect(await t.payouts()).toEqual([
+      { status: 'held', reason: 'affiliate.payout.beneficiary_frozen' },
+      { status: 'paid', txId: expect.any(String) },
+    ]);
+    expect([await t.balance(HOP0), await t.balance(HOP1)]).toEqual(['0', '7']);
+    expect(await t.store.listUnpaid(10)).toMatchObject({ total: 1, rows: [{ hop: 0, attempts: 1, payout: { status: 'held' } }] });
+
+    t.frozen.clear();
+    expect((await sweepAffiliatePayouts(t.deps)).events).toBe(0);
+    await t.retryIsDue();
+    await sweepAffiliatePayouts(t.deps);
+    expect([await t.balance(HOP0), await t.balance(HOP1)]).toEqual(['13', '7']);
+    expect((await t.store.listUnpaid(10)).total).toBe(0);
+  });
+
+  // Catches: an unset owner setting read as a paid or silently skipped commission, so nobody sees why it is unpaid; the refusal is swallowed by the caller.
+  it('an unset programme holds the commission by its code and pays nothing', async () => {
+    const t = await setUp();
+    await t.store.saveRows([rowAt(0)]);
+    await sweepAffiliatePayouts({ ...t.deps, programmeDepth: undefined });
+    expect(await t.payouts()).toEqual([{ status: 'held', reason: 'affiliate.programme_depth_unset' }]);
+    await t.retryIsDue();
+    await sweepAffiliatePayouts({ ...t.deps, accrualTierLaw: undefined });
+    expect(await t.payouts()).toEqual([{ status: 'held', reason: 'affiliate.payout.rates_unset' }]);
+    expect(await t.balance(HOP0)).toBe('0');
+  });
+
+  // Catches: the retry paying a commission an operator typed in without the second person its payout needs; both kinds of row have one type.
+  it('a commission an operator typed in waits for an approved payout: no retry pays it', async () => {
+    const t = await setUp();
+    await t.store.saveRows([rowAt(0)], 'operator');
+    await t.store.saveRows([rowAt(0), rowAt(1)]);
+    await t.retryIsDue();
+    await sweepAffiliatePayouts(t.deps);
+    expect(await t.payouts()).toEqual([
+      { status: 'held', reason: 'affiliate.payout.approval_required' },
+      { status: 'paid', txId: expect.any(String) },
+    ]);
+    expect(await t.balance(HOP0)).toBe('0');
+  });
+});
