@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { packageDirOf } from './workspace-graph.mjs';
 
@@ -15,6 +15,20 @@ export function sliceShard(items, shardSpec) {
   const total = Number(m[2]);
   if (idx < 1 || idx > total) throw new Error(`out-of-range TARGETED_SHARD: ${shardSpec}`);
   return sorted.filter((_, i) => i % total === idx - 1);
+}
+
+export function turboTestTaskPrerequisites(names, tasks) {
+  const builds = new Set();
+  const others = new Set();
+  for (const name of names) {
+    for (const dep of tasks[`${name}#test`]?.dependsOn ?? []) {
+      const [pkg, task] = dep.split('#');
+      if (!task) continue;
+      if (task === 'build') builds.add(`--filter=${pkg}...`);
+      else others.add(dep);
+    }
+  }
+  return { builds: [...builds].sort(), others: [...others].sort() };
 }
 
 const runSync = (cmd, args, opts = {}) => {
@@ -97,13 +111,16 @@ async function main() {
   }
 
   const pkgs = [...new Set([...tests.map((t) => packageDirOf(t)), ...buildDirs].filter(Boolean))];
-  const filters = pkgs.map((d) => `--filter=./${d}...`);
+  const names = pkgs.filter((d) => existsSync(`${d}/package.json`)).map((d) => JSON.parse(readFileSync(`${d}/package.json`, 'utf8')).name);
+  const needs = turboTestTaskPrerequisites(names, JSON.parse(readFileSync('turbo.json', 'utf8')).tasks);
+  const filters = [...pkgs.map((d) => `--filter=./${d}...`), ...needs.builds];
   if (
     filters.length &&
     !runSync('pnpm', ['exec', 'turbo', 'run', 'build', ...filters, '--filter=!./apps/*', '--output-logs=errors-only'])
   ) {
     process.exit(1);
   }
+  if (needs.others.length && !runSync('pnpm', ['exec', 'turbo', 'run', ...needs.others, '--output-logs=errors-only'])) process.exit(1);
 
   const groups = new Map();
   for (const t of tests) {
