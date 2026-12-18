@@ -23,7 +23,6 @@ export {
   HOUSE_TENANT_POLICY_RULING,
   describeHouseTenantPolicy,
   evaluateHouseTenantPolicyGate,
-  policyAllowsExternalOnly,
   policyBlocksInternalHalf,
   policyKillSwitchFirst,
   type HouseTenantPolicyGate,
