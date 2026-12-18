@@ -16,5 +16,6 @@ describe('the Trade rooms the Trade dropdown listed, changed with the spine (pro
 
   it("opens the markets list from the Trade tab, the phone bottom bar's Trade tab included, never a desk (#16126)", () => {
     expect(APP_LINKS.trade).toBe('/trade');
+    expect(APP_LINKS.trade.startsWith('/trade/spot/'), APP_LINKS.trade).toBe(false);
   });
 });
