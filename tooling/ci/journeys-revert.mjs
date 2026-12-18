@@ -12,6 +12,7 @@ import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { parseJobs, parseTests } from './bisect-main.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { BASELINE_PATH, moneyGuardAt } from './journey-verdict.mjs';
+import { nightSteps } from './night-tests.mjs';
 import { budgetLine, isBudgetResponse } from './api-budget.mjs';
 import { githubFetch } from './github-fetch.mjs';
 
@@ -546,9 +547,40 @@ async function trigger(env) {
     await runLeftOut(gh, repo, prevRun.id, env.GH_TOKEN),
     await passesAheadOfStricter(gh, repo, prevRun.head_sha),
   );
-  const fresh = await triggerFresh(gh, repo, { steps, run, prevRun });
+  let failed;
+  for (const { ran, steps: group } of lastRan(steps, prev, prevRun)) {
+    if (ran !== prevRun)
+      summary(await noteBreakIssues(env.GH_TOKEN, repo, nightBreakNotes({ steps: group, ran, redRun: run.id, sha: run.head_sha, repo })));
+    failed = (await triggerFresh(gh, repo, { steps: group, run, prevRun: ran })) || failed;
+  }
+  if (!steps.length) await triggerFresh(gh, repo, { steps, run, prevRun });
   const again = await rearm(env, gh, repo, { now, fresh: steps });
-  return fresh || again;
+  return failed || again;
+}
+
+export function lastRan(steps, prev, prevRun) {
+  const night = nightSteps(prev);
+  const groups = new Map();
+  for (const step of steps) {
+    const ran = night.get(step);
+    const key = ran?.sha ?? null;
+    if (!groups.has(key)) groups.set(key, { ran: ran ? { id: ran.id, head_sha: ran.sha } : prevRun, steps: [] });
+    groups.get(key).steps.push(step);
+  }
+  return [...groups.values()];
+}
+
+export function nightBreakNotes({ steps, ran, redRun, sha, repo }) {
+  const run = (id) => `[run ${id}](https://github.com/${repo}/actions/runs/${id})`;
+  return journeysOf(steps).map((journey) => {
+    const own = steps.filter((s) => s.split('#')[0] === journey);
+    return {
+      title: `${BREAK_ISSUE_PREFIX}${journey}`,
+      labels: ['regression'],
+      opens: true,
+      body: `${own.map((s) => `\`${s.replace('#', ' #')}\``).join(', ')} failed on \`${sha.slice(0, 10)}\` (${run(redRun)}). It shows a screen customers can't open yet, so it runs once a night: it last ran, and passed, on \`${ran.head_sha.slice(0, 10)}\` (${run(ran.id)}). Main bisect searches the merges between them for the one that broke it. From now on it runs after every merge again, until it passes.\n\n<!-- steps: ${own.join(', ')} -->\n_Posted by tooling/ci/journeys-revert.mjs. It closes itself when the steps pass again on main._`,
+    };
+  });
 }
 
 async function triggerFresh(gh, repo, { steps, run, prevRun }) {
@@ -616,11 +648,13 @@ async function rearm(env, gh, repo, { now, fresh }) {
       lines.push(`- ${group.join(', ')}: the red run on \`${bad.slice(0, 10)}\` or the run before it can't be read.`);
       continue;
     }
-    const { started, missed } = await startRevert(gh, repo, { good: goodRun.head_sha, bad, steps: group, redRun: redRun.id, again: true });
-    if (started.length) lines.push(`- Started the find again for ${started.join(', ')} on red run ${redRun.id}.`);
-    if (missed.length) {
-      lines.push(`- The find did not start for ${missed.join(', ')}.`);
-      failed = true;
+    for (const { ran, steps: own } of lastRan(group, await runReport(gh, repo, goodRun.id, env.GH_TOKEN), goodRun)) {
+      const { started, missed } = await startRevert(gh, repo, { good: ran.head_sha, bad, steps: own, redRun: redRun.id, again: true });
+      if (started.length) lines.push(`- Started the find again for ${started.join(', ')} on red run ${redRun.id}.`);
+      if (missed.length) {
+        lines.push(`- The find did not start for ${missed.join(', ')}.`);
+        failed = true;
+      }
     }
   }
   if (plan.spent.length)
@@ -1328,6 +1362,7 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
   const changed = await changedBetween(gh, repo, prevRun.head_sha, env.HEAD_SHA);
   const leftOut = await runLeftOut(gh, repo, prevRun.id, env.GH_TOKEN);
   const unproven = await passesAheadOfStricter(gh, repo, prevRun.head_sha);
+  const night = nightSteps(prev);
   const seen = new Set();
   const lines = ['### Journeys revert, as each shard ends', ''];
   const start = now();
@@ -1341,7 +1376,7 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
         lines.push(`- shard ${shard}: no report kept`);
         continue;
       }
-      const steps = revertSteps(prev, report, changed, leftOut, unproven);
+      const steps = revertSteps(prev, report, changed, leftOut, unproven).filter((s) => !night.has(s));
       if (!steps.length) continue;
       const { started, missed } = await startRevert(gh, repo, { good: prevRun.head_sha, bad: env.HEAD_SHA, steps, redRun: env.RUN_ID });
       const said = [
