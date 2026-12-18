@@ -126,9 +126,9 @@ describe('path matching', () => {
 });
 
 describe('top-bar menus link rooms that open', () => {
-  it('open the four places, Home, the desk, Money and the Account hub, in that order, and Help from the desk', () => {
-    expect(APP_LINKS).toEqual({ home: '/home', trade: '/trade/futures', money: '/money', account: '/uc/account' });
-    expect(appMenuLinks()).toEqual(['/home', '/trade/futures', '/money', '/uc/account', '/help']);
+  it('open the four places, Home, the markets list, Money and the Account hub, in that order, and Help from the desk', () => {
+    expect(APP_LINKS).toEqual({ home: '/home', trade: '/trade', money: '/money', account: '/uc/account' });
+    expect(appMenuLinks()).toEqual(['/home', '/trade', '/money', '/uc/account', '/help']);
   });
   it('link only rooms that open, never an alias or a hidden room', () => {
     for (const href of appMenuLinks()) {

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  regressionFixes,
   casesInAnnotations,
   casesOf,
   failedInAnnotations,
@@ -259,4 +260,23 @@ test('a catch under a name the file had before a rename joins its catches under 
     'src/features/trade/cost.test.ts': ['b', 'spreadOf > is the ask less the bid'],
     'src/screens/buy/fee.test.ts': ['a'],
   });
+});
+
+// Catches: a repository-scoped run loses the linked issue of a known fix and frees its regression tests.
+test('an earlier regression record identifies the fix even when its issue is no longer visible', () => {
+  const time = '2026-11-28T09:16:26Z';
+  const history = [
+    '+    "past.test.mjs": "2026-11-28T09:16:26Z regression #11272 bug #4151",',
+    '+    "new.test.mjs": "2026-11-29T00:00:00Z regression #333 bug #111",',
+    '+    "old.test.mjs": "2026-08-01T00:00:00Z regression #222 bug #123",',
+    '-    "gone.test.mjs": "2026-11-28T09:16:26Z regression #444 bug #123",',
+    '+    "other.test.mjs": "2026-11-28T09:16:26Z caught #555 run 123",',
+  ].join('\n');
+  const current = { number: 333, mergedAt: '2026-11-29T00:00:00Z', bugs: [222] };
+  const merged = [current, { number: 11272, mergedAt: time, bugs: [] }];
+  const fixes = regressionFixes(merged, history, Date.parse('2026-09-19'), Date.parse('2026-12-18'));
+  assert.deepEqual([...fixes.keys()].sort(), [11272, 333]);
+  assert.deepEqual(fixes.get(11272), { mergedAt: time, bugs: [4151] });
+  assert.equal(fixes.get(333), current);
+  assert.equal(regressionFixes(merged, history, Date.parse('2026-12-01'), Date.parse('2026-12-18')).has(11272), false);
 });

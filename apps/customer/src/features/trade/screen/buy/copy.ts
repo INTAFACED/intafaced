@@ -155,7 +155,7 @@ const messages = {
   'Fee at review buy': 'The venue’s, shown at review · ours none on a buy',
   'Fee at review sell': 'The venue’s and ours, shown at review',
   'Protection at review': 'Set from the live price at review',
-  'More order types on the desk': 'More order types on the desk',
+  'More order types on the desk': 'More order types on Pro Desk',
   'Add to buy': 'Add {asset} to buy',
   'Nothing to sell': 'No {coin} to sell',
   'From your wallet': 'From your wallet to your trading account',
@@ -174,7 +174,7 @@ const messages = {
   'Convert {amount} to {to}': 'Convert {amount} to {to}',
   'When the price reaches {price}': 'When the price reaches {price}',
   'More order types': 'More order types',
-  'Open the desk': 'Open the desk',
+  'Open the desk': 'Pro Desk',
   Bitcoin: 'Bitcoin',
   Ethereum: 'Ethereum',
 } as const;
