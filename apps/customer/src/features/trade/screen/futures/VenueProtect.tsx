@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { SessionStartHere } from '../../venue/VenueSession';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../../shared/ui-copy';
@@ -159,10 +160,13 @@ export function RefusalAlert({ refusal }: { refusal: Refusal | null }) {
   const { t } = venueProtectCopy.useCopy();
   if (!refusal) return null;
   return (
-    <div className="lt-callout lt-callout-bad" role="alert" data-testid="protection-refusal">
-      <p>{refusal.message}</p>
-      {refusal.code ? <p className="lt-quiet">{t('Code', { code: refusal.code })}</p> : null}
-    </div>
+    <>
+      <div className="lt-callout lt-callout-bad" role="alert" data-testid="protection-refusal">
+        <p>{refusal.message}</p>
+        {refusal.code ? <p className="lt-quiet">{t('Code', { code: refusal.code })}</p> : null}
+      </div>
+      <SessionStartHere code={refusal.code ?? undefined} />
+    </>
   );
 }
 
