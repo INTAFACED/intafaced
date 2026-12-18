@@ -2121,6 +2121,7 @@ const part_identity_security_log_procedures: readonly ProcedureRecord[] = [m_ide
 
 const part_identity_self_freeze_manage_procedures: readonly ProcedureRecord[] = [
   m_identity_self_freeze_manage_procedures.IDENTITY_SELF_FREEZE_MANAGE_WAIT,
+  m_identity_self_freeze_manage_procedures.IDENTITY_SELF_FREEZE_MANAGE_ASK,
   m_identity_self_freeze_manage_procedures.IDENTITY_SELF_FREEZE_MANAGE_LIFT,
 ];
 

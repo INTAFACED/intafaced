@@ -15,6 +15,30 @@ export const IDENTITY_SELF_FREEZE_MANAGE_WAIT = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
+export const IDENTITY_SELF_FREEZE_MANAGE_ASK = defineProcedure({
+  ...base,
+  name: 'identity.selfFreezeManage.ask',
+  kind: 'mutation',
+  path: 'selfFreezeManage.ask',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: z.object({}).strict().optional(),
+  output: z.object({
+    ask: z
+      .object({
+        askedAt: z.string(),
+        availableAt: z.string(),
+        secondsLeft: z.number().int().min(0),
+        told: z.object({ emails: z.array(z.string()), sms: z.literal('vendor.sms').nullable() }),
+      })
+      .nullable(),
+  }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
 export const IDENTITY_SELF_FREEZE_MANAGE_LIFT = defineProcedure({
   ...base,
   name: 'identity.selfFreezeManage.lift',

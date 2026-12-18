@@ -1,6 +1,7 @@
 import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
 import type { PasswordResetMail } from '../auth/password-reset.js';
 import {
+  assertContactsMayChange,
   assertLiveSession,
   consumeStepUp,
   deliver,
@@ -41,6 +42,7 @@ export class EmailChange {
       this.deps.log.warn({ reason: 'mail', key: MAIL_PORT_KEY }, 'auth.change_unwired');
       throw new ContactError('auth.change_unwired', `Changing this contact is not available yet. ${MAIL_PORT_KEY} is not set.`);
     }
+    await assertContactsMayChange(this.deps.sql, input.userId);
     await consumeStepUp(this.deps, { ...input, scope: SCOPE, field: FIELD, value: email });
     const proof = await insertProof(this.deps, {
       userId: input.userId,
@@ -85,6 +87,7 @@ export class EmailChange {
           `;
           if (!open[0]) throw invalidCode();
           await assertLiveSession(tx, input.userId, input.sessionId);
+          await assertContactsMayChange(tx, input.userId);
           const now = this.deps.now();
           await tx`UPDATE users SET email = ${proof.target}, updated_at = now() WHERE id = ${input.userId}`;
           await tx`UPDATE users SET email_verified_at = ${now} WHERE id = ${input.userId}`;

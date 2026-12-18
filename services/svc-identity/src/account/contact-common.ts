@@ -5,6 +5,7 @@ import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { ActionApprovalError } from '../auth/action-approval-service.js';
 import type { PasswordResetMail } from '../auth/password-reset.js';
+import { compromiseFreezeHolds } from '../auth/freeze-link.js';
 import { generateToken, hashToken } from '../auth/passwords.js';
 import { userCopy } from '../user-copy.js';
 
@@ -39,6 +40,7 @@ export type ContactCode =
   | 'identity.step_up_not_yours'
   | 'identity.step_up_target'
   | 'identity.delegated_refused'
+  | 'identity.account_frozen_self'
   | 'identity.account_unwired';
 
 export class ContactError extends Error {
@@ -254,6 +256,10 @@ export async function assertLiveSession(tx: Queryable, userId: string, sessionId
     WHERE id = ${sessionId} AND user_id = ${userId} AND revoked = false AND expires_at > now()
   `;
   if (!live[0]) throw new ContactError('auth.session_invalid');
+}
+
+export async function assertContactsMayChange(tx: Queryable, userId: string): Promise<void> {
+  if (await compromiseFreezeHolds(tx, userId)) throw new ContactError('identity.account_frozen_self');
 }
 
 export async function revokeOtherSessions(tx: Queryable, userId: string, sessionId: string): Promise<string[]> {

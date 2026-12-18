@@ -137,6 +137,7 @@ async function freezeOnSafe(page, who) {
   await expect(card).toContainText(
     'Freezing applies at once: every device is signed out, every API key and every permission you gave an agent or app is revoked, and your scheduled agent orders stop.',
   );
+  await card.getByRole('radio', { name: 'I want to pause for a while', exact: true }).check();
   await card.getByLabel('Your password', { exact: true }).fill(who.password);
   const at = Date.now();
   await card.getByRole('button', { name: 'Freeze my account', exact: true }).click();

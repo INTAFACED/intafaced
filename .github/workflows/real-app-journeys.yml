@@ -35,7 +35,8 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('Real-app journ
 on:
   # A manual run on a branch other than main may name journey files; it then runs only those (owner decision
   # 2026-10-30), so a builder proves its own journey on CI's stack without the whole suite. Runs on main, on push and on
-  # the schedule always run the full suite, and Main trust and the shard planner read main's runs only.
+  # the schedule run the full suite (a push leaves out the files that wait for the night run, tooling/ci/night-tests.mjs),
+  # and Main trust and the shard planner read main's runs only.
   # Every ready pull request from this repository, on each push (U4 C3, piece 1; project-state
   # research/factory-2026-11-08 PLAN.md): the touch job runs what the pull request touches by tooling/ci/journey-touch.mjs
   # (its journey files, its bounded set, or nothing; never the full suite: pullPick), so a builder never dispatches a run by hand to seal. The merge seal still
@@ -169,6 +170,8 @@ jobs:
       count: ${{ steps.plan.outputs.count }}
       fast_plan: ${{ steps.fast.outputs.plan }}
       leave_out: ${{ steps.leave.outputs.list }}
+      night: ${{ steps.night.outputs.files }}
+      night_from: ${{ steps.night.outputs.from }}
       waits: ${{ steps.touch.outputs.waits }}
       f2_replay: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
     steps:
@@ -208,7 +211,7 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          # Main always runs the full suite (main's full run is the backstop, never narrowed): a push, a scheduled run or
+          # Main runs the full suite (the backstop; only the night run's files wait, below): a push, a scheduled run or
           # a manual run on main, whatever its journeys input, decides nothing here and keeps an empty target.
           if [ "$GITHUB_REF" = refs/heads/main ]; then
             echo "main runs the full suite"
@@ -445,6 +448,7 @@ jobs:
           while read -r id sha; do
             gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/last/$id" 2>/dev/null || continue
             echo "$sha" > "$RUNNER_TEMP/last/$id/head_sha"
+            [ "$got" = 0 ] && echo "$id" > "$RUNNER_TEMP/last/newest"
             # The newest run's stored pass history (journey-verdict.mjs HISTORY_ARTIFACT), which the leave-out plan reads.
             if [ "$got" = 0 ] && [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ]; then
               gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys-pass-history --dir "$RUNNER_TEMP/history" 2>/dev/null || true
@@ -462,12 +466,28 @@ jobs:
             sched=$((${sched:-0} + 1))
             [ "$sched" -ge 2 ] && break
           done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --event schedule --status completed --limit 10 --json databaseId,conclusion,headSha --jq '.[] | select(.conclusion != "cancelled") | "\(.databaseId) \(.headSha)"')
+      # Nino, 18 Dec 2026: tests for screens customers can't open yet run once a night, not on each change or after each
+      # merge (project-state decision PR #5008). A push run on main leaves out the files the newest run listed (tooling/ci/night-tests.mjs)
+      # and carries their last results over; the daily scheduled run and a run by hand on main run every file. Without a
+      # list, or once the beta's rule changed, nothing waits.
+      - name: Tests that wait for the night run
+        id: night
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.touch.outputs.mode != 'none' && steps.first.outputs.deferred != 'true' }}
+        continue-on-error: true
+        run: |
+          from=$(cat "$RUNNER_TEMP/last/newest")
+          git fetch --no-tags --quiet --deepen=400 origin
+          files=$(node tooling/ci/night-tests.mjs plan --last "$RUNNER_TEMP/last/$from")
+          if [ "$(jq length <<<"$files")" = 0 ]; then echo "every test file runs"; exit 0; fi
+          jq -r 'keys[]' <<<"$files"
+          { echo "from=$from"; echo "files=$files"; } >> "$GITHUB_OUTPUT"
       - name: Plan
         id: plan
         if: ${{ !cancelled() && env.PLANS == 'true' && steps.touch.outputs.mode != 'none' && steps.first.outputs.deferred != 'true' }}
         continue-on-error: true
         env:
           JOURNEYS_TARGET: ${{ github.ref != 'refs/heads/main' && steps.touch.outputs.target || '' }}
+          NIGHT: ${{ steps.night.outputs.files }}
           F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
           if [ "$F2_REPLAY" = true ] && [ -n "$JOURNEYS_TARGET" ]; then
@@ -494,6 +514,7 @@ jobs:
           only=()
           [ -n "$JOURNEYS_TARGET" ] && only=(--only "$JOURNEYS_TARGET")
           [ "$GITHUB_REF" = refs/heads/main ] && only+=(--main)
+          [ -n "$NIGHT" ] && only+=(--without "$(jq -r 'keys | join(" ")' <<<"$NIGHT")")
           # A pull request's run: at most PR_MAX_SHARDS, never the full suite.
           [ "$GITHUB_EVENT_NAME" = pull_request ] && only+=(--pull)
           shards=$(node tooling/scripts/journey-shards.mjs --shards auto "${reports[@]}" "${only[@]}")
@@ -1334,6 +1355,19 @@ jobs:
         with:
           pattern: real-app-journeys-shard-*
           path: ${{ runner.temp }}/shards
+      - name: Download the last results of the tests that wait for the night run
+        if: env.NOTHING != 'true' && needs.touch.outputs.night != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FROM: ${{ needs.touch.outputs.night_from }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, the report isn't whole without these results
+        run: |
+          for try in 1 2 3; do
+            gh run download "$FROM" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/night-from" && exit 0
+            rm -rf "$RUNNER_TEMP/night-from"
+            sleep $((try * 20))
+          done
+          exit 1
       - name: Merge the shards
         if: env.NOTHING != 'true'
         env:
@@ -1362,6 +1396,13 @@ jobs:
           if [ "$found" -gt 0 ]; then
             PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/journeys/report.json" pnpm exec playwright merge-reports --reporter json "$RUNNER_TEMP/blobs" > /dev/null
           fi
+
+      # A shard plan that failed ran every file, so only files this run has no result for are carried.
+      - name: Carry over the results of the tests that wait for the night run
+        if: always() && needs.touch.outputs.night != ''
+        env:
+          NIGHT: ${{ needs.touch.outputs.night }}
+        run: node tooling/ci/night-tests.mjs carry --report "$RUNNER_TEMP/journeys/report.json" --from "$RUNNER_TEMP/night-from/report.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Scoreboard
         if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
@@ -1437,6 +1478,15 @@ jobs:
         continue-on-error: true
         run: node --test tooling/ci/menu-reach.test.mjs && node tooling/ci/menu-reach.mjs --report "$RUNNER_TEMP/journeys/report.json" --out "$RUNNER_TEMP/journeys/menu-reach.json"
 
+      - name: Which tests can wait for the night run
+        if: always() && github.ref == 'refs/heads/main' && env.NOTHING != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          node tooling/ci/night-tests.mjs list --report "$RUNNER_TEMP/journeys/report.json" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --at "$at" --out "$RUNNER_TEMP/journeys/night.json"
+
       # After the verdict, so the set-aside list goes with the report; it runs whatever the verdict says.
       - name: Keep the report
         if: always()
@@ -1447,6 +1497,7 @@ jobs:
             ${{ runner.temp }}/journeys/report.json
             ${{ runner.temp }}/journeys/set-aside.json
             ${{ runner.temp }}/journeys/menu-reach.json
+            ${{ runner.temp }}/journeys/night.json
           if-no-files-found: warn
       # The stored pass history on its own (about 2 MB, 40 KB zipped, beside a report of about 25 MB), so a verdict reading it
       # downloads only it. Written on main only; nothing to keep elsewhere.

@@ -105,7 +105,7 @@ test('the list follows the words with no slice specs to read, and a slice the li
       assert.throws(() => buildJourneys(dir, { known }), /J-cex-spot-01 #3: no slice, and no NO-SLICE/);
     }
     write(JOURNEY.replace('| NO-SLICE |', '| NO-SLICE: held by J-cex-spot-02 |'));
-    assert.deepEqual(buildJourneys(dir, { known })[0].steps[2], { n: 3, slices: [], noSlice: true });
+    assert.deepEqual(buildJourneys(dir, { known })[0].steps[2], { n: 3, slices: [], noSlice: true, money: false });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -129,4 +129,36 @@ test("--progress reads main's whole 120-day log, past node's 1 MiB default", () 
   });
   assert.doesNotMatch(run.stderr, /ENOBUFS/);
   assert.equal(run.status, 0, run.stderr.slice(0, 500));
+});
+
+// Catches: a step that moves money losing its mark (set aside or hidden when it fails), or a page that only shows something keeping it.
+test('the money mark: a step whose words move a balance, send a payment or handle an order, or confirm one; never one that only looks', () => {
+  const marks = (...rows) =>
+    parseJourneys(
+      ['## J-x-01: T', '- Order: 1', ...rows.map(([does, sees], i) => `| ${i + 1} | ${does} | ${sees} | NO-SLICE |`)].join('\n'),
+      'x',
+    )[0].steps.map((st) => st.money);
+  const moves = [
+    ['Deposits 100 USDC', 'The balance rises by 100'],
+    ['Places a limit buy', 'One open order'],
+    ['Cancels the order', 'It leaves the list'],
+    ['Sends it to a friend', 'One payment, read back from the chain'],
+    ['Removes margin', 'Allowed down to the limit'],
+  ];
+  const looks = [
+    ['Opens the chart', 'Candles with their age'],
+    ['Saves a layout', 'It is there after a reload'],
+    ['Reads the disclosure page', 'The text and its date'],
+    ['Signs in on a second device', 'The same settings'],
+  ];
+  assert.deepEqual(marks(...moves), [true, true, true, true, true]);
+  assert.deepEqual(marks(...moves.slice(0, 1), ...looks), [true, false, false, false, false]);
+  const books = [
+    ['The founder runs the reconciliation', 'Every figure equals its source, to the cent'],
+    ['Runs the integrity check', 'The hash chain and the netting are green'],
+  ];
+  assert.deepEqual(marks(...books), [true, true], 'a check that the books agree is where a wrong amount shows');
+  const confirm = ['Confirms', 'A refusal without the second step'];
+  assert.deepEqual(marks(moves[1], confirm), [true, true], 'a bare confirm belongs to the order it confirms');
+  assert.deepEqual(marks(looks[0], confirm), [false, false]);
 });

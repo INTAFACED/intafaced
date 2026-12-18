@@ -245,6 +245,21 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(button('Deposit USDC')).not.toBeNull();
   });
 
+  // Catches: an error before anything is typed, in place of where the customer's USDC is and what moves it.
+  it('says the USDC is on the futures side before an amount is typed, with no error', async () => {
+    world.balances = [balance('USDC', '0'), balance('USDC-PERP', '25')];
+    await render();
+    expect(sheet().textContent).toContain('Your 25.00 USDC is in your futures balance. Move it to buy.');
+    expect(sheet().textContent).not.toContain('Not enough');
+    expect(button('Move 25.00 USDC')).not.toBeNull();
+    await act(async () => type('30'));
+    expect(sheet().textContent).toContain('Not enough USDC. You have 0.00 available.');
+    world.balances = [balance('USDC', '0')];
+    await render();
+    await act(async () => type(''));
+    expect(sheet().textContent).not.toMatch(/Not enough|futures balance/);
+  });
+
   // Catches: reporting another fill as this order, resubmitting an already settled order, or losing the fee and return paths.
   it('reopens the matching confirmed fill once and links to Activity and Money', async () => {
     const at = new Date(TEST_NOW_MS).toISOString();

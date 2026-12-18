@@ -137,7 +137,8 @@ export function readReport(report) {
   };
   for (const suite of report?.suites ?? []) walk(suite, suite.file);
   for (const f of partial) if (!partialFailed.has(f) && !ran.has(f)) ran.add(f);
-  return { states, files, ran: [...ran].sort(), retried, tests: tests_, testFiles, screens, runTests };
+  const carried = new Set(Object.keys(report?.night?.files ?? {}));
+  return { states, files, ran: [...ran].sort(), retried, tests: tests_, testFiles, screens, runTests, carried };
 }
 export function betaScreensOf(tests) {
   const out = new Set();
@@ -704,12 +705,12 @@ export const STORED_LOOKBACK = 5;
 export const HISTORY_VERSION = 1;
 export const passedSteps = (report) =>
   Object.entries(report.states)
-    .filter(([, s]) => s === 'passed' || s === 'flaky')
+    .filter(([step, s]) => (s === 'passed' || s === 'flaky') && !report.carried?.has(report.files?.[step]))
     .map(([step]) => step)
     .sort(byStep);
 export const passedTests = (report) =>
   Object.entries(report.tests ?? {})
-    .filter(([, s]) => s === 'passed' || s === 'flaky')
+    .filter(([k, s]) => (s === 'passed' || s === 'flaky') && !report.carried?.has(report.testFiles?.[k]))
     .map(([k]) => k)
     .sort(byStep);
 export const attemptOf = (run) => Number(run.run_attempt || 1);
@@ -740,19 +741,21 @@ export function toDownload(runs, stored) {
 export function historyThrough(runs, { stored, read }) {
   const entries = {};
   const downloaded = [];
+  const passesOf = (e) => ({
+    states: Object.fromEntries(e.passed.map((step) => [step, 'passed'])),
+    tests: Object.fromEntries((e.tests ?? []).map((k) => [k, 'passed'])),
+  });
   const got = readHistory(runs, (r) => {
     const e = stored?.runs[String(r.id)];
     if (e && e.attempt === attemptOf(r)) {
       entries[r.id] = e;
-      return {
-        states: Object.fromEntries(e.passed.map((step) => [step, 'passed'])),
-        tests: Object.fromEntries((e.tests ?? []).map((k) => [k, 'passed'])),
-      };
+      return passesOf(e);
     }
     downloaded.push(r.run_number);
     const report = read(r);
-    if (report) entries[r.id] = { number: r.run_number, attempt: attemptOf(r), passed: passedSteps(report), tests: passedTests(report) };
-    return report;
+    if (!report) return report;
+    entries[r.id] = { number: r.run_number, attempt: attemptOf(r), passed: passedSteps(report), tests: passedTests(report) };
+    return report.carried?.size ? passesOf(entries[r.id]) : report;
   });
   return { ...got, entries, read: downloaded };
 }

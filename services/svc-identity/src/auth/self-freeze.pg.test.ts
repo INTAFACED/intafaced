@@ -139,7 +139,7 @@ if (!available) {
       const u = await person();
       const before = await auth.selfFreezeState(u.userId);
       expect(selfFreezeStateSchema.parse(before)).toEqual({ userId: u.userId, frozen: false, since: null });
-      const done = await auth.selfFreeze({ userId: u.userId, actor: me, reason: 'compromise', password: PASSWORD });
+      const done = await auth.selfFreeze({ userId: u.userId, actor: me, reason: 'temporary', password: PASSWORD });
       const during = selfFreezeStateSchema.parse(await auth.selfFreezeState(u.userId));
       expect(during).toEqual({ userId: u.userId, frozen: true, since: done.since.toISOString() });
       await expect(new SelfFreezeLift(db.sql, 0).lift(u.userId)).resolves.toMatchObject({ frozen: false, changed: true });
@@ -245,7 +245,7 @@ if (!available) {
       expect(rows).toHaveLength(1);
     });
 
-    it('a link used while a freeze is open keeps that freeze and still ends a session that outlived it', async () => {
+    it('a link used while a freeze is open keeps that freeze, now for a compromise, and still ends a session that outlived it', async () => {
       const u = await person();
       const done = await auth.selfFreeze({ userId: u.userId, actor: me, reason: 'temporary', password: PASSWORD });
       await db.sql`UPDATE sessions SET revoked = false WHERE user_id = ${u.userId}`;
@@ -254,7 +254,7 @@ if (!available) {
       const used = await auth.redeemFreezeLink({ token: token! });
       expect(used).toMatchObject({ since: done.since, firstUse: true, changed: true, frozenNow: true });
       expect(await countLive(u.userId)).toEqual({ sessions: 0, keys: 0 });
-      expect(await auth.selfFreezeStatus(u.userId)).toMatchObject({ reason: 'temporary' });
+      expect(await auth.selfFreezeStatus(u.userId)).toMatchObject({ reason: 'compromise', since: done.since });
       const rows = await db.sql`SELECT id FROM account_self_freezes WHERE user_id = ${u.userId}`;
       expect(rows).toHaveLength(1);
     });

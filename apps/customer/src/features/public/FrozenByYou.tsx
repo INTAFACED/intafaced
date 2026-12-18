@@ -22,11 +22,13 @@ export function FrozenByYou({
   const freezeCopy = selfFreezeCopy.useCopy();
   const status = accountStatusCopy.useCopy();
   const { timeZone } = usePreferences();
-  const lift = freeze.lift.by === 'owner_after_wait' ? freeze.lift.availableAt : null;
+  const byAsk = freeze.lift.by === 'owner_after_ask';
+  const lift = freeze.lift.by === 'owner_after_wait' || freeze.lift.by === 'owner_after_ask' ? freeze.lift.availableAt : null;
+  const notAsked = freeze.lift.by === 'owner_after_ask' && freeze.lift.askedAt === null;
   const liftAt = lift === null ? NaN : Date.parse(lift);
   const [now, setNow] = useState(() => Date.now());
   useTimeout(() => setNow(Date.now()), liftAt > now ? Math.min(liftAt - now + 50, 2 ** 31 - 1) : null, now);
-  const liftKey = Number.isNaN(liftAt) ? 'liftUnset' : liftAt > now ? 'liftAt' : 'liftNow';
+  const liftKey = notAsked ? 'liftAsk' : Number.isNaN(liftAt) ? 'liftUnset' : byAsk ? 'liftAsked' : liftAt > now ? 'liftAt' : 'liftNow';
   return (
     <section
       data-testid="frozen-by-you"
@@ -68,9 +70,11 @@ export function FrozenByYou({
       >
         {liftKey === 'liftAt'
           ? t('liftAt', { date: stamp(lift!, timeZone) })
-          : liftKey === 'liftNow'
-            ? t('liftNow')
-            : freezeCopy.t('liftWaitUnset')}
+          : liftKey === 'liftAsked'
+            ? t('liftAsked', { date: stamp(lift!, timeZone) })
+            : liftKey === 'liftUnset'
+              ? freezeCopy.t('liftWaitUnset')
+              : t(liftKey)}
       </p>
       <div className="lt-actions">
         <Button tone="primary" onClick={onSecurity}>
