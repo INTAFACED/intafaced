@@ -227,6 +227,7 @@ test("the invited list keeps each viewer's last mailbox view, which reloads itse
   const since = now - INVITED_RECENT_MS;
   assert.equal(INVITED_RECENT_MS, 3_600_000);
   assert.equal(recordInvited(file, alice, new Date(now - 25 * 3_600_000)), true);
+  assert.equal(readInvited(file, { seenSince: since }).size, 0, 'nobody is using the app');
   assert.deepEqual([...readInvited(file)], [alice], 'still on the invite list for the invited pass');
   assert.equal(recordInvited(file, alice, new Date(now - 60_000)), false, 'a repeat view is not a new viewer');
   assert.equal(readInvited(file, { seenSince: since }).size, 0, 'a mailbox open a minute ago: nobody is using the app');
