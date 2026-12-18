@@ -131,7 +131,7 @@ library SessionKeyLib {
     bytes4 internal constant SEL_RECOVERY_ADD_GUARDIAN = 0xa526d83b; // addGuardian(address)
     bytes4 internal constant SEL_RECOVERY_REMOVE_GUARDIAN = 0x71404156; // removeGuardian(address)
     bytes4 internal constant SEL_RECOVERY_PROPOSE = 0x7ee76082; // proposeRecovery(address)
-    bytes4 internal constant SEL_RECOVERY_APPROVE_WITH_SIG = 0x2c6b732a; // approveRecoveryWithSignature(address,bytes)
+    bytes4 internal constant SEL_RECOVERY_APPROVE_WITH_SIG = 0xfac2137b; // approveRecoveryWithSignature(address,address,bytes)
     bytes4 internal constant SEL_RECOVERY_SET_THRESHOLD = 0x17c4de35; // setThreshold(uint64)
     bytes4 internal constant SEL_CARD_SET_SETTLEMENT = 0x8f4e6f37; // setSettlement(address)
     bytes4 internal constant SEL_PAYMASTER_WITHDRAW_FLOAT = 0xf9bf1347; // withdrawFloat(address,uint256)

@@ -1403,8 +1403,8 @@ export const FEATURES = [
       'services/svc-protocol/src/vaults/treasury-yield-tracker-status-pin.test.ts',
     ],
     note:
-      'S-L5 CLOSED engineering bar 2026-08-22: TreasuryYieldVault — owner is constructor msg.sender, licenceHash immutable, ' +
-      'deposit/withdraw revert LicenceUnset while hash is bytes32(0). On-chain honesty + mount board card. ' +
+      'S-L5 CLOSED engineering bar 2026-08-22: TreasuryYieldVault — each deposit mints shares only their holder redeems, no owner, licenceHash immutable, ' +
+      'deposit reverts LicenceUnset while hash is bytes32(0). On-chain honesty + mount board card. ' +
       'Residual: licence *content* is Class X (counsel); contract unaudited.',
   }),
   f('launch.fundraising', 'Fundraising module — milestones, investor management (§25:658)', {
@@ -2277,7 +2277,7 @@ export const FEATURES = [
     owner: 'shehzad002',
     dependsOn: ['protocol.smart-accounts'],
     requires: ['services/svc-protocol/contracts/recovery/UserElectedRecovery.sol'],
-    note: 'CLOSED 2026-08-18 (S-A1 permitted shape). UserElectedRecovery.sol is an ERC-1271 owner a SmartAccount may set: the USER elects guardians and threshold (M-of-N), can revoke either, and can cancelRecovery during the delay; after delay + M guardian calls/signatures the owner rotates. Platform is never a guardian — no hardcoded platform address, no admin, no upgrade, no platform quorum. 2026-08-19: createAccount(recovery) proven in test/forge/RecoveryOwner.t.sol — SmartAccount.owner is the recovery contract, ERC-1271 forwards to the sitting recovery-owner EOA, factory still takes the key it is given (not defaulted). Unaudited; no audited:true.',
+    note: 'CLOSED 2026-08-18 (S-A1 permitted shape). UserElectedRecovery.sol is an ERC-1271 owner a SmartAccount may set: the USER elects guardians and threshold (M-of-N), can revoke either, and can cancelRecovery during the delay; each guardian backs one candidate and may move; after delay + M guardians behind the same candidate the owner rotates. Platform is never a guardian — no hardcoded platform address, no admin, no upgrade, no platform quorum. 2026-08-19: createAccount(recovery) proven in test/forge/RecoveryOwner.t.sol — SmartAccount.owner is the recovery contract, ERC-1271 forwards to the sitting recovery-owner EOA, factory still takes the key it is given (not defaulted). Unaudited; no audited:true.',
   }),
 
   f('socket.evm-rpc', 'A real EVM ChainSource — RPC + log decoding', {

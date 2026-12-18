@@ -200,7 +200,7 @@ export function plan({
   if (
     has('tooling/ci/ceilings.mjs') &&
     has('tooling/ci/ceilings.json') &&
-    (under(present, /\.(?:[cm]?[jt]sx?|rs|md)$/) || changed.includes('tooling/ci/ceilings.json'))
+    (under(present, /\.(?:[cm]?[jt]sx?|rs)$/) || changed.includes('tooling/ci/ceilings.json'))
   )
     checks.push({
       id: 'ceilings',

@@ -440,8 +440,8 @@ jobs:
           [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
           node "$GITHUB_WORKSPACE/$guard" guard
 
-      # The ceilings (tooling/ci/ceilings.mjs, project-state#4696): each number a run won (comment lines, suppressions,
-      # product lines, markdown lines) stays under its ceiling in main's tooling/ci/ceilings.json, and the change raises or drops none.
+      # The ceilings (tooling/ci/ceilings.mjs, project-state#4696): each number a run won (suppressions here,
+      # the measured ones in their own jobs) stays under its ceiling in main's tooling/ci/ceilings.json, and the change raises or drops none.
       # Main holds no copy only until the pull request adding it merges.
       - name: Ceilings (rules from main)
         if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
@@ -1902,6 +1902,11 @@ jobs:
       - name: Deploy the smart-account suite and cross-check CREATE2
         if: steps.pick.outputs.protocol == 'true'
         run: pnpm --filter @intafaced/svc-protocol chain:deploy
+
+      # Compiles every contract again and compares the whole committed file, bytecode included (about 25 s).
+      - name: Compiled contracts match a fresh compile
+        if: steps.pick.outputs.protocol == 'true'
+        run: pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check
 
       # S-A8 — forge fuzz + gas ceilings. Does not compile committed artefacts
       # (solc-js still owns contracts/out/). Uses the same foundry image as anvil.
