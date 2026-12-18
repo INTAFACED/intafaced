@@ -63,6 +63,27 @@ function parseClosureCheckResponse(status: number, raw: string): ClosureCheckRes
   return { ok: true, blockers, balances };
 }
 
+type ClosureChecker = {
+  check(input: { userId: string; subAccountIds: readonly string[] }): Promise<ClosureCheckResult>;
+};
+
+export type ClosureDoors = Readonly<Record<'bank' | 'trade' | 'p2p' | 'pay', ClosureChecker>>;
+
+export async function checkClosureDoors(
+  doors: ClosureDoors,
+  input: { userId: string; subAccountIds: readonly string[] },
+): Promise<ClosureCheckResult> {
+  const results = await Promise.all([doors.bank.check(input), doors.trade.check(input), doors.p2p.check(input), doors.pay.check(input)]);
+  const blockers: ClosureBlocker[] = [];
+  const balances: ClosureBalance[] = [];
+  for (const result of results) {
+    if (!result.ok) return { ok: false };
+    blockers.push(...result.blockers);
+    balances.push(...result.balances);
+  }
+  return { ok: true, blockers, balances };
+}
+
 async function defaultFetch(url: string, init: { method: 'POST'; headers: Record<string, string>; body: string; signal: AbortSignal }) {
   const response = await fetch(url, init);
   return { status: response.status, text: () => response.text() };

@@ -277,9 +277,12 @@ if (!available) {
           enabled: true,
           coolingOffDays: 1,
           founderUserIds: [],
-          bank: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
-          trade: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
-          p2p: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
+          doors: {
+            bank: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
+            trade: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
+            p2p: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
+            pay: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
+          },
           now: () => new Date('2026-06-01T00:00:00.000Z'),
         });
       expect(await flow().status(target)).toMatchObject({ status: 'closed' });

@@ -38,6 +38,17 @@ describe('Try again is for trouble that can clear, not for a missing setting', (
     expect(canTryAgain(refusal({ reason: 'uncertain' }))).toBe(false);
     expect(canTryAgain(refusal({ reason: 'unauthorized' }))).toBe(false);
   });
+  // Catches: a Try again button under a money move that may have gone through; the button rule reads a plain string, so types and lint pass.
+  it('is never offered for a money move whose answer was lost, however the reply arrived', () => {
+    for (const reason of ['error', 'unreachable', 'invalid_response'] as const)
+      for (const code of [
+        'bank.ledger_outcome_unknown',
+        'pay.rail_outcome_unknown',
+        'bank.global_outcome_unknown',
+        'bank.partner_reply_lost',
+      ])
+        expect(canTryAgain(refusal({ reason, code })), `${reason} ${code}`).toBe(false);
+  });
   it('turns a raw refusal code into words, with no button when it needs a setting', () => {
     const html = renderToStaticMarkup(
       <Failure result={refusal({ message: 'token.params_missing', code: 'token.params_missing' })} retry={() => undefined} />,
