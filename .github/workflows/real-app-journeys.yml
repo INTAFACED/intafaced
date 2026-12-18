@@ -1355,6 +1355,19 @@ jobs:
         with:
           pattern: real-app-journeys-shard-*
           path: ${{ runner.temp }}/shards
+      - name: Download the last results of the tests that wait for the night run
+        if: env.NOTHING != 'true' && needs.touch.outputs.night != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FROM: ${{ needs.touch.outputs.night_from }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, the report isn't whole without these results
+        run: |
+          for try in 1 2 3; do
+            gh run download "$FROM" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/night-from" && exit 0
+            rm -rf "$RUNNER_TEMP/night-from"
+            sleep $((try * 20))
+          done
+          exit 1
       - name: Merge the shards
         if: env.NOTHING != 'true'
         env:
@@ -1388,17 +1401,8 @@ jobs:
       - name: Carry over the results of the tests that wait for the night run
         if: always() && needs.touch.outputs.night != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NIGHT: ${{ needs.touch.outputs.night }}
-          FROM: ${{ needs.touch.outputs.night_from }}
-          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, the report isn't whole without these results
-        run: |
-          for try in 1 2 3; do
-            gh run download "$FROM" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/night-from" && break
-            rm -rf "$RUNNER_TEMP/night-from"
-            sleep $((try * 20))
-          done
-          node tooling/ci/night-tests.mjs carry --report "$RUNNER_TEMP/journeys/report.json" --from "$RUNNER_TEMP/night-from/report.json" >> "$GITHUB_STEP_SUMMARY"
+        run: node tooling/ci/night-tests.mjs carry --report "$RUNNER_TEMP/journeys/report.json" --from "$RUNNER_TEMP/night-from/report.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Scoreboard
         if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'

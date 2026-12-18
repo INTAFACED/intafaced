@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CANARY, pullPick, journeyTouch } from './journey-touch.mjs';
 import { lastRan, nightBreakNotes, revertSteps } from './journeys-revert.mjs';
-import { readReport } from './journey-verdict.mjs';
+import { historyThrough, passedSteps, passedTests, readReport } from './journey-verdict.mjs';
 import { BETA_SCREENS } from './menu-reach.mjs';
 import { carryNight, leaveForNight, nightFiles, nightSteps } from './night-tests.mjs';
 
@@ -26,7 +26,7 @@ const suite = (file, ...specs) => ({ file, title: file, specs });
 const hidden = (paths) => paths.filter((p) => p.startsWith('/hidden'));
 const listed = (suites, more = {}) => Object.keys(nightFiles({ suites, ...more }, { hidden, run: ran, unbuilt: new Set(['J-x-06#1']) }));
 
-// Catches: a test for a screen customers can open leaves the daytime runs (Nino, 18 Dec 2026, project-state#4982).
+// Catches: a test for a screen customers can open leaves the daytime runs (project-state decision PR #5008).
 test('a file waits for the night only when every step shows a hidden screen, beside the way in, and is green', () => {
   assert.deepEqual(
     listed([
@@ -41,6 +41,27 @@ test('a file waits for the night only when every step shows a hidden screen, bes
     ]),
     ['J-x-01.pw.mjs', 'J-x-06.pw.mjs'],
   );
+});
+
+// Catches: a step on the proven list stops running after each merge.
+test('a file that holds a proven step never waits', () => {
+  const suites = [
+    suite('J-x-01.pw.mjs', spec('J-x-01 #1 a', ['/hidden/a']), spec('J-x-01 #2 proven', ['/hidden/b'])),
+    suite('J-x-02.pw.mjs', spec('J-x-02 #1 a', ['/hidden/a'])),
+  ];
+  assert.deepEqual(Object.keys(nightFiles({ suites }, { hidden, run: ran, proven: new Set(['J-x-01#2']) })), ['J-x-02.pw.mjs']);
+});
+
+// Catches: a pass carried over from the night is stored as a pass on a commit the test never ran on.
+test('the pass history takes only what a run really ran, from its own report and from an older one it reads', () => {
+  const from = { suites: [suite('J-x-01.pw.mjs', spec('J-x-01 #1 a', ['/hidden/a']), spec('J-x-01: a part', ['/hidden/a']))] };
+  const day = { suites: [suite('J-x-02.pw.mjs', spec('J-x-02 #1 a', ['/wallet']))] };
+  const report = readReport(carryNight(day, from, { 'J-x-01.pw.mjs': ran }));
+  assert.equal(report.states['J-x-01#1'], 'passed');
+  assert.deepEqual([passedSteps(report), passedTests(report)], [['J-x-02#1'], []]);
+  const got = historyThrough([{ id: 9, run_number: 12, run_attempt: 1 }], { stored: null, read: () => report });
+  assert.deepEqual(got.entries[9].passed, ['J-x-02#1']);
+  assert.deepEqual(got.reports, [[12, { states: { 'J-x-02#1': 'passed' }, tests: {} }]]);
 });
 
 // Catches: a hidden screen's tests never run because each daytime run passes on an ever older result.

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { BASELINE_PATH, betaHidden, readReport } from './journey-verdict.mjs';
+import { BASELINE_PATH, betaHidden, provenAt, readReport } from './journey-verdict.mjs';
 
 const REAL_APP = 'apps/customer/tests/real-app/';
 const SHA = /^[0-9a-f]{40}$/;
@@ -28,12 +28,13 @@ const baseName = (f) =>
     .split('/')
     .pop();
 
-export function nightFiles(report, { hidden, unbuilt = new Set(), run }) {
+export function nightFiles(report, { hidden, unbuilt = new Set(), proven = new Set(), run }) {
   const { states, files, screens, tests, testFiles, runTests } = readReport(report);
   const hides = new Set(hidden([...new Set(Object.values(screens).flatMap((s) => [...s]))].sort()));
   const waits = (step) => {
     const shown = [...(screens[step] ?? [])];
     return (
+      !proven.has(step) &&
       shown.some((p) => hides.has(p)) &&
       shown.every((p) => hides.has(p) || WAY_IN.has(p)) &&
       (states[step] === 'passed' || (unbuilt.has(step) && states[step] !== 'flaky'))
@@ -84,8 +85,10 @@ function main([cmd, ...args]) {
   const opt = (n) => args[args.indexOf(n) + 1];
   if (cmd === 'list') {
     const unbuilt = new Set(json(BASELINE_PATH).steps.flatMap((e) => (e.state === 'unbuilt' ? [e.step] : [])));
+    const proven = provenAt('.');
+    if (proven.problem) throw new Error(proven.problem);
     const run = { id: Number(opt('--run')), sha: opt('--sha'), at: opt('--at') };
-    const files = nightFiles(json(opt('--report')), { hidden: betaHidden, unbuilt, run });
+    const files = nightFiles(json(opt('--report')), { hidden: betaHidden, unbuilt, proven: proven.steps, run });
     writeFileSync(opt('--out'), `${JSON.stringify({ files })}\n`);
     return console.log(`${Object.keys(files).length} test file(s) show only screens the beta hides, so they can wait for the night run`);
   }
