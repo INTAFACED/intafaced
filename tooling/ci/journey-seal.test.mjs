@@ -4825,12 +4825,21 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
   );
   assert.deepEqual(
     staleCrossing(
-      ['services/svc-identity/src/index.ts', 'services/svc-identity/drizzle/1_x.sql', 'packages/contracts/src/identity.ts'],
+      ['services/svc-identity/src/index.ts', 'services/svc-identity/drizzle/1_x.sql'],
       ['services/svc-pay/src/index.ts', 'services/svc-pay/src/rails/evm-chain.ts', 'services/svc-pay/drizzle/2_y.sql'],
     ),
     [],
-    '#16101 and #16102 against #16099: two services that every journey starts do not cross by that alone',
+    'two services that every journey starts do not cross by that alone (#16101 against #16099)',
   );
+  for (const [pr, main] of [
+    [['services/svc-pay/src/index.ts'], ['packages/contracts/src/identity.ts']],
+    [['packages/contracts/src/identity.ts'], ['services/svc-pay/src/index.ts']],
+  ])
+    assert.deepEqual(
+      staleCrossing(pr, main),
+      ['contracts-vs-service'],
+      'a service proven against the old contract is proven again once the contract changes, whichever side changed it',
+    );
   assert.match(
     staleCrossing(
       ['services/svc-identity/src/index.ts', 'packages/contracts/src/identity.ts'],

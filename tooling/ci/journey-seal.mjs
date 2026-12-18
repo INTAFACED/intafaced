@@ -1584,6 +1584,9 @@ export function staleCrossing(prFiles, mainFiles) {
   if (sameDomain.length) reasons.push(`same-domain(${sameDomain.slice(0, 3).join(',')})`);
   if ((a.render && b.shell) || (a.shell && b.render)) reasons.push('shell-vs-render-record');
   if ((a.harness && b.rt.size) || (b.harness && a.rt.size)) reasons.push('shared-harness');
+  const serves = (s) => [...s.domains].some((d) => d.startsWith('services/'));
+  const speaks = (s) => s.domains.has('packages/contracts');
+  if ((speaks(a) && serves(b)) || (speaks(b) && serves(a))) reasons.push('contracts-vs-service');
   return reasons;
 }
 
