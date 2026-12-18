@@ -212,6 +212,13 @@ export function createDevelopersMock(ctx) {
           Object.assign(e, { status: 'disabled', disabledReason: 'disabled_by_merchant', updatedAt: iso(Date.now()) });
           return ok(route, e);
         }
+        case 'merchantOps.webhooks.enable': {
+          const e = dev.endpoints.find((x) => x.id === input.endpointId);
+          if (!e) return refuse(route, 404, 'pay.webhook_endpoint_not_found');
+          if (!canManage()) return refuse(route, 403, 'pay.team_role_forbidden');
+          Object.assign(e, { status: 'active', disabledReason: null, consecutiveFailures: 0, updatedAt: iso(Date.now()) });
+          return ok(route, e);
+        }
         case 'merchantOps.webhooks.rotateSecret': {
           const e = dev.endpoints.find((x) => x.id === input.endpointId);
           if (!e) return refuse(route, 404, 'pay.webhook_endpoint_not_found');
