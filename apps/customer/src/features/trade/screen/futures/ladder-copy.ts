@@ -1,0 +1,46 @@
+import { defineCopy } from '../../../../shared/i18n';
+
+const messages = {
+  Ladder: 'Ladder',
+  'Start price': 'Start price ({quote})',
+  'End price': 'End price ({quote})',
+  'Number of orders': 'Number of orders',
+  'Total size': 'Total size ({asset})',
+  'Ladder note': 'Places one limit order on each evenly spaced price from start to end, sharing the total size.',
+  Rungs: 'Orders in this ladder',
+  'Rung label': 'Order {index}',
+  'Rung value': '{size} {base} at {price} {quote}',
+  'Ladder value': 'Order value, all orders',
+  'Ladder margin': 'Margin, all orders',
+  'Ladder fees': 'Fees, all orders',
+  'Review ladder long': 'Review ladder long',
+  'Review ladder short': 'Review ladder short',
+  no_start: 'Type a start price.',
+  no_end: 'Type an end price.',
+  no_count: 'Type how many orders, as a whole number.',
+  no_size: 'Type a total size above zero.',
+  count_range: 'A ladder takes from {fewest} to {most} orders.',
+  price_off_step: 'The {field} price must be a multiple of {step}.',
+  field_start: 'start',
+  field_end: 'end',
+  field_count: 'number of orders',
+  field_size: 'total size',
+  'Step up': 'Raise the {field}',
+  'Step down': 'Lower the {field}',
+  size_off_step: 'The total size must be a multiple of {step}.',
+  same_price: 'The start and end prices are the same: type two different prices, or use a limit order.',
+  too_narrow: 'The range from start to end is too narrow for that many orders on this market’s price step: widen it or place fewer.',
+  rung_below_lot: 'The total size is too small to share across that many orders: each needs at least {lot}.',
+  rung_below_minimum:
+    'Each order must be worth at least {minimum} {quote}; the order of {size} {base} at {price} {quote} is worth less. Raise the size or place fewer.',
+  'Ladder too many':
+    '{venue} takes at most {most} orders in one signed action, so a ladder of {count} can’t go in one signature. Place at most {most}. Nothing was sent.',
+  'Ladder outside band': 'The order at {price} {quote} is outside {venue}’s price band ({low} to {high} {quote}). Nothing was sent.',
+  'Ladder review title': { one: 'Review ladder: {count} order ({side})', other: 'Review ladder: {count} orders ({side})' },
+  'Ladder review value': { one: '{count} limit order: {rungs}', other: '{count} limit orders: {rungs}' },
+  'Ladder prices': 'Limit prices',
+  'Ladder prices value': '{start} to {end} {quote}',
+  'Not sent': 'Not sent',
+} as const;
+
+export const ladderCopy = defineCopy('trade.futures.ladder', messages);
