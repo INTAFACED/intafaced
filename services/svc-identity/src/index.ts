@@ -657,7 +657,11 @@ const actionApprovals = new ActionApprovalService(
 const customerStepUp = new CustomerStepUpService(sql, stepUpStore, auth);
 const securityStepUp = new SecurityStepUp({ sql, approvals: actionApprovals, secondFactor: requireEnrolledSecondFactor(sql) });
 const kycCapabilityReasons = parseKycRejectReasons(env.IDENTITY_KYC_CAPABILITY_REASONS, 'IDENTITY_KYC_CAPABILITY_REASONS');
-const selfFreezeLift = new SelfFreezeLift(sql, env.IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS);
+const selfFreezeLift = new SelfFreezeLift(
+  sql,
+  env.IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS,
+  mail && { afterQueue: () => void setImmediate(drainRecoveryMail) },
+);
 const securityLock = new SecurityLock(sql, env.IDENTITY_SECURITY_LOCK_UNLOCK_WAIT_SECONDS);
 await sql`SELECT frozen FROM sub_accounts LIMIT 0`.catch((cause) => {
   throw new Error(

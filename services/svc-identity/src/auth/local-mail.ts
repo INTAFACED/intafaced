@@ -70,8 +70,8 @@ function mailFieldText(message: LocalMailMessage): string {
   if (purpose === 'password-changed') {
     return `expires=${message.expiresAt.toISOString()} notice=password-changed`;
   }
-  if (purpose === 'mfa-reset-started') {
-    return `until=${message.expiresAt.toISOString()} notice=mfa-reset-started`;
+  if (purpose === 'mfa-reset-started' || purpose === 'self-freeze-lift-asked') {
+    return `until=${message.expiresAt.toISOString()} notice=${purpose}`;
   }
   if (purpose === 'factor-changed') {
     const change = (message.detail ?? '').replace(/[^a-z_]/g, '');

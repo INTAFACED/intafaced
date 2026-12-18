@@ -1,6 +1,7 @@
 import { randomInt, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
+import { compromiseFreezeHolds } from '../auth/freeze-link.js';
 import { assertNotSecurityLocked } from '../auth/security-lock.js';
 import type { PasswordResetMail } from '../auth/password-reset.js';
 import { hashToken } from '../auth/passwords.js';
@@ -18,6 +19,7 @@ export type ReceiveContactCode =
   | 'identity.delegated_refused'
   | 'identity.session_not_live'
   | 'auth.account_frozen'
+  | 'identity.account_frozen_self'
   | 'auth.not_found';
 
 export class ReceiveContactError extends Error {
@@ -234,6 +236,12 @@ export class ReceiveContactService {
     this.assertOwner(actor);
     return transaction(this.deps.sql, async (tx) => {
       await this.requireActive(tx, actor);
+      if (await compromiseFreezeHolds(tx, actor.userId)) {
+        throw new ReceiveContactError(
+          'identity.account_frozen_self',
+          'Your account is frozen, so its contacts stay until it is active again',
+        );
+      }
       const rows = await tx<Array<{ channel: ReceiveChannel; target: string }>>`
         DELETE FROM receive_contacts WHERE id = ${input.id} AND user_id = ${actor.userId}
         RETURNING channel, target::text AS target

@@ -1,8 +1,9 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { SelfFreezeLiftError, type SelfFreezeLift } from './auth/self-freeze-lift.js';
-import { toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
+import { SecurityStepUpError, toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
 import { userCopy } from './user-copy.js';
 import {
+  IDENTITY_SELF_FREEZE_MANAGE_ASK,
   IDENTITY_SELF_FREEZE_MANAGE_LIFT,
   IDENTITY_SELF_FREEZE_MANAGE_WAIT,
 } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
@@ -30,6 +31,19 @@ export function createSelfFreezeLiftRouter(lift: SelfFreezeLift, stepUp: Securit
   return router({
     selfFreezeManage: router({
       wait: mountRecord(IDENTITY_SELF_FREEZE_MANAGE_WAIT, () => ({ waitSeconds: lift.wait() }), codedRefusal),
+      ask: mountRecord(
+        IDENTITY_SELF_FREEZE_MANAGE_ASK,
+        async ({ ctx }) => {
+          try {
+            if (ctx.principal.kid || ctx.principal.sub_account) throw new SecurityStepUpError('identity.delegated_refused');
+            const ask = await lift.ask(ctx.principal.userId);
+            return { ask: ask && { ...ask, askedAt: ask.askedAt.toISOString(), availableAt: ask.availableAt.toISOString() } };
+          } catch (err) {
+            return mapError(err);
+          }
+        },
+        codedRefusal,
+      ),
       lift: mountRecord(
         IDENTITY_SELF_FREEZE_MANAGE_LIFT,
         async ({ ctx, input }) => {
