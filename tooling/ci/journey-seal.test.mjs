@@ -4378,6 +4378,102 @@ test('earlierReports: an earlier attempt whose artifact holds no report.json rep
   }
 });
 
+const emptyAttemptRun = () => {
+  const run = { id: 50376672919, run_attempt: 3, run_started_at: '2026-12-18T20:22:28Z' };
+  const starts = { 1: '2026-12-18T19:56:50Z', 2: '2026-12-18T19:59:09Z' };
+  const left = { id: 17265371763, name: 'real-app-journeys', created_at: '2026-12-18T20:35:57Z', expired: false };
+  const job = (name, conclusion, started_at, steps = []) => ({ name, status: 'completed', conclusion, started_at, steps });
+  const keep = [
+    { name: 'The run decided what it runs', conclusion: 'failure' },
+    { name: 'Red when a shard was red or sent no report', conclusion: 'failure' },
+    { name: 'Keep the report', conclusion: 'success' },
+  ];
+  const answer = (jobs) => async (url) => {
+    const u = String(url);
+    const k = u.match(/\/attempts\/(\d+)(\/jobs)?/);
+    if (k && !k[2]) return Response.json({ run_started_at: starts[k[1]] });
+    if (k) return Response.json({ total_count: jobs[k[1]].length, jobs: jobs[k[1]] });
+    if (u.includes('/artifacts?')) return Response.json({ total_count: 1, artifacts: [left] });
+    return new Response('{"message":"Not Found"}', { status: 404 });
+  };
+  const withFetch = async (jobs, fn) => {
+    const real = globalThis.fetch;
+    globalThis.fetch = answer(jobs);
+    try {
+      return await fn();
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  return { run, starts, job, keep, withFetch };
+};
+
+// Catches: the seal failing closed on a passing head because an earlier attempt died before any shard ran (run 50376672919's attempts 1 and 2 failed at checkout in a GitHub outage, yet its report job kept a report); only the attempt's job shape tells this apart, which no type or lint sees.
+test('earlierReports: an earlier attempt that ran no journeys shard holds no report, so it cannot fail the seal (run 50376672919)', async () => {
+  const { makeIo, keptReport } = await import('./journey-seal.mjs');
+  const { run, starts, job, keep, withFetch } = emptyAttemptRun();
+  const deadAttempt = (t0, t1) => [
+    job("Stop this pull request's superseded runs", 'failure', t0),
+    job('What this run runs', 'failure', t0),
+    job('Real-app journeys', 'failure', t1, keep),
+    job('Build the stack once', 'skipped', t1),
+    job('Journeys (shard ${{ matrix.shard }} of ${{ strategy.job-total }})', 'skipped', t1),
+    job('Drop the seeded stack', 'skipped', t1),
+  ];
+  const dead = {
+    1: deadAttempt('2026-12-18T19:56:52Z', '2026-12-18T19:57:51Z'),
+    2: deadAttempt('2026-12-18T19:59:14Z', '2026-12-18T20:00:07Z'),
+  };
+  assert.deepEqual(
+    await withFetch(dead, () => makeIo(REPO, 'x').earlierReports(run)),
+    [],
+    'attempts that ran no shard hold no report to lose',
+  );
+  const from = starts[1];
+  const report = job('Real-app journeys', 'failure', '2026-12-18T19:57:51Z', keep);
+  assert.equal(keptReport([job('What this run runs', 'failure', from), report], from), false, 'touch failed and no shard is listed');
+  assert.equal(
+    keptReport([job('What this run runs', 'success', from), job('Journeys (shard 1 of 4)', 'skipped', from), report], from),
+    false,
+    'every shard skipped',
+  );
+});
+
+// Catches: a loosened empty-attempt rule letting an attempt whose shards ran, and whose report a later attempt replaced, pass the seal unread, so a red journey there would be hidden.
+test('earlierReports: an earlier attempt whose shards ran and whose report artifact is gone still fails closed (run 50376672919)', async () => {
+  const { makeIo, keptReport } = await import('./journey-seal.mjs');
+  const { run, starts, job, keep, withFetch } = emptyAttemptRun();
+  const ranAttempt = (t0, t1, shard) => [
+    job('What this run runs', 'success', t0),
+    job('Build the stack once', 'success', t0),
+    job('Journeys (shard 1 of 4)', shard, t0),
+    job('Journeys (shard 2 of 4)', 'success', t0),
+    job('Real-app journeys', 'failure', t1, keep),
+  ];
+  const ran = {
+    1: ranAttempt('2026-12-18T19:56:52Z', '2026-12-18T19:58:30Z', 'failure'),
+    2: ranAttempt('2026-12-18T19:59:14Z', '2026-12-18T20:20:00Z', 'success'),
+  };
+  const got = await withFetch(ran, () => makeIo(REPO, 'x').earlierReports(run));
+  assert.deepEqual(
+    got.map((e) => e.attempt),
+    [1, 2],
+  );
+  for (const e of got) assert.match(e.error, /kept a report, but no real-app-journeys artifact of it is left/);
+  const from = starts[1];
+  const report = job('Real-app journeys', 'failure', '2026-12-18T19:57:51Z', keep);
+  assert.equal(
+    keptReport(
+      [job('What this run runs', 'failure', from), job('Journeys (shard 1 of 4)', 'success', '2026-12-18T19:00:00Z'), report],
+      from,
+    ),
+    true,
+    'a shard carried over from an earlier attempt still ran, so a lost report fails closed',
+  );
+  assert.equal(keptReport([job('What this run runs', null, from), report], from), true, 'a touch job not yet ended proves nothing');
+  assert.equal(keptReport([report], from), true, 'no touch or shard job listed still fails closed');
+});
+
 test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal stops at once (#12878)', async () => {
   const { waitInputs, httpError, unanswered, getTried, WAIT_POLLS } = await import('./journey-seal.mjs');
   const SHA = 'a'.repeat(40);

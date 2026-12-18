@@ -1370,12 +1370,6 @@
     {
       "kind": "role",
       "role": "option",
-      "name": "${RESTING[x]}: not offered by this venue",
-      "from": ["apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs"]
-    },
-    {
-      "kind": "role",
-      "role": "option",
       "name": "${contract.symbol}",
       "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"]
     },
@@ -1383,8 +1377,20 @@
     {
       "kind": "role",
       "role": "option",
-      "name": "${name}: not offered by this venue",
-      "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"]
+      "name": "${name}: closes a position, none held on BTC-PERP",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
+      ]
+    },
+    {
+      "kind": "role",
+      "role": "option",
+      "name": "/not offered/",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
+      ]
     },
     {
       "kind": "role",
@@ -2246,6 +2252,14 @@
     { "kind": "testid", "name": "profit-lock-to", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     { "kind": "testid", "name": "profit-lock-unread", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     { "kind": "testid", "name": "profit-lock-withdrawable", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
+    {
+      "kind": "testid",
+      "name": "protect-dialog",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
+      ]
+    },
     { "kind": "testid", "name": "protection-covers", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
     {
       "kind": "testid",
@@ -2502,6 +2516,14 @@
     { "kind": "testid", "name": "venue-edit", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "testid", "name": "venue-edit-note", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "testid", "name": "venue-executions", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
+    {
+      "kind": "testid",
+      "name": "venue-exit-type-needs-position",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
+      ]
+    },
     {
       "kind": "testid",
       "name": "venue-family",
