@@ -139,7 +139,7 @@ describe('MerchantWebhookService', () => {
       maxAttempts: 2,
       now: () => new Date(at),
     });
-    let at = Date.now();
+    let at = Date.parse('2026-11-14T10:00:00.000Z');
     await svc.registerEndpoint(MERCHANT, url);
     await svc.enqueue({ type: 'payment.authorized', payment: payment({ status: 'authorized' }) });
 
@@ -636,7 +636,7 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
   const paymentNo = (n: number) => payment({ id: `44444444-4444-4444-8444-${String(n).padStart(12, '0')}` });
   const eventNo = (n: number) => `payment.captured:${paymentNo(n).id}`;
 
-  // Catches: a one-minute outage turning a merchant's endpoint off for good (#16091); no type or constraint holds a rate.
+  // Catches: a one-minute outage turning a merchant's endpoint off for good; no type or constraint holds a rate.
   it('#16091 five failures in one minute leave the endpoint on, and every event is delivered once it recovers', async () => {
     const { store, svc, posts, advance } = harness([500, 500, 500, 500, 500], { schedule: [60], disableAfterSeconds: 3_600 });
     const id = await endpointFor(store);
@@ -653,7 +653,7 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect(store.notices).toEqual([]);
   });
 
-  // Catches: an event dropped because it happened while the endpoint was off (#16091): no row existed to send later.
+  // Catches: an event dropped because it happened while the endpoint was off: no row existed to send later.
   it('#16091 events that happen while an endpoint is off wait and are sent once it is turned on again', async () => {
     const { store, svc, posts } = harness([410]);
     const id = await endpointFor(store);
@@ -668,7 +668,7 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect(posts[1]!.headers['x-intafaced-event-id']).toBe(eventNo(1));
   });
 
-  // Catches: an event out of tries turning the endpoint off too early, or at all while the owner's period is blank (#16091).
+  // Catches: an event out of tries turning the endpoint off too early, or at all while the owner's period is blank.
   it.each([
     ['the period is blank', undefined, 1_000_000_000],
     ['a delivery got through inside the period', 3_600, 3_599_000],
@@ -687,7 +687,7 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect(store.endpoints.get(id)?.status).toBe('active');
   });
 
-  // Catches: one hung receiver holding every merchant's events up for its whole backlog, now five failures no longer stop it.
+  // Catches: one hung receiver holding every merchant's events up for its whole backlog.
   it('#16091 a receiver that hangs is tried once a pass, and its other events keep their tries', async () => {
     const { store, svc, posts } = harness(['hang', 200]);
     await endpointFor(store);

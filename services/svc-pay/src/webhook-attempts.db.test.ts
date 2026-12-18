@@ -209,7 +209,7 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
     expect((await attemptsOf(delivered!.id))[0]!.started_at.getTime()).toBe(deliveredAttempt!.started_at.getTime());
   });
 
-  // Catches: the Postgres store losing what the in-memory one keeps (#16091): the failing-since stamp, the kept event and
+  // Catches: the Postgres store losing what the in-memory one keeps: the failing-since stamp, the kept event and
   // the merchant's notice are each written by SQL no type checks.
   it('#16091 turns off after the period with one notice, keeps the events that follow, and sends them once on again', async () => {
     const id = await endpoint(['payment.captured']);
