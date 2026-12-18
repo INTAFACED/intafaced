@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { STACK_START_SETTINGS } from '../scripts/local-test-facts.mjs';
 
 const ROOT = process.cwd();
 const JOURNEYS = '.github/workflows/real-app-journeys.yml';
@@ -197,12 +198,18 @@ test('journey-shard.sh test-markets: off for launch-desk on HEAD, on for frozen,
   }
 });
 
-// Catches: main's runs losing the recording too, which would empty the map that picks the journeys a change must run.
+// Catches: main's runs losing the recording too, which would empty the map that picks the journeys a change must run; and a
+// shard-wide off that STACK_START_SETTINGS doesn't name, which the world restore would restart the whole stack to undo.
 test('a pull request run records no reach; every other run and probe still does', () => {
   const dir = mkdtempSync(join(tmpdir(), 'journey-shard-'));
   try {
     const said = join(dir, 'said');
-    writeFileSync(join(dir, 'node'), `#!/bin/sh\nprintf '%s' "\${LOCAL_STACK_CODE_REACH:-on}" > '${said}'\n`, { mode: 0o755 });
+    const offs = join(dir, 'offs');
+    writeFileSync(
+      join(dir, 'node'),
+      `#!/bin/sh\nprintf '%s' "\${LOCAL_STACK_CODE_REACH:-on}" > '${said}'\nenv | sed -n 's/^\\(LOCAL_STACK_[A-Z0-9_]*\\)=off$/\\1/p' > '${offs}'\n`,
+      { mode: 0o755 },
+    );
     for (const [event, want] of [
       ['pull_request', 'off'],
       ['push', 'on'],
@@ -210,13 +217,19 @@ test('a pull request run records no reach; every other run and probe still does'
       ['workflow_dispatch', 'on'],
       [undefined, 'on'],
     ]) {
-      const { GITHUB_EVENT_NAME: _event, LOCAL_STACK_CODE_REACH: _reach, ...env } = process.env;
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(([k]) => k !== 'GITHUB_EVENT_NAME' && !k.startsWith('LOCAL_STACK_')),
+      );
       execFileSync('bash', [join(ROOT, SHARD_SH), 'start'], {
         cwd: ROOT,
         env: { ...env, PATH: `${dir}:${process.env.PATH}`, ...(event ? { GITHUB_EVENT_NAME: event } : {}) },
         stdio: 'ignore',
       });
       assert.equal(readFileSync(said, 'utf8'), want, String(event));
+      const off = readFileSync(offs, 'utf8').split('\n').filter(Boolean);
+      assert.equal(off.includes('LOCAL_STACK_CODE_REACH'), want === 'off', String(event));
+      const unnamed = off.filter((k) => !STACK_START_SETTINGS.has(k));
+      assert.deepEqual(unnamed, [], 'add it to STACK_START_SETTINGS (tooling/scripts/local-test-facts.mjs)');
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
