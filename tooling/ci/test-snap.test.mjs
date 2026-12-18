@@ -228,13 +228,11 @@ test('a test another kept file names by path stays: a done bar; history, fixture
   );
 });
 
-test('a list about tests never holds one: the source-text verdicts (a finished purge) and clock-readers.json', () => {
-  const tests = ['services/svc-pay/src/a.test.ts', 'apps/customer/src/b.test.ts', 'services/svc-pay/src/c.test.ts'];
+test('a list about tests never holds one: clock-readers.json', () => {
+  const tests = ['apps/customer/src/b.test.ts', 'services/svc-pay/src/c.test.ts'];
   const text = {
-    'tooling/lint/source-text/verdicts/pay.json':
-      '[{ "file": "services/svc-pay/src/a.test.ts", "guard": { "kind": "test", "ref": "services/svc-pay/src/c.test.ts#t" } }]',
     'apps/customer/scripts/clock-readers.json': '{ "files": ["src/b.test.ts"] }',
-    'tooling/lint/source-text/verdicts/nested/x.json': '"services/svc-pay/src/c.test.ts"',
+    'tooling/lint/nested/x.json': '"services/svc-pay/src/c.test.ts"',
   };
   assert.deepEqual(
     namedTests(tests, Object.keys(text), (f) => text[f]),

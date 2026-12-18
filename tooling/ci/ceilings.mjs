@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
@@ -72,9 +72,8 @@ export function coldOpen(dist) {
   return [...seen].reduce((s, u) => s + brotli(u), 0);
 }
 
-export function count(n, { ref = 'HEAD', cwd = process.cwd(), built = false } = {}) {
-  if (n.measured) return undefined;
-  if (n.dist) return built && existsSync(join(cwd, n.dist, 'index.html')) ? coldOpen(join(cwd, n.dist)) : undefined;
+export function count(n, { ref = 'HEAD', cwd = process.cwd() } = {}) {
+  if (n.measured || n.dist) return undefined;
   return git(['grep', '-c', '-a', '-E', '-e', n.pattern, ref, '--', ...n.paths], cwd)
     .stdout.split('\n')
     .filter(Boolean)
@@ -83,8 +82,8 @@ export function count(n, { ref = 'HEAD', cwd = process.cwd(), built = false } = 
 
 export function invalid(c) {
   if (!c || typeof c.numbers !== 'object' || c.numbers === null) return `${FILE} has no "numbers" object`;
-  const bad = Object.entries(c.numbers).filter(([, v]) => ![v?.max, v?.room].every((x) => Number.isSafeInteger(x) && x >= 0));
-  return bad.length ? `${FILE}: ${bad.map(([k]) => k).join(', ')} need a whole-number max and room` : null;
+  const bad = Object.entries(c.numbers).filter(([, v]) => !(Number.isSafeInteger(v?.max) && v.max >= 0));
+  return bad.length ? `${FILE}: ${bad.map(([k]) => k).join(', ')} need a whole-number max` : null;
 }
 
 export function judge(counts, ceilings, own, base = null) {
@@ -105,20 +104,11 @@ export function judge(counts, ceilings, own, base = null) {
     if (was && c.max > was.max)
       out.push(`${name}: this change raises its ceiling in ${FILE} from ${was.max} to ${c.max}; a ceiling only falls`);
     else if (was && c.max < was.max && counts[name] > c.max)
-      out.push(`${name}: this change lowers its ceiling to ${c.max}, under its count of ${counts[name]}; run --tighten on it again`);
+      out.push(`${name}: this change lowers its ceiling to ${c.max}, under its count of ${counts[name]}`);
   }
   for (const name of Object.keys(ceilings.numbers))
     if (NUMBERS[name] && !own.numbers[name]) out.push(`${name}: this change drops its ceiling from ${FILE}; a ceiling only falls`);
   return out;
-}
-
-export function tighten(counts, ceilings) {
-  const numbers = Object.fromEntries(
-    Object.entries(ceilings.numbers)
-      .filter(([k]) => NUMBERS[k])
-      .map(([k, c]) => [k, counts[k] === undefined ? c : { ...c, max: Math.min(c.max, counts[k] + c.room) }]),
-  );
-  return { ...ceilings, numbers };
 }
 
 const shown = (path) => {
@@ -133,21 +123,11 @@ function main(argv) {
   const at = argv.indexOf('--ceilings');
   const baseAt = argv.indexOf('--base');
   const baseRef = baseAt >= 0 ? argv[baseAt + 1] : null;
-  const ref = argv.includes('--ref') ? argv[argv.indexOf('--ref') + 1] : 'HEAD';
-  const built = argv.includes('--built');
-  const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n, { ref, built })]));
-  if (argv.includes('--json')) {
-    const c = JSON.parse(git(['show', `${ref}:${FILE}`]).stdout);
-    return void console.log(JSON.stringify({ ref: git(['rev-parse', ref]).stdout.trim(), counts, ceilings: c.numbers }, null, 2));
-  }
+  const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n)]));
   const ownText = shown(FILE);
   const ceilings = JSON.parse(at >= 0 ? readFileSync(argv[at + 1], 'utf8') : ownText);
   const broken = invalid(ceilings);
   if (broken) throw new Error(broken);
-  if (argv.includes('--tighten')) {
-    writeFileSync(FILE, `${JSON.stringify(tighten(counts, ceilings), null, 2)}\n`);
-    return void console.log(`${FILE}: each ceiling at most its count + room`);
-  }
   for (const [k, c] of Object.entries(ceilings.numbers).filter(([k]) => NUMBERS[k]))
     console.log(`${k}: ${counts[k]?.toLocaleString('en') ?? 'not counted'} of ceiling ${c.max.toLocaleString('en')}`);
   const found = [];

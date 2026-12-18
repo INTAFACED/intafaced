@@ -241,7 +241,6 @@ function createReplayP2pRouter(sql: TestDatabase['sql'], env: Env) {
   const actionApprovals = unwiredApprovalConsumer();
   const contractEscrow = {
     tokens: parseContractEscrowTokens(env.P2P_CONTRACT_ESCROW_TOKENS),
-    disputeWindowSeconds: env.P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS ?? null,
     reader: null,
   };
   return createP2pRouter(
