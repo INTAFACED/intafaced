@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { authorizeTenantVenue, type HouseTenant } from './house-tenant.js';
-import { evaluateHouseTenantPolicyGate } from './house-tenant-policy.js';
+import { evaluateHouseTenantPolicyGate, policyBlocksInternalHalf } from './house-tenant-policy.js';
 
 function tenant(over: Partial<HouseTenant> = {}): HouseTenant {
   return {
@@ -11,25 +11,25 @@ function tenant(over: Partial<HouseTenant> = {}): HouseTenant {
   };
 }
 
+describe('policy predicates', () => {
+  it('blocks internal and matching-book targets', () => {
+    expect(policyBlocksInternalHalf({ kind: 'internal' })).toBe(true);
+    expect(policyBlocksInternalHalf({ kind: 'matching-book' })).toBe(true);
+    expect(policyBlocksInternalHalf({ kind: 'external', venueId: 'street-a' })).toBe(false);
+  });
+});
+
 describe('evaluateHouseTenantPolicyGate — kill first (ADR rule 5)', () => {
-  it('matches authorizeTenantVenue reason ordering', () => {
-    const cases: Array<{ killed: boolean; target: Parameters<typeof evaluateHouseTenantPolicyGate>[1] }> = [
-      { killed: false, target: { kind: 'external', venueId: 'ext-1' } },
-      { killed: false, target: { kind: 'internal' } },
-      { killed: false, target: { kind: 'matching-book' } },
-      { killed: false, target: { kind: 'external', venueId: '' } },
-      { killed: true, target: { kind: 'internal' } },
-      { killed: true, target: { kind: 'external', venueId: 'ext-1' } },
-    ];
-    for (const { killed, target } of cases) {
-      const gate = evaluateHouseTenantPolicyGate(killed, target);
-      const auth = authorizeTenantVenue(tenant({ killed }), target);
-      if (gate === 'clear') {
-        expect(auth.ok).toBe(true);
-      } else {
-        expect(auth.ok).toBe(false);
-        if (!auth.ok) expect(auth.reason).toBe(gate);
-      }
-    }
+  it.each([
+    { killed: false, target: { kind: 'external', venueId: 'ext-1' }, expected: 'clear' },
+    { killed: false, target: { kind: 'internal' }, expected: 'internal_venue' },
+    { killed: false, target: { kind: 'matching-book' }, expected: 'internal_venue' },
+    { killed: false, target: { kind: 'external', venueId: '' }, expected: 'invalid_venue' },
+    { killed: true, target: { kind: 'internal' }, expected: 'kill_switch' },
+    { killed: true, target: { kind: 'external', venueId: 'ext-1' }, expected: 'kill_switch' },
+  ] as const)('killed $killed, $target → $expected, and authorizeTenantVenue answers the same', ({ killed, target, expected }) => {
+    expect(evaluateHouseTenantPolicyGate(killed, target)).toBe(expected);
+    const auth = authorizeTenantVenue(tenant({ killed }), target);
+    expect(auth.ok ? 'clear' : auth.reason).toBe(expected);
   });
 });
