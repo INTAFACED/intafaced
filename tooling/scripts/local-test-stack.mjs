@@ -375,6 +375,7 @@ const SECRET_NAMES = [
   'academyVideoStore',
   'payKybDocKey',
   'payTravelRuleKey',
+  'payWebhookSecretKey',
   'identityApiKeySigning',
   'identityKycDoc',
   'identityPayQr',

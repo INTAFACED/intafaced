@@ -78,6 +78,28 @@ describe('J-p2p empty offer board (issue 14896)', () => {
     ]);
   });
 
+  // Catches: the Verification sheet closing itself under the trader when the offers arrive empty and the board changes layout; which subtree React keeps is not visible to a type or lint.
+  it('keeps the Verification sheet open, with what was typed, when the offers arrive empty', async () => {
+    let arrive = () => {};
+    const offers = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const slowPay = payOf({
+      offerPage: async () => {
+        await offers;
+        return { ok: true as const, data: { offers: [], nextCursor: null } };
+      },
+    });
+    const page = await render(<P2PBoard pay={slowPay} userId={trader} />);
+    expect(page.textContent).not.toContain('No offers right now');
+    await act(async () => page.querySelector<HTMLButtonElement>('[data-testid="p2p-verification"]')!.click());
+    const typed = page.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+    typed.value = 'half typed';
+    await act(async () => arrive());
+    expect(page.textContent).toContain('No offers right now');
+    expect(page.querySelector('[role="dialog"] input')).toBe(typed);
+  });
+
   // Catches: the beta dropping the posting link with no word on why, or a funding link to a room the beta hides (/uc/recharge is one); beta-links.ts drops hidden links silently, so only a render with the beta's room list shows it.
   it('in the beta, where posting is off, names what posting waits for and keeps deposit and Convert, which the beta shows', async () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
